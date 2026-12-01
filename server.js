@@ -718,6 +718,8 @@ async function verificarAtualizacao(forcar) {
   const repo = repoAtual(); if (!repo) return { semRepo: true, local: versaoLocal() };
   if (!forcar && atu.verif && atu.verif.repo === repo && Date.now() - atu.verifEm < 5 * 60000) return atu.verif;
   const v = versaoLocal(), r = await github.verificar(repo, v?.repo === repo ? v.sha : null);
+  // acabou de publicar daqui: o GitHub ainda responde a versão anterior por alguns minutos (cache); a daqui é a mais nova
+  if (!r.atual && v?.repo === repo && v.data && r.data && Date.parse(v.data) >= Date.parse(r.data)) Object.assign(r, { atual: true, novidades: [] });
   r.local = v; atu.verif = r; atu.verifEm = Date.now(); return r;
 }
 // banco visual de um editor novo: sem banco neste PC, nasce do modelo vazio (como usar, scripts; nenhuma ficha nem marca)

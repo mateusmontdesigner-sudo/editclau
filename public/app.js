@@ -8217,7 +8217,7 @@ function configModal(done) {
   const htmlPublicar = (p, r) => {
     if (!p || !r.repo) return "";
     const res = p.estado === "rodando" ? `<div class="gh-barra" style="margin-top:6px"><i style="width:60%"></i></div><p class="hint" style="margin:6px 0 0">Publicando (conferindo nomes, marcas e e-mails; no primeiro envio deste PC abre o login do GitHub no navegador)…</p>`
-      : p.estado === "pronto" ? `<p class="hint" style="margin:6px 0 0">✔ ${esc((p.saida.match(/✔ Enviado[^\n]*|Nada novo para enviar\.[^\n]*/) || ["Publicado."])[0])}</p>`
+      : p.estado === "pronto" ? `<p class="hint" style="margin:6px 0 0">✔ ${esc((p.saida.match(/✔ Enviado[^\n]*|Nada novo para enviar\.[^\n]*/) || ["Publicado."])[0].replace(/^✔\s*/, ""))}</p>`
       : p.estado === "reiniciando" ? `<p class="hint" style="margin:6px 0 0">✔ Publicado. Vieram também mudanças do outro PC: reiniciando o EditClau…</p>`
       : p.estado === "erro" ? `<p class="cfg-alerta" style="white-space:pre-wrap">✖ ${esc(p.erro || "falhou")}</p>` : "";
     if (!p.ligado) return `<h4 class="cfg-h" style="margin-top:12px">Publicar deste PC</h4>
