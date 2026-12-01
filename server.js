@@ -769,6 +769,34 @@ async function atualizarDoGithub(confirmar) {
     if (r.reiniciar) setTimeout(reiniciarServidor, 1500);
   } catch (e) { Object.assign(atu, { estado: "erro", erro: e.message, etapa: "", pct: 0 }); }
 }
+// Publicar no GitHub pelo botão (01/12/2026): roda o publicar.js (o mesmo que o Claude usa: gera os modelos, confere
+// nomes/marcas/e-mails, traz o que só outro PC mudou, para em conflito, commit e push). Só num PC ligado (pasta com .git);
+// "Ligar ao GitHub" roda o --ligar. Execução: o node deste processo e, dentro do publicar.js, o git (nenhum da lista proibida).
+const pub = { estado: "parado", saida: "", erro: null, em: 0 };
+const ligadoGit = () => fs.existsSync(path.join(APP, ".git"));
+const gitStatus = () => new Promise((ok) => execFile("git", ["status", "--porcelain"], { cwd: APP, windowsHide: true, timeout: 20000 }, (e, out) => ok(e ? null : String(out || "").split("\n").filter(Boolean).length)));
+// sugestão de mensagem: as anotações das mexidas feitas aqui desde o último envio/atualização
+function mensagemSugerida() {
+  const desde = Date.parse(versaoLocal()?.em || 0) || 0;
+  const notas = lerNotas().filter((n) => Date.parse(n.em) > desde).reverse();
+  if (!notas.length) return "";
+  return notas.length === 1 ? [notas[0].texto, "", ...notas[0].itens.map((i) => "- " + i)].join("\n").trim() : ["Mudanças de " + new Date().toLocaleDateString("pt-BR"), "", ...notas.map((n) => "- " + n.texto)].join("\n");
+}
+function rodarPublicar(args) {
+  Object.assign(pub, { estado: "rodando", saida: "", erro: null, em: Date.now() });
+  const p = spawn(process.execPath, [path.join(APP, "publicar.js"), ...args], { cwd: APP, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  const junta = (d) => { pub.saida = (pub.saida + d).slice(-6000); };
+  p.stdout.on("data", junta); p.stderr.on("data", junta);
+  const limite = setTimeout(() => { try { p.kill(); } catch {} }, 10 * 60000);
+  p.on("error", (e) => { clearTimeout(limite); Object.assign(pub, { estado: "erro", erro: e.message }); });
+  p.on("close", (c) => {
+    clearTimeout(limite);
+    const trouxe = /Trazidos do GitHub/.test(pub.saida);
+    Object.assign(pub, { estado: c === 0 ? (trouxe ? "reiniciando" : "pronto") : "erro", erro: c === 0 ? null : (pub.saida.match(/✖[\s\S]*/) || [pub.saida.trim() || "falhou (código " + c + ")"])[0].replace(/^✖\s*/, "").trim() });
+    atu.verif = null;
+    if (c === 0 && trouxe) setTimeout(reiniciarServidor, 1500); // vieram arquivos de outro PC: carrega o programa novo
+  });
+}
 // só as ferramentas que faltam (programa já na versão mais nova), pelo manifesto daqui
 async function baixarSoFerramentas() {
   try {
@@ -3660,9 +3688,11 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "github") {
         if (req.method === "GET") {
           if (u.searchParams.get("estado") === "1") return send(res, 200, estadoAtu());
-          const ferramentas = estadoFerramentas();
-          try { return send(res, 200, { ...(await verificarAtualizacao(u.searchParams.get("forcar") === "1")), ferramentas, ...estadoAtu() }); }
-          catch (e) { return send(res, 200, { erroVerif: e.message, repo: repoAtual(), local: versaoLocal(), ferramentas, ...estadoAtu() }); }
+          if (u.searchParams.get("pub") === "1") return send(res, 200, { ...pub });
+          const ferramentas = estadoFerramentas(), git = ligadoGit();
+          const publicar = { ligado: git, mudancas: git ? await gitStatus() : null, sugestao: git ? mensagemSugerida() : "", ...pub };
+          try { return send(res, 200, { ...(await verificarAtualizacao(u.searchParams.get("forcar") === "1")), ferramentas, publicar, ...estadoAtu() }); }
+          catch (e) { return send(res, 200, { erroVerif: e.message, repo: repoAtual(), local: versaoLocal(), ferramentas, publicar, ...estadoAtu() }); }
         }
         if (req.method === "POST") {
           const b = await readBody(req).catch(() => ({})) || {};
@@ -3671,7 +3701,20 @@ const server = http.createServer(async (req, res) => {
             if (!r) return send(res, 400, { erro: "link do GitHub inválido (ex.: https://github.com/dono/editclau)" });
             CONFIG.repositorio = r; salvarConfig(); atu.verif = null; return send(res, 200, { ok: true, repo: r });
           }
+          if (b.publicar || b.ligar) {
+            if (pub.estado === "rodando") return send(res, 409, { erro: "já está publicando" });
+            if (atu.estado === "rodando") return send(res, 409, { erro: "espere a atualização terminar" });
+            if (b.ligar) { if (!repoAtual()) return send(res, 400, { erro: "falta o link do GitHub" }); rodarPublicar(["--ligar", repoAtual()]); }
+            else {
+              if (!ligadoGit()) return send(res, 400, { erro: "este PC ainda não está ligado ao GitHub" });
+              const msg = String(b.mensagem || "").trim().slice(0, 4000);
+              if (!msg) return send(res, 400, { erro: "escreva o que mudou" });
+              rodarPublicar([msg]);
+            }
+            return send(res, 200, { ok: true });
+          }
           if (atu.estado === "rodando") return send(res, 409, { erro: "já está atualizando" });
+          if (pub.estado === "rodando") return send(res, 409, { erro: "espere a publicação terminar" });
           Object.assign(atu, { estado: "rodando", erro: null, resultado: null, etapa: "Começando", pct: 1 });
           if (b.soFerramentas) baixarSoFerramentas(); else atualizarDoGithub(!!b.confirmar);
           return send(res, 200, { ok: true });
