@@ -8206,8 +8206,7 @@ function configModal(done) {
         ${r.estado === "confirmar" ? `<button type="button" class="btn primary" data-gh-ir="1">${ic("importar")}<span>Atualizar mesmo assim</span></button>`
           : novo ? `<button type="button" class="btn primary" data-gh-ir>${ic("importar")}<span>Atualizar agora${faltam.length ? ` (+ ${faltam.length} ferramenta${faltam.length > 1 ? "s" : ""})` : ""}</span></button>`
           : faltam.length ? `<button type="button" class="btn primary" data-gh-ferr>${ic("importar")}<span>Baixar o que falta (~${mbFaltam} MB)</span></button>` : ""}
-        <button type="button" class="btn ghost" data-gh-conferir title="Confere de novo no GitHub">Conferir de novo</button>
-        <button type="button" class="btn ghost" data-gh-link title="Trocar o link do repositório (${esc(r.repo || "")})">Trocar link</button></div>
+        <button type="button" class="btn ghost" data-gh-conferir title="Confere de novo no GitHub">Conferir de novo</button></div>
       <p class="hint" style="margin:6px 0 0">Traz o programa, as regras gerais e as ferramentas que faltam (portáteis, sem administrador). Projetos, pastas e o seu perfil (gosto, banco visual, marcas) não mudam.</p>
       ${htmlPublicar(r.publicar, r)}`;
     const ta = $("#cfg-pub-msg", m); if (ta && !ta.value && r.publicar?.sugestao) ta.value = r.publicar.sugestao;
@@ -8244,7 +8243,6 @@ function configModal(done) {
   gh.onclick = async (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-gh-conferir")) { gh.textContent = "Conferindo…"; return carregarGh(true); }
-    if (b.hasAttribute("data-gh-link")) return pintarGh({ semRepo: true });
     if (b.hasAttribute("data-gh-pub") || b.hasAttribute("data-gh-ligar")) {
       const corpo = b.hasAttribute("data-gh-ligar") ? { ligar: true } : { publicar: true, mensagem: $("#cfg-pub-msg", m)?.value || "" };
       if (corpo.publicar && !corpo.mensagem.trim()) { toast("Escreva o que mudou"); $("#cfg-pub-msg", m)?.focus(); return; }
