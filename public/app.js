@@ -8088,6 +8088,8 @@ function configModal(done) {
       <div data-motor-cfg>${htmlMotorCfg()}</div></div>
     ${modoJanela() === "sem-barra" ? "" : `<div class="box cfg-box"><h3>Aplicativo</h3>
       <div data-app-estado></div></div>`}
+    <div class="box cfg-box"><h3>Atualizar aplicativo</h3>
+      <div id="cfg-gh" class="hint" style="margin:0">Conferindo a versão no GitHub…</div></div>
     <div class="box cfg-box"><h3>Exportar daqui</h3>
       <div class="cfg-exp">
         <div><b>Meu perfil completo</b><span title="O programa e tudo o que é seu: regras, skill pessoal (gosto e lições), banco visual, marcas, receitas, extensões pessoais e a seção &quot;Editor deste PC&quot; (projetos ocultos nunca vão). Caminhos da pasta de usuário vão como ~.">Para os seus PCs. O programa e tudo o que o EditClau aprendeu com você. Sem as pastas deste PC, a não ser que marque abaixo.</span>
@@ -8165,6 +8167,52 @@ function configModal(done) {
   m.querySelector("#cfg-tema").onclick = (e) => { const b = e.target.closest("[data-tema]"); if (b) { aplicarTema({ tema: b.dataset.tema }); marcaTema(); } };
   { const cl = m.querySelector("#cfg-leve"); cl.checked = modoLeve(); cl.onchange = () => definirLeve(cl.checked); }
   marcaTema();
+  // atualizar pelo GitHub: confere a versão, mostra o que vem e aplica (o servidor reinicia sozinho se o programa mudar)
+  const gh = $("#cfg-gh", m);
+  const dataGh = (s) => (s ? fmtDate(Date.parse(s)) : "?");
+  const pintarGh = (r) => {
+    if (!document.body.contains(gh)) return;
+    if (r.estado === "rodando") {
+      gh.innerHTML = `<div class="gh-barra"><i style="width:${Math.max(2, r.pct || 0)}%"></i></div><p class="hint" style="margin:6px 0 0">${esc(r.etapa || "Atualizando…")}</p>`;
+      return setTimeout(() => api("/api/config/github?estado=1").then(pintarGh).catch(() => setTimeout(() => pintarGh(r), 1500)), 700);
+    }
+    if (r.estado === "reiniciando") { gh.innerHTML = `<p class="hint" style="margin:0">Programa atualizado (${(r.resultado?.arquivos || []).length} arquivo(s)). Reiniciando o EditClau…</p>`; return esperarReinicio(); }
+    if (r.semRepo || r.repo === "") {
+      gh.innerHTML = `<p class="hint" style="margin:0 0 8px">Cole o link do GitHub de onde este EditClau se atualiza.</p>
+        <div class="dois" style="grid-template-columns:1fr auto"><input id="cfg-gh-url" placeholder="https://github.com/dono/editclau" /><button type="button" id="cfg-gh-salvar">Salvar</button></div>`;
+      $("#cfg-gh-salvar", m).onclick = async () => {
+        try { await api("/api/config/github", { method: "POST", body: { repositorio: $("#cfg-gh-url", m).value } }); carregarGh(true); } catch (e) { toast("Erro: " + e.message); }
+      };
+      return;
+    }
+    const local = r.local?.sha ? `Versão daqui: <b>${esc(dataGh(r.local.data))}</b>.` : "Versão daqui: ainda não atualizada pelo GitHub.";
+    let corpo = "";
+    if (r.estado === "erro") corpo = `<p class="cfg-alerta">✖ A atualização parou: ${esc(r.erro)}. Nada mudou no programa daqui.</p>`;
+    else if (r.estado === "pronto") corpo = `<p class="hint" style="margin:0 0 6px">✔ Atualizado. ${r.resultado?.regras && r.resultado.regras !== "igual" ? "As regras do Claude também foram atualizadas." : ""}</p>`;
+    else if (r.estado === "confirmar") corpo = `<p class="cfg-alerta">⚠ Este PC tem mudanças no programa mais novas que a versão do GitHub (${(r.resultado?.mudam || []).length} arquivo(s)). Atualizar troca esses arquivos pelos do GitHub (os daqui ficam numa cópia de segurança).</p>`;
+    if (r.erroVerif) corpo += `<p class="cfg-alerta">Não deu para conferir o GitHub: ${esc(r.erroVerif)}.</p>`;
+    const novo = !r.erroVerif && !r.atual;
+    gh.innerHTML = `<p class="hint" style="margin:0 0 6px">${local} ${r.erroVerif ? "" : r.atual ? "Está na versão mais nova." : `Versão no GitHub: <b>${esc(dataGh(r.data))}</b>${r.mensagem ? ` (${esc(r.mensagem)})` : ""}.`}</p>
+      ${novo && (r.novidades || []).length ? `<details class="sw-det" open><summary>O que muda (${r.novidades.length})</summary><ul>${r.novidades.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
+      ${corpo}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        ${r.estado === "confirmar" ? `<button type="button" class="btn primary" data-gh-ir="1">${ic("importar")}<span>Atualizar mesmo assim</span></button>`
+          : novo ? `<button type="button" class="btn primary" data-gh-ir>${ic("importar")}<span>Atualizar agora</span></button>` : ""}
+        <button type="button" class="btn ghost" data-gh-conferir title="Confere de novo no GitHub">Conferir de novo</button>
+        <button type="button" class="btn ghost" data-gh-link title="Trocar o link do repositório (${esc(r.repo || "")})">Trocar link</button></div>
+      <p class="hint" style="margin:6px 0 0">Traz só o programa e as regras gerais. Projetos, pastas e o seu perfil (gosto, banco visual, marcas) não mudam.</p>`;
+  };
+  const carregarGh = (forcar) => api("/api/config/github" + (forcar ? "?forcar=1" : "")).then(pintarGh).catch((e) => { gh.textContent = "Erro: " + e.message; });
+  gh.onclick = async (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-gh-conferir")) { gh.textContent = "Conferindo…"; return carregarGh(true); }
+    if (b.hasAttribute("data-gh-link")) return pintarGh({ semRepo: true });
+    if (b.hasAttribute("data-gh-ir")) {
+      try { await api("/api/config/github", { method: "POST", body: { confirmar: b.dataset.ghIr === "1" } }); mudou = true; pintarGh({ estado: "rodando", etapa: "Começando", pct: 1 }); }
+      catch (er) { toast("Erro: " + er.message); }
+    }
+  };
+  carregarGh();
   // editor deste PC
   setTimeout(pintarApp, 0);
   ligarMotorCfg(m.querySelector("[data-motor-cfg]")); carregarMotor();

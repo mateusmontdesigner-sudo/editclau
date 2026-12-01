@@ -637,8 +637,9 @@ function somarLicoes(vindo, aqui) {
 // mesmo botão, sem gerar kit. Vão os arquivos da pasta do EditClau como estão (sem trocar caminhos), menos os
 // que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
 // servidor se reinicia sozinho (node abre uma cópia nova de si: nada de cmd/wscript/PowerShell, ver antivírus).
-const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json"]);
-const arquivosDoPrograma = () => listarArquivos(APP).filter((rel) => !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|node_modules|pessoal)\//i.test(rel) &&!/(^|\/)\./.test(rel));
+const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json"]);
+const ehDoPrograma = (rel) => !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|node_modules|pessoal)\//i.test(rel) && !/(^|\/)\./.test(rel);
+const arquivosDoPrograma = () => listarArquivos(APP).filter(ehDoPrograma);
 // trava de segurança: código que abre PowerShell & cia. derruba o servidor nos PCs com antivírus corporativo
 const PROIBIDO = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`](?:powershell|pwsh|rundll32|mshta|cscript|regsvr32|reg|certutil|bitsadmin)(?:\.exe)?["'`]/i;
 // Arquivos do perfil que moram na pasta do EditClau mas são do editor (nunca vão no GitHub nem no programa limpo):
@@ -699,6 +700,70 @@ function reiniciarServidor() {
   spawn(process.execPath, [path.join(APP, "server.js")], { cwd: APP, detached: true, windowsHide: true, stdio: ["ignore", saida, saida] }).unref();
   console.log("EditClau: reiniciando para carregar o programa importado");
   setTimeout(() => process.exit(0), 300);
+}
+
+// ---------------------------------------------------------------- atualizar pelo GitHub (30/11/2026)
+// O programa padrão mora num repositório público (CONFIG.repositorio, "dono/nome"; quem instala pelo GitHub já grava).
+// Atualizar = baixar o zip do commit mais novo (github.js) e aplicar como um "programa limpo" importado: mesma regra do
+// Importar (LOCAIS e pessoal/ nunca mudam, cópia do que muda em backups/app-<data>, trava do antivírus, reinício).
+// As seções "EditClau: …" do CLAUDE.md vêm em modelos/claude-equipe.md. A versão aplicada fica em editclau-versao.json.
+const github = require("./github");
+const VERSAO_FILE = path.join(APP, "editclau-versao.json");
+const versaoLocal = () => readJson(VERSAO_FILE, null);
+const repoAtual = () => github.repoDe(CONFIG.repositorio || "") || "";
+const REGRAS_GITHUB = path.join("modelos", "claude-equipe.md");
+const atu = { estado: "parado", etapa: "", pct: 0, erro: null, resultado: null, verif: null, verifEm: 0 };
+const estadoAtu = () => ({ estado: atu.estado, etapa: atu.etapa, pct: atu.pct, erro: atu.erro, resultado: atu.resultado });
+async function verificarAtualizacao(forcar) {
+  const repo = repoAtual(); if (!repo) return { semRepo: true, local: versaoLocal() };
+  if (!forcar && atu.verif && atu.verif.repo === repo && Date.now() - atu.verifEm < 5 * 60000) return atu.verif;
+  const v = versaoLocal(), r = await github.verificar(repo, v?.repo === repo ? v.sha : null);
+  r.local = v; atu.verif = r; atu.verifEm = Date.now(); return r;
+}
+// banco visual de um editor novo: sem banco neste PC, nasce do modelo vazio (como usar, scripts; nenhuma ficha nem marca)
+const MODELO_BANCO = path.join(APP, "modelos", "banco-visual");
+function garantirBancoBase() {
+  const b = pastaBanco();
+  if (fs.existsSync(path.join(b, "SKILL.md")) || !fs.existsSync(path.join(MODELO_BANCO, "SKILL.md"))) return false;
+  fs.cpSync(MODELO_BANCO, b, { recursive: true, force: false }); return true;
+}
+try { garantirBancoBase(); } catch {}
+const npmInstalar = () => new Promise((ok) => {
+  const p = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm install --no-audit --no-fund"], { cwd: APP, windowsHide: true, stdio: "ignore" });
+  p.on("close", (c) => ok(c === 0)); p.on("error", () => ok(false));
+});
+async function atualizarDoGithub(confirmar) {
+  const passo = (etapa, pct) => Object.assign(atu, { etapa, pct });
+  const mb = (n) => (n / 1048576).toFixed(1);
+  try {
+    if (Object.values(jobs).some((j) => j.state === "rodando")) throw new Error("tem um render ou exportação rodando; atualize quando terminar");
+    passo("Conferindo a versão no GitHub", 2);
+    const v = await verificarAtualizacao(true);
+    if (v.semRepo) throw new Error("falta o link do repositório do GitHub");
+    const tmp = path.join(os.tmpdir(), "editclau-atualizar");
+    const raiz = await github.baixar(v.repo, v.sha, tmp, (fase, a, b) => {
+      if (fase === "baixar") passo(`Baixando (${mb(a)}${b ? " de " + mb(b) : ""} MB)`, 5 + (b ? Math.round((55 * a) / b) : 20));
+      else passo("Abrindo o pacote", 60 + Math.round(20 * (a.total ? a.feito / a.total : 0)));
+    });
+    passo("Comparando com o programa daqui", 82);
+    const arquivos = {};
+    for (const rel of listarArquivos(raiz)) if (ehDoPrograma(rel)) arquivos[rel] = fs.readFileSync(path.join(raiz, rel)).toString("base64");
+    const codigo = { alteradoEm: v.data, arquivos }, cmp = compararCodigo(codigo);
+    if (cmp.bloqueado) throw new Error(`a versão do GitHub tem um comando que o antivírus barra (${cmp.bloqueado}); nada foi aplicado`);
+    // programa daqui com mudanças mais novas que a versão do GitHub (PC onde se programa): só com confirmação
+    if (cmp.maisNovoAqui && !confirmar) return Object.assign(atu, { estado: "confirmar", etapa: "", pct: 0, resultado: { mudam: cmp.mudam, novos: cmp.novos } });
+    const fr = path.join(raiz, REGRAS_GITHUB), regras = fs.existsSync(fr) ? fs.readFileSync(fr, "utf8") : null;
+    passo("Aplicando", 88);
+    const d = { tipo: "editclau-config", versao: 3, escopo: "equipe", exportadoEm: v.data, origem: { computador: "GitHub", usuario: v.repo }, codigo, ...(regras ? { claude: { regras, banco: {}, skills: {} } } : {}) };
+    const r = importarConfig(d, true, "mesclar", !!regras, true);
+    try { garantirBancoBase(); } catch {}
+    if ((r.programa?.arquivos || []).includes("package.json") || !fs.existsSync(path.join(APP, "node_modules"))) { passo("Instalando os pacotes do programa", 94); await npmInstalar(); }
+    fs.writeFileSync(VERSAO_FILE, JSON.stringify({ repo: v.repo, sha: v.sha, data: v.data, mensagem: v.mensagem, em: new Date().toISOString() }, null, 2));
+    atu.verif = null;
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+    Object.assign(atu, { estado: r.reiniciar ? "reiniciando" : "pronto", etapa: "", pct: 100, resultado: { arquivos: r.programa?.arquivos || [], backup: r.programa?.backup || null, regras: regras ? r.claude?.claudeMd || null : null } });
+    if (r.reiniciar) setTimeout(reiniciarServidor, 1500);
+  } catch (e) { Object.assign(atu, { estado: "erro", erro: e.message, etapa: "", pct: 0 }); }
 }
 
 function tamanhoDir(dir) {
@@ -1405,10 +1470,10 @@ function aplicarClaude(cl, modo, carimbo, levarPessoal) {
   const banco = pastaBanco(), bak = path.join(APP, "backups", "claude-" + carimbo);
   fs.mkdirSync(bak, { recursive: true });
   if (fs.existsSync(CLAUDE_MD)) fs.copyFileSync(CLAUDE_MD, path.join(bak, "CLAUDE.md"));
-  if (fs.existsSync(banco)) fs.cpSync(banco, path.join(bak, "banco-visual"), { recursive: true });
+  const vindos = levarPessoal ? cl.banco || {} : {}; // o banco visual é do perfil: só entra no perfil do mesmo editor
+  if (fs.existsSync(banco) && Object.keys(vindos).length) fs.cpSync(banco, path.join(bak, "banco-visual"), { recursive: true });
   const regras = regrasDoArquivo(cl);
   if (regras != null) { fs.mkdirSync(path.dirname(CLAUDE_MD), { recursive: true }); fs.writeFileSync(CLAUDE_MD, montarClaudeMd(regras, levarPessoal), "utf8"); }
-  const vindos = levarPessoal ? cl.banco || {} : {}; // o banco visual é do perfil: só entra no perfil do mesmo editor
   if (Object.keys(vindos).length) {
     if (modo === "substituir") { try { for (const rel of listarArquivos(banco)) if (!(rel in vindos)) fs.rmSync(path.join(banco, rel)); } catch {} }
     for (const [rel, b64] of Object.entries(vindos)) {
@@ -3537,6 +3602,27 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, motorMod().definir(b || {})); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
       }
       if (seg[2] === "atualizacoes" && req.method === "GET") return send(res, 200, atualizacoes());
+      // atualizar pelo GitHub: GET confere a versão (?estado=1 só o andamento; ?forcar=1 sem cache); POST {repositorio} grava o
+      // link, POST {} (ou {confirmar: true}) baixa e aplica em segundo plano
+      if (seg[2] === "github") {
+        if (req.method === "GET") {
+          if (u.searchParams.get("estado") === "1") return send(res, 200, estadoAtu());
+          try { return send(res, 200, { ...(await verificarAtualizacao(u.searchParams.get("forcar") === "1")), ...estadoAtu() }); }
+          catch (e) { return send(res, 200, { erroVerif: e.message, repo: repoAtual(), local: versaoLocal(), ...estadoAtu() }); }
+        }
+        if (req.method === "POST") {
+          const b = await readBody(req).catch(() => ({})) || {};
+          if (b.repositorio !== undefined) {
+            const r = github.repoDe(b.repositorio);
+            if (!r) return send(res, 400, { erro: "link do GitHub inválido (ex.: https://github.com/dono/editclau)" });
+            CONFIG.repositorio = r; salvarConfig(); atu.verif = null; return send(res, 200, { ok: true, repo: r });
+          }
+          if (atu.estado === "rodando") return send(res, 409, { erro: "já está atualizando" });
+          Object.assign(atu, { estado: "rodando", erro: null, resultado: null, etapa: "Começando", pct: 1 });
+          atualizarDoGithub(!!b.confirmar);
+          return send(res, 200, { ok: true });
+        }
+      }
       if (seg[2] === "cache" && req.method === "GET") return send(res, 200, infoCache());
       if (seg[2] === "cache" && req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, limparCache(b?.itens)); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
       if (seg[2] === "mod") { // mod do Claude (barra de sessão): GET = situação neste PC, POST = instalar

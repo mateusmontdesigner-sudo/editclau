@@ -27,9 +27,10 @@ Servidor Node.js local (porta 4000) + SPA em `public/` para revisar vídeos fram
 | `limpeza.js` | Gravação limpa: acusa grão, vinheta, véu, blend, HUD, `data-color-grading` e shaders por cima da filmagem fora do trecho do efeito (análise do código, sem render; sai 1 se houver problema; `--json`) |
 | `instalador/` | Kit de instalação: `Instalar EditClau.cmd` (Node/FFmpeg pelo winget, cópia, npm, atalhos), `instalar.js`, `atalhos.vbs`; o .zip sai em Configuração → Gerar instalador e a abertura segue no assistente `public/bemvindo.js` (`#/bem-vindo`) |
 | `qualidade.js` | Qualidade medida (`editor-base/qualidade.md`): tempo/linhas/caracteres por segundo dos blocos de texto, margens e áreas seguras com a composição rodando (sem render), contraste e texto vazando pelo `hyperframes check`, áudio da prévia, tela preta e imagem parada na prévia e gravação limpa (`--rapido` pula o contraste; `--json`; sai 1 se houver erro). |
+| `github.js` / `publicar.js` | Atualizar pelo GitHub (baixa o zip do commit mais novo; o servidor aplica em *Configuração → Atualizar aplicativo*) e publicar o programa limpo no GitHub (`node publicar.js "o que mudou"`, confere nomes, marcas e e-mails antes do push) |
 | `audiocheck.js` | Mede áudio da prévia (LUFS, pico, silêncios) → `renders/editclau/audio.json` |
 | `faixas.js` / `faixas-core.js` | Lê o HTML do projeto e mapeia faixas para a timeline |
-| `editclau.config.json` | Configuração local: `roots` (pastas monitoradas), `port`, `editor`, `banco`, `avulsos` |
+| `editclau.config.json` | Configuração local: `roots` (pastas monitoradas), `port`, `editor`, `banco`, `avulsos`, `repositorio` (GitHub de onde se atualiza) |
 | `pessoal/` | Extensões pessoais do editor deste PC (ex.: avisar um app dele quando um render começa/termina); carregadas pelo `server.js` ao ligar. Fora do GitHub; vão só no "Meu perfil" |
 | `receitas.json` | Receitas de montagem pré-definidas |
 
