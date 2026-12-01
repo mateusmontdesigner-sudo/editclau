@@ -1,0 +1,30 @@
+# Arquivos de cada PC (mesma regra do LOCAIS do server.js: não viajam no pacote)
+editclau.config.json
+banco-audio.json
+banco-encerramentos.json
+banco-marcas.json
+receitas.json
+editclau.log
+editclau-erros.log
+editclau-vigia.log
+atualizacoes.json
+atualizacoes-locais.json
+package-lock.json
+# cópias, backups e dependências
+*.bak
+*.bak-*
+*.bak*
+backups/
+node_modules/
+# pastas e arquivos ocultos (dados locais do Claude, OpenCode etc.)
+.*
+!.gitignore
+!.gitattributes
+# rascunhos internos e utilitário deste PC (também fora do pacote do programa)
+base-proposta/
+Modo Foco.bat
+# extensões pessoais do editor (vão só no "Meu perfil")
+pessoal/
+!.claude/
+.claude/*
+!.claude/CLAUDE.md

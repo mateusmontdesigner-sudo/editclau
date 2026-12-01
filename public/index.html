@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EditClau</title>
+  <!-- tema escolhido em Configuração → Aparência, aplicado antes de pintar a página -->
+  <!-- modo leve (20/11/2026): sem fundo animado, sem desfoque e sem brilho pulsando; liga sozinho em PC de até 8 GB e 8 núcleos -->
+  <script>try { const l = localStorage.getItem("editclau.leve"), auto = (navigator.deviceMemory || 8) <= 8 && (navigator.hardwareConcurrency || 8) <= 8; const on = l === "on" || (l == null && auto); if (on) document.documentElement.classList.add("leve"); document.cookie = "ec_leve=" + (on ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch {}</script>
+  <script>try { const t = JSON.parse(localStorage.getItem("editclau.tema") || "{}"); document.documentElement.dataset.tema = t.tema || "original"; } catch { document.documentElement.dataset.tema = "original"; }</script>
+  <link rel="icon" type="image/png" sizes="128x128" href="/static/favicon.png?v=3" />
+  <link rel="apple-touch-icon" href="/static/favicon-256.png?v=3" />
+  <meta name="theme-color" content="#03050f" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/app.css?v=184" />
+  <link rel="stylesheet" href="/static/edicao.css?v=14" />
+  <script src="/static/icons.js?v=13"></script>
+  <script src="/static/aplicativo.js?v=6"></script>
+</head>
+<body>
+  <!-- aplicativo sem a barra do navegador: faixa invisível (com o fundo do programa) para arrastar a janela; só nesse modo -->
+  <div id="barra-janela" aria-hidden="true"></div>
+  <canvas id="fundo-onda" aria-hidden="true"></canvas>
+  <!-- Barra lateral recolhível: só aparece nas listagens (Home, Vídeo, Design) e nos bancos -->
+  <aside class="lateral" id="lateral">
+    <div class="lat-topo">
+      <a class="lat-marca" href="#/" title="EditClau"><img src="/static/logo-horizontal.png?v=4" alt="EditClau" /></a>
+      <a class="lat-icone" href="#/" title="EditClau"><img src="/static/favicon.png?v=3" alt="EditClau" /></a>
+    </div>
+    <nav>
+      <a href="#/" data-nav="home" data-ic="casa">Início</a>
+      <a href="#/videos" data-nav="hub" data-ic="filme">Vídeo</a>
+      <a href="#/design" data-nav="design" data-ic="no">Board de Nós</a>
+      <span class="lat-sep"></span>
+      <a href="#/banco" data-nav="banco" data-ic="banco">Banco visual</a>
+      <a href="#/audio" data-nav="audio" data-ic="audio">Áudio</a>
+      <a href="#/marcas" data-nav="marcas" data-ic="midia">Marcas</a>
+    </nav>
+    <!-- rodapé: tema, atualizações, ajuda e configuração -->
+    <div class="lat-rodape" id="lat-rodape">
+      <button type="button" class="lat-ic" id="lat-tema" data-ic="lua" title="Tema" aria-label="Tema"></button>
+      <button type="button" class="lat-ic" id="lat-atu" data-ic="sino" title="Atualizações" aria-label="Atualizações"></button>
+      <button type="button" class="lat-ic" id="lat-ajuda" data-nav="ajuda" data-ic="ajuda" title="Guia e ajuda" aria-label="Guia e ajuda"></button>
+      <button type="button" class="lat-ic" id="lat-config" data-ic="config" title="Configuração" aria-label="Configuração"></button>
+    </div>
+    <button class="lat-aba" id="lat-toggle" title="Recolher (Ctrl+B)" aria-label="Recolher barra"></button>
+  </aside>
+  <script>
+    document.querySelectorAll(".lateral [data-ic]").forEach((a) => a.insertAdjacentHTML("afterbegin", ic(a.dataset.ic)));
+    try { if (localStorage.getItem("editclau.lateral") === "fechada") document.body.classList.add("lat-fechada"); } catch {}
+  </script>
+  <main id="app"></main>
+  <div id="toast"></div>
+  <script src="/static/montagem.js?v=60"></script>
+  <script src="/static/edicao.js?v=21"></script>
+  <script src="/static/aovivo.js?v=5"></script>
+  <script src="/static/tutoriais.js?v=8"></script>
+  <script src="/static/ajuda.js?v=31"></script>
+  <script src="/static/bemvindo.js?v=12"></script>
+  <script src="/static/lote.js?v=6"></script>
+  <script src="/static/marcas-ui.js?v=2"></script>
+  <script src="/static/andamento.js?v=4"></script>
+  <script src="/static/app.js?v=229"></script>
+</body>
+</html>

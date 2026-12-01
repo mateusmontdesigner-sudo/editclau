@@ -1,0 +1,17 @@
+EditClau - instalador
+
+1. Descompacte este arquivo (botao direito > Extrair tudo).
+2. Abra a pasta extraida e de dois cliques em "Instalar EditClau.cmd".
+3. Ele usa o que o PC ja tem (inclusive Node e Python portateis). O que faltar entra pela
+   versao PORTATIL que vem na pasta "ferramentas" deste kit, em
+   %LOCALAPPDATA%\EditClau\ferramentas: sem instalar nada e sem administrador.
+   So se o kit nao trouxer a ferramenta ele tenta o winget (que pode pedir administrador).
+4. O EditClau abre no navegador com os passos de boas-vindas: siga clicando em Proximo.
+   Ja tem perfil em outro PC? Traga o arquivo de Configuracao > Meu perfil e escolha
+   "Ja tenho perfil em outro PC". O que faltar aparece com o botao "Resolver com o Claude".
+5. Se o app do Claude ja estava aberto, feche e abra de novo para ele achar as ferramentas.
+
+Se o antivirus barrar alguma coisa, a janela preta avisa qual; mostre a mensagem para a TI.
+
+Ja tem o EditClau neste computador? Rode o instalador do mesmo jeito: ele atualiza o programa
+e guarda os arquivos antigos em backups, sem mexer nos seus projetos, pastas e perfil.

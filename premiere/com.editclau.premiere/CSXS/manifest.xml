@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 1.2.0 (12/11/2026): o painel mostra o Banco de áudio para arrastar cada som até a timeline (banco.js).
+     EditClau no Premiere: recebe do Banco de áudio os sons para inserir na agulha da sequência aberta.
+     Duas extensões no mesmo pacote:
+       - conexao: invisível, liga sozinha quando o Premiere abre e faz a conexão em segundo plano (sem janela);
+       - painel: opcional (Janela → Extensões → EditClau), só para ver o status e os últimos sons inseridos.
+       Não abre mais sozinho (antes tinha StartOn e aparecia flutuando ao abrir o Premiere).
+     As duas buscam a mesma fila; o servidor entrega cada som uma vez só, então nunca insere duas vezes. -->
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.editclau.premiere" ExtensionBundleVersion="1.2.0" ExtensionBundleName="EditClau">
+  <ExtensionList>
+    <Extension Id="com.editclau.premiere.painel" Version="1.2.0" />
+    <Extension Id="com.editclau.premiere.conexao" Version="1.2.0" />
+  </ExtensionList>
+  <ExecutionEnvironment>
+    <HostList>
+      <Host Name="PPRO" Version="[15.0,99.9]" />
+    </HostList>
+    <LocaleList>
+      <Locale Code="All" />
+    </LocaleList>
+    <RequiredRuntimeList>
+      <RequiredRuntime Name="CSXS" Version="9.0" />
+    </RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList>
+    <Extension Id="com.editclau.premiere.painel">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./index.html</MainPath>
+          <ScriptPath>./host.jsx</ScriptPath>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>true</AutoVisible>
+        </Lifecycle>
+        <UI>
+          <Type>Panel</Type>
+          <Menu>EditClau</Menu>
+          <Geometry>
+            <Size><Height>520</Height><Width>340</Width></Size>
+            <MinSize><Height>80</Height><Width>180</Width></MinSize>
+          </Geometry>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+    <Extension Id="com.editclau.premiere.conexao">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./conexao.html</MainPath>
+          <ScriptPath>./host.jsx</ScriptPath>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>false</AutoVisible>
+          <StartOn>
+            <Event>com.adobe.csxs.events.ApplicationActivate</Event>
+            <Event>applicationActivate</Event>
+          </StartOn>
+        </Lifecycle>
+        <UI>
+          <Type>Custom</Type>
+          <Geometry>
+            <Size><Height>1</Height><Width>1</Width></Size>
+          </Geometry>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+  </DispatchInfoList>
+</ExtensionManifest>

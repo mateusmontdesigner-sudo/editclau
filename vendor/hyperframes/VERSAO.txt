@@ -1,0 +1,3 @@
+HyperFrames 0.8.206 (licença Apache-2.0, https://www.apache.org/licenses/LICENSE-2.0)
+Copiados de node_modules/hyperframes/dist: hyperframe.runtime.iife.js (runtime injetado na composição) e hyperframes-player.global.js (o <hyperframes-player>).
+Usados pela revisão ao vivo do EditClau (server.js: /hf/player.js e /aovivo/<id>/...). Para atualizar: copie os dois arquivos de uma versão nova e troque o número aqui.

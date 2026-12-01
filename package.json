@@ -1,0 +1,10 @@
+{
+  "name": "editclau",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor local do EditClau",
+  "main": "server.js",
+  "dependencies": {
+    "koffi": "^2.16.3"
+  }
+}

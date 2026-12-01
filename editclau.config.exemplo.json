@@ -1,0 +1,51 @@
+{
+  "port": 4000,
+  "roots": [
+    {
+      "label": "Projetos",
+      "path": "PASTA_DOS_PROJETOS"
+    }
+  ],
+  "audioRoots": [
+    {
+      "label": "Áudios",
+      "path": "PASTA_DOS_AUDIOS"
+    }
+  ],
+  "ignore": [
+    "node_modules",
+    "EXPORT",
+    "renders",
+    "assets",
+    "compositions",
+    "snaps",
+    "snaps-trecho",
+    "sfx",
+    "fonts",
+    "vendor",
+    "comp",
+    "public",
+    "public-trecho",
+    "beats",
+    "Motion Graphics Template Media",
+    "Stock and CC Libraries Downloads",
+    "Adobe Premiere Pro Auto-Save",
+    "Adobe Premiere Pro Audio Previews",
+    "Adobe Premiere Pro Video Previews",
+    "Adobe Premiere Pro Captured and Generated",
+    "Adobe Premiere Pro (Beta) Auto-Save",
+    "Adobe Premiere Pro (Beta) Audio Previews"
+  ],
+  "maxDepth": 9,
+  "names": {},
+  "banco": "PASTA_DO_USUARIO/.claude/skills/banco-visual",
+  "bancoMenuUrl": "",
+  "editor": {
+    "nome": "",
+    "skill": ""
+  },
+  "extraVideos": {},
+  "avulsos": [],
+  "ocultos": [],
+  "dispensadas": []
+}

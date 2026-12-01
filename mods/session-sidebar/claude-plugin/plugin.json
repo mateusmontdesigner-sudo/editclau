@@ -1,0 +1,14 @@
+{
+  "name": "session-sidebar",
+  "version": "0.1.0",
+  "description": "Barra lateral com o progresso das tarefas e o consumo da sessão em tempo real",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "medidasPc": {
+      "type": "boolean",
+      "title": "Medidas do PC",
+      "description": "Mostra CPU, RAM e disco na faixa (abre o PowerShell a cada 5 s)",
+      "default": false
+    }
+  }
+}

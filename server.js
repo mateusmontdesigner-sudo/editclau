@@ -1,0 +1,5056 @@
+// EditClau — hub local dos projetos HyperFrames, com revisão por frame. (O Remotion saiu do fluxo em 08/11/2026.)
+// Sem dependências: só Node. Uso: node server.js  (ou o atalho EditClau na área de trabalho)
+const http = require("http");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawn, execFile } = require("child_process");
+// Extensões pessoais: cada .js da pasta pessoal/ (só deste editor; fora do GitHub, vai no "Meu perfil") pode avisar
+// quando um trabalho começa ou termina, exportando inicio(id, tipo, pasta) e fim(id, tipo, pasta, estado, segundos).
+// Sem a pasta, nada acontece. Erro numa extensão nunca atrapalha o EditClau.
+const extensoesPessoais = []; try { for (const f of fs.readdirSync(path.join(__dirname, "pessoal"))) if (/\.js$/i.test(f)) try { extensoesPessoais.push(require(path.join(__dirname, "pessoal", f))); } catch {} } catch {}
+const avisarExtensoes = (ev, ...a) => { for (const x of extensoesPessoais) try { if (typeof x[ev] === "function") x[ev](...a); } catch {} };
+
+const APP = __dirname;
+const CONFIG = JSON.parse(fs.readFileSync(path.join(APP, "editclau.config.json"), "utf8"));
+// Log de erros não truncado (o editclau.log é zerado pelo EditClau.vbs em cada religação, então o motivo da queda
+// se perdia). Aqui ficam uncaughtException, unhandledRejection e marcos de ciclo de vida com data, hora e PID.
+const ERROS_LOG = path.join(APP, "editclau-erros.log");
+function logErro(tag, detalhes) {
+  try { fs.appendFileSync(ERROS_LOG, `[${new Date().toISOString()}] [pid ${process.pid}] ${tag}\n${detalhes}\n\n`, "utf8"); } catch {}
+}
+process.on("uncaughtException", (e) => { logErro("UNCAUGHT_EXCEPTION", (e && e.stack) || String(e)); });
+process.on("unhandledRejection", (r) => { logErro("UNHANDLED_REJECTION", (r && r.stack) || String(r)); });
+process.on("exit", (code) => { logErro("EXIT", "code=" + code); });
+for (const sg of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) { try { process.on(sg, () => { logErro("SINAL", sg + " recebido (jobs ativos: " + (typeof jobsAtivos === "number" ? jobsAtivos : "?") + ")"); process.exit(0); }); } catch {} }
+process.on("SIGTERM", () => { logErro("SIGTERM", "recebido"); });
+process.on("SIGINT", () => { logErro("SIGINT", "recebido"); });
+logErro("STARTED", "pid=" + process.pid + " node=" + process.version + " plat=" + process.platform);
+const PORT = CONFIG.port || 4000;
+const REVIEW_FILE = "REVISAO.json";
+// EditClau Design: projetos de arte (carrosséis, capas, posts). Pasta com BOARD.json = node-based editor.
+// Raízes separadas das de vídeo (CONFIG.rootsDesign); detecção pela presença do BOARD.json.
+const BOARD_FILE = "BOARD.json";
+// Vai dentro do "pedido" no BOARD.json: o Claude lê isso e sabe o que fazer mesmo sem a skill carregada.
+const DESIGN_INSTRUCOES = "Pedido de arte feito no EditClau Design. Se o pedido tem 'marca', é a identidade da empresa deste board (cores, fontes, logos e ícones, com caminhos reais): siga-a em vez de inventar. Leia a skill editor-base (o ofício de edição e design da equipe: comece por layout.md e qualidade.md), a skill banco-visual (identidade e acabamento da equipe) e a skill pessoal do editor deste PC (ver CLAUDE.md, \"Editor deste PC\"). " +
+  "Trabalhe SÓ no nó pedido ('no'): os outros nós do board não entram. As entradas ligadas a ele estão em 'referencias' (imagens, caminhos relativos à pasta do projeto) e 'textos' (HTML dos nós de texto ligados; leia como conteúdo, não como marcação). " +
+  "Referência com 'rabiscada' preenchida: abra esse arquivo também — é a mesma imagem com a marcação do editor por cima (traço vermelho/amarelo/ciano) apontando o que mudar. O rabisco é recado, NUNCA faz parte da arte. " +
+  "'ajustes' (quando houver): o editor rabiscou a imagem atual do slot 'slot' deste nó ('atual'); abra 'rabiscada' para ver o que mudar ali e ajuste esse slot no mesmo arte.svg (os slots sem ajuste ficam como estão, salvo o que os textos pedirem). Ao entregar a imagem nova, o EditClau apaga o rabisco do slot sozinho. " +
+  "Referência com 'gerada: true' é uma imagem que você mesmo fez antes neste board: use como base para manter coerência (mesma identidade, mesma família tipográfica), aplicando o que os textos pedirem. " +
+  "Como entregar: siga o arquivo regras/design.md do EditClau (" + path.join(__dirname, "regras", "design.md").replace(/\\/g, "/") + "). Resumo: a arte é feita em código, num SVG só ('slidesEm'/arte.svg, partindo de design/modelo-carrossel.svg), com os slides lado a lado num canvas contínuo (formas que cruzam a divisa continuam no slide seguinte), e renderizada pelo motor do EditClau: " +
+  "node \"" + path.join(__dirname, "design", "arte.js").replace(/\\/g, "/") + "\" <arte.svg> --saida <saidaEm> --slides <quantidade> --largura <largura> --altura <altura> --ext <extensao> --completo. NÃO use Figma nem HyperFrames neste fluxo. " +
+  "Saem 1.<ext>, 2.<ext>, … na ordem dos slots; abra e confira cada imagem (e o completo.png) antes de entregar. Para ajustes depois, edite o mesmo arte.svg e renderize de novo. " +
+  "Gere exatamente 'quantidade' imagens. Quando terminar todas, troque 'pedido.status' para \"pronto\" no BOARD.json (o EditClau está observando a pasta e preenche os slots sozinho). " +
+  "Se precisar de foto fotorrealista que não está nas referências, use o plugin de geração de imagem que o editor tiver instalado e salve em assets/ antes de compor. Não invente logotipo nem marca: use os arquivos da marca (paths originais do SVG); se faltar, avise o editor.";
+// Vai dentro do "pedidoIA" (nós Personagem e Imagem IA): o Claude lê isto e sabe o que fazer mesmo sem a skill carregada.
+const IA_INSTRUCOES = "Pedido de imagens por IA feito no EditClau Design (nó Personagem ou Imagem IA). Se o pedido tem 'marca', use as cores e o estilo da identidade dela e os logos como referência quando a imagem levar a marca. As imagens saem pelo conector do Magnific (ferramentas mcp__magnific__*, pela conta do editor); NÃO use o motor de SVG (design/arte.js) neste fluxo. " +
+  "Siga o arquivo regras/ia.md do EditClau (" + path.join(__dirname, "regras", "ia.md").replace(/\\/g, "/") + "). Resumo: (1) chame simulate_cost antes e diga ao editor, no chat, quantas imagens e quantos créditos; se 'perguntarCusto' for true, espere o \"sim\" antes de gerar. " +
+  "(2) Gere numa chamada só (count = 'quantidade', aspectRatio = 'proporcao', modelo = 'modelo' ('auto' = você escolhe) e resolução/qualidade conforme 'qualidade' (rascunho, padrao ou alta), como em regras/ia.md), com o prompt do editor ('prompt' + 'textos') sem inventar estilo e com as 'referencias' enviadas ao Magnific (a que tem 'personagem: true' é o personagem a manter). " +
+  "(3) Baixe as imagens para 'saidaEm', acrescente cada uma ao fim de 'resultados' do nó 'no' no BOARD.json (rel, nome, w, h, seed, modelo, prompt, creationId, custo, lote, em) e ao assets/ia/LOG.json, sem mexer em 'escolhida' nem em outros nós. " +
+  "(4) Por último troque 'pedidoIA.status' para \"pronto\" (ou \"erro\" com 'pedidoIA.erro'): o EditClau observa o BOARD.json e mostra as variações no nó sozinho.";
+// Caminha o grafo para trás a partir de um nó, juntando as entradas ligadas: imagens (referência, escolhida de um
+// nó de Personagem/Imagem IA/Vídeo IA, ou saída) e textos. Usada pelos pedidos de IA (imagem e vídeo).
+function coletarEntradas(board, alvoId) {
+  const vistos = new Set(), refs = [], textos = [];
+  const visitar = (id, prof) => {
+    if (prof > 8) return;
+    for (const l of board.ligacoes || []) {
+      if (String(l.para).split("#")[0] !== id) continue;
+      const origem = String(l.de), oid = origem.split("#")[0];
+      if (vistos.has(oid)) continue;
+      vistos.add(oid);
+      const no = (board.nos || []).find((n) => n.id === oid);
+      if (!no) continue;
+      if (no.tipo === "referencia" && no.arquivo) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.arquivo.rel, rabiscada: no.marcacao || null });
+      else if (no.tipo === "refvideo" && no.arquivo) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.arquivo.rel, video: true, duracao: no.arquivo.duracao || null, w: no.arquivo.w || null, h: no.arquivo.h || null });
+      else if (no.tipo === "texto") textos.push({ no: no.id, titulo: no.titulo, html: no.html || "" });
+      else if ((no.tipo === "ia" || no.tipo === "personagem") && no.escolhida) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.escolhida, gerada: true, personagem: no.tipo === "personagem" });
+      else if (no.tipo === "video" && no.escolhida) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.escolhida, gerada: true, video: true });
+      else if (no.tipo === "saidaUnica" && no.arquivo) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.arquivo, gerada: true });
+      visitar(oid, prof + 1);
+    }
+  };
+  visitar(alvoId, 0);
+  return { refs, textos };
+}
+// monta o pedido de IA de um nó (Personagem ou Imagem IA): entradas ligadas (imagens e textos), ajustes e instruções. Devolve { erro } ou { pedidoIA }
+// referência do editor (não gerada) cujo arquivo sumiu: o pedido não sai até vincular de novo
+function refsFaltando(dir, refs) {
+  const f = refs.filter((r) => !r.gerada && r.arquivo && !fs.existsSync(path.resolve(dir, r.arquivo)));
+  return f.length ? { erro: `falta o arquivo de ${f.map((r) => `"${r.titulo || r.no}"`).join(", ")}: vincule de novo no board` } : null;
+}
+// Marcas (13/11/2026): se o board tem uma marca (board.marca = id do kit), o pedido ao Claude leva a identidade dela: cores, fontes, logos e ícones
+const marcasMod = () => (global.__marcas ||= require("./marcas")({ APP, readJson, send, readBody, streamFile, listarEncerramentos, lerEnc, gravarEnc, encReset, mesmo }));
+function marcaParaPedido(board) {
+  if (!board || !board.marca) return undefined;
+  try {
+    const m = marcasMod().ler().marcas.find((x) => x.id === board.marca); if (!m) return undefined;
+    const arq = (sec) => (m.itens || []).filter((i) => i.secao === sec && fs.existsSync(i.caminho)).map((i) => ({ nome: i.nome, arquivo: i.caminho }));
+    return { nome: m.nome, cores: (m.cores || []).map((c) => ({ hex: c.hex, nome: c.nome || undefined, uso: c.uso || undefined })), fontes: (m.fontes || []).map((f) => ({ familia: f.familia, peso: f.peso || undefined, uso: f.uso || undefined, arquivo: f.caminho && fs.existsSync(f.caminho) ? f.caminho : undefined })), logos: arq("logos"), icones: arq("icones"), outros: arq("outros"),
+      instrucao: "Marca do projeto: use SÓ estas cores (hex), estas fontes e estes logos/ícones (caminhos reais, abra os arquivos). Não invente outro logotipo nem outra paleta; fonte sem arquivo: use a família pelo nome (instale/aponte a mais próxima só se faltar)." };
+  } catch { return undefined; }
+}
+function montarPedidoIA(board, alvo, dir) {
+  const ent = coletarEntradas(board, alvo.id), textos = ent.textos;
+  { const f = refsFaltando(dir, ent.refs); if (f) return f; }
+  const refs = ent.refs.filter((r) => !(r.video && !r.gerada)); // vídeo de referência (nó Vídeo) não serve para modelo de imagem
+  const prompt = String(alvo.prompt || "").trim();
+  if (!prompt && !textos.length) return { erro: "escreva o prompt ou ligue um nó de texto na entrada" };
+  const pers = alvo.tipo === "personagem";
+  const q = Math.max(1, Math.min(8, parseInt(alvo.cfg?.quantidade, 10) || 4));
+  const saidaEm = `assets/ia/${alvo.id}/`;
+  fs.mkdirSync(path.join(dir, "assets", "ia", alvo.id), { recursive: true });
+  return { pedidoIA: {
+    no: alvo.id, titulo: alvo.titulo, tipo: alvo.tipo, em: new Date().toISOString(), status: "aguardando",
+    marca: marcaParaPedido(board), prompt, textos, referencias: refs, modelo: /^[a-z0-9-]{3,60}$/.test(alvo.cfg?.modelo || "") ? alvo.cfg.modelo : "auto", qualidade: ["rascunho", "padrao", "alta"].includes(alvo.cfg?.qualidade) ? alvo.cfg.qualidade : "padrao", proporcao: alvo.cfg?.proporcao || (pers ? "1:1" : board.formato || "1:1"), quantidade: q,
+    perguntarCusto: alvo.cfg?.perguntarCusto !== false, folhaDePersonagem: pers && alvo.cfg?.folha !== false,
+    saidaEm, instrucoes: IA_INSTRUCOES,
+  } };
+}
+// Vai dentro do "pedidoVideo" (nó Vídeo IA): o Claude lê isto e sabe o que fazer mesmo sem a skill carregada.
+const VIDEO_INSTRUCOES = "Pedido de vídeo por IA feito no EditClau Design (nó Vídeo IA). Se o pedido tem 'marca', use as cores e a identidade dela e os logos como referência quando o vídeo levar a marca. O vídeo sai pelo conector do Magnific (ferramentas mcp__magnific__*, modelos Seedance da ByteDance e outros do catálogo), pela conta do editor; NÃO use o motor de SVG (design/arte.js) nem o fluxo de imagem (regras/ia.md) neste pedido. " +
+  "Siga o arquivo regras/ia-video.md do EditClau (" + path.join(__dirname, "regras", "ia-video.md").replace(/\\/g, "/") + "). Resumo: (1) carregue video_models_list e simulate_cost (tool video_generate) antes de gerar; diga ao editor, no chat, o modelo e quantos créditos. Se 'perguntarCusto' for true, espere o \"sim\" antes de gerar. " +
+  "(2) Gere UM vídeo com video_generate: prompt ('prompt' + 'textos'), duration = 'duracao', aspectRatio = 'proporcao' (ajuste para o valor mais próximo que o modelo aceitar e avise se mudou), slug = 'modelo' ('auto' = escolha pelo agentRecommendation em video_models_list), resolução conforme 'qualidade' (rascunho, padrao ou alta — a mais baixa, a recomendada ou a mais alta que o modelo aceitar), withSoundEffects = 'comSom' (se o modelo tiver) e as 'referencias' enviadas como reference (type 'character' para a que tem 'personagem: true', 'video' para as que têm 'video: true' — vídeo de referência do editor ou clipe escolhido de outro Vídeo IA —, 'image' para as demais; se um vídeo passar do limite de duração do modelo, avise o editor e recorte só com o ok dele). " +
+  "(3) Baixe o vídeo para 'saidaEm', acrescente ao fim de 'resultados' do nó 'no' no BOARD.json (rel, nome, w, h, duracao, modelo, prompt, creationId, custo, lote, em) e ao assets/video/LOG.json, sem mexer em 'escolhida' nem em outros nós. " +
+  "(4) Por último troque 'pedidoVideo.status' para \"pronto\" (ou \"erro\" com 'pedidoVideo.erro'): o EditClau observa o BOARD.json e mostra o clipe no nó sozinho.";
+// monta o pedido de vídeo de um nó Vídeo IA: entradas ligadas (imagens/vídeos e textos), ajustes e instruções. Devolve { erro } ou { pedidoVideo }
+function montarPedidoVideo(board, alvo, dir) {
+  const { refs, textos } = coletarEntradas(board, alvo.id);
+  { const f = refsFaltando(dir, refs); if (f) return f; }
+  const prompt = String(alvo.prompt || "").trim();
+  if (!prompt && !textos.length && !refs.length) return { erro: "escreva o prompt ou ligue um nó de texto, imagem ou vídeo na entrada" };
+  const saidaEm = `assets/video/${alvo.id}/`;
+  fs.mkdirSync(path.join(dir, "assets", "video", alvo.id), { recursive: true });
+  return { pedidoVideo: {
+    no: alvo.id, titulo: alvo.titulo, em: new Date().toISOString(), status: "aguardando",
+    prompt, textos, referencias: refs,
+    modelo: /^[a-z0-9.-]{3,60}$/.test(alvo.cfg?.modelo || "") ? alvo.cfg.modelo : "auto",
+    qualidade: ["rascunho", "padrao", "alta"].includes(alvo.cfg?.qualidade) ? alvo.cfg.qualidade : "padrao",
+    duracao: (() => { // "Igual a uma referência": a duração do vídeo ligado (se ainda estiver ligado); senão o número escolhido
+      const r = alvo.cfg?.duracaoRef && refs.find((x) => x.no === alvo.cfg.duracaoRef && x.video);
+      const d = r?.duracao || (r && (board.nos || []).find((q) => q.id === r.no)?.resultados?.find((x) => x.rel === r.arquivo)?.duracao);
+      return Math.max(1, Math.min(60, Math.round(d || parseFloat(alvo.cfg?.duracao) || 6)));
+    })(),
+    duracaoDe: alvo.cfg?.duracaoRef && refs.some((x) => x.no === alvo.cfg.duracaoRef) ? alvo.cfg.duracaoRef : undefined,
+    proporcao: alvo.cfg?.proporcao || board.formato || "16:9",
+    comSom: alvo.cfg?.comSom !== false,
+    perguntarCusto: alvo.cfg?.perguntarCusto !== false,
+    marca: marcaParaPedido(board), saidaEm, instrucoes: VIDEO_INSTRUCOES,
+  } };
+}
+const DESIGN_FORMATOS = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920], "16:9": [1920, 1080], "3:4": [1080, 1440] };
+const VIDEO_EXT = [".mp4", ".mov", ".webm", ".m4v"];
+
+// ---------------------------------------------------------------- projetos
+const idOf = (p) => Buffer.from(p).toString("base64url");
+const pathOf = (id) => Buffer.from(id, "base64url").toString("utf8");
+const quadrosEmCurso = new Map(); // rota "quadro": instantes sendo fotografados agora (um pedido espera o outro em vez de repetir)
+
+const isComposition = (f) => { try { return /data-composition-id/.test(fs.readFileSync(f, "utf8").slice(0, 200000)); } catch { return false; } };
+// pasta onde o CLI roda (o formato antigo guarda a composição em public/)
+function workDir(dir) {
+  if (fs.existsSync(path.join(dir, "hyperframes.json"))) return dir;
+  if (isComposition(path.join(dir, "public", "index.html"))) return path.join(dir, "public");
+  return dir;
+}
+function detectType(dir) {
+  // vídeo importado só para revisar (export do Premiere, DaVinci, cliente…): EDITCLAU.json com tipo "video"
+  if (fs.existsSync(path.join(dir, "EDITCLAU.json")) && readJson(path.join(dir, "EDITCLAU.json"), {}).tipo === "video") return "video";
+  if (fs.existsSync(path.join(dir, "hyperframes.json"))) return "hyperframes";
+  if (/hyperframes/i.test(path.basename(dir)) && isComposition(path.join(dir, "public", "index.html"))) return "hyperframes";
+  if (fs.existsSync(path.join(dir, "meta.json")) && isComposition(path.join(dir, "index.html"))) return "hyperframes";
+  // pasta criada pela Montagem que ainda não virou projeto: aparece na lista como "em montagem"
+  if (fs.existsSync(path.join(dir, "MONTAGEM.json"))) return "montagem";
+  return null;
+}
+
+// projeto novo: pasta + esqueleto HyperFrames (para o EditClau reconhecer na hora) + MONTAGEM.json com o briefing
+const FORMATOS = { "9:16": [1080, 1920, "portrait"], "16:9": [1920, 1080, "landscape"], "1:1": [1080, 1080, "square"], "4:5": [1080, 1350, "portrait"] };
+// Projeto novo do EditClau (vídeo ou design): a sessão do Claude já nasce no Opus nessa pasta, não importa como foi
+// aberta (botão do EditClau, terminal, outro editor) — settings.json da pasta manda mais que o /model do usuário.
+// Pedidos sobre o código do próprio EditClau não passam por aqui, então continuam no modelo padrão do PC.
+const gravarModeloOpus = (dir) => {
+  const d = path.join(dir, ".claude"); fs.mkdirSync(d, { recursive: true });
+  const p = path.join(d, "settings.json");
+  if (!fs.existsSync(p)) fs.writeFileSync(p, JSON.stringify({ model: "claude-opus-5-5" }, null, 2), "utf8");
+};
+function criarProjeto(dir, nome, formato) {
+  const [w, h, res] = FORMATOS[formato] || FORMATOS["9:16"];
+  fs.mkdirSync(dir, { recursive: true });
+  gravarModeloOpus(dir);
+  const novo = (f, txt) => { const p = path.join(dir, f); if (!fs.existsSync(p)) fs.writeFileSync(p, txt, "utf8"); };
+  novo("hyperframes.json", JSON.stringify({ $schema: "https://hyperframes.heygen.com/schema/hyperframes.json", registry: "https://raw.githubusercontent.com/heygen-com/hyperframes/main/registry", paths: { blocks: "compositions", components: "compositions/components", assets: "assets" }, media: { autoProxy: true }, authoringSkill: "hyperframes" }, null, 2));
+  novo("meta.json", JSON.stringify({ id: path.basename(dir), name: nome, createdAt: new Date().toISOString() }, null, 2));
+  novo("index.html", `<!doctype html>
+<html lang="pt-BR" data-resolution="${res}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=${w}, height=${h}" />
+    <!-- Criado pelo EditClau (+ Novo projeto). A montagem está em MONTAGEM.json: o Claude monta o vídeo a partir dela. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; background: #111; }
+      #root { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-family: Inter; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="${w}" data-height="${h}">
+      <h1 id="title" class="clip" data-start="0" data-duration="5" data-track-index="0" style="font-size:64px">${nome.replace(/[<&>]/g, "")}</h1>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
+`);
+  fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
+  novo("MONTAGEM.json", JSON.stringify({ versao: 1, status: "rascunho", briefing: { formato }, etapas: {}, pasta: dir, atualizado: new Date().toISOString() }, null, 2));
+}
+// ---------------------------------------------------------------- pasta só com material (criada no Explorer)
+const EXT_VIDEO = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mxf", ".mts"]);
+const EXT_IMAGEM = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".tif", ".tiff", ".psd", ".svg"]);
+const EXT_AUDIO = new Set([".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".aif", ".aiff"]);
+const duracaoDe = (f) => new Promise((res) => execFile("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { windowsHide: true }, (e, so) => res(parseFloat(so) || 0)));
+// "Brutos/: 14 vídeos (12 min) · Fotos/: 6 imagens · trilha.mp3" — vira o "Material bruto" da Montagem
+async function resumoMaterial(dir) {
+  const grupos = new Map(), videos = [];
+  const walk = (d, depth, grupo) => {
+    if (depth > 4) return;
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.name.startsWith(".") || /^(node_modules|renders)$/i.test(e.name)) continue;
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) { walk(full, depth + 1, grupo ?? e.name); continue; }
+      const ext = path.extname(e.name).toLowerCase(), g = grupo ?? "";
+      const t = EXT_VIDEO.has(ext) ? "videos" : EXT_IMAGEM.has(ext) ? "imagens" : EXT_AUDIO.has(ext) ? "audios" : "outros";
+      if (!grupos.has(g)) grupos.set(g, { videos: 0, imagens: 0, audios: 0, outros: 0, seg: 0, soltos: [] });
+      const G = grupos.get(g); G[t]++;
+      if (!grupo && t !== "outros") G.soltos.push(e.name);
+      if (t === "videos" && videos.length < 60) videos.push({ g, f: full });
+    }
+  };
+  walk(dir, 0, null);
+  for (const v of videos) grupos.get(v.g).seg += await duracaoDe(v.f);
+  const tot = { videos: 0, imagens: 0, audios: 0, outros: 0 };
+  const partes = [...grupos.entries()].sort((a, b) => (a[0] === "") - (b[0] === "") || a[0].localeCompare(b[0], "pt")).map(([g, G]) => {
+    for (const k of Object.keys(tot)) tot[k] += G[k];
+    const n = (q, s, p) => q ? `${q} ${q === 1 ? s : p}` : "";
+    const itens = [n(G.videos, "vídeo", "vídeos") + (G.seg ? ` (${G.seg < 90 ? Math.round(G.seg) + " s" : Math.round(G.seg / 60) + " min"})` : ""), n(G.imagens, "imagem", "imagens"), n(G.audios, "áudio", "áudios"), g ? n(G.outros, "outro arquivo", "outros arquivos") : ""].filter(Boolean);
+    if (!g) return G.soltos.length <= 3 ? G.soltos.join(", ") : itens.join(", ") + " na raiz";
+    return itens.length ? `${g}/: ${itens.join(", ")}` : "";
+  }).filter(Boolean);
+  return { texto: partes.join(" · "), ...tot };
+}
+// acrescenta o esqueleto de projeto numa pasta que já existe (nada do que está lá é tocado) e põe o resumo no briefing
+async function transformarEmProjeto(dir, formato) {
+  const resumo = await resumoMaterial(dir);
+  criarProjeto(dir, path.basename(dir), formato);
+  const f = path.join(dir, "MONTAGEM.json"), m = readJson(f, null);
+  if (m && !m.briefing?.material && resumo.texto) { m.briefing = { ...m.briefing, material: resumo.texto }; fs.writeFileSync(f, JSON.stringify(m, null, 2), "utf8"); }
+  return resumo;
+}
+// pastas novas sem projeto dentro das pastas monitoradas: raiz/X ou raiz/grupo/X, criadas nos últimos 30 dias, com material
+// (vídeo, imagem ou áudio) e sem projeto dentro. "Dispensar" guarda em CONFIG.dispensadas.
+let novasCache = { t: 0, list: [] };
+function pastasNovas(force) {
+  if (!force && Date.now() - novasCache.t < 60000) return novasCache.list;
+  const limite = Date.now() - 30 * 864e5, ignore = new Set((CONFIG.ignore || []).map((s) => s.toLowerCase()));
+  const temMaterial = (d, depth = 0) => {
+    if (depth > 3) return false;
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return false; }
+    return ents.some((e) => { const ext = path.extname(e.name).toLowerCase(); return e.isFile() ? EXT_VIDEO.has(ext) || EXT_IMAGEM.has(ext) || EXT_AUDIO.has(ext) : e.isDirectory() && !e.name.startsWith(".") && temMaterial(path.join(d, e.name), depth + 1); });
+  };
+  const subdirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".") && !ignore.has(e.name.toLowerCase())).map((e) => path.join(d, e.name)); } catch { return []; } };
+  const candidata = (d) => {
+    if (detectType(d) || (CONFIG.dispensadas || []).some((x) => mesmo(x, d)) || (CONFIG.ocultos || []).some((x) => mesmo(x, d))) return false;
+    let st; try { st = fs.statSync(d); } catch { return false; }
+    return (st.birthtimeMs || st.ctimeMs) > limite && !projetosEm(d).length && temMaterial(d);
+  };
+  const out = [];
+  for (const r of CONFIG.roots) for (const d1 of subdirs(rootPath(r))) {
+    if (candidata(d1)) { out.push(d1); continue; }
+    if (projetosEm(d1).length) for (const d2 of subdirs(d1)) if (candidata(d2)) out.push(d2); // d1 é um grupo de projetos
+  }
+  novasCache = { t: Date.now(), list: out.map((d) => ({ dir: d, nome: path.basename(d), onde: path.relative(rootPath(rootOf(d)), path.dirname(d)).replace(/\\/g, "/") })) };
+  return novasCache.list;
+}
+
+const salvarConfig = () => fs.writeFileSync(path.join(APP, "editclau.config.json"), JSON.stringify(CONFIG, null, 2), "utf8");
+
+// ---------------------------------------------------------------- importar (vídeo para revisar, .zip, pasta de projeto)
+const limpaNome = (s) => String(s || "").trim().replace(/[<>:"|?*\\/]/g, "").replace(/\s+/g, " ");
+// destino dentro de uma pasta de projetos: raiz + subpasta (opcional) + nome; recusa pasta já ocupada
+// 19/11/2026: o destino pode ser qualquer pasta escolhida no Explorer (b.pasta); o projeto fica registrado como avulso se for fora das pastas monitoradas
+function registrarAvulso(dir) {
+  const d = path.resolve(dir);
+  if (dentroDasRaizes(d) || (CONFIG.avulsos || []).some((x) => mesmo(x, d))) return;
+  CONFIG.avulsos = [...(CONFIG.avulsos || []), d]; CONFIG.ocultos = (CONFIG.ocultos || []).filter((o) => !mesmo(o, d)); salvarConfig();
+}
+function destino(b, nome) {
+  if (b.pasta) {
+    const base = path.resolve(String(b.pasta)); nome = limpaNome(nome);
+    if (!nome) throw Object.assign(new Error("dê um nome"), { code: 400 });
+    if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) throw Object.assign(new Error("a pasta escolhida não existe"), { code: 400 });
+    const dir = path.join(base, nome);
+    if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw Object.assign(new Error(`já existe "${nome}" nesse lugar`), { code: 409 });
+    return dir;
+  }
+  const root = CONFIG.roots[+b.root || 0], grupo = limpaNome(b.grupo);
+  nome = limpaNome(nome);
+  if (!root || !nome) throw Object.assign(new Error("dê um nome"), { code: 400 });
+  const dir = path.join(rootPath(root), ...(grupo ? [grupo] : []), nome);
+  if (!dentroDasRaizes(dir)) throw Object.assign(new Error("fora das pastas de projetos"), { code: 403 });
+  if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw Object.assign(new Error(`já existe "${nome}" nesse lugar`), { code: 409 });
+  return dir;
+}
+const NAVEGADOR_TOCA = [".mp4", ".webm", ".m4v"];
+// copia o vídeo para <pasta>/renders (o que o navegador não toca, como .mov ProRes e .mkv, vira um .mp4 H.264)
+async function importarVideo(src, dir) {
+  const ext = path.extname(src).toLowerCase(), base = path.basename(src, ext);
+  fs.mkdirSync(path.join(dir, "renders"), { recursive: true });
+  let out;
+  if (NAVEGADOR_TOCA.includes(ext)) { out = path.join(dir, "renders", path.basename(src)); await fs.promises.copyFile(src, out); }
+  else {
+    out = path.join(dir, "renders", base + ".mp4");
+    const ok = await new Promise((res) => execFile("ffmpeg", ["-v", "error", "-y", "-i", src, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out], { windowsHide: true, maxBuffer: 1 << 24 }, (e) => res(!e)));
+    if (!ok) throw new Error("não consegui converter o vídeo (FFmpeg)");
+  }
+  const meta = readJson(path.join(dir, "EDITCLAU.json"), { tipo: "video", versoes: [] });
+  meta.versoes.push({ origem: src, arquivo: path.relative(dir, out).replace(/\\/g, "/"), em: new Date().toISOString() });
+  fs.writeFileSync(path.join(dir, "EDITCLAU.json"), JSON.stringify(meta, null, 2), "utf8");
+  return out;
+}
+// projetos dentro de uma pasta (para avisar o que veio num .zip ou numa cópia)
+function projetosEm(dir, depth = 0, out = []) {
+  if (depth > 6) return out;
+  const t = detectType(dir); if (t) { out.push({ dir, type: t }); return out; }
+  let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of ents) if (e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules") projetosEm(path.join(dir, e.name), depth + 1, out);
+  return out;
+}
+// IMPORTANTE: o servidor nunca abre PowerShell, rundll32, mshta, cscript/wscript nem reg.exe.
+// Antivírus corporativos (Kaspersky: "Início do PowerShell a partir do script JScript") encerram o node quando
+// um .js abre esses programas. Lixeira e "escolher pasta/arquivo" são feitos só com o Node; chamadas permitidas:
+// cmd.exe (npx), ffmpeg/ffprobe, tar.exe do Windows e explorer.exe.
+const TAR = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"); // o do Windows abre .zip (o do Git não)
+
+// Lixeira do EditClau: a pasta do projeto vai para <pasta de projetos>/.lixeira-editclau/ (o ponto na frente
+// tira da lista). Nada é apagado; dá para restaurar pelo EditClau (Pastas de projetos) ou movendo a pasta de volta.
+const LIXEIRA = ".lixeira-editclau";
+const lixeiraDe = (dir) => path.join(path.resolve(rootPath(rootOf(dir))), LIXEIRA);
+const lixeiraIndice = (lx) => path.join(lx, "indice.json");
+// arquivos que o servidor está servindo agora (streamFile): vídeo de miniatura, prévia, mídia da revisão…
+const arquivosAbertos = new Set();
+async function fecharArquivosDe(dir) {
+  const base = path.resolve(dir).toLowerCase() + path.sep;
+  let n = 0;
+  for (const r of [...arquivosAbertos]) if (path.resolve(r.file).toLowerCase().startsWith(base)) { try { r.st.destroy(); r.res.destroy(); } catch {} arquivosAbertos.delete(r); n++; }
+  if (n) await new Promise((ok) => setTimeout(ok, 250)); // o Windows solta o arquivo logo depois de fechar
+  return n;
+}
+async function paraLixeira(dir) {
+  await fecharArquivosDe(dir); // o servidor mesmo segurava os vídeos das miniaturas e a pasta não saía do lugar
+  const d = new Date(), dd = (n) => String(n).padStart(2, "0");
+  const lx = lixeiraDe(dir), carimbo = `${d.getFullYear()}${dd(d.getMonth() + 1)}${dd(d.getDate())}-${dd(d.getHours())}${dd(d.getMinutes())}`;
+  let alvo = path.join(lx, `${path.basename(dir)} (${carimbo})`);
+  for (let i = 2; fs.existsSync(alvo); i++) alvo = path.join(lx, `${path.basename(dir)} (${carimbo}-${i})`);
+  fs.mkdirSync(lx, { recursive: true });
+  // EBUSY/EPERM: alguém está com a pasta aberta. Às vezes passa sozinho (antivírus, indexação, miniatura): tenta 3 vezes
+  for (let tentativa = 1; ; tentativa++) {
+    try { await fs.promises.rename(dir, alvo); break; }
+    catch (e) {
+      if (e.code === "EXDEV") { await fs.promises.cp(dir, alvo, { recursive: true }); await fs.promises.rm(dir, { recursive: true, force: true }); break; }
+      if (tentativa >= 3) return false;
+      await new Promise((ok) => setTimeout(ok, 800));
+    }
+  }
+  const ind = readJson(lixeiraIndice(lx), {});
+  ind[path.basename(alvo)] = { origem: path.resolve(dir), em: new Date().toISOString() };
+  fs.writeFileSync(lixeiraIndice(lx), JSON.stringify(ind, null, 2), "utf8");
+  return !fs.existsSync(dir);
+}
+// itens das lixeiras de todas as pastas de projetos
+function listarLixeira() {
+  const out = [];
+  for (const r of CONFIG.roots) {
+    const lx = path.join(path.resolve(rootPath(r)), LIXEIRA), ind = readJson(lixeiraIndice(lx), {});
+    let ents = []; try { ents = fs.readdirSync(lx, { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) if (e.isDirectory()) {
+      const i = ind[e.name] || {};
+      out.push({ dir: path.join(lx, e.name), nome: e.name, origem: i.origem || null, em: i.em || null, ocupado: !!(i.origem && fs.existsSync(i.origem)) });
+    }
+  }
+  return out.sort((a, b) => String(b.em).localeCompare(String(a.em)));
+}
+async function restaurarDaLixeira(dir) {
+  const lx = path.dirname(path.resolve(dir));
+  if (path.basename(lx) !== LIXEIRA || !CONFIG.roots.some((r) => mesmo(path.join(rootPath(r), LIXEIRA), lx))) throw Object.assign(new Error("não está na lixeira do EditClau"), { code: 403 });
+  const ind = readJson(lixeiraIndice(lx), {}), nome = path.basename(dir);
+  const origem = ind[nome]?.origem || path.join(path.dirname(lx), nome.replace(/ \(\d{8}-\d{4}(-\d+)?\)$/, ""));
+  if (fs.existsSync(origem)) throw Object.assign(new Error("já existe uma pasta com esse nome no lugar original"), { code: 409 });
+  fs.mkdirSync(path.dirname(origem), { recursive: true });
+  await fs.promises.rename(dir, origem);
+  delete ind[nome]; fs.writeFileSync(lixeiraIndice(lx), JSON.stringify(ind, null, 2), "utf8");
+  return origem;
+}
+
+// "Escolher pasta/arquivo": navegador de pastas na própria página (a janela do Windows exigiria PowerShell)
+const NAV_EXT = { video: [".mp4", ".mov", ".webm", ".m4v", ".mkv", ".avi", ".mxf"], zip: [".zip"], pasta: [] };
+NAV_EXT.audio = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".aif", ".aiff"]; // trilha do vídeo (etapa Áudio da montagem)
+NAV_EXT.midia = [...NAV_EXT.video, ".mp3", ".wav", ".m4a", ".aac", ".png", ".jpg", ".jpeg", ".webp"]; // referência de um trecho isolado
+// tudo assíncrono e com prazo: disco de rede desconectado não pode travar o servidor
+const comPrazo = (p, ms, def) => Promise.race([p, new Promise((r) => setTimeout(() => r(def), ms))]);
+const existe = (p, ms = 1500) => comPrazo(fs.promises.access(p).then(() => true, () => false), ms, false);
+async function navegar(dir, tipo) {
+  const exts = NAV_EXT[tipo] || [];
+  const home = os.homedir();
+  const cands = [...CONFIG.roots.map((r) => [rootLabel(r), rootPath(r)]),
+    ...[["Área de Trabalho", "Desktop"], ["Documentos", "Documents"], ["Downloads", "Downloads"], ["Vídeos", "Videos"]].map(([l, d]) => [l, path.join(home, d)]),
+    ..."CDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((l) => [`Disco ${l}:`, `${l}:\\`])];
+  const ok = await Promise.all(cands.map(([, p]) => existe(p)));
+  const atalhos = [];
+  cands.forEach(([label, p], i) => { if (ok[i] && !atalhos.some((a) => mesmo(a.path, p))) atalhos.push({ label, path: path.resolve(p) }); });
+  if (!dir) return { dir: null, pai: null, itens: [], atalhos };
+  dir = path.resolve(dir);
+  const ents = await comPrazo(fs.promises.readdir(dir, { withFileTypes: true }).catch(() => null), 8000, null);
+  if (!ents) throw Object.assign(new Error("não consegui abrir essa pasta"), { code: 400 });
+  const itens = [];
+  for (const e of ents) {
+    if (e.name.startsWith(".") || e.name.startsWith("$") || /^(desktop\.ini|thumbs\.db|ntuser\..*)$/i.test(e.name)) continue;
+    const full = path.join(dir, e.name);
+    let pasta = e.isDirectory();
+    if (e.isSymbolicLink()) { try { pasta = (await fs.promises.stat(full)).isDirectory(); } catch { continue; } }
+    if (pasta) itens.push({ nome: e.name, path: full, pasta: true });
+    else if (exts.includes(path.extname(e.name).toLowerCase())) { let tam = 0; try { tam = (await fs.promises.stat(full)).size; } catch {} itens.push({ nome: e.name, path: full, pasta: false, tam }); }
+  }
+  itens.sort((a, b) => (b.pasta - a.pasta) || a.nome.localeCompare(b.nome, "pt", { numeric: true }));
+  const pai = path.dirname(dir);
+  return { dir, pai: mesmo(pai, dir) ? null : pai, itens, atalhos };
+}
+
+// ---------------------------------------------------------------- exportar / importar a configuração (levar para outro PC)
+// Caminhos dentro da pasta do usuário viram "~/…" no arquivo e voltam para a pasta do usuário do outro PC.
+// O mesmo arquivo serve para a instalação nova: o Prompt B do kit lê e aplica (ver INSTALAR.md).
+const HOME = os.homedir();
+// ferramentas portáteis (15/11/2026): o instalador põe Node, FFmpeg, Git e Python sem instalar nada (sem administrador,
+// nos PCs da empresa com antivírus) em %LOCALAPPDATA%\EditClau\ferramentas. O servidor as põe na frente do PATH dele,
+// para o npx, o ffmpeg e o Claude aberto por aqui acharem (só leitura de pasta; nada é executado).
+const FERR = path.join(process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local"), "EditClau", "ferramentas");
+const PASTAS_FERR = ["node", "ffmpeg", path.join("git", "cmd"), path.join("git", "bin"), "python", path.join("python", "Scripts")].map((p) => path.join(FERR, p));
+{ const tem = PASTAS_FERR.filter((p) => fs.existsSync(p)), atual = String(process.env.PATH || "").split(path.delimiter);
+  const novas = tem.filter((p) => !atual.some((a) => a && path.resolve(a).toLowerCase() === p.toLowerCase()));
+  if (novas.length) process.env.PATH = [...novas, ...atual].join(path.delimiter); }
+const paraPortatil =(p) => { const r = path.resolve(String(p || "")); return dentro(r, HOME) ? ("~/" + path.relative(HOME, r).replace(/\\/g, "/")).replace(/\/$/, "") : r.replace(/\\/g, "/"); };
+const doPortatil = (p) => (String(p || "").startsWith("~") ? path.join(HOME, String(p).slice(1)) : String(p || "")).replace(/\\/g, "/");
+const raizesPortateis = (lista) => (lista || []).map((r) => ({ label: rootLabel(r), path: paraPortatil(rootPath(r)) }));
+// Junto vão as regras do Claude (~/.claude/CLAUDE.md) e o banco visual inteiro (fichas, catálogo, prévias), em base64.
+// Nos arquivos de texto, a pasta do usuário vira {{HOME/}} ou {{HOME-WIN}} (com \) e volta como a pasta do usuário do outro PC.
+const CLAUDE_MD = path.join(HOME, ".claude", "CLAUDE.md");
+const pastaBanco = () => CONFIG.banco || path.join(HOME, ".claude", "skills", "banco-visual");
+const TEXTO = /\.(md|js|json|sh|txt|tsv|html|css|py)$/i;
+const homeBarra = HOME.split(path.sep).join("/"), homeContra = homeBarra.split("/").join("\\");
+const trocaTodos = (t, de, para) => t.split(de).join(para);
+const lerPortatil = (f) => {
+  const buf = fs.readFileSync(f);
+  if (!TEXTO.test(f)) return buf.toString("base64");
+  let t = buf.toString("utf8");
+  for (const [de, para] of [[homeBarra, "{{HOME/}}"], [homeContra, "{{HOME-WIN}}"], [homeBarra.replace(/ /g, "%20"), "{{HOME%/}}"]]) t = trocaTodos(t, de, para);
+  return Buffer.from(t, "utf8").toString("base64");
+};
+const gravarPortatil = (f, b64) => {
+  let buf = Buffer.from(b64, "base64");
+  if (TEXTO.test(f)) buf = Buffer.from(trocaTodos(trocaTodos(trocaTodos(buf.toString("utf8"), "{{HOME/}}", homeBarra), "{{HOME-WIN}}", homeContra), "{{HOME%/}}", homeBarra.replace(/ /g, "%20")), "utf8");
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf);
+};
+// lista os arquivos da pasta do banco visual; sem a pasta (PC novo, banco apagado), vazio em vez de erro
+const listarBanco = (banco) => (fs.existsSync(banco) ? listarArquivos(banco) : []);
+const listarArquivos = (dir, base = dir, out = []) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) listarArquivos(full, base, out); else if (e.isFile()) out.push(path.relative(base, full).split(path.sep).join("/"));
+  }
+  return out;
+};
+// ---------------------------------------------------------------- equipe × pessoal (vários editores)
+// Programa (igual para todos, vai no GitHub e no instalador): código, regras/ e as seções "## EditClau: …" do CLAUDE.md.
+// Pessoal (só entre os PCs do mesmo editor): a seção "## Editor deste PC: <nome>" do CLAUDE.md, a skill
+// editor-<nome>, o banco visual (com as marcas), o banco de Marcas, pessoal/, pastas, nomes, receitas e favoritos.
+const slug = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const editorAtual = () => { const nome = String(CONFIG.editor?.nome || "").trim(); return { nome, skill: CONFIG.editor?.skill || (nome ? "editor-" + slug(nome) : "") }; };
+const mesmoEditor = (a, b) => !!a && !!b && slug(a) === slug(b);
+const pastaSkill = (nome) => path.join(HOME, ".claude", "skills", nome);
+const BANCO_PESSOAL = new Set(["preferencias.md"]); // arquivo antigo de preferências de um editor
+// CLAUDE.md em seções "## …": "EditClau: …" = equipe; "Editor deste PC…" = pessoal; as demais são do usuário e ficam onde estão
+const secoesMd = (t) => String(t || "").replace(/\r\n/g, "\n").split(/\n(?=## )/).map((p) => ({ titulo: (p.match(/^## (.*)/) || [])[1] || "", texto: p.replace(/\s+$/, "") })).filter((s) => s.texto.trim());
+const ehEquipe = (s) => /^EditClau:/i.test(s.titulo), ehPessoal = (s) => /^Editor deste PC/i.test(s.titulo);
+const lerClaudeMd = () => (fs.existsSync(CLAUDE_MD) ? fs.readFileSync(CLAUDE_MD, "utf8") : "");
+// no arquivo, a pasta do EditClau vira {{EDITCLAU}} e a do usuário {{HOME/}}: voltam como as do PC que importa
+const appBarra = APP.split(path.sep).join("/");
+const textoPortatil = (t) => [[appBarra, "{{EDITCLAU}}"], [appBarra.split("/").join("\\"), "{{EDITCLAU}}"], [homeBarra, "{{HOME/}}"], [homeContra, "{{HOME-WIN}}"]].reduce((s, [de, para]) => trocaTodos(s, de, para), t);
+const textoLocal = (t) => [["{{EDITCLAU}}", appBarra], ["{{HOME/}}", homeBarra], ["{{HOME-WIN}}", homeContra], ["{{HOME%/}}", homeBarra.replace(/ /g, "%20")]].reduce((s, [de, para]) => trocaTodos(s, de, para), t);
+function exportarRegras(escopo) {
+  const sel = secoesMd(lerClaudeMd()).filter((s) => ehEquipe(s) || (escopo === "perfil" && ehPessoal(s)));
+  return sel.length ? textoPortatil(sel.map((s) => s.texto).join("\n\n") + "\n") : null;
+}
+// CLAUDE.md depois de importar: seções da equipe vindas do arquivo; a seção pessoal vem do arquivo só num perfil do
+// mesmo editor (senão fica a daqui); o resto do arquivo daqui (notas do usuário) continua como está
+function montarClaudeMd(vindo, levarPessoal) {
+  const local = secoesMd(lerClaudeMd()), chegou = secoesMd(vindo);
+  const equipe = chegou.filter(ehEquipe).length ? chegou.filter(ehEquipe) : local.filter(ehEquipe);
+  const pessoal = levarPessoal && chegou.some(ehPessoal) ? chegou.filter(ehPessoal) : local.filter(ehPessoal);
+  const outras = local.filter((s) => !ehEquipe(s) && !ehPessoal(s));
+  return [...outras.filter((s) => !s.titulo), ...equipe, ...outras.filter((s) => s.titulo), ...pessoal].map((s) => s.texto).join("\n\n") + "\n";
+}
+// texto das regras que veio no arquivo (v3: claude.regras portátil; v2: claude.claudeMd em base64 com o arquivo inteiro)
+const regrasDoArquivo = (cl) => (cl?.regras != null ? textoLocal(cl.regras) : cl?.claudeMd != null ? textoLocal(Buffer.from(cl.claudeMd, "base64").toString("utf8")) : null);
+// skill pessoal nova: esqueleto que aprende com as revisões do editor
+function esqueletoSkill(nome, skill) {
+  return `---\nname: ${skill}\ndescription: O critério de edição de ${nome} — o "segundo cérebro" dele(a). Ler ANTES de montar, revisar ou exportar qualquer vídeo de ${nome}, junto com o banco-visual. Ao aplicar uma rodada de revisão, registrar aqui as lições novas.\n---\n\n# Editor ${nome} — critério de edição\n\nVocê edita **como ${nome} editaria**. Esta skill é **pessoal**: vale só nos PCs de ${nome} e nunca vai no programa padrão (só no "Meu perfil"). Regras da equipe ficam no CLAUDE.md (seções "EditClau") e no banco visual (\`clientes.md\`, \`fichas/acabamento.md\`).\n\n## Quem manda quando há conflito\n\n1. Regras da equipe (CLAUDE.md e \`acabamento.md\`).\n2. Marca e briefing do cliente (\`banco-visual/clientes.md\`) e o que a Montagem pede.\n3. Este critério (o gosto de ${nome}: o *como*).\n4. Outras skills e fichas genéricas.\n\n## Como trabalha\n\n- *(preencher: formatos que mais entrega, programa onde finaliza, o que espera receber)*\n\n## Gosto\n\n- *(vazio: cresce com as lições abaixo)*\n\n## Projetos pessoais\n\n- *(projetos de ${nome} que não são da empresa ficam só aqui)*\n\n## Lições novas (o cérebro aprende)\n\nAo aplicar uma rodada do \`REVISAO.json\`, se uma nota trouxer um gosto que não está aqui, anote abaixo com data, projeto e rodada. Se a mesma lição aparecer de novo (ou ${nome} disser "em todos os vídeos"), suba para a seção certa acima. Regra de cliente da empresa não entra aqui: vai para \`banco-visual/clientes.md\`.\n\n- *(vazio)*\n`;
+}
+// Modelo do perfil (21/11/2026): a skill pessoal de um editor novo nasce de modelos/editor-perfil/ (SKILL.md com autorrevisão e
+// aprendizado, licoes-indice.md vazio, exemplos/), que viaja no pacote. Sem o modelo, cai no esqueleto antigo. Só fs (antivírus).
+const MODELO_PERFIL = path.join(APP, "modelos", "editor-perfil");
+function criarSkillDoModelo(nome, skill) {
+  const dest = pastaSkill(skill); fs.mkdirSync(dest, { recursive: true });
+  const modelo = path.join(MODELO_PERFIL, "SKILL.md");
+  if (!fs.existsSync(modelo)) { fs.writeFileSync(path.join(dest, "SKILL.md"), esqueletoSkill(nome, skill), "utf8"); return; }
+  const hoje = new Date().toLocaleDateString("pt-BR");
+  const txt = fs.readFileSync(modelo, "utf8").replace(/\{\{skill\}\}/g, skill).replace(/\{\{nome\}\}/g, nome).replace(/\{\{data\}\}/g, hoje);
+  fs.writeFileSync(path.join(dest, "SKILL.md"), txt, "utf8");
+}
+// acrescenta à skill pessoal o que falta do modelo (índice de lições, pasta de exemplos), sem tocar no que já existe.
+// Roda ao definir o editor e ao ligar o servidor, para editores que já tinham skill antes do modelo.
+function completarSkillPessoal(skill) {
+  if (!skill || !fs.existsSync(MODELO_PERFIL) || !fs.existsSync(path.join(pastaSkill(skill), "SKILL.md"))) return;
+  for (const rel of listarArquivos(MODELO_PERFIL)) {
+    if (rel === "SKILL.md") continue;
+    const f = path.join(pastaSkill(skill), rel);
+    if (fs.existsSync(f)) continue;
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(path.join(MODELO_PERFIL, rel), f);
+  }
+}
+// Uma skill pessoal só por PC (20/11/2026): trocar o nome do editor RENOMEIA a skill que já existe (ou, se a do nome novo já
+// existir, mescla nela) em vez de criar outra ao lado. O que sobrar da antiga vai para ~/.claude/skills-arquivadas/ (fora das
+// skills, para o Claude não ler as duas), nunca é apagado.
+function juntarSkillPessoal(antiga, nova, nome) {
+  const dA = pastaSkill(antiga), dN = pastaSkill(nova);
+  if (!antiga || antiga === nova || !fs.existsSync(path.join(dA, "SKILL.md"))) return null;
+  const ajustaCabecalho = (txt) => txt.replace(/^(name:\s*).*$/m, "$1" + nova).replace(/^(# Editor ).*( — critério de edição)/m, "$1" + nome + "$2");
+  let acao = "renomeada";
+  if (!fs.existsSync(dN)) {
+    fs.renameSync(dA, dN);
+    const f = path.join(dN, "SKILL.md"); fs.writeFileSync(f, ajustaCabecalho(fs.readFileSync(f, "utf8")), "utf8");
+    return { de: antiga, para: nova, acao };
+  }
+  // a do nome novo já existe: traz o que falta da antiga (arquivos, e as lições que a nova ainda não tem) e arquiva a antiga
+  acao = "mesclada";
+  const fN = path.join(dN, "SKILL.md"); let txtN = fs.readFileSync(fN, "utf8");
+  const licoes = (t) => (t.match(/^- \*\*\d{2}\/\d{2}\/\d{4}[^\n]*/gm) || []);
+  const jaTem = new Set(licoes(txtN).map((l) => l.slice(0, 160)));
+  const faltam = licoes(fs.readFileSync(path.join(dA, "SKILL.md"), "utf8")).filter((l) => !jaTem.has(l.slice(0, 160)));
+  if (faltam.length) txtN = txtN.replace(/\s*$/, "") + "\n" + faltam.join("\n") + "\n";
+  fs.writeFileSync(fN, ajustaCabecalho(txtN), "utf8");
+  const walk = (base, rel) => { for (const e of fs.readdirSync(path.join(base, rel), { withFileTypes: true })) { const r = path.join(rel, e.name); if (e.isDirectory()) walk(base, r); else if (r !== "SKILL.md" && !fs.existsSync(path.join(dN, r))) { fs.mkdirSync(path.dirname(path.join(dN, r)), { recursive: true }); fs.copyFileSync(path.join(base, r), path.join(dN, r)); } } };
+  walk(dA, "");
+  const arq = path.join(HOME, ".claude", "skills-arquivadas"); fs.mkdirSync(arq, { recursive: true });
+  fs.renameSync(dA, path.join(arq, antiga + "-" + new Date().toISOString().replace(/[:.]/g, "-")));
+  return { de: antiga, para: nova, acao, licoesTrazidas: faltam.length };
+}
+// define o editor deste PC: grava no config, garante a seção pessoal do CLAUDE.md e a skill (renomeia/mescla a que já existe; cria o esqueleto só se não houver nenhuma)
+function definirEditor(nome) {
+  nome = String(nome || "").trim(); if (!nome) throw Object.assign(new Error("diga o nome do editor"), { code: 400 });
+  let skill = "editor-" + slug(nome); const antiga = CONFIG.editor?.skill;
+  if (skill === "editor-base") skill = "editor-base-pessoal"; // "editor-base" é a skill da equipe (ofício de fábrica)
+  let juncao = null; try { juncao = juntarSkillPessoal(antiga, skill, nome); } catch (e) { console.error("skill pessoal:", e.message); }
+  CONFIG.editor = { nome, skill }; salvarConfig();
+  let criouSkill = false;
+  if (!fs.existsSync(path.join(pastaSkill(skill), "SKILL.md"))) { criarSkillDoModelo(nome, skill); criouSkill = true; }
+  completarSkillPessoal(skill);
+  const s = secoesMd(lerClaudeMd()), p = s.find(ehPessoal);
+  const cab = `## Editor deste PC: ${nome}\n\nSeção **pessoal**: vale só nos PCs de ${nome} e nunca vai no programa padrão (só no "Meu perfil").\n\n- Skill pessoal: \`${skill}\` (o critério, o gosto e as lições de ${nome}). É nela que entram as lições novas das revisões.`;
+  if (!p) s.push({ titulo: "Editor deste PC: " + nome, texto: cab });
+  else if (!mesmoEditor(p.titulo.replace(/^Editor deste PC:?\s*/i, ""), nome)) Object.assign(p, { titulo: "Editor deste PC: " + nome, texto: cab });
+  fs.mkdirSync(path.dirname(CLAUDE_MD), { recursive: true });
+  fs.writeFileSync(CLAUDE_MD, s.map((x) => x.texto).join("\n\n") + "\n", "utf8");
+  return { nome, skill, criouSkill, juncao };
+}
+// Vídeos pesados do banco visual (referências inteiras em novos/, 11/11/2026): viajam numa cópia leve (960 px, H.264 CRF 30),
+// com o mesmo nome. Sem isso o arquivo de configuração passava do limite de texto do Node (~512 MB) e a exportação travava.
+// As cópias ficam em .leve-banco/ do EditClau (fora do pacote) e só são refeitas quando o vídeo muda.
+const LEVE_DIR = path.join(APP, ".leve-banco"), LEVE_MIN = 25 * 1048576, VIDEO_BANCO = /\.(mp4|mov|m4v|webm|mkv)$/i;
+const leveDe = (rel, st) => path.join(LEVE_DIR, rel.replace(/[\/:]/g, "__") + "-" + Math.round(st.mtimeMs) + "-" + st.size + ".mp4");
+let levesRodando = null;
+function prepararLeves() {
+  if (levesRodando) return levesRodando;
+  levesRodando = (async () => {
+    const banco = pastaBanco();
+    for (const rel of listarBanco(banco)) {
+      if (!VIDEO_BANCO.test(rel)) continue;
+      let st; try { st = fs.statSync(path.join(banco, rel)); } catch { continue; }
+      if (st.size < LEVE_MIN) continue;
+      const out = leveDe(rel, st); if (fs.existsSync(out)) continue;
+      fs.mkdirSync(LEVE_DIR, { recursive: true });
+      const tmp = out + ".parcial";
+      await new Promise((ok) => execFile("ffmpeg", ["-v", "error", "-y", "-i", path.join(banco, rel), "-vf", "scale='min(960,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", "-f", "mp4", tmp], { windowsHide: true }, (e) => {
+        try { if (e) fs.rmSync(tmp, { force: true }); else fs.renameSync(tmp, out); } catch {}
+        ok();
+      }));
+    }
+    // apaga cópias leves de vídeos que mudaram ou saíram do banco
+    try { const vivas = new Set(listarBanco(banco).filter((r) => VIDEO_BANCO.test(r)).map((r) => { try { return path.basename(leveDe(r, fs.statSync(path.join(banco, r)))); } catch { return ""; } }));
+      for (const f of fs.readdirSync(LEVE_DIR)) if (!vivas.has(f)) fs.rmSync(path.join(LEVE_DIR, f), { force: true }); } catch {}
+  })().finally(() => { levesRodando = null; });
+  return levesRodando;
+}
+function arquivoDoBanco(banco, rel, fora) {
+  const f = path.join(banco, rel);
+  if (VIDEO_BANCO.test(rel)) { const st = fs.statSync(f); if (st.size >= LEVE_MIN) { const l = leveDe(rel, st); if (fs.existsSync(l)) return fs.readFileSync(l).toString("base64"); fora.push(rel); return null; } }
+  return lerPortatil(f);
+}
+function exportarClaude(escopo) {
+  const banco = pastaBanco(), arquivos = {}, skills = {}, fora = [];
+  for (const rel of listarBanco(banco)) {
+    if (escopo !== "perfil") break; // o banco visual e as marcas são do perfil do editor: o programa limpo não leva
+    try { const v = arquivoDoBanco(banco, rel, fora); if (v != null) arquivos[rel] = v; } catch { fora.push(rel); }
+  }
+  const ed = editorAtual();
+  if (escopo === "perfil" && ed.skill && fs.existsSync(pastaSkill(ed.skill))) {
+    skills[ed.skill] = {}; for (const rel of listarArquivos(pastaSkill(ed.skill))) skills[ed.skill][rel] = lerPortatil(path.join(pastaSkill(ed.skill), rel));
+  }
+  return { regras: exportarRegras(escopo), banco: arquivos, skills, ...(fora.length ? { bancoFora: fora } : {}) };
+}
+// a seção "Lições" da skill cresce nos dois PCs: ao importar, soma as lições daqui que não vieram no arquivo
+function somarLicoes(vindo, aqui) {
+  const secao = (t) => { const m = t.match(/(^## [^\n]*Liç[õo]es[^\n]*\n)([\s\S]*?)(?=\n## |(?![\s\S]))/m); return m ? { ini: m.index, cab: m[1], corpo: m[2] } : null; };
+  const sv = secao(vindo), sa = secao(aqui); if (!sv || !sa) return vindo;
+  const itens = (c) => c.split("\n").filter((l) => /^\s*-\s/.test(l) && !/\(vazio\)/.test(l)).map((l) => l.trimEnd());
+  const novos = itens(sa.corpo).filter((l) => !itens(sv.corpo).includes(l));
+  if (!novos.length) return vindo;
+  const antes = sv.corpo.replace(/^\s*-\s*\*\(vazio\)\*\s*$/m, "").trimEnd();
+  const corpo = antes + (/(^|\n)\s*-\s[^\n]*$/.test(antes) ? "\n" : "\n\n") + novos.join("\n") + "\n";
+  return vindo.slice(0, sv.ini) + sv.cab + corpo.replace(/^\n+/, "\n") + vindo.slice(sv.ini + sv.cab.length + sv.corpo.length);
+}
+// O programa (código do EditClau) também vai no arquivo: assim uma mudança no código chega ao outro PC pelo
+// mesmo botão, sem gerar kit. Vão os arquivos da pasta do EditClau como estão (sem trocar caminhos), menos os
+// que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
+// servidor se reinicia sozinho (node abre uma cópia nova de si: nada de cmd/wscript/PowerShell, ver antivírus).
+const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json"]);
+const arquivosDoPrograma = () => listarArquivos(APP).filter((rel) => !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|node_modules|pessoal)\//i.test(rel) &&!/(^|\/)\./.test(rel));
+// trava de segurança: código que abre PowerShell & cia. derruba o servidor nos PCs com antivírus corporativo
+const PROIBIDO = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`](?:powershell|pwsh|rundll32|mshta|cscript|regsvr32|reg|certutil|bitsadmin)(?:\.exe)?["'`]/i;
+// Arquivos do perfil que moram na pasta do EditClau mas são do editor (nunca vão no GitHub nem no programa limpo):
+// extensões pessoais (pessoal/) e o banco de Marcas e de encerramentos. Vão só no "Meu perfil".
+const PERFIL_ARQS = ["banco-marcas.json", "banco-encerramentos.json"], PERFIL_DIRS = ["pessoal", ".marcas-arquivos"];
+function exportarArquivosPerfil() {
+  const out = {};
+  for (const rel of PERFIL_ARQS) { const f = path.join(APP, rel); if (fs.existsSync(f)) out[rel] = fs.readFileSync(f).toString("base64"); }
+  for (const dir of PERFIL_DIRS) { const d = path.join(APP, dir); if (fs.existsSync(d)) for (const rel of listarArquivos(d)) out[dir + "/" + rel] = fs.readFileSync(path.join(d, rel)).toString("base64"); }
+  return out;
+}
+// mesclar: só põe o que falta aqui; substituir: troca também o que já existe (o anterior vai para backups/perfil-<data>/)
+function aplicarArquivosPerfil(arqs, modo, carimbo) {
+  let n = 0; const bak = path.join(APP, "backups", `perfil-${carimbo}`);
+  for (const [rel, b64] of Object.entries(arqs || {})) {
+    const f = path.resolve(APP, rel);
+    if (!dentro(f, APP) || !(PERFIL_ARQS.includes(rel) || PERFIL_DIRS.some((d) => rel.startsWith(d + "/")))) continue;
+    if (fs.existsSync(f)) { if (modo !== "substituir") continue; fs.mkdirSync(path.dirname(path.join(bak, rel)), { recursive: true }); fs.copyFileSync(f, path.join(bak, rel)); }
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(b64, "base64")); n++;
+  }
+  return n;
+}
+function exportarCodigo() {
+  const arquivos = {}; let maisNovo = 0;
+  for (const rel of arquivosDoPrograma()) { const f = path.join(APP, rel); arquivos[rel] = fs.readFileSync(f).toString("base64"); maisNovo = Math.max(maisNovo, fs.statSync(f).mtimeMs); }
+  return { alteradoEm: new Date(maisNovo).toISOString(), arquivos };
+}
+function compararCodigo(c) {
+  if (!c?.arquivos) return null;
+  const aqui = arquivosDoPrograma(), res = { novos: [], mudam: [], soAqui: [], total: Object.keys(c.arquivos).length, alteradoEm: c.alteradoEm, maisNovoAqui: false, bloqueado: null };
+  let maisNovoAqui = 0;
+  for (const [rel, b64] of Object.entries(c.arquivos)) {
+    if (LOCAIS.has(rel.toLowerCase()) || !safeJoin(APP, rel)) continue;
+    if (!aqui.includes(rel)) res.novos.push(rel);
+    else if (fs.readFileSync(path.join(APP, rel)).toString("base64") !== b64) { res.mudam.push(rel); maisNovoAqui = Math.max(maisNovoAqui, fs.statSync(path.join(APP, rel)).mtimeMs); }
+    if (/\.js$/i.test(rel) && PROIBIDO.test(Buffer.from(b64, "base64").toString("utf8"))) res.bloqueado = rel;
+  }
+  res.soAqui = aqui.filter((rel) => !(rel in c.arquivos));
+  // algum arquivo daqui que muda foi alterado depois do programa do arquivo: atualizar pode desfazer essa mudança
+  res.maisNovoAqui = !!c.alteradoEm && maisNovoAqui > Date.parse(c.alteradoEm) + 60000;
+  return res;
+}
+function aplicarCodigo(c, carimbo) {
+  const cmp = compararCodigo(c);
+  if (!cmp || cmp.bloqueado) throw Object.assign(new Error(`o programa do arquivo abre PowerShell ou parecido (${cmp?.bloqueado}); o antivírus derrubaria o EditClau. Programa não atualizado.`), { code: 400 });
+  const trocar = [...cmp.novos, ...cmp.mudam];
+  if (!trocar.length) return null;
+  const bak = path.join(APP, "backups", "app-" + carimbo);
+  for (const rel of cmp.mudam) { const de = path.join(APP, rel), para = path.join(bak, rel); fs.mkdirSync(path.dirname(para), { recursive: true }); fs.copyFileSync(de, para); }
+  for (const rel of trocar) { const f = safeJoin(APP, rel); if (!f) continue; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(c.arquivos[rel], "base64")); }
+  return { backup: cmp.mudam.length ? bak : null, arquivos: trocar };
+}
+// reinicia o servidor para carregar o programa novo: abre "node server.js" escondido (o mesmo comando que o
+// Parar EditClau.vbs procura) e sai; a cópia nova espera a porta liberar (ver ouvir() no fim do arquivo)
+function reiniciarServidor() {
+  let saida = "ignore";
+  try { const fd = fs.openSync(path.join(APP, "editclau.log"), "a"); saida = fd; } catch {}
+  spawn(process.execPath, [path.join(APP, "server.js")], { cwd: APP, detached: true, windowsHide: true, stdio: ["ignore", saida, saida] }).unref();
+  console.log("EditClau: reiniciando para carregar o programa importado");
+  setTimeout(() => process.exit(0), 300);
+}
+
+function tamanhoDir(dir) {
+  let total = 0, itens;
+  try { itens = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+  for (const it of itens) {
+    const p = path.join(dir, it.name);
+    if (it.isDirectory()) total += tamanhoDir(p);
+    else { try { total += fs.statSync(p).size; } catch {} }
+  }
+  return total;
+}
+// Limpeza (Configuração → Cache e temporários, 09/11/2026): cada item com o tamanho, o que é e se tem volta. O editor marca o que
+// quer limpar. Nada aqui mexe em projeto ativo nem em Entrega: só cache, cópias antigas, sobras de recursos removidos e a lixeira.
+// "seguro" = some sozinho ou é recriado quando precisar (vem marcado); a lixeira apaga projetos de vez (vem desmarcada e pede confirmação).
+const DIAS_BACKUP = 14;
+function itensLimpeza() {
+  const itens = [];
+  const add = (id, nome, descricao, alvos, extra = {}) => {
+    const tamanho = alvos.reduce((t, a) => t + (a.tamanho ?? (() => { try { const st = fs.statSync(a.p); return st.isDirectory() ? tamanhoDir(a.p) : st.size; } catch { return 0; } })()), 0);
+    if (alvos.length && tamanho > 0) itens.push({ id, nome, descricao, tamanho, n: alvos.length, alvos, seguro: true, ...extra });
+  };
+  // miniaturas dos vídeos (recriadas ao abrir a lista)
+  add("miniaturas", "Miniaturas de vídeo", "Recriadas sozinhas quando a lista de projetos abre.", [{ p: path.join(APP, ".miniaturas") }]);
+  // cópias de segurança do próprio EditClau: das importações (app-*, claude-*) fica só a mais recente; das manutenções, as de mais de 14 dias saem
+  const bdir = path.join(APP, "backups");
+  let nomes = []; try { nomes = fs.readdirSync(bdir); } catch {}
+  const porTipo = (pref) => nomes.filter((n) => new RegExp(`^${pref}\\d{8}-\\d{6}$`).test(n)).sort(); // cópias das importações: app-AAAAMMDD-HHMMSS
+  const imp = [...porTipo("app-").slice(0, -1), ...porTipo("claude-").slice(0, -1)];
+  const velho = Date.now() - DIAS_BACKUP * 864e5;
+  const manut = nomes.filter((n) => !imp.includes(n) && !n.startsWith("kit-") && !porTipo("app-").slice(-1).includes(n) && !porTipo("claude-").slice(-1).includes(n))
+    .filter((n) => { try { return fs.statSync(path.join(bdir, n)).mtimeMs < velho; } catch { return false; } });
+  add("backups", "Cópias de segurança antigas do EditClau", `Das importações fica só a mais recente; das manutenções saem as de mais de ${DIAS_BACKUP} dias. Os kits ficam.`, [...imp, ...manut].map((n) => ({ p: path.join(bdir, n) })));
+  let bakCfg = []; try { bakCfg = fs.readdirSync(APP).filter((n) => /^editclau\.config\.json\.bak-/.test(n)).sort(); } catch {}
+  add("configbak", "Cópias antigas da configuração", "Fica só a mais recente.", bakCfg.slice(0, -1).map((n) => ({ p: path.join(APP, n) })));
+  // temporários do HyperFrames (extração de quadros, transações de render): recriados no próximo render
+  let tmp = []; try { tmp = fs.readdirSync(os.tmpdir()).filter((n) => /^hyperframes-|hf-transaction/i.test(n)); } catch {}
+  add("hftemp", "Temporários do HyperFrames", "Recriados no próximo render. Só limpa com nenhum render ou exportação rodando.", tmp.map((n) => ({ p: path.join(os.tmpdir(), n) })), { precisaSemJob: true });
+  // cache do npm: o _npx fica (é onde o HyperFrames está instalado; sem ele o próximo render baixa tudo de novo)
+  const npm = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "npm-cache");
+  let npmItens = []; try { npmItens = fs.readdirSync(npm).filter((n) => n !== "_npx" && !n.startsWith("_update")); } catch {}
+  add("npm", "Cache de downloads do npm", "Pacotes baixados guardados. O HyperFrames instalado (_npx) fica.", npmItens.map((n) => ({ p: path.join(npm, n) })));
+  // ferramentas portáteis já compactadas para o instalador (refeitas no próximo "Gerar instalador")
+  add("kitferr", "Ferramentas guardadas do instalador", "Node, Python, Git… já compactados para o kit. Refeitos no próximo Gerar instalador (leva alguns minutos).", fs.existsSync(path.join(APP, ".kit-ferramentas")) ? [{ p: path.join(APP, ".kit-ferramentas") }] : []);
+  // sobras de recursos que saíram do EditClau: pastas storyboard/ dos projetos (o storyboard foi removido em 09/11/2026)
+  const sobras = [];
+  for (const pr of scanProjects(false)) for (const d of [pr.dir, ...(pr.trechos || []).map((t) => { try { return pathOf(t.id); } catch { return null; } })].filter(Boolean)) {
+    const sb = path.join(d, "storyboard"); if (fs.existsSync(sb)) sobras.push({ p: sb });
+  }
+  add("sobras", "Sobras do storyboard (removido)", "Pastas storyboard/ antigas dentro dos projetos. O EditClau não usa mais.", sobras);
+  // lixeira do EditClau: projetos inteiros; apagar não tem volta
+  const lixo = listarLixeira();
+  add("lixeira", `Lixeira do EditClau (${lixo.length} projeto${lixo.length === 1 ? "" : "s"})`, "Apaga de vez os projetos que estão na lixeira. Não tem volta.", lixo.map((l) => ({ p: l.dir, nome: l.nome })), { seguro: false, projetos: lixo.map((l) => l.nome) });
+  return itens;
+}
+function infoCache() {
+  const itens = itensLimpeza().map(({ alvos, ...i }) => i);
+  return { itens, total: itens.filter((i) => i.seguro).reduce((s, i) => s + i.tamanho, 0), totalTudo: itens.reduce((s, i) => s + i.tamanho, 0) };
+}
+// ids: o que limpar; sem lista = o comportamento antigo (miniaturas e cópias antigas)
+function limparCache(ids) {
+  const quer = new Set(Array.isArray(ids) && ids.length ? ids : ["miniaturas", "backups", "configbak"]);
+  const itens = itensLimpeza().filter((i) => quer.has(i.id));
+  if (itens.some((i) => i.precisaSemJob) && Object.values(jobs).some((j) => j?.state === "rodando"))
+    throw Object.assign(new Error("tem render ou exportação rodando: espere terminar para limpar os temporários do HyperFrames"), { code: 409 });
+  let liberado = 0; const falhas = [];
+  for (const i of itens) for (const a of i.alvos) {
+    let t = 0; try { const st = fs.statSync(a.p); t = st.isDirectory() ? tamanhoDir(a.p) : st.size; } catch { continue; }
+    try { fs.rmSync(a.p, { recursive: true, force: true }); liberado += t; } catch (e) { falhas.push(path.basename(a.p) + ": " + e.code); }
+  }
+  if (quer.has("lixeira")) scanCache.t = 0;
+  return { liberado, falhas };
+}
+
+// miniatura de um vídeo (um quadro em JPEG, feito pelo ffmpeg: funciona até com codecs que o navegador não toca); fica em cache em .miniaturas/ (de cada PC, não viaja no pacote)
+const miniaturasEmCurso = new Map();
+function miniaturaDe(file) {
+  const st = fs.statSync(file);
+  const nome = require("crypto").createHash("sha1").update(`${file}|${st.mtimeMs}|${st.size}`).digest("hex").slice(0, 16) + ".jpg";
+  const pasta = path.join(APP, ".miniaturas"), out = path.join(pasta, nome);
+  if (fs.existsSync(out)) return Promise.resolve(out);
+  if (miniaturasEmCurso.has(out)) return miniaturasEmCurso.get(out);
+  fs.mkdirSync(pasta, { recursive: true });
+  const tira = (ss) => new Promise((res) => execFile("ffmpeg", ["-v", "error", "-y", "-ss", String(ss), "-i", file, "-frames:v", "1", "-vf", "scale=-2:160", "-q:v", "5", out], { windowsHide: true, timeout: 30000 }, () => res(fs.existsSync(out) && fs.statSync(out).size > 0)));
+  const p = (async () => { if (!(await tira(1)) && !(await tira(0))) { fs.rmSync(out, { force: true }); return null; } return out; })().finally(() => miniaturasEmCurso.delete(out));
+  miniaturasEmCurso.set(out, p);
+  return p;
+}
+// vídeos soltos no projeto (fora de assets/, renders/ etc.): sugeridos como brutos quando não existe a pasta Bruto/
+function acharBrutosSoltos(base, dir = base, prof = 0, out = []) {
+  const PULAR = new Set(["assets", "renders", "node_modules", "entrega", "backups", "cortes", "previa", "public", "dist", "build", "decupagem", "revisao-midia", "trechos", "snaps", "snaps-trecho", "storyboard", "edicao", "compositions"]);
+  let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of ents) {
+    if (out.length >= 40) break;
+    if (e.name.startsWith(".")) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) { if (prof < 3 && !PULAR.has(e.name.toLowerCase())) acharBrutosSoltos(base, full, prof + 1, out); }
+    else if (e.isFile() && VIDEO_EXT.includes(path.extname(e.name).toLowerCase())) out.push(path.relative(base, full).split(path.sep).join("/"));
+  }
+  return out;
+}
+// ---------------------------------------------------------------- exportar o projeto em .zip (vídeo e design)
+// Compactador próprio (zipper.js: nomes UTF-8, ZIP64 e progresso, sem tar nem PowerShell). O .zip vai ao lado da pasta do projeto
+// ou para a pasta que o editor escolher; o projeto em si nunca é alterado.
+const { criarZip, extrairZip } = require("./zipper");
+const zipJobs = new Map(); // pasta do projeto -> { estado: "rodando"|"ok"|"erro", feito, total, arquivo, saida, tamanho, erro }
+const ZIP_SEMPRE_FORA = new Set(["node_modules", ".git", ".lixeira-editclau", ".miniaturas", ".montagem-historico"]);
+// modo "leve" (padrão): sem o que o EditClau refaz (cópias leves, renders antigos, entregas); "completo": tudo, menos node_modules e .git.
+// brutos=false deixa de fora a pasta Bruto/. Projeto de design leva sempre o board, as referências e as artes geradas.
+function listarParaZip(dir, { modo, brutos, design }) {
+  const leve = modo !== "completo", base = path.basename(dir), itens = [];
+  // modo leve guarda só a prévia mais recente (o nome varia: previa.mp4, previa_2026-10-23_R4v2.mp4…)
+  let previa = "";
+  try { const pd = path.join(dir, "renders", "editclau"); let mt = -1; for (const n of fs.readdirSync(pd)) { if (!/.(mp4|mov|webm|m4v)$/i.test(n)) continue; const m = fs.statSync(path.join(pd, n)).mtimeMs; if (m > mt) { mt = m; previa = "renders/editclau/" + n.toLowerCase(); } } } catch {}
+  const andar = (d, rel) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const r = rel ? rel + "/" + e.name : e.name, baixo = r.toLowerCase(), full = path.join(d, e.name);
+      // trecho isolado (trechos/<nome>/) é um projeto dentro do projeto: as regras do "leve" valem dentro dele também
+      // (antes as faixas exportadas e o cache de camadas do trecho iam inteiros: vários GB)
+      const mt = /^trechos\/[^/]+\//.exec(baixo), loc = mt ? baixo.slice(mt[0].length) : baixo, topo = mt ? !loc.includes("/") : !rel;
+      if (e.isDirectory()) {
+        if (ZIP_SEMPRE_FORA.has(e.name.toLowerCase()) || loc === "renders/editclau/sons") continue;
+        if (!brutos && topo && /^brutos?$/.test(loc)) continue;
+        if (leve && !design && ((topo && ["out", "entrega", "exportar", "storyboard"].includes(loc)) || loc === "assets/previa")) continue; // storyboard: etapa removida (09/11/2026)
+        andar(full, r);
+      } else if (e.isFile()) {
+        if (/\.(part|tmp)$/i.test(e.name) || e.name.startsWith(".novo-") || /^(thumbs\.db|desktop\.ini)$/i.test(e.name)) continue;
+        if (leve && !design && loc.startsWith("renders/") && (mt ? !/^renders\/editclau\/[^/]+\.(mp4|mov|webm|m4v)$/.test(loc) : loc !== previa)) continue;
+        let st; try { st = fs.statSync(full); } catch { continue; }
+        itens.push({ abs: full, nome: base + "/" + r, tamanho: st.size, mtime: st.mtimeMs });
+      }
+    }
+  };
+  andar(dir, "");
+  if (design) { // referências vinculadas fora da pasta: entram no zip em referencias/vinculados/<noId>/ e o BOARD.json do zip aponta para elas
+    const board = readJson(path.join(dir, BOARD_FILE), null);
+    let mudou = false;
+    for (const n of board?.nos || []) for (const [o, k] of arquivosDoNo(n)) {
+      const a = o[k]; if (!a?.vinculo) continue;
+      const p = path.resolve(dir, a.rel); if (dentro(p, dir)) continue;
+      let st; try { st = fs.statSync(p); } catch { continue; }
+      const rel = `referencias/vinculados/${n.id}/${path.basename(p)}`;
+      itens.push({ abs: p, nome: base + "/" + rel, tamanho: st.size, mtime: st.mtimeMs });
+      o[k] = { ...a, rel }; delete o[k].vinculo; delete o[k].caminho; mudou = true;
+    }
+    const bi = itens.find((i) => i.nome === base + "/" + BOARD_FILE);
+    if (mudou && bi) {
+      const tmp = path.join(os.tmpdir(), `editclau-board-zip-${process.pid}-${Date.now()}.json`);
+      fs.writeFileSync(tmp, JSON.stringify(board, null, 2), "utf8");
+      bi.abs = tmp; bi.tamanho = fs.statSync(tmp).size;
+    }
+  }
+  return itens;
+}
+function destinoZip(dir, escolhida) {
+  const nome = path.basename(dir).replace(/[<>:"|?*\\/]/g, "_");
+  const pasta = escolhida ? path.resolve(escolhida) : path.dirname(dir);
+  let saida = path.join(pasta, nome + ".zip");
+  for (let i = 2; fs.existsSync(saida); i++) saida = path.join(pasta, `${nome} (${i}).zip`);
+  return { pasta, saida };
+}
+async function rotaExportarZip(req, res, u, dir, sub, lado) {
+  const design = lado === "design";
+  if (sub === "estimativa" && req.method === "GET") {
+    const itens = listarParaZip(dir, { modo: u.searchParams.get("modo"), brutos: u.searchParams.get("brutos") !== "0", design });
+    return send(res, 200, { arquivos: itens.length, bytes: itens.reduce((s, i) => s + i.tamanho, 0), saida: destinoZip(dir, "").saida });
+  }
+  if (sub === "status" && req.method === "GET") return send(res, 200, zipJobs.get(dir) || { estado: "nenhum" });
+  if (req.method !== "POST") return send(res, 404, {});
+  const b = await readBody(req);
+  if (zipJobs.get(dir)?.estado === "rodando") return send(res, 409, { erro: "este projeto já está sendo compactado" });
+  if (b.destino && (!fs.existsSync(b.destino) || !fs.statSync(b.destino).isDirectory())) return send(res, 400, { erro: "a pasta de destino não existe" });
+  const { pasta, saida } = destinoZip(dir, b.destino);
+  if (dentro(pasta, dir)) return send(res, 400, { erro: "escolha uma pasta fora do projeto para guardar o .zip" });
+  const itens = listarParaZip(dir, { modo: b.modo, brutos: b.brutos !== false, design });
+  if (!itens.length) return send(res, 400, { erro: "o projeto não tem arquivos para exportar" });
+  const job = { estado: "rodando", feito: 0, total: itens.reduce((s, i) => s + i.tamanho, 0), arquivo: "", saida, arquivos: itens.length, inicio: Date.now() };
+  zipJobs.set(dir, job);
+  const parcial = saida + ".part";
+  (async () => {
+    try {
+      const r = await criarZip(parcial, itens, { onProgresso: (p) => { job.feito = p.feito; job.arquivo = p.arquivo; } });
+      fs.renameSync(parcial, saida);
+      Object.assign(job, { estado: "ok", feito: job.total, tamanho: r.tamanho });
+    } catch (e) { fs.rmSync(parcial, { force: true }); Object.assign(job, { estado: "erro", erro: e.code === "ENOSPC" ? "o disco de destino ficou sem espaço" : e.message }); }
+  })();
+  return send(res, 200, { ok: true, saida, arquivos: itens.length, bytes: job.total });
+}
+
+// ---------------------------------------------------------------- mod do Claude (barra de sessão)
+// O mod vem na pasta mods/ do programa. Instalar = copiar para ~/.claude/mods e pôr a pasta no CLAUDE_CODE_PLUGIN_DIRS do
+// settings.json do Claude (assim ele carrega em toda sessão nova). Só Node, sem PowerShell. Nunca instala sozinho: o botão
+// "Instalar mod" da tela Projetos chama isto.
+const MOD_SRC = path.join(APP, "mods", "session-sidebar");
+const MOD_DEST = path.join(HOME, ".claude", "mods", "session-sidebar");
+const MOD_SETTINGS = path.join(HOME, ".claude", "settings.json");
+const MOD_ARQUIVOS = () => listarArquivos(MOD_SRC).map((rel) => [rel, rel.replace(/^claude-plugin\//, ".claude-plugin/")]);
+const lerSettingsClaude = () => {
+  if (!fs.existsSync(MOD_SETTINGS)) return {};
+  try { return JSON.parse(fs.readFileSync(MOD_SETTINGS, "utf8").replace(/^\uFEFF/, "")); }
+  catch { throw Object.assign(new Error("não consegui ler ~/.claude/settings.json (JSON inválido); arrume o arquivo e tente de novo"), { code: 400 }); }
+};
+const pastasDoMod = (s) => String(s?.env?.CLAUDE_CODE_PLUGIN_DIRS || "").split(path.delimiter).map((x) => x.trim()).filter(Boolean);
+const modConfigurado = (s) => pastasDoMod(s).some((x) => mesmo(x.replace(/^~/, HOME), MOD_DEST));
+function statusMod() {
+  if (!fs.existsSync(MOD_SRC)) return { disponivel: false };
+  const atualizado = MOD_ARQUIVOS().every(([de, para]) => { try { return fs.readFileSync(path.join(MOD_SRC, de)).equals(fs.readFileSync(path.join(MOD_DEST, para))); } catch { return false; } });
+  let configurado = false; try { configurado = modConfigurado(lerSettingsClaude()); } catch {}
+  return { disponivel: true, instalado: fs.existsSync(MOD_DEST), atualizado, configurado, precisa: !atualizado || !configurado };
+}
+function instalarMod() {
+  if (!fs.existsSync(MOD_SRC)) throw Object.assign(new Error("este programa não traz o mod (pasta mods/session-sidebar)"), { code: 404 });
+  const s = lerSettingsClaude();   // lê antes de copiar: se o settings estiver ilegível, nada é alterado
+  for (const [de, para] of MOD_ARQUIVOS()) { const f = path.join(MOD_DEST, para); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(path.join(MOD_SRC, de), f); }
+  if (!modConfigurado(s)) {
+    if (fs.existsSync(MOD_SETTINGS)) fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-" + new Date().toISOString().slice(0, 10).replace(/-/g, ""));
+    s.env = { ...(s.env || {}), CLAUDE_CODE_PLUGIN_DIRS: [...pastasDoMod(s), "~/.claude/mods/session-sidebar"].join(path.delimiter) };
+    fs.mkdirSync(path.dirname(MOD_SETTINGS), { recursive: true });
+    fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8");
+  }
+  return statusMod();
+}
+// ---------------------------------------------------------------- instalação em PC novo (15/11/2026)
+// O "Instalar EditClau.cmd" do kit (Configuração → Gerar instalador) instala Node e FFmpeg, copia o programa, cria os
+// atalhos e deixa CONFIG.instalacao.pendente. Na abertura, a tela Bem-vindo (public/bemvindo.js) faz o resto com o
+// editor clicando em Próximo: perfil, conferência, pastas e opcionais. Tudo aqui é só Node (antivírus); a única
+// chamada externa é "cmd.exe /c npx hyperframes" e ffmpeg/ffprobe, que já são liberados.
+const PASTA_STARTUP = path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
+const ATALHO_STARTUP = path.join(PASTA_STARTUP, "EditClau (servidor).lnk");
+const atalhosDesktop = () => [path.join(HOME, "Desktop"), path.join(HOME, "OneDrive", "Desktop"), path.join(HOME, "OneDrive", "Área de Trabalho")].map((d) => path.join(d, "EditClau.lnk"));
+// ferramentas da edição (15/11/2026): Git Bash (scripts do banco visual e o Bash do Claude), Python com yt-dlp,
+// faster-whisper e numpy (assistir vídeos de links e cadastrar referências), o modelo de transcrição e o Chrome do
+// HyperFrames. Tudo conferido pelo disco (fs); quem instala é o "Instalar EditClau.cmd" ou o Claude (regras/instalacao.md),
+// nunca os .js (antivírus). A única execução daqui é o npx do HyperFrames, já liberado.
+const LAPP = process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local");
+const PROG = [process.env.ProgramFiles || "C:\\Program Files", process.env["ProgramFiles(x86)"], process.env.ProgramW6432].filter(Boolean);
+const noPath = (exe) => String(process.env.PATH || "").split(path.delimiter).map((d) => d.trim().replace(/^"|"$/g, "")).filter((d) => d && !/WindowsApps/i.test(d)).map((d) => path.join(d, exe)).find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null;
+function acharGitBash() {
+  const c = [path.join(FERR, "git", "bin", "bash.exe"), ...PROG.map((p) => path.join(p, "Git", "bin", "bash.exe")), path.join(LAPP, "Programs", "Git", "bin", "bash.exe")];
+  const g = noPath("git.exe"); if (g) c.push(path.join(path.dirname(g), "..", "bin", "bash.exe"));
+  return c.find((f) => fs.existsSync(f)) || null;
+}
+function acharPython() {
+  const menorDe = (d) => { const m = /Python3(\d+)/i.exec(path.basename(d)); return m ? +m[1] : null; };
+  const dirs = [];
+  for (const base of [path.join(LAPP, "Programs", "Python"), ...PROG]) { try { for (const n of fs.readdirSync(base)) if (/^Python3\d+$/i.test(n)) dirs.push(path.join(base, n)); } catch {} }
+  dirs.sort((a, b) => (menorDe(b) || 0) - (menorDe(a) || 0));
+  const p = noPath("python.exe"), port = path.join(FERR, "python"); // o portátil do EditClau vem primeiro (é o que tem os pacotes)
+  for (const d of [...(fs.existsSync(path.join(port, "python.exe")) ? [port] : []), ...(p ? [path.dirname(p)] : []), ...dirs]) if (fs.existsSync(path.join(d, "python.exe"))) return { dir: d, exe: path.join(d, "python.exe"), menor: menorDe(d), noPath: !!p && mesmo(path.dirname(p), d) };
+  return null;
+}
+function pacotesPython(py) {
+  const sp = [path.join(py.dir, "Lib", "site-packages")];
+  if (py.menor) sp.push(path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "Python", "Python3" + py.menor, "site-packages"));
+  const tem = (m) => sp.some((d) => fs.existsSync(path.join(d, m)));
+  return { "yt-dlp": tem("yt_dlp"), "faster-whisper": tem("faster_whisper"), numpy: tem("numpy") };
+}
+function modeloWhisper() {
+  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(HOME, ".cache", "huggingface"), "hub");
+  const snap = path.join(hub, "models--Systran--faster-whisper-small", "snapshots");
+  try { return fs.readdirSync(snap).some((s) => fs.existsSync(path.join(snap, s, "model.bin"))); } catch { return false; }
+}
+function chromeHyperframes() {
+  const achar = (d, n) => { let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }); } catch { return null; }
+    for (const e of l) if (e.isFile() && /^chrome(-headless-shell)?\.exe$/i.test(e.name)) return path.join(d, e.name);
+    if (n > 0) for (const e of l) if (e.isDirectory()) { const r = achar(path.join(d, e.name), n - 1); if (r) return r; }
+    return null; };
+  return achar(path.join(HOME, ".cache", "hyperframes", "chrome"), 4);
+}
+let hfChecagem = { estado: "nao" };
+function checarHyperframes() {
+  if (hfChecagem.estado === "verificando" || hfChecagem.estado === "chrome") return;
+  hfChecagem = { estado: "verificando", em: Date.now() };
+  const npx = (args, ms, cb) => execFile("cmd.exe", ["/d", "/s", "/c", "npx", "--yes", "hyperframes", ...args], { windowsHide: true, timeout: ms, cwd: HOME, maxBuffer: 8 * 1048576 }, cb);
+  npx(["--version"], 240000, (e, out) => {
+    const v = String(out || "").trim().split(/\r?\n/).pop() || "";
+    if (e || !/\d/.test(v)) { hfChecagem = { estado: "falhou", erro: e?.killed ? "demorou demais (internet lenta?)" : "não respondeu", em: Date.now() }; return; }
+    if (chromeHyperframes()) { hfChecagem = { estado: "ok", versao: v, em: Date.now() }; return; }
+    // o Chrome que renderiza os vídeos (~150 MB na primeira vez)
+    hfChecagem = { estado: "chrome", versao: v, em: Date.now() };
+    npx(["browser", "ensure"], 900000, (e2) => {
+      hfChecagem = !e2 || chromeHyperframes() ? { estado: "ok", versao: v, em: Date.now() } : { estado: "falhou", versao: v, erro: e2?.killed ? "o Chrome do HyperFrames demorou demais para baixar" : "não consegui baixar o Chrome do HyperFrames", em: Date.now() };
+    });
+  });
+}
+const versaoDe = (cmd, args) => new Promise((ok) => execFile(cmd, args, { windowsHide: true, timeout: 15000 }, (e, out) => ok(e ? null : String(out || "").split(/\r?\n/)[0].trim() || null)));
+function pluginHyperframes() { try { return !!lerSettingsClaude().enabledPlugins?.["hyperframes@hyperframes"]; } catch { return false; } }
+// liga o plugin HyperFrames nas configurações do Claude: na próxima abertura o Claude instala sozinho do GitHub
+function configurarPluginHyperframes() {
+  const s = lerSettingsClaude();
+  if (s.enabledPlugins?.["hyperframes@hyperframes"]) return false;
+  if (fs.existsSync(MOD_SETTINGS)) fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-" + new Date().toISOString().slice(0, 10).replace(/-/g, ""));
+  s.extraKnownMarketplaces = { ...(s.extraKnownMarketplaces || {}), hyperframes: { source: { source: "github", repo: "heygen-com/hyperframes" } } };
+  s.enabledPlugins = { ...(s.enabledPlugins || {}), "hyperframes@hyperframes": true };
+  fs.mkdirSync(path.dirname(MOD_SETTINGS), { recursive: true });
+  fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8");
+  return true;
+}
+const raizValida = (r) => { const p = rootPath(r); return !!p && !/PASTA_/.test(p); };
+function estadoInstalacao() {
+  const i = CONFIG.instalacao || {}, ed = editorAtual();
+  return {
+    pendente: !!i.pendente, novo: !!i.novo, concluida: i.concluida || null, pacote: i.pacote && fs.existsSync(i.pacote) ? i.pacote : null, app: APP,
+    editor: ed.nome || "", skill: ed.skill || "", sugestaoNome: (() => { try { return os.userInfo().username; } catch { return ""; } })(),
+    pastaProjetos: (CONFIG.roots || []).filter(raizValida).map(rootPath)[0] || path.join(HOME, "Documents", "EditClau Projetos"),
+    pastaAudio: (CONFIG.audioRoots || []).filter(raizValida).map(rootPath)[0] || "",
+    premiere: premiereNestePC(), startup: fs.existsSync(ATALHO_STARTUP), desktop: atalhosDesktop().some((f) => fs.existsSync(f)),
+  };
+}
+async function checagensInstalacao(refazerHf) {
+  if (refazerHf || hfChecagem.estado === "nao" || hfChecagem.estado === "falhou" && refazerHf !== false && Date.now() - (hfChecagem.em || 0) > 60000) checarHyperframes();
+  const [ffmpeg, ffprobe, pyVer] = await Promise.all([versaoDe("ffmpeg", ["-version"]), versaoDe("ffprobe", ["-version"]), versaoDe("cmd.exe", ["/d", "/s", "/c", "python", "--version"])]);
+  let mod = { disponivel: false }; try { mod = statusMod(); } catch {}
+  const py = acharPython();
+  const python = /python\s+3/i.test(pyVer || "") ? pyVer : py ? `Python 3${py.menor != null ? "." + py.menor : ""}` : null;
+  return {
+    portateis: { node: dentro(process.execPath, FERR), ffmpeg: fs.existsSync(path.join(FERR, "ffmpeg", "ffmpeg.exe")), git: !!acharGitBash() && dentro(acharGitBash(), FERR), python: !!py && dentro(py.exe, FERR) },
+    node: process.version, nodeOk: +process.versions.node.split(".")[0] >= 22, ffmpeg, ffprobe, git: acharGitBash(), claude: !!claudeExe(),
+    hyperframes: hfChecagem, plugin: pluginHyperframes(), python, pythonExe: py?.exe || null, pacotes: py ? pacotesPython(py) : null, modelo: modeloWhisper(),
+    skillAssistir: fs.existsSync(path.join(HOME, ".claude", "skills", "assistir-video", "SKILL.md")), premiere: premiereNestePC(), mod,
+  };
+}
+// perfil de outro PC (mesmo editor) escolhido no assistente: guardado fora do programa até o "Instalar"
+const PERFIL_INSTALACAO = path.join(APP, ".instalacao-perfil.json");
+function receberPerfil(d) {
+  if (d?.escopo === "equipe") throw Object.assign(new Error("este arquivo é o programa limpo (pacote antigo da equipe), não um perfil. Em Configuração do outro PC, use “Meu perfil”."), { code: 400 });
+  const r = importarConfig(d, false, "mesclar", true, false);
+  if (!r.editorArquivo) throw Object.assign(new Error("o perfil não diz de quem é (exportado sem editor definido)"), { code: 400 });
+  fs.writeFileSync(PERFIL_INSTALACAO, JSON.stringify(d), "utf8");
+  CONFIG.instalacao = { ...(CONFIG.instalacao || {}), perfil: PERFIL_INSTALACAO }; salvarConfig();
+  const skill = Object.keys(d.claude?.skills || {})[0] || null;
+  return { editor: r.editorArquivo, exportadoEm: r.exportadoEm || null, computador: r.origem?.computador || "", receitas: (d.receitas || []).length, skill, licoes: skill ? contarLicoes(d.claude.skills[skill]) : 0 };
+}
+function contarLicoes(arqs) {
+  try { const t = Buffer.from(arqs["SKILL.md"] || "", "base64").toString("utf8"); const m = t.match(/^## [^\n]*Liç[õo]es[^\n]*\n([\s\S]*?)(?=\n## |(?![\s\S]))/m); return m ? m[1].split("\n").filter((l) => /^\s*-\s/.test(l) && !/\(vazio\)/.test(l)).length : 0; } catch { return 0; }
+}
+function esquecerPerfil() { fs.rmSync(PERFIL_INSTALACAO, { force: true }); if (CONFIG.instalacao?.perfil) { delete CONFIG.instalacao.perfil; salvarConfig(); } }
+function poeRaiz(lista, p) {
+  const atuais = (lista || []).filter(raizValida);
+  return atuais.some((r) => mesmo(rootPath(r), p)) ? atuais : [...atuais, { label: path.basename(p) || p, path: p }];
+}
+// aplica o que o editor escolheu no assistente; cada passo é independente (um erro não impede os outros)
+async function concluirInstalacao(b) {
+  const passos = [], ok = (t) => passos.push({ ok: true, t }), falha = (t, e) => passos.push({ ok: false, t, erro: String(e?.message || e) });
+  const i = CONFIG.instalacao || {};
+  if (i.pacote && fs.existsSync(i.pacote)) {
+    try { const d = JSON.parse(fs.readFileSync(i.pacote, "utf8")); importarConfig(d, true, "mesclar", true, false); ok("Regras do programa instaladas"); }
+    catch (e) { falha("Regras do programa", e); }
+  }
+  // perfil trazido de outro PC do mesmo editor: gosto, lições, receitas e a seção pessoal das regras (o programa e as pastas não vêm)
+  if (b.perfil && fs.existsSync(PERFIL_INSTALACAO)) {
+    try { const d = JSON.parse(fs.readFileSync(PERFIL_INSTALACAO, "utf8")); const r = importarConfig(d, true, "mesclar", true, false, false);
+      if (r.outroEditor) throw new Error(`o perfil é de ${r.editorArquivo} e este PC já é de ${r.editorAqui}; só a parte da equipe entrou`);
+      ok(`Perfil de ${r.editorArquivo} trazido do outro PC${r.receitasNovas ? ` (${r.receitasNovas} receita(s))` : ""}`); }
+    catch (e) { falha("Perfil do outro PC", e); }
+  }
+  if (b.perfil === false || b.perfil == null) { try { esquecerPerfil(); } catch {} }
+  if (String(b.nome || "").trim()) {
+    try { const r = definirEditor(b.nome); ok(`Perfil de ${r.nome} pronto (skill ${r.skill})`); } catch (e) { falha("Perfil do editor", e); }
+  }
+  if (b.projetos) {
+    try { const p = path.resolve(String(b.projetos)); fs.mkdirSync(p, { recursive: true }); CONFIG.roots = poeRaiz(CONFIG.roots, p); ok("Pasta de projetos: " + p); } catch (e) { falha("Pasta de projetos", e); }
+  }
+  if (b.audio) {
+    try { const p = path.resolve(String(b.audio)); if (!fs.existsSync(p)) throw new Error("a pasta não existe"); CONFIG.audioRoots = poeRaiz(CONFIG.audioRoots, p); ok("Pasta de áudio: " + p); } catch (e) { falha("Pasta de áudio", e); }
+  } else CONFIG.audioRoots = (CONFIG.audioRoots || []).filter(raizValida);
+  const o = b.opcoes || {};
+  if (o.startup === false) { try { fs.rmSync(ATALHO_STARTUP, { force: true }); ok("O EditClau não liga sozinho com o Windows"); } catch (e) { falha("Tirar da inicialização do Windows", e); } }
+  else if (fs.existsSync(ATALHO_STARTUP)) ok("Liga sozinho com o Windows");
+  else falha("Ligar junto com o Windows", "o atalho não foi criado; dê dois cliques de novo no Instalar EditClau.cmd");
+  if (o.desktop === false) { try { for (const f of atalhosDesktop()) fs.rmSync(f, { force: true }); ok("Sem atalho na Área de Trabalho"); } catch (e) { falha("Tirar o atalho da Área de Trabalho", e); } }
+  else if (atalhosDesktop().some((f) => fs.existsSync(f))) ok("Atalho EditClau na Área de Trabalho");
+  else falha("Atalho na Área de Trabalho", "o atalho não foi criado; dê dois cliques de novo no Instalar EditClau.cmd");
+  if (o.premiere && premiereNestePC()) { try { const r = instalarPainelPremiere(true); ok("Painel do Premiere instalado (reabra o Premiere)" + (r.pasta ? "" : "")); } catch (e) { falha("Painel do Premiere", e); } }
+  if (o.mod) { try { instalarMod(); ok("Barra de sessão do Claude instalada"); } catch (e) { falha("Barra de sessão do Claude", e); } }
+  // Git portátil (fora do lugar padrão): o Claude Code acha o Bash por CLAUDE_CODE_GIT_BASH_PATH nas configurações dele
+  const bash = acharGitBash();
+  if (bash && dentro(bash, FERR)) {
+    try { const s = lerSettingsClaude();
+      if (s.env?.CLAUDE_CODE_GIT_BASH_PATH !== bash) {
+        if (fs.existsSync(MOD_SETTINGS)) fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-" + new Date().toISOString().slice(0, 10).replace(/-/g, ""));
+        s.env = { ...(s.env || {}), CLAUDE_CODE_GIT_BASH_PATH: bash }; fs.mkdirSync(path.dirname(MOD_SETTINGS), { recursive: true }); fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8"); }
+      ok("Git Bash portátil ligado no Claude"); } catch (e) { falha("Git Bash portátil no Claude", e); }
+  }
+  if (o.hyperframes) { try { const mudou = configurarPluginHyperframes(); ok(mudou ? "HyperFrames ligado no Claude (instala ao abrir o Claude)" : "HyperFrames já estava ligado no Claude"); } catch (e) { falha("HyperFrames no Claude", e); } }
+  const { perfil: _p, ...resto } = { ...i, ...(CONFIG.instalacao || {}) };
+  CONFIG.instalacao = { ...resto, pendente: false, concluida: new Date().toISOString() };
+  salvarConfig(); scanCache.t = 0; audioScan.t = 0;
+  fs.rmSync(PERFIL_INSTALACAO, { force: true });
+  return { passos, estado: estadoInstalacao() };
+}
+// ---------------------------------------------------------------- ferramentas portáteis no kit (15/11/2026)
+// Para os PCs da empresa (sem administrador, com antivírus): o kit pode levar Node, FFmpeg, Git, Python com os pacotes,
+// o Chrome do HyperFrames, o modelo de transcrição e os módulos do EditClau, copiados DESTE PC (só leitura de arquivos,
+// nada é baixado nem executado). Cada um vira ferramentas/<id>.zip dentro do kit e o "Instalar EditClau.cmd" descompacta
+// com o tar.exe do Windows em %LOCALAPPDATA%\EditClau\ferramentas (ou no lugar que a ferramenta procura). Os .zip das
+// ferramentas ficam guardados em .kit-ferramentas/ (fora do pacote) e só são refeitos quando a origem muda.
+const KIT_CACHE = path.join(APP, ".kit-ferramentas");
+const SYS32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+// arquivos de uma pasta como itens de zip: { nome relativo (com prefixo), abs, tamanho, mtime }
+function itensDaPasta(dir, prefixo = "", pular = null) {
+  const out = [];
+  const andar = (d, rel) => { let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of l) { const r = rel ? rel + "/" + e.name : e.name, f = path.join(d, e.name);
+      if (pular && pular.test(r + (e.isDirectory() ? "/" : ""))) continue;
+      if (e.isDirectory()) andar(f, r);
+      else if (e.isFile() || e.isSymbolicLink()) { try { const st = fs.statSync(f); if (st.isFile()) out.push({ nome: prefixo + r, abs: f, tamanho: st.size, mtime: st.mtimeMs }); } catch {} } } };
+  andar(dir, "");
+  return out;
+}
+function fontesFerramentas() {
+  const py = acharPython(), bash = acharGitBash();
+  let ff = noPath("ffmpeg.exe"); try { if (ff) ff = fs.realpathSync(ff); } catch {}
+  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(HOME, ".cache", "huggingface"), "hub");
+  const L = {};
+  L.node = { nome: "Node.js", para: "Servidor do EditClau, HyperFrames e scripts", origem: path.dirname(process.execPath), destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\node",
+    itens: () => itensDaPasta(path.dirname(process.execPath)) };
+  L.ffmpeg = { nome: "FFmpeg", para: "Render, faixas, cortes e prévias do banco", origem: ff ? path.dirname(ff) : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\ffmpeg", motivo: "FFmpeg não encontrado neste PC",
+    itens: () => itensDaPasta(path.dirname(ff), "", /^(?!(ffmpeg|ffprobe)\.exe$|[^/]+\.dll$)/i) };
+  L.git = { nome: "Git (Git Bash)", para: "Scripts do banco visual e comandos do Claude", origem: bash ? path.resolve(bash, "..", "..") : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\git", motivo: "Git não encontrado neste PC",
+    itens: () => itensDaPasta(path.resolve(bash, "..", ".."), "", /^(usr|mingw64)\/share\/(doc|man|info|gtk-doc)\/|^unins\d+\.(exe|dat)$/i) };
+  // Python: a pasta do Python + os pacotes da pasta do usuário (pip --user) dentro do Lib/site-packages do portátil,
+  // e as DLLs do Visual C++ ao lado do python.exe (o ctranslate2 do faster-whisper precisa delas; num PC zerado podem faltar)
+  const pk = py ? pacotesPython(py) : null, pkOk = !!pk && Object.values(pk).every(Boolean);
+  L.python = { nome: "Python com yt-dlp, faster-whisper e numpy", para: "Assistir, baixar e transcrever vídeos de links e cadastrar referências", origem: py?.dir || null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\python",
+    motivo: !py ? "Python não encontrado neste PC" : "faltam pacotes neste PC: " + Object.keys(pk || {}).filter((k) => !pk[k]).join(", "), ok: pkOk,
+    itens: () => {
+      const mapa = new Map(), add = (l) => { for (const i of l) mapa.set(i.nome.toLowerCase(), i); };
+      add(itensDaPasta(py.dir, "", /(^|\/)__pycache__\/|^Lib\/test\/|^Lib\/idlelib\/|^Doc\/|\.pyc$/i));
+      const user = py.menor ? path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "Python", "Python3" + py.menor, "site-packages") : null;
+      if (user && fs.existsSync(user)) add(itensDaPasta(user, "Lib/site-packages/", /(^|\/)__pycache__\/|\.pyc$/i));
+      for (const dll of ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll", "concrt140.dll", "vcomp140.dll"]) {
+        const f = path.join(SYS32, dll); if (!mapa.has(dll) && fs.existsSync(f)) { const st = fs.statSync(f); mapa.set(dll, { nome: dll, abs: f, tamanho: st.size, mtime: st.mtimeMs }); } }
+      return [...mapa.values()];
+    } };
+  const chrome = path.join(HOME, ".cache", "hyperframes", "chrome");
+  L.chrome = { nome: "Chrome do HyperFrames", para: "Renderizar e tirar quadros (senão baixa ~150 MB na primeira vez)", origem: chromeHyperframes() ? chrome : null, destino: "%USERPROFILE%\\.cache\\hyperframes\\chrome", motivo: "o HyperFrames ainda não baixou o Chrome neste PC",
+    itens: () => itensDaPasta(chrome) };
+  const mod = path.join(hub, "models--Systran--faster-whisper-small");
+  L.modelo = { nome: "Modelo de transcrição (faster-whisper small)", para: "Transcrever sem baixar ~470 MB na primeira vez", origem: modeloWhisper() ? mod : null, destino: "%USERPROFILE%\\.cache\\huggingface\\hub", motivo: "o modelo ainda não foi baixado neste PC",
+    itens: () => itensDaPasta(mod, "models--Systran--faster-whisper-small/", /^(blobs|\.no_exist|trees)\//i) };
+  const nm = path.join(APP, "node_modules");
+  L.modulos = { nome: "Módulos do EditClau (seletores de pasta)", para: "Dispensa o npm install, que precisa da internet", origem: fs.existsSync(nm) ? nm : null, destino: "pasta do EditClau\\node_modules", motivo: "sem node_modules neste EditClau",
+    itens: () => itensDaPasta(nm) };
+  // recorte de pessoa (29/11/2026, regras/recorte.md): EffectCraft portátil + modelo SAM 2.1 Tiny, só o CLI (o app gráfico fica)
+  const ec = path.join(FERR, "effectcraft"), ecOk = fs.existsSync(path.join(ec, "effectcraft-cli.exe")) && fs.existsSync(path.join(ec, "EffectCraftData", "models", "sam2.1-hiera-tiny.safetensors"));
+  L.effectcraft = { nome: "EffectCraft com os modelos SAM 2.1 e MediaPipe (em teste)", para: "Recortar a pessoa (recorte.js), seguir o movimento (rastreio.js), o rosto (rosto.js), estabilizar (estabilizar.js), câmera lenta (camera-lenta.js) e arte presa à cena (camera3d.js)", origem: ecOk ? ec : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\effectcraft",
+    motivo: "o EffectCraft ou o modelo SAM 2.1 não está instalado neste PC", padrao: false,
+    itens: () => itensDaPasta(ec, "", /^effectcraft\.exe$|^EffectCraftData\/(?!models\/)./i) };
+  return L;
+}
+// assinatura da origem (quantidade, tamanho e data mais nova): o .zip guardado só é refeito quando ela muda
+const assinaturaItens = (it) => require("crypto").createHash("sha1").update(it.length + ":" + it.reduce((s, i) => s + i.tamanho, 0) + ":" + Math.round(it.reduce((m, i) => Math.max(m, i.mtime || 0), 0))).digest("hex").slice(0, 12);
+let ferrCache = { t: 0, lista: null };
+function listarFerramentasKit(forcar) {
+  if (!forcar && ferrCache.lista && Date.now() - ferrCache.t < 60000) return ferrCache.lista;
+  const L = fontesFerramentas(), lista = [];
+  for (const [id, f] of Object.entries(L)) {
+    const disponivel = !!f.origem && f.ok !== false;
+    let tamanho = 0, arquivos = 0, pronto = false;
+    if (disponivel) { try { const it = f.itens(); tamanho = it.reduce((s, i) => s + i.tamanho, 0); arquivos = it.length; pronto = fs.existsSync(path.join(KIT_CACHE, `${id}-${assinaturaItens(it)}.zip`)); } catch {} }
+    lista.push({ id, nome: f.nome, para: f.para, origem: f.origem, destino: f.destino, disponivel, motivo: disponivel ? null : f.motivo, tamanho, arquivos, pronto, padrao: f.padrao !== false });
+  }
+  ferrCache = { t: Date.now(), lista };
+  return lista;
+}
+// .zip de uma ferramenta (do cache se a origem não mudou)
+async function zipFerramenta(id, onProgresso) {
+  const f = fontesFerramentas()[id]; if (!f?.origem || f.ok === false) throw new Error(`${f?.nome || id}: ${f?.motivo || "indisponível"}`);
+  const it = f.itens(), alvo = path.join(KIT_CACHE, `${id}-${assinaturaItens(it)}.zip`);
+  if (fs.existsSync(alvo)) return alvo;
+  fs.mkdirSync(KIT_CACHE, { recursive: true });
+  for (const n of fs.readdirSync(KIT_CACHE)) if (n.startsWith(id + "-")) fs.rmSync(path.join(KIT_CACHE, n), { force: true });
+  await criarZip(alvo + ".parcial", it, { onProgresso });
+  fs.renameSync(alvo + ".parcial", alvo);
+  return alvo;
+}
+// kit de instalação: um .zip com o "Instalar EditClau.cmd", o instalador, o programa limpo desta versão e as ferramentas escolhidas
+async function gerarInstalador(destino, ferramentas = [], job = null) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "editclau-kit-"));
+  const etapa = (t) => { if (job) Object.assign(job, { etapa: t, feito: 0, total: 0, arquivo: "" }); };
+  const prog = (p) => { if (job) Object.assign(job, { feito: p.feito, total: p.total, arquivo: p.arquivo }); };
+  try {
+    etapa("Programa e regras");
+    await prepararLeves();
+    const pacote = path.join(tmp, "pacote-equipe.json");
+    fs.writeFileSync(pacote, JSON.stringify(exportarConfig("equipe")), "utf8");
+    const raiz = "EditClau-instalador/", src = path.join(APP, "instalador");
+    const item = (nome, abs) => { const st = fs.statSync(abs); return { nome: raiz + nome, abs, tamanho: st.size, mtime: st.mtimeMs }; };
+    const itens = [item("Instalar EditClau.cmd", path.join(src, "Instalar EditClau.cmd")), item("LEIA-ME.txt", path.join(src, "LEIA-ME.txt")),
+      item("instalador/instalar.js", path.join(src, "instalar.js")), item("instalador/atalhos.vbs", path.join(src, "atalhos.vbs")), item("instalador/caminhos.vbs", path.join(src, "caminhos.vbs")), item("pacote-equipe.json", pacote)];
+    const fontes = fontesFerramentas();
+    for (const id of ferramentas) {
+      if (!fontes[id]) continue;
+      etapa("Preparando " + fontes[id].nome);
+      itens.push(item(`ferramentas/${id}.zip`, await zipFerramenta(id, prog)));
+    }
+    etapa("Juntando o instalador");
+    const parcial = destino + ".parcial";
+    await criarZip(parcial, itens, { onProgresso: prog });
+    fs.renameSync(parcial, destino);
+    ferrCache.t = 0;
+    return { path: destino, tamanho: fs.statSync(destino).size };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+let kitJob = null; // geração do kit em andamento: { estado, etapa, feito, total, arquivo, saida, tamanho, erro }
+
+// ---------------------------------------------------------------- atalho duplicado do aplicativo (15/11/2026)
+function limparAtalhoDuplicado(simular = false) {
+  const dirs = [...new Set(atalhosDesktop().map((f) => path.dirname(f)))].filter((d) => fs.existsSync(d)), apagados = [];
+  const tem = (buf, t) => buf.includes(Buffer.from(t, "utf16le")) || buf.includes(Buffer.from(t, "latin1"));
+  for (const d of dirs) {
+    let nomes = []; try { nomes = fs.readdirSync(d).filter((n) => /^EditClau( \(\d+\))?\.lnk$/i.test(n)); } catch { continue; }
+    const ler = (n) => { try { return fs.readFileSync(path.join(d, n)); } catch { return Buffer.alloc(0); } };
+    const nosso = nomes.filter((n) => tem(ler(n), "EditClau.vbs"));
+    if (!nosso.length) continue;                          // sem o nosso, o do navegador fica (senão não sobra atalho)
+    for (const n of nomes) { const b = ler(n); if (!nosso.includes(n) && (tem(b, "chrome_proxy") || tem(b, "msedge_proxy") || tem(b, "--app-id"))) { if (!simular) fs.rmSync(path.join(d, n), { force: true }); apagados.push(path.join(d, n)); } }
+  }
+  return { apagados };
+}
+setTimeout(() => { try { limparAtalhoDuplicado(); } catch {} }, 8000);
+
+// ---------------------------------------------------------------- desinstalar (15/11/2026)
+// Configuração → Desinstalar. O EditClau não instala nada na máquina (sem administrador), mas espalha coisas pelo usuário:
+// ferramentas portáteis e PATH, atalhos, regras/skills/mod/ajustes no ~/.claude, painel do Premiere e caches. O servidor
+// apaga o que pode com fs (nunca projetos, entregas nem pastas de áudio/encerramentos) e escreve na Área de Trabalho
+// "Terminar desinstalação do EditClau.cmd" para o editor rodar: ele desliga o servidor, tira as ferramentas do PATH do
+// usuário e apaga a pasta do programa e as ferramentas (o servidor não apaga a si mesmo nem chama cmd/wscript: antivírus).
+const DESINST_CONFIRMA = "DESINSTALAR";
+function pastasProtegidas() {
+  let enc = []; try { enc = lerEnc().pastas.map((p) => p.caminho); } catch {}
+  return [...(CONFIG.roots || []), ...(CONFIG.audioRoots || []), ...(CONFIG.rootsDesign || [])].map(rootPath)
+    .concat(CONFIG.avulsos || [], CONFIG.avulsosDesign || [], enc).filter(Boolean).map((p) => path.resolve(String(p)));
+}
+const tamanhoDe = (p) => { try { const st = fs.statSync(p); return st.isDirectory() ? tamanhoDir(p) : st.size; } catch { return 0; } };
+function npxHyperframes() {
+  const base = path.join(process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local"), "npm-cache", "_npx"), out = [];
+  try { for (const d of fs.readdirSync(base)) { try { const pj = JSON.parse(fs.readFileSync(path.join(base, d, "package.json"), "utf8")); if (pj.dependencies && Object.keys(pj.dependencies).length === 1 && pj.dependencies.hyperframes) out.push(path.join(base, d)); } catch {} } } catch {}
+  return out;
+}
+function planoDesinstalar() {
+  const ed = editorAtual(), prot = pastasProtegidas();
+  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(HOME, ".cache", "huggingface"), "hub");
+  const existe = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+  const g = (id, nome, detalhe, alvos, extra = {}) => {
+    alvos = alvos.filter(existe);
+    const bloqueados = alvos.filter((a) => prot.some((p) => dentro(p, a)));   // alvo que contém projeto/áudio: nunca apaga
+    const livres = alvos.filter((a) => !bloqueados.includes(a));
+    return { id, nome, detalhe, alvos: livres, bloqueados, tamanho: livres.reduce((s, a) => s + tamanhoDe(a), 0), ...extra };
+  };
+  const md = lerClaudeMd(), temEquipe = secoesMd(md).some(ehEquipe);
+  let s = {}; try { s = lerSettingsClaude(); } catch {}
+  const plano = [
+    g("programa", "Programa EditClau", "A pasta do programa: configuração, cópias de segurança, logs, caches e as cópias dos arquivos arrastados para as Marcas.", [APP], { padrao: true, final: true }),
+    g("ferramentas", "Ferramentas portáteis", "Node, FFmpeg, Git e Python portáteis do instalador, e as entradas deles no PATH do usuário.", [path.dirname(FERR)], { padrao: true, final: true, aviso: "Se outro programa usa esse Node ou Python, ele deixa de achá-los." }),
+    g("atalhos", "Atalhos", "EditClau na Área de Trabalho e “EditClau (servidor)” na Inicialização do Windows.", [ATALHO_STARTUP, ...atalhosDesktop()], { padrao: true }),
+    g("claude", "EditClau no Claude", "As regras do EditClau no CLAUDE.md, a barra de sessão (mod), a skill assistir-video e os ajustes do EditClau no settings.json do Claude.", [MOD_DEST, pastaSkill("assistir-video")], { padrao: true, regras: temEquipe }),
+    g("premiere", "Painel do Premiere", "O painel EditClau nas extensões da Adobe.", [pastaPainelPremiere()], { padrao: true }),
+    g("caches", "Caches de vídeo e transcrição", "O Chrome do HyperFrames, o HyperFrames guardado pelo npx e o modelo de transcrição.", [path.join(HOME, ".cache", "hyperframes", "chrome"), ...npxHyperframes(), path.join(hub, "models--Systran--faster-whisper-small")], { padrao: true, aviso: "Se você usa o HyperFrames fora do EditClau, ele baixa de novo na próxima vez." }),
+    g("plugin", "Plugin HyperFrames no Claude", "As skills de vídeo do HyperFrames ligadas no Claude.", [], { padrao: false, ligado: !!s.enabledPlugins?.["hyperframes@hyperframes"], aviso: "Só marque se não usa as skills de vídeo fora do EditClau." }),
+    g("pessoal", "Banco visual e seu perfil de editor", `O banco visual, as marcas e a skill pessoal${ed.skill ? ` (${ed.skill})` : ""}, com o seu gosto e as lições das revisões.`, [pastaBanco(), ...(ed.skill ? [pastaSkill(ed.skill)] : [])], { padrao: false, aviso: "Some deste PC o que o Claude aprendeu com você. Deixe marcado “Salvar meu perfil antes”." }),
+  ];
+  return { grupos: plano.filter((x) => x.alvos.length || x.bloqueados.length || x.regras || x.ligado), protegidas: prot, confirma: DESINST_CONFIRMA, editor: ed.nome || "" };
+}
+// escreve o .cmd final (Área de Trabalho) e o .vbs que limpa o PATH do usuário (pasta temporária)
+function scriptFinalDesinstalar(grupos, destinoDir) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "editclau-desinstalar-"));
+  const vbs = path.join(tmp, "limpar-path.vbs");
+  fs.writeFileSync(vbs, [
+    "' Tira do PATH do usuario as pastas das ferramentas portateis do EditClau (HKCU, sem administrador; mantem REG_EXPAND_SZ)",
+    "Option Explicit", "Dim sh, ferr, v, partes, i, novo, tirou", 'Set sh = CreateObject("WScript.Shell")',
+    'ferr = LCase(sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\EditClau\\ferramentas")',
+    "On Error Resume Next", 'v = sh.RegRead("HKCU\\Environment\\Path")', "If Err.Number = 0 Then",
+    "  Err.Clear", '  partes = Split(v, ";")', '  novo = ""', "  tirou = False", "  For i = 0 To UBound(partes)",
+    '    If InStr(1, LCase(Trim(partes(i))), ferr, 0) = 1 Then', "      tirou = True", "    ElseIf Trim(partes(i)) <> \"\" Then", '      If novo <> "" Then novo = novo & ";"', "      novo = novo & partes(i)", "    End If", "  Next",
+    '  If tirou Then sh.RegWrite "HKCU\\Environment\\Path", novo, "REG_EXPAND_SZ"', "End If", "Err.Clear",
+    'sh.RegDelete "HKCU\\Environment\\EDITCLAU_FERRAMENTAS"', ""].join("\r\n"), "latin1");
+  const tem = (id) => grupos.includes(id), q = (p) => `"${p}"`;
+  const linhas = ["@echo off", "chcp 65001 >nul", "title Terminar a desinstalacao do EditClau", "echo.",
+    "echo   Terminando a desinstalacao do EditClau...", "echo.",
+    `if exist ${q(path.join(APP, "Parar EditClau.vbs"))} wscript ${q(path.join(APP, "Parar EditClau.vbs"))} /silencioso`,
+    "timeout /t 3 /nobreak >nul"];
+  if (tem("ferramentas")) linhas.push("echo   - tirando as ferramentas portateis do PATH", `wscript ${q(vbs)}`, "echo   - apagando as ferramentas portateis", `rmdir /s /q ${q(path.dirname(FERR))} 2>nul`,
+    `if exist ${q(path.dirname(FERR))} echo     Ficaram arquivos em ${path.dirname(FERR)}: feche o que estiver usando e apague a pasta.`);
+  if (tem("programa")) linhas.push("echo   - apagando a pasta do programa", `rmdir /s /q ${q(APP)} 2>nul`,
+    `if exist ${q(APP)} echo     Ficaram arquivos em ${APP}: feche o que estiver usando e apague a pasta.`);
+  linhas.push("echo.", "echo   Pronto: o EditClau foi desinstalado. Seus projetos e entregas continuam onde estavam.", "echo   Aperte uma tecla para fechar.", "pause >nul",
+    `(goto) 2>nul & rmdir /s /q ${q(tmp)} & del "%~f0"`, "");
+  const cmd = path.join(destinoDir, "Terminar desinstalação do EditClau.cmd");
+  fs.writeFileSync(cmd, linhas.join("\r\n"), "utf8");
+  return { cmd, tmp };
+}
+async function executarDesinstalar(b) {
+  if (String(b.confirmacao || "").trim().toUpperCase() !== DESINST_CONFIRMA) throw Object.assign(new Error(`escreva ${DESINST_CONFIRMA} para confirmar`), { code: 400 });
+  const simular = !!b.simular, plano = planoDesinstalar(), pedidos = new Set((b.grupos || []).map(String));
+  const grupos = plano.grupos.filter((x) => pedidos.has(x.id));
+  const feitos = [], falhas = [], acoes = [];
+  const rm = (p) => { acoes.push("apagar " + p); if (!simular) fs.rmSync(p, { recursive: true, force: true }); };
+  // 1) o perfil, antes de tudo (com o banco e as lições), na pasta Documentos
+  let perfil = null;
+  if (b.salvarPerfil) {
+    try { await prepararLeves(); const dia = new Date().toISOString().slice(0, 10);
+      perfil = path.join(HOME, "Documents", `EditClau-perfil-${slug(editorAtual().nome || "editor")}-${dia}.json`);
+      acoes.push("salvar perfil em " + perfil); if (!simular) fs.writeFileSync(perfil, JSON.stringify(exportarConfig("perfil")), "utf8"); feitos.push("Perfil salvo em " + perfil); }
+    catch (e) { falhas.push({ t: "Salvar o perfil", erro: e.message }); if (grupos.some((x) => x.id === "pessoal")) throw Object.assign(new Error("não consegui salvar o perfil (" + e.message + "); nada foi apagado"), { code: 500 }); }
+  }
+  // 2) o que o servidor apaga já (fs); programa e ferramentas ficam para o .cmd final
+  for (const gr of grupos) {
+    if (gr.final) continue;
+    try {
+      if (gr.id === "claude" || gr.id === "pessoal") {
+        const secs = secoesMd(lerClaudeMd()), fica = secs.filter((s) => !(gr.id === "claude" ? ehEquipe(s) : ehPessoal(s)));
+        if (fica.length !== secs.length) { acoes.push(`tirar ${secs.length - fica.length} seção(ões) do CLAUDE.md`); if (!simular) { fs.copyFileSync(CLAUDE_MD, CLAUDE_MD + ".bak-editclau"); fs.writeFileSync(CLAUDE_MD, fica.map((s) => s.texto).join("\n\n") + (fica.length ? "\n" : ""), "utf8"); } }
+      }
+      if (gr.id === "claude" || gr.id === "plugin") {
+        const s = lerSettingsClaude(); let mudou = false;
+        if (gr.id === "claude") {
+          const dirs = pastasDoMod(s), resto = dirs.filter((x) => !mesmo(x.replace(/^~/, HOME), MOD_DEST));
+          if (resto.length !== dirs.length) { s.env = { ...(s.env || {}) }; if (resto.length) s.env.CLAUDE_CODE_PLUGIN_DIRS = resto.join(path.delimiter); else delete s.env.CLAUDE_CODE_PLUGIN_DIRS; mudou = true; }
+          if (s.env?.CLAUDE_CODE_GIT_BASH_PATH && dentro(s.env.CLAUDE_CODE_GIT_BASH_PATH, FERR)) { delete s.env.CLAUDE_CODE_GIT_BASH_PATH; mudou = true; }
+          if (s.env && !Object.keys(s.env).length) delete s.env;
+        } else {
+          if (s.enabledPlugins?.["hyperframes@hyperframes"] != null) { delete s.enabledPlugins["hyperframes@hyperframes"]; mudou = true; }
+          if (s.extraKnownMarketplaces?.hyperframes) { delete s.extraKnownMarketplaces.hyperframes; mudou = true; }
+        }
+        if (mudou) { acoes.push("ajustar ~/.claude/settings.json"); if (!simular) { fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-editclau"); fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8"); } }
+      }
+      for (const a of gr.alvos) rm(a);
+      feitos.push(gr.nome + (gr.bloqueados.length ? ` (ficou de fora, tem projetos dentro: ${gr.bloqueados.join(", ")})` : ""));
+    } catch (e) { falhas.push({ t: gr.nome, erro: e.message }); }
+  }
+  // 3) o passo final, que o editor roda (desliga o servidor, PATH, pasta do programa e ferramentas)
+  let final = null;
+  const finais = grupos.filter((x) => x.final && x.alvos.length).map((x) => x.id);
+  if (finais.length) {
+    const area = simular ? fs.mkdtempSync(path.join(os.tmpdir(), "editclau-desinst-teste-")) : [path.join(HOME, "Desktop"), path.join(HOME, "OneDrive", "Desktop"), path.join(HOME, "OneDrive", "Área de Trabalho"), HOME].find((d) => fs.existsSync(d));
+    final = scriptFinalDesinstalar(finais, area);
+    acoes.push("script final em " + final.cmd);
+    // o Explorador abre o "Terminar desinstalação" sozinho, um instante depois da resposta (o script desliga este servidor);
+    // é o mesmo que dois cliques no arquivo, então o EditClau não chama cmd nem wscript (antivírus). O arquivo fica na Área de
+    // Trabalho caso algo impeça.
+    if (!simular) { const cmd = final.cmd; setTimeout(() => spawn("explorer.exe", [cmd], { detached: true, windowsHide: true }).on("error", () => {}).unref(), 2500); }
+  }
+  if (!simular && grupos.some((x) => x.id === "programa")) { CONFIG.instalacao = { ...(CONFIG.instalacao || {}), desinstalando: new Date().toISOString() }; try { salvarConfig(); } catch {} }
+  return { simulado: simular, feitos, falhas, final: final?.cmd || null, perfil, acoes, finais };
+}
+// escopo "equipe" (nome antigo; hoje = programa limpo): código + regras do programa, sem banco, marcas nem nada de editor (vai no instalador)
+// escopo "perfil": tudo, inclusive o que é do editor (para os PCs do mesmo editor). Na tela só existe o perfil.
+// Pastas e caminhos (raízes de projeto e de áudio, nomes e ocultos por pasta, favoritos de áudio) só viajam se o editor pedir
+// (comPastas): cada PC tem as suas, e levar as do outro só enche a lista de pastas que não existem.
+function exportarConfig(escopo = "perfil", comPastas = false) {
+  const c = CONFIG, ed = editorAtual();
+  const base = {
+    tipo: "editclau-config", versao: 3, escopo, exportadoEm: new Date().toISOString(), origem: { computador: os.hostname(), usuario: os.userInfo().username },
+    editor: escopo === "perfil" ? ed : null,
+    leiaMe: escopo === "equipe"
+      ? "Programa limpo do EditClau (código e regras do programa; nada de nenhum editor). Importe em EditClau → Projetos → Configuração; não mexe nas pastas nem no perfil do editor."
+      : "Perfil completo do EditClau de " + (ed.nome || "um editor") + " (programa, regras, critério pessoal, banco visual, marcas, extensões pessoais, receitas). Só para os PCs desse mesmo editor. Importe em EditClau → Projetos → Configuração. Caminhos com ~ são relativos à pasta do usuário.",
+    codigo: exportarCodigo(),
+    claude: exportarClaude(escopo),
+  };
+  if (escopo === "equipe") return base;
+  return {
+    ...base,
+    config: {
+      comPastas, ignore: c.ignore || [], maxDepth: c.maxDepth, bancoMenuUrl: c.bancoMenuUrl || "",
+      ...(comPastas ? {
+        roots: raizesPortateis(c.roots), audioRoots: raizesPortateis(c.audioRoots), names: c.names || {}, extraVideos: c.extraVideos || {},
+        avulsos: (c.avulsos || []).map(paraPortatil), dispensadas: (c.dispensadas || []).map(paraPortatil),
+        banco: paraPortatil(c.banco),
+      } : {}),
+    },
+    receitas: readJson(RECEITAS_FILE, []),
+    arquivosPerfil: exportarArquivosPerfil(),
+    audioFavoritos: comPastas ? (audioData.favoritos || []).map(paraPortatil) : [],
+  };
+}
+// compara o que veio com o daqui: as regras mudam? quantos arquivos do banco são novos, mudam ou só existem aqui?
+function compararClaude(cl, levarPessoal) {
+  if (!cl) return null;
+  const banco = pastaBanco(), res = { claudeMd: "igual", banco: { novos: 0, mudam: 0, soAqui: 0, total: Object.keys(cl.banco || {}).length }, pastaBanco: banco };
+  const regras = regrasDoArquivo(cl);
+  if (regras == null) res.claudeMd = "não veio";
+  else if (!fs.existsSync(CLAUDE_MD)) res.claudeMd = "novo";
+  else if (montarClaudeMd(regras, levarPessoal).replace(/\s+$/, "") !== lerClaudeMd().replace(/\r\n/g, "\n").replace(/\s+$/, "")) res.claudeMd = "muda";
+  let aqui = [];
+  try { aqui = listarArquivos(banco); } catch {}
+  for (const [rel, b64] of Object.entries(cl.banco || {})) {
+    if (!aqui.includes(rel)) res.banco.novos++;
+    else if (lerPortatil(path.join(banco, rel)) !== b64) res.banco.mudam++;
+  }
+  res.banco.soAqui = aqui.filter((rel) => !(rel in (cl.banco || {}))).length;
+  res.skills = Object.entries(cl.skills || {}).map(([nome, arqs]) => {
+    const dir = pastaSkill(nome); let estado = "nova";
+    if (fs.existsSync(dir)) estado = Object.entries(arqs).every(([rel, b64]) => fs.existsSync(path.join(dir, rel)) && lerPortatil(path.join(dir, rel)) === b64) ? "igual" : "muda";
+    return { nome, estado };
+  });
+  return res;
+}
+// aplica as regras e o banco do arquivo (e a skill pessoal, só num perfil do mesmo editor); antes, guarda os daqui
+// em backups/claude-<data>/. Mesclar: arquivos do banco que só existem aqui ficam; substituir: saem (estão no backup)
+function aplicarClaude(cl, modo, carimbo, levarPessoal) {
+  const banco = pastaBanco(), bak = path.join(APP, "backups", "claude-" + carimbo);
+  fs.mkdirSync(bak, { recursive: true });
+  if (fs.existsSync(CLAUDE_MD)) fs.copyFileSync(CLAUDE_MD, path.join(bak, "CLAUDE.md"));
+  if (fs.existsSync(banco)) fs.cpSync(banco, path.join(bak, "banco-visual"), { recursive: true });
+  const regras = regrasDoArquivo(cl);
+  if (regras != null) { fs.mkdirSync(path.dirname(CLAUDE_MD), { recursive: true }); fs.writeFileSync(CLAUDE_MD, montarClaudeMd(regras, levarPessoal), "utf8"); }
+  const vindos = levarPessoal ? cl.banco || {} : {}; // o banco visual é do perfil: só entra no perfil do mesmo editor
+  if (Object.keys(vindos).length) {
+    if (modo === "substituir") { try { for (const rel of listarArquivos(banco)) if (!(rel in vindos)) fs.rmSync(path.join(banco, rel)); } catch {} }
+    for (const [rel, b64] of Object.entries(vindos)) {
+      const destino = path.resolve(banco, rel);
+      if (!dentro(destino, banco)) continue;                     // nunca grava fora da pasta do banco
+      gravarPortatil(destino, b64);
+    }
+  }
+  // skill pessoal (só no perfil do mesmo editor): backup da pasta daqui, grava a do arquivo somando as lições daqui
+  for (const [nome, arqs] of Object.entries(levarPessoal ? cl.skills || {} : {})) {
+    if (!/^editor-[a-z0-9-]+$/.test(nome)) continue;
+    const dir = pastaSkill(nome);
+    if (fs.existsSync(dir)) fs.cpSync(dir, path.join(bak, "skills", nome), { recursive: true });
+    for (const [rel, b64] of Object.entries(arqs)) {
+      const destino = path.resolve(dir, rel);
+      if (!dentro(destino, dir)) continue;
+      if (/\.md$/i.test(rel) && fs.existsSync(destino)) {
+        const vindo = Buffer.from(b64, "base64").toString("utf8"), aqui = lerPortatil(destino);
+        gravarPortatil(destino, Buffer.from(somarLicoes(vindo, Buffer.from(aqui, "base64").toString("utf8")), "utf8").toString("base64"));
+      } else gravarPortatil(destino, b64);
+    }
+  }
+  return bak;
+}
+// lê o arquivo exportado: prévia do que muda (aplicar=false) ou aplica (modo "mesclar" mantém o daqui; "substituir" troca pelo importado).
+// Programa limpo (escopo "equipe", nome antigo): só programa e regras (pastas e perfil daqui não mudam). Perfil: tudo, mas o que é
+// pessoal só entra se o perfil for do mesmo editor deste PC (ou se este PC ainda não tem editor); perfil de outro
+// editor aplica só a parte da equipe.
+function importarConfig(d, aplicar, modo, levarClaude = true, levarCodigo = true, comPastas = false) {
+  const escopo = d?.escopo === "equipe" ? "equipe" : "perfil";
+  if (!d || d.tipo !== "editclau-config" || (escopo === "perfil" && !d.config)) throw Object.assign(new Error("este arquivo não é uma configuração exportada do EditClau"), { code: 400 });
+  const ed = editorAtual(), edArq = String(d.editor?.nome || "").trim();
+  const outroEditor = escopo === "perfil" && !!ed.nome && !!edArq && !mesmoEditor(ed.nome, edArq);
+  const pessoal = escopo === "perfil" && !outroEditor;
+  const resumo = { escopo, editorArquivo: edArq || null, editorAqui: ed.nome || null, outroEditor, origem: d.origem || {}, exportadoEm: d.exportadoEm,
+    claude: compararClaude(d.claude, pessoal), codigo: compararCodigo(d.codigo) };
+  const existe = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+  const raizes = (lista, atuais) => (lista || []).map((r) => { const p = doPortatil(r.path); return { label: r.label || path.basename(p), path: p, existe: existe(p), ja: (atuais || []).some((a) => mesmo(rootPath(a), p)) }; });
+  const ic = pessoal ? d.config : null;
+  // ip = o mesmo perfil, mas só quando o editor pediu para trazer as pastas (padrão: não traz; cada PC tem as suas)
+  const ip = ic && comPastas ? ic : null;
+  const roots = ip ? raizes(ip.roots, CONFIG.roots) : [], aroots = ip ? raizes(ip.audioRoots, CONFIG.audioRoots) : [];
+  const receitasAqui = readJson(RECEITAS_FILE, []), receitasNovas = ic ? (d.receitas || []).filter((r) => r?.id && !receitasAqui.some((x) => x.id === r.id)) : [];
+  const favs = ip ? (d.audioFavoritos || []).map(doPortatil).filter((f) => !audioData.favoritos.includes(path.resolve(f)) && fs.existsSync(f)) : [];
+  if (ic) Object.assign(resumo, { receitasNovas: receitasNovas.length, pastasNoArquivo: (ic.roots || []).length + (ic.audioRoots || []).length + Object.keys(ic.names || {}).length, trazPastas: !!ip, ...(ip ? { roots, audioRoots: aroots, favoritosNovos: favs.length, nomes: Object.keys(ic.names || {}).length } : {}) });
+  if (!aplicar) return resumo;
+  if (levarCodigo && resumo.codigo?.bloqueado) throw Object.assign(new Error(`o programa do arquivo abre PowerShell ou parecido (${resumo.codigo.bloqueado}); o antivírus derrubaria o EditClau. Desmarque "Atualizar também o programa" para aplicar o resto.`), { code: 400 });
+  const d0 = new Date(), z = (n) => String(n).padStart(2, "0");
+  const carimbo = `${d0.getFullYear()}${z(d0.getMonth() + 1)}${z(d0.getDate())}-${z(d0.getHours())}${z(d0.getMinutes())}${z(d0.getSeconds())}`;
+  let bak = null;
+  if (ic) {
+    bak = path.join(APP, `editclau.config.json.bak-${carimbo}`);
+    fs.copyFileSync(path.join(APP, "editclau.config.json"), bak);
+    const uniao = (a, b) => [...(a || []), ...(b || []).filter((x) => !(a || []).some((y) => mesmo(y, x)))];
+    const caminhos = (l) => (l || []).map(doPortatil);
+    const novasRaizes = (lista) => lista.filter((r) => r.existe).map((r) => ({ label: r.label, path: r.path }));
+    if (modo === "substituir") {
+      if (ip) {
+        if (novasRaizes(roots).length) CONFIG.roots = novasRaizes(roots);
+        CONFIG.audioRoots = novasRaizes(aroots);
+        for (const k of ["names", "extraVideos"]) if (ip[k]) CONFIG[k] = ip[k];
+        CONFIG.avulsos = caminhos(ip.avulsos); CONFIG.dispensadas = caminhos(ip.dispensadas); // ocultos nunca vêm: são próprios de cada máquina
+      }
+      if (ic.ignore) CONFIG.ignore = ic.ignore;
+      if (ic.maxDepth) CONFIG.maxDepth = ic.maxDepth;
+    } else {
+      CONFIG.ignore = [...new Set([...(CONFIG.ignore || []), ...(ic.ignore || [])])];
+      if (ip) {
+        CONFIG.roots = [...CONFIG.roots, ...novasRaizes(roots.filter((r) => !r.ja))];
+        CONFIG.audioRoots = [...(CONFIG.audioRoots || []), ...novasRaizes(aroots.filter((r) => !r.ja))];
+        CONFIG.names = { ...(ip.names || {}), ...(CONFIG.names || {}) }; CONFIG.extraVideos = { ...(ip.extraVideos || {}), ...(CONFIG.extraVideos || {}) };
+        CONFIG.avulsos = uniao(CONFIG.avulsos, caminhos(ip.avulsos)); CONFIG.dispensadas = uniao(CONFIG.dispensadas, caminhos(ip.dispensadas));
+      }
+    }
+    if (!CONFIG.bancoMenuUrl && ic.bancoMenuUrl) CONFIG.bancoMenuUrl = ic.bancoMenuUrl;
+    if (!ed.nome && edArq) CONFIG.editor = { nome: edArq, skill: d.editor.skill || "editor-" + slug(edArq) }; // PC novo do mesmo editor
+    salvarConfig(); scanCache.t = 0; novasCache.t = 0; audioScan.t = 0;
+    if (receitasNovas.length) fs.writeFileSync(RECEITAS_FILE, JSON.stringify([...receitasAqui, ...receitasNovas], null, 2), "utf8");
+    if (favs.length) { audioData.favoritos.push(...favs.map((f) => path.resolve(f))); saveAudioData(); }
+    if (d.arquivosPerfil) resumo.arquivosPerfil = aplicarArquivosPerfil(d.arquivosPerfil, modo, carimbo);
+  }
+  const leiaAntes = lerTexto(path.join(APP, "LEIA-ME.md")), regrasAntes = regrasEquipe(lerClaudeMd());
+  const backupClaude = d.claude && levarClaude ? aplicarClaude(d.claude, escopo === "equipe" ? "mesclar" : modo, carimbo, pessoal) : null;
+  const programa = d.codigo && levarCodigo ? aplicarCodigo(d.codigo, carimbo) : null;
+  registrarAtualizacao({
+    em: d0.toISOString(), escopo, modo, editor: edArq || null, origem: d.origem || {}, exportadoEm: d.exportadoEm || null, programaDe: d.codigo?.alteradoEm || null,
+    arquivos: programa?.arquivos || [], regras: backupClaude ? resumo.claude?.claudeMd : null, banco: backupClaude ? resumo.claude?.banco : null,
+    configuracao: !!ic, novidades: novosItens(leiaAntes, lerTexto(path.join(APP, "LEIA-ME.md"))), regrasNovas: novosItens(regrasAntes, regrasEquipe(lerClaudeMd())),
+  });
+  return { ...resumo, aplicado: true, modo, backup: bak, backupClaude, programa, reiniciar: !!programa, puladas: [...roots, ...aroots].filter((r) => !r.existe).map((r) => r.path) };
+}
+// histórico das atualizações importadas (de cada PC, não viaja no pacote): data e hora, de onde veio, arquivos do
+// programa trocados e os itens novos do LEIA-ME e das regras da equipe. Mostrado no botão discreto da tela Projetos.
+const ATUALIZACOES_FILE = path.join(APP, "atualizacoes.json");
+const lerTexto = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
+const regrasEquipe = (t) => secoesMd(t).filter(ehEquipe).map((s) => s.texto).join("\n");
+// itens de lista ("- …") que estão no texto novo e não estavam no antigo (novos ou reescritos), sem markdown
+function novosItens(antes, depois) {
+  const itens = (t) => String(t || "").replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter((l) => /^[-*]\s/.test(l));
+  const ja = new Set(itens(antes));
+  return itens(depois).filter((l) => !ja.has(l)).map((l) => {
+    const s = l.replace(/^[-*]\s+/, "").replace(/\*\*|`/g, "").replace(/\s+/g, " ");
+    return s.length > 140 ? s.slice(0, 137).replace(/\s\S*$/, "") + "…" : s;
+  }).slice(0, 25);
+}
+function registrarAtualizacao(r) {
+  const lista = readJson(ATUALIZACOES_FILE, []);
+  lista.unshift(r);
+  try { fs.writeFileSync(ATUALIZACOES_FILE, JSON.stringify(lista.slice(0, 30), null, 2), "utf8"); } catch {}
+}
+// sem histórico (atualizações anteriores a ele): remonta pelas pastas backups/app-<data> e claude-<data>
+function atualizacoesDosBackups() {
+  const dir = path.join(APP, "backups"), carimbos = new Set();
+  try { for (const n of fs.readdirSync(dir)) { const m = n.match(/^(?:app|claude)-(\d{8}-\d{6})$/); if (m) carimbos.add(m[1]); } } catch {}
+  return [...carimbos].sort().reverse().map((c, i) => {
+    const em = new Date(+c.slice(0, 4), +c.slice(4, 6) - 1, +c.slice(6, 8), +c.slice(9, 11), +c.slice(11, 13), +c.slice(13, 15));
+    const app = path.join(dir, "app-" + c), cl = path.join(dir, "claude-" + c);
+    let arquivos = []; try { arquivos = listarArquivos(app); } catch {}
+    // o que mudou só dá para comparar com o atual na mais recente
+    const novidades = i === 0 && fs.existsSync(path.join(app, "LEIA-ME.md")) ? novosItens(lerTexto(path.join(app, "LEIA-ME.md")), lerTexto(path.join(APP, "LEIA-ME.md"))) : [];
+    const regrasNovas = i === 0 && fs.existsSync(path.join(cl, "CLAUDE.md")) ? novosItens(regrasEquipe(lerTexto(path.join(cl, "CLAUDE.md"))), regrasEquipe(lerClaudeMd())) : [];
+    return { em: em.toISOString(), reconstruida: true, arquivos, regras: fs.existsSync(path.join(cl, "CLAUDE.md")) ? "muda" : null, novidades, regrasNovas };
+  });
+}
+// Anotações do que foi feito em cada mexida no código daqui. O Claude grava uma ao terminar um trabalho
+// (POST /api/config/anotar); sem anotação, a descrição é deduzida dos arquivos que mudaram.
+const NOTAS_FILE = path.join(APP, "atualizacoes-locais.json");
+const lerNotas = () => readJson(NOTAS_FILE, []);
+function anotarMudanca(texto, itens) {
+  const lista = lerNotas();
+  lista.unshift({ em: new Date().toISOString(), texto: String(texto || "").slice(0, 300), itens: (itens || []).map((x) => String(x).slice(0, 300)).slice(0, 12) });
+  try { fs.writeFileSync(NOTAS_FILE, JSON.stringify(lista.slice(0, 80), null, 2), "utf8"); } catch {}
+  return lista[0];
+}
+// Fala em que parte do EditClau a mexida pegou, olhando só os caminhos dos arquivos.
+function resumirPorArquivos(arqs) {
+  const partes = new Set();
+  for (const a of arqs) {
+    if (/^public\/(app|montagem|ajuda|icons)\.(js|css)$|^public\/index\.html$/.test(a)) partes.add("interface");
+    else if (a === "server.js") partes.add("servidor");
+    else if (/^regras\//.test(a)) partes.add("regras da equipe");
+    else if (/^premiere\//.test(a)) partes.add("painel do Premiere");
+    else if (/\.(js|cjs|mjs)$/.test(a)) partes.add("ferramentas de linha de comando");
+    else if (/\.md$/.test(a)) partes.add("documentação");
+  }
+  return partes.size ? "Mexida em " + [...partes].join(", ") + "." : "";
+}
+// Mudanças feitas no próprio PC (o Claude editando o código daqui), agrupadas em "sessões":
+// arquivos salvos com menos de 40 min entre um e outro contam como uma mexida só.
+const JANELA_SESSAO = 40 * 60 * 1000;
+function alteracoesLocais(desde = 0) {
+  const arqs = [];
+  for (const rel of arquivosDoPrograma()) {
+    try { const t = fs.statSync(path.join(APP, rel)).mtimeMs; if (t > desde) arqs.push({ rel, t }); } catch {}
+  }
+  arqs.sort((a, b) => b.t - a.t);
+  const sessoes = [];
+  for (const a of arqs) {
+    const atual = sessoes[sessoes.length - 1];
+    if (atual && atual.deMs - a.t < JANELA_SESSAO) { atual.deMs = a.t; atual.arquivos.push(a.rel); }
+    else sessoes.push({ emMs: a.t, deMs: a.t, arquivos: [a.rel] });
+  }
+  const notas = lerNotas();
+  return sessoes.map((s) => {
+    // uma anotação pertence à sessão quando caiu dentro da janela dela (com folga de 20 min no fim)
+    const dentro = notas.filter((n) => { const t = Date.parse(n.em); return t >= s.deMs - 60000 && t <= s.emMs + 20 * 60000; });
+    return {
+      em: new Date(s.emMs).toISOString(), ateEm: new Date(s.deMs).toISOString(), arquivos: s.arquivos.sort(),
+      texto: dentro.map((n) => n.texto).filter(Boolean).join(" ") || resumirPorArquivos(s.arquivos),
+      itens: dentro.flatMap((n) => n.itens || []),
+    };
+  });
+}
+function atualizacoes() {
+  const lista = readJson(ATUALIZACOES_FILE, []);
+  const hist = lista.length ? lista : atualizacoesDosBackups();
+  const ultima = hist[0] ? Date.parse(hist[0].em) : 0;
+  // só o que foi mexido DEPOIS da última atualização importada é "alteração local"
+  const locais = alteracoesLocais(ultima + 120000);
+  return { historico: hist, locais, alteradoAqui: locais[0] ? { em: locais[0].em, arquivo: locais[0].arquivos[0] } : null };
+}
+
+let scanCache = { t: 0, list: [] };
+function scanProjects(force) {
+  if (!force && Date.now() - scanCache.t < (LEVE_SRV ? 120000 : 30000)) return scanCache.list.map((p) => projectInfo(p.dir, p.type));
+  const out = [];
+  const ignore = new Set((CONFIG.ignore || []).map((s) => s.toLowerCase()));
+  const walk = (dir, depth) => {
+    if (depth > (CONFIG.maxDepth || 9)) return;
+    const type = detectType(dir);
+    if (type) { out.push({ dir, type }); return; }
+    let ents = [];
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (!e.isDirectory()) continue;
+      const n = e.name.toLowerCase();
+      if (n.startsWith(".") || ignore.has(n)) continue;
+      walk(path.join(dir, e.name), depth + 1);
+    }
+  };
+  for (const r of CONFIG.roots) walk(rootPath(r), 0);
+  // projetos avulsos (importados "no lugar", fora das pastas monitoradas) e ocultos (tirados da lista pelo card)
+  for (const a of CONFIG.avulsos || []) { const type = detectType(a); if (type && !out.some((p) => mesmo(p.dir, a))) out.push({ dir: path.resolve(a), type }); }
+  const visiveis = out.filter((p) => !(CONFIG.ocultos || []).some((o) => mesmo(o, p.dir)));
+  scanCache = { t: Date.now(), list: visiveis };
+  return visiveis.map(({ dir, type }) => projectInfo(dir, type));
+}
+const mesmo = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+const dentro = (dir, base) => { const d = path.resolve(dir).toLowerCase(), b = path.resolve(base).toLowerCase(); return d === b || d.startsWith(b + path.sep); };
+const rootPath = (r) => (typeof r === "string" ? r : r.path);
+const rootLabel = (r) => (typeof r === "string" ? path.basename(r) : r.label);
+function rootOf(dir) {
+  const d = dir.replace(/\\/g, "/").toLowerCase();
+  const r = CONFIG.roots.find((r) => d.startsWith(rootPath(r).replace(/\\/g, "/").toLowerCase() + "/"));
+  if (r) return r;
+  const av = (CONFIG.avulsos || []).find((a) => dentro(dir, a));
+  return av ? { label: "Avulsos", path: path.dirname(path.resolve(av)) } : CONFIG.roots[0];
+}
+
+function listVideos(dir) {
+  const found = [];
+  const look = (sub) => {
+    const d = path.join(dir, sub);
+    let ents = [];
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      // arquivos com ponto na frente são renders em andamento (ainda não viraram a prévia)
+      if (e.isFile() && !e.name.startsWith(".") && VIDEO_EXT.includes(path.extname(e.name).toLowerCase())) {
+        const full = path.join(d, e.name);
+        found.push({ rel: path.relative(dir, full).replace(/\\/g, "/"), mtime: fs.statSync(full).mtimeMs, size: fs.statSync(full).size });
+      }
+    }
+  };
+  ["renders", "out", path.join("renders", "editclau")].forEach(look);
+  for (const rel of extraVideosOf(dir)) {
+    const full = path.resolve(dir, rel);
+    try { const st = fs.statSync(full); found.push({ rel, mtime: st.mtimeMs, size: st.size }); } catch {}
+  }
+  // vídeos que o navegador toca vêm primeiro (ProRes .mov com alfa não toca no Chrome)
+  const playable = (v) => [".mp4", ".webm", ".m4v"].includes(path.extname(v.rel).toLowerCase());
+  found.forEach((v) => (v.playable = playable(v)));
+  return found.sort((a, b) => (b.playable - a.playable) || (b.mtime - a.mtime));
+}
+
+// vídeos fora da pasta do projeto, declarados no config (extraVideos: { "<rel do projeto>": ["../x.mp4"] })
+function extraVideosOf(dir) {
+  const root = rootOf(dir);
+  const rel = path.relative(rootPath(root), dir).replace(/\\/g, "/");
+  return (CONFIG.extraVideos && CONFIG.extraVideos[rel]) || [];
+}
+function mediaPath(dir, rel) {
+  if (extraVideosOf(dir).includes(rel)) return path.resolve(dir, rel);
+  return safeJoin(dir, rel);
+}
+
+// Exportações registradas no REVISAO.json (09/11/2026): o campo `exportacao` { mp4, faixas[], pedido } só registra o que saiu (tag e aviso),
+// não aprova nada. Lê também o `aprovacao` antigo ({ em, exportado, faixas, manual }) de projetos já existentes e de sessões antigas do Claude.
+function exportacaoDe(rev) {
+  const e = rev?.exportacao || {}, a = rev?.aprovacao || {};
+  const t = (x) => Date.parse(x?.em) || 0;
+  const mp4 = [e.mp4, a.exportado].filter(Boolean).sort((x, y) => t(y) - t(x))[0] || null;
+  let faixas = [...(a.faixas || []), ...(e.faixas || [])].sort((x, y) => t(x) - t(y)).filter((x, i, arr) => arr.findLastIndex((y) => y.editor === x.editor) === i);
+  // exportação só de algumas faixas (seleção): conta como exportado quando aquele editor não tem a completa
+  for (const p of e.parciais || []) if (!faixas.some((x) => x.editor === p.editor)) faixas.push({ ...p, parcial: true });
+  const pedido = e.pedido || (a.em && !a.exportado ? { em: a.em } : null);
+  return mp4 || faixas.length || pedido ? { mp4, faixas, pedido: mp4 ? null : pedido, manual: !!(mp4?.manual) } : null;
+}
+function readReview(dir) {
+  const f = path.join(dir, REVIEW_FILE);
+  if (!fs.existsSync(f)) return null;
+  try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
+}
+// ---------------------------------------------------------------- montagem (MONTAGEM.json na pasta do projeto)
+// O passo a passo da aba Montagem grava as escolhas (briefing + fichas por etapa) aqui; o Claude lê e monta o vídeo.
+const MONTAGEM_FILE = "MONTAGEM.json";
+const RECEITAS_FILE = path.join(APP, "receitas.json");
+const readJson = (f, def) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return def; } };
+// Histórico da Montagem: cópias do MONTAGEM.json na pasta do projeto (só as últimas), para recuperar depois de um "recomeçar" sem querer
+const MONTAGEM_HIST = ".montagem-historico", MONTAGEM_HIST_MAX = 10;
+const montagemEssencia = (m) => JSON.stringify({ briefing: m?.briefing, etapas: m?.etapas, mapa: m?.mapa, receita: m?.receita });
+const montagemTemConteudo = (m) => !!m && (Object.keys(m.etapas || {}).length > 0 || (m.mapa?.linhas?.length || 0) > 0 || Object.keys(m.briefing || {}).some((k) => k !== "formato" && m.briefing[k]));
+function listarHistoricoMontagem(dir) {
+  const d = path.join(dir, MONTAGEM_HIST);
+  let nomes = []; try { nomes = fs.readdirSync(d).filter((n) => /^[\w-]+\.json$/.test(n)).sort().reverse(); } catch {}
+  return nomes.map((id) => ({ id, ...readJson(path.join(d, id), null) })).filter((h) => h.montagem);
+}
+function guardarMontagem(dir, m, motivo) {
+  if (!montagemTemConteudo(m)) return false;
+  const ultima = listarHistoricoMontagem(dir)[0];
+  if (ultima && montagemEssencia(ultima.montagem) === montagemEssencia(m)) return false; // nada mudou desde a última cópia
+  const d = path.join(dir, MONTAGEM_HIST), agora = new Date();
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, agora.toISOString().replace(/[:.]/g, "-") + ".json"), JSON.stringify({ em: agora.toISOString(), motivo, montagem: m }, null, 2), "utf8");
+  for (const velha of listarHistoricoMontagem(dir).slice(MONTAGEM_HIST_MAX)) { try { fs.unlinkSync(path.join(d, velha.id)); } catch {} }
+  return true;
+}
+function montagemResumo(dir) {
+  const m = readJson(path.join(dir, MONTAGEM_FILE), null);
+  if (!m) return null;
+  const codigos = Object.values(m.etapas || {}).flatMap((e) => (e.itens || []).map((i) => i.code)).filter(Boolean);
+  return { status: m.status || "rascunho", atualizado: m.atualizado, codigos, manual: m.manual?.em || null };
+}
+// só pastas dentro das raízes do config (a montagem também serve para pasta nova, que ainda não é projeto)
+const dentroDasRaizes = (dir) => { const d = path.resolve(dir).toLowerCase(); return CONFIG.roots.some((r) => d.startsWith(path.resolve(rootPath(r)).toLowerCase() + path.sep)) || (CONFIG.avulsos || []).some((a) => dentro(dir, a)); };
+// EditClau Design: raízes e avulsos separados; validação própria (um projeto Design nunca é lido pelas rotas de vídeo).
+const dentroDasRaizesDesign = (dir) => { const d = path.resolve(dir).toLowerCase(); return (CONFIG.rootsDesign || []).some((r) => d.startsWith(path.resolve(rootPath(r)).toLowerCase() + path.sep)) || (CONFIG.avulsosDesign || []).some((a) => dentro(dir, a)); };
+const ehProjetoDesign = (dir) => { try { return fs.existsSync(path.join(dir, BOARD_FILE)); } catch { return false; } };
+// Board vazio (rascunho): nasce em .rascunhos-design/ (de cada PC, não viaja no pacote) sem escolher pasta; ao sair do canvas o editor escolhe onde guardar (rota "salvar")
+const DESIGN_RASCUNHOS = path.join(APP, ".rascunhos-design");
+const ehRascunho = (dir) => dentro(dir, DESIGN_RASCUNHOS) && !mesmo(dir, DESIGN_RASCUNHOS);
+
+// EditClau Design: varre as raízes de design, retorna os projetos (pasta com BOARD.json). Cache curto, como o de vídeo.
+let scanDesignCache = { t: 0, list: [] };
+function scanDesign(force) {
+  if (!force && Date.now() - scanDesignCache.t < 30000) return scanDesignCache.list.map((p) => projectInfoDesign(p.dir));
+  const out = [], ignore = new Set((CONFIG.ignore || []).map((s) => s.toLowerCase()));
+  const walk = (dir, depth) => {
+    if (depth > (CONFIG.maxDepth || 9)) return;
+    if (ehProjetoDesign(dir)) { out.push({ dir }); return; }
+    let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (!e.isDirectory()) continue;
+      const n = e.name.toLowerCase();
+      if (n.startsWith(".") || ignore.has(n)) continue;
+      walk(path.join(dir, e.name), depth + 1);
+    }
+  };
+  for (const r of CONFIG.rootsDesign || []) walk(rootPath(r), 0);
+  for (const a of CONFIG.avulsosDesign || []) if (ehProjetoDesign(a) && !out.some((p) => mesmo(p.dir, a))) out.push({ dir: path.resolve(a) });
+  try { for (const e of fs.readdirSync(DESIGN_RASCUNHOS, { withFileTypes: true })) if (e.isDirectory() && ehProjetoDesign(path.join(DESIGN_RASCUNHOS, e.name))) out.push({ dir: path.join(DESIGN_RASCUNHOS, e.name) }); } catch {} // rascunhos (boards ainda sem pasta)
+  const visiveis = out.filter((p) => !(CONFIG.ocultosDesign || []).some((o) => mesmo(o, p.dir)));
+  scanDesignCache = { t: Date.now(), list: visiveis };
+  return visiveis.map(({ dir }) => projectInfoDesign(dir));
+}
+// Resumo do projeto Design para a listagem: lê BOARD.json e aponta os PNGs renderizados.
+// resumo leve do board para a miniatura do card: [x, y, largura, altura, tipo, imagem|null] por nó (tamanhos aproximados, como na tela) e as ligações
+function miniBoard(board) {
+  const nos = (board?.nos || []).slice(0, 80);
+  if (!nos.length) return null;
+  let imgs = 0;
+  const lista = nos.map((n) => {
+    const res = n.resultados || [];
+    let w = 280, h = 200, img = null;
+    if (n.tipo === "ia" || n.tipo === "personagem") { w = 340; h = 24 + 92 + 8 + 116 + 26 * (n.tipo === "personagem" ? 2 : 1) + (res.length ? 24 + Math.ceil(res.length / 3) * 106 : 0) + 52; img = n.escolhida || res[0]?.rel || null; }
+    else if (n.tipo === "video") { const r = res.find((x) => x.rel === n.escolhida) || res[res.length - 1]; w = 340; h = 24 + Math.max(60, Math.min(600, n.promptH || 92)) + 10 + 8 + 116 + 26 * 2 + (r ? Math.min(640, Math.max(120, Math.round(316 * (r.h || 9) / (r.w || 16)))) + 8 : 0) + (res.length > 1 ? 24 + Math.ceil(res.length / 3) * 106 : 0) + 52; } // vídeo: sem miniatura (não é imagem)
+    else if (n.tipo === "referencia") { const a = n.arquivo; img = a?.rel || null; h = a?.w && a?.h ? Math.round(256 * a.h / a.w) + 24 : 200; }
+    else if (n.tipo === "refvideo") { const a = n.arquivo; h = a?.w && a?.h ? Math.round(256 * a.h / a.w) + 24 : 200; } // vídeo: sem miniatura (não é imagem)
+    else if (n.tipo === "saida") { w = 320; h = 300; }
+    else if (n.tipo === "saidaUnica") { w = 280; h = 300; }
+    else if (n.tipo === "titulo") { w = n.w || 480; h = 60; }
+    else if (n.tipo === "texto" || n.tipo === "nota" || n.tipo === "corrido") { w = n.w || 320; h = Math.max(90, n.hMin || (n.altTexto || 90) + 24); }
+    if (img && ++imgs > 8) img = null; // limita as imagens carregadas por card
+    return [Math.round(n.x || 0), Math.round(n.y || 0), w, Math.round(h), n.tipo, img];
+  });
+  const ids = nos.map((n) => n.id);
+  const lig = (board.ligacoes || []).map((l) => [ids.indexOf(String(l.de).split("#")[0]), ids.indexOf(String(l.para).split("#")[0])]).filter(([a, b]) => a >= 0 && b >= 0).slice(0, 120);
+  return { nos: lista, lig };
+}
+function projectInfoDesign(dir) {
+  let board = null; try { board = JSON.parse(fs.readFileSync(path.join(dir, BOARD_FILE), "utf8")); } catch {}
+  // os renders ficam em renders/editclau/<noId>/; varre as subpastas (e a raiz, de boards antigos)
+  const renders = []; const rdir = path.join(dir, "renders", "editclau");
+  const colher = (d, pre) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.isDirectory()) { colher(path.join(d, e.name), pre + e.name + "/"); continue; }
+      if (/\.(png|jpe?g|webp|svg|gif|tiff?)$/i.test(e.name)) renders.push({ rel: pre + e.name, mtime: fs.statSync(path.join(d, e.name)).mtimeMs });
+    }
+  };
+  colher(rdir, "renders/editclau/");
+  renders.sort((a, b) => b.mtime - a.mtime);
+  const updated = board?.atualizado ? Date.parse(board.atualizado) : 0;
+  const r0 = CONFIG.rootsDesign?.find((r) => dir.replace(/\\/g, "/").toLowerCase().startsWith(rootPath(r).replace(/\\/g, "/").toLowerCase() + "/"));
+  const rascunho = ehRascunho(dir);
+  const grupo = rascunho ? "Rascunhos" : r0 ? path.relative(rootPath(r0), path.dirname(dir)).replace(/\\/g, "/") : "Avulsos";
+  // assinatura do estado "para ver": muda quando chega arte gerada nova, muda o pedido ou o status do board
+  const sig = ["u" + Math.round(updated), "g" + renders.length, "p" + (board?.pedido?.status || "-"), "e" + (board?.status || "rascunho")].join("|");
+  const nomeB = board?.nome || path.basename(dir), relB = (grupo ? grupo + "/" : "") + path.basename(dir);
+  let corB = {}; try { corB = capasMod().cor(relB, nomeB, board?.marca) || {}; } catch {}
+  const vezB = (() => { try { return vezMod().vezBoard(dir, renders.length); } catch { return { quem: "nenhum", motivo: "" }; } })();
+  // etapa que a capa mostra (o board não tem prévia de vídeo: a capa é a arte final, as variações da IA ou o mapa do canvas)
+  const algumResultado = (board?.nos || []).some((n) => (n.resultados || []).length);
+  const capaRotulo = vezB.quem === "claude" ? "Gerando…" : renders.length ? "Arte pronta" : algumResultado ? "Variações" : (board?.nos || []).length ? "Estrutura" : "";
+  return {
+    cor: corB.hex, marca: corB.marca, vez: vezB, capaRotulo,
+    id: idOf(dir), dir, rascunho, name: board?.nome || path.basename(dir),
+    formato: board?.formato || "1:1", status: board?.status || "rascunho",
+    atualizado: updated, sig, grupo, rel: (grupo ? grupo + "/" : "") + path.basename(dir),
+    slots: (board?.nos || []).filter((n) => n.tipo === "saida").reduce((s, n) => s + (n.slots?.length || 0), 0),
+    saidas: (board?.nos || []).filter((n) => ["saida", "saidaUnica"].includes(n.tipo)).length,
+    nos: (board?.nos || []).length,
+    pedido: board?.pedido?.status || null,
+    gerados: renders.length,
+    criado: board?.criado ? Date.parse(board.criado) : 0,
+    renders: renders.slice(0, 8),
+    mini: renders.length ? null : miniBoard(board), // sem arte final, a capa do card é a miniatura do canvas
+  };
+}
+// Cria o esqueleto de um projeto Design: pasta + BOARD.json com o esquema base + subpastas padrão.
+// Esquema base: nó de referências + nó de prompt + nó de saída (1 slot), já ligados.
+function criarProjetoDesign(dir, nome, formato, vazio) {
+  fs.mkdirSync(dir, { recursive: true });
+  gravarModeloOpus(dir);
+  for (const sub of ["referencias", "slides", "renders/editclau"]) fs.mkdirSync(path.join(dir, sub), { recursive: true });
+  const [w, h] = DESIGN_FORMATOS[formato] || DESIGN_FORMATOS["1:1"];
+  const board = {
+    versao: 1, nome, formato, largura: w, altura: h, status: "rascunho",
+    criado: new Date().toISOString(), atualizado: new Date().toISOString(),
+    nos: [
+      { id: "ref1", tipo: "referencia", x: 80, y: 80, titulo: "Referência 1", arquivo: null },
+      { id: "texto1", tipo: "texto", x: 80, y: 400, titulo: "Texto 1", html: "" },
+      { id: "saida1", tipo: "saida", x: 620, y: 200, titulo: "Saída 1", slots: [{ id: "s1", arquivo: null }] },
+    ],
+    ligacoes: [
+      { de: "ref1", para: "saida1" },
+      { de: "texto1", para: "saida1" },
+    ],
+  };
+  if (vazio) { board.nos = []; board.ligacoes = []; } // board vazio: canvas em branco, sem os nós padrão
+  const bf = path.join(dir, BOARD_FILE);
+  if (!fs.existsSync(bf)) fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+}
+
+// prévia velha: algum arquivo do projeto (composições, assets, código) mudou depois da prévia mais recente.
+// Acontece quando alguém edita pelo Studio ou à mão e ninguém publicou a prévia nova.
+// Só conta o que FORMA o vídeo (lista do que entra, não do que fica de fora): o HTML do projeto e as pastas/arquivos que
+// ele usa (compositions/, assets/ e o que o HTML cita). Assim o que o editor grava na
+// pasta do projeto — projeto e máscaras do Premiere/CapCut, exportações, brutos, áudios novos ainda não usados,
+// trechos isolados (projetos à parte) — não deixa a prévia "desatualizada".
+const FORA_DA_COMPARACAO = new Set(["renders", "out", "node_modules", "exportar", "entrega", "revisao-midia", "trechos", "referencia", "storyboard"]);
+function arquivosDoVideo(dir, type) {
+  const wd = workDir(dir), pastas = new Set(), arquivos = new Set();
+  ["index.html", "hyperframes.json", "package.json"].forEach((f) => arquivos.add(path.join(wd, f)));
+  if (edicaoCore.ativa(dir)) arquivos.add(path.join(dir, edicaoCore.ARQ)); // edição ativa: mexer nela também deixa a prévia velha
+  ["compositions", "assets"].forEach((p) => pastas.add(path.join(wd, p)));
+  // o que o HTML cita fora disso (ex.: uma trilha deixada na raiz, outra pasta de mídia)
+  let html = ""; try { html = fs.readFileSync(path.join(wd, "index.html"), "utf8"); } catch {}
+  try { for (const f of fs.readdirSync(path.join(wd, "compositions"))) if (f.endsWith(".html")) html += fs.readFileSync(path.join(wd, "compositions", f), "utf8"); } catch {}
+  for (const m of html.matchAll(/(?:\s(?:src|href)\s*=\s*"|url\(\s*["']?)([^"')\s:#?]+)/gi)) {
+    let rel; try { rel = decodeURIComponent(m[1]).replace(/^\.\//, ""); } catch { continue; }
+    if (!rel || rel.startsWith("..") || rel.startsWith("data")) continue;
+    const topo = rel.split("/")[0];
+    if (rel.includes("/")) { if (!FORA_DA_COMPARACAO.has(topo.toLowerCase())) pastas.add(path.join(wd, topo)); }
+    else arquivos.add(path.join(wd, rel));
+  }
+  return { pastas, arquivos };
+}
+function previaDesatualizada(dir, type, videos) {
+  if (type !== "hyperframes") return false;
+  const previa = videos.find((v) => v.playable);
+  if (!previa) return false;
+  let maisNovo = 0;
+  const conta = (f) => { try { maisNovo = Math.max(maisNovo, fs.statSync(f).mtimeMs); } catch {} };
+  const walk = (d, depth) => {
+    if (depth > 6) return;
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.name.startsWith(".")) continue;
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) { if (!FORA_DA_COMPARACAO.has(e.name.toLowerCase())) walk(full, depth + 1); }
+      else conta(full);
+    }
+  };
+  const { pastas, arquivos } = arquivosDoVideo(dir, type);
+  arquivos.forEach(conta); pastas.forEach((p) => walk(p, 0));
+  // versão final já exportada: o MP4 entregue foi renderizado do projeto como estava, então vale como referência se for mais novo
+  // que a prévia (o export mexe no HTML minutos antes de terminar). Se alguém editar depois dele, volta a ficar desatualizada.
+  let ref = previa.mtime;
+  try { const ex = exportacaoDe(readReview(dir))?.mp4?.arquivo; if (ex) ref = Math.max(ref, fs.statSync(ex).mtimeMs); } catch {}
+  return maisNovo > ref + 5000;
+}
+
+// trecho isolado: nome "<projeto> · Trecho <nome>" e de onde veio; projeto: os trechos dele (para o seletor de prévia)
+const nomeDoProjeto = (dir) => { const rel = path.relative(rootPath(rootOf(dir)), dir).replace(/\\/g, "/"), p = rel.split("/"); return CONFIG.names?.[rel] || (p.length > 1 ? p.slice(-2).join(" · ") : p[0]); };
+function infoTrechos(dir) {
+  const t = TRECHOS.lerTrecho(dir);
+  const trecho = t ? { nome: t.nome, ini: t.ini, fim: t.fim, status: t.status || "separado", referencia: t.referencia || null, origemId: t.origem ? idOf(t.origem) : null, origemNome: t.origem ? nomeDoProjeto(t.origem) : null } : null;
+  const trechos = TRECHOS.listarTrechos(dir).map(({ dir: d, info: i }) => {
+    const v = listVideos(d).find((x) => x.rel === PREVIA);
+    return { id: idOf(d), dir: d, nome: i.nome, ini: i.ini, fim: i.fim, status: i.status || "separado", previa: v ? { rel: v.rel, mtime: v.mtime } : null };
+  });
+  return { trecho, trechos };
+}
+// capas dos cards (17/11/2026): lógica em capas.js (etapa do projeto → quadros; cor por marca ou por nome)
+const capasMod = () => (global.__capas ||= require("./capas")({ APP, readJson, pastaEntrega, lerMarcas: () => marcasMod().ler().marcas, jobRodando: (d) => jobs[idOf(d)]?.state === "rodando" }));
+// de quem é a vez (vez.js): Claude trabalhando, editor, esperando outro programa ou nada pendente
+const vezMod = () => (global.__vez ||= require("./vez")({ readJson }));
+// motor do agente (motor.js, 26/11/2026): Claude Code (principal) ou OpenCode (secundário); Configuração → Motor
+const motorMod = () => (global.__motor ||= require("./motor")({ CONFIG, salvarConfig, APP, HOME }));
+const vezDoProjeto = (dir, type) => { try { const j = jobs[idOf(dir)]; return vezMod().vezDe(dir, type, { pausado: (CONFIG.pausados || []).some((o) => mesmo(o, dir)), job: j?.state === "rodando" ? j.kind : null }); } catch { return { quem: "nenhum", motivo: "" }; } };
+function projectInfo(dir, type) {
+  const root = rootOf(dir);
+  const rel = path.relative(rootPath(root), dir).replace(/\\/g, "/");
+  const parts = rel.split("/");
+  const grupo = rootLabel(root) + (parts.length > 1 ? " · " + parts[0] : "");
+  const tr = type === "hyperframes" ? infoTrechos(dir) : { trecho: null, trechos: [] };
+  const rev = readReview(dir);
+  const last = rev && rev.rodadas && rev.rodadas[rev.rodadas.length - 1];
+  let updated = 0;
+  try { updated = fs.statSync(path.join(workDir(dir), type === "hyperframes" ? "index.html" : "package.json")).mtimeMs; } catch {}
+  const videos = listVideos(dir);
+  const mgR = montagemResumo(dir);
+  const upd = Math.max(updated, videos[0]?.mtime || 0);
+  // assinatura do estado "para ver": muda quando há prévia/projeto novo, revisão
+  // mudada (ex. aplicada pelo Claude) ou montagem mudada. O card/início avisa enquanto o editor não abriu.
+  const sig = [
+    "u" + Math.round(upd),
+    last ? "r" + last.id + ":" + last.status : "",
+    mgR ? "m" + mgR.status : "",
+  ].filter(Boolean).join("|");
+  const nomeP = tr.trecho ? `${tr.trecho.origemNome} · Trecho ${tr.trecho.nome}` : CONFIG.names?.[rel] || (parts.length > 1 ? parts.slice(-2).join(" · ") : parts[0]);
+  let capaInfo = {}; try { capaInfo = capasMod().resumo(dir, type, nomeP, rel); } catch {}
+  return {
+    ...capaInfo,
+    vez: vezDoProjeto(dir, type),
+    id: idOf(dir), dir, type, rel, grupo, work: path.relative(dir, workDir(dir)).replace(/\\/g, "/") || ".",
+    name: tr.trecho ? `${tr.trecho.origemNome} · Trecho ${tr.trecho.nome}` : CONFIG.names?.[rel] || (parts.length > 1 ? parts.slice(-2).join(" · ") : parts[0]),
+    trecho: tr.trecho, trechos: tr.trechos,
+    updated: upd,
+    sig,
+    videos,
+    review: last ? { id: last.id, status: last.status, notas: last.notas.length, pendentes: last.notas.filter((n) => n.status !== "feito").length, manual: last.manual?.em || null } : null,
+    montagem: mgR,
+    previaDesatualizada: previaDesatualizada(dir, type, videos),
+    edicaoAtiva: type === "hyperframes" && !!edicaoCore.ativa(dir),
+    audio: (() => { const a = audioDaPrevia(dir, videos, false); return a ? { avisos: a.avisos.length, atencao: a.avisos.filter((x) => x.nivel === "atencao").length, semAudio: !!a.semAudio } : null; })(),
+    previaJs: path.join(APP, "previa.js"), // comando que o Claude roda para publicar a prévia deste projeto
+    entrega: pastaEntrega(dir), // pasta ENTREGA: MP4 final e faixas exportadas, tudo no mesmo lugar
+    // o que já foi exportado (MP4 final e faixas): só tag e aviso, não aprova nada e não some quando a prévia muda
+    exportacao: exportacaoDe(rev),
+    // "Pausado": projeto começado que o editor marcou para continuar depois (estado de cada máquina, como os ocultos)
+    pausado: (CONFIG.pausados || []).some((o) => mesmo(o, dir)),
+  };
+}
+
+// ---------------------------------------------------------------- prévia única
+// Cada projeto guarda uma só prévia: renders/editclau/previa.mp4. O render novo vai para um arquivo
+// temporário e só no fim substitui a prévia antiga (as outras prévias da pasta são apagadas).
+const PREVIA = "renders/editclau/previa.mp4";
+const PREVIA_TMP = "renders/editclau/.previa-nova.mp4";
+// ---------------------------------------------------------------- checagem de áudio da prévia
+// Medida (volume, pico, silêncios, final cortado, trilha × voz) gravada em renders/editclau/audio.json, presa à prévia
+// pelo mtime: se a prévia mudar, a checagem velha deixa de valer e é refeita.
+const { checarAudio } = require("./audiocheck");
+const { lerFaixas } = require("./faixas"); // faixas do projeto na timeline da revisão
+const timelineEd = require("./timeline");
+const edicaoCore = require("./edicao-core"); // editor de edição: EDICAO.json, preparo das camadas, HTML da edição // timeline editável: grava no HTML e registra em AJUSTES-TIMELINE.json
+const { proporCortes, aplicarCortes, gerarPrevia, acharHesitacoes } = require("./cortes"); // cortes de silêncio: propõe (mede), gera o clipe limpo do bruto e a cópia leve
+// cópia leve (assets/previa/, mesmo nome do puro) de um clipe limpo; gera ao lado e só troca a atual quando termina bem
+async function criarPrevia(sdir, saidaRel, onProgresso, manterCor = false) {
+  const nome = path.basename(saidaRel), pasta = path.join(sdir, "assets", "previa"), tmp = path.join(pasta, ".novo-" + nome), fin = path.join(pasta, nome);
+  fs.mkdirSync(pasta, { recursive: true });
+  try { const r = await gerarPrevia(path.join(sdir, saidaRel), tmp, { onProgresso, manterCor }); fs.rmSync(fin, { force: true }); fs.renameSync(tmp, fin); return { rel: "assets/previa/" + nome, r }; }
+  catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+}
+// 13/11/2026: o CapCut grava o canal alfa (qtrle ARGB, "qualidade superior") mesmo quando a imagem é toda opaca. Só conta como
+// "com transparência" se algum quadro amostrado tem alfa menor que 250; opaco = vídeo comum (ganha cópia leve para a revisão tocar).
+async function alfaReal(f, dur) {
+  for (const x of [0.05, 0.3, 0.5, 0.7, 0.95]) {
+    const out = await new Promise((res) => execFile("ffmpeg", ["-v", "error", "-ss", String(+(x * (dur || 1)).toFixed(2)), "-i", f, "-frames:v", "1", "-vf", "alphaextract,signalstats,metadata=print:file=-", "-f", "null", "-"], { windowsHide: true, maxBuffer: 1 << 24 }, (e, so) => res(String(so || ""))));
+    const m = out.match(/YMIN=(\d+)/); if (!m || +m[1] < 250) return true;
+  }
+  return false;
+}
+const silJobs = {}; // "pasta|arquivo" -> { estado: rodando|pronto|erro, progresso, saida, relatorio }
+const { proporCenas, gerarCena, transcricaoDaCena, conferirUpscale, xmlSequencia, info: infoVideo } = require("./cenas"); // Decupagem › Recortar cenas
+const matJobs = {}; // "pasta|material" -> cópia leve do material que voltou de outro programa
+const cenJobs = {}; // "pasta|bruto" -> { estado, progresso, fase, feitas, total }
+const { pastaEntrega } = require("./faixas-core"); // mesma regra de pasta de entrega do exportar.js
+const TRECHOS = require("./trechos"); // trecho isolado: refazer só um pedaço do vídeo, como projeto à parte
+const AUDIO_CHECK = path.join("renders", "editclau", "audio.json");
+const audioEmAndamento = new Set();
+function analisarAudio(dir, rel) {
+  const f = path.join(dir, rel);
+  if (audioEmAndamento.has(f) || !fs.existsSync(f)) return;
+  audioEmAndamento.add(f);
+  const mtime = Math.round(fs.statSync(f).mtimeMs);
+  checarAudio(dir, f).then((r) => {
+    fs.mkdirSync(path.join(dir, "renders", "editclau"), { recursive: true });
+    fs.writeFileSync(path.join(dir, AUDIO_CHECK), JSON.stringify({ ...r, video: rel, mtime }, null, 2), "utf8");
+  }).catch(() => {}).finally(() => audioEmAndamento.delete(f));
+}
+// checagem válida da prévia atual (ou null; com "pedir", dispara a análise se faltar)
+function audioDaPrevia(dir, videos, pedir) {
+  const v = videos.find((x) => x.playable); if (!v) return null;
+  const a = readJson(path.join(dir, AUDIO_CHECK), null);
+  if (a && a.video === v.rel && a.mtime === Math.round(v.mtime)) return a;
+  if (pedir) analisarAudio(dir, v.rel);
+  return null;
+}
+
+function trocarPrevia(dir) {
+  const pasta = path.join(dir, "renders", "editclau");
+  for (const f of fs.readdirSync(pasta)) {
+    const full = path.join(pasta, f);
+    if (f !== path.basename(PREVIA_TMP) && VIDEO_EXT.includes(path.extname(f).toLowerCase())) fs.rmSync(full, { force: true });
+  }
+  fs.renameSync(path.join(dir, PREVIA_TMP), path.join(dir, PREVIA));
+  analisarAudio(dir, PREVIA); // checagem de áudio da prévia nova (em segundo plano)
+  // rodadas antigas apontavam para prévias que não existem mais
+  const rev = readReview(dir);
+  if (rev?.rodadas?.some((r) => r.video && r.video !== PREVIA && r.video.startsWith("renders/editclau/"))) {
+    rev.rodadas.forEach((r) => { if (r.video?.startsWith("renders/editclau/")) r.video = PREVIA; });
+    fs.writeFileSync(path.join(dir, REVIEW_FILE), JSON.stringify(rev, null, 2), "utf8");
+  }
+}
+
+// ---------------------------------------------------------------- jobs (render / studio)
+const jobs = {}; // id -> {kind, state, log, started, fim}
+// Chrome em paralelo no render: 1 por 2 núcleos, até 8 (o "auto" do HyperFrames parava em 5 num Ryzen de 16 threads:
+// 37 s → 30 s num vídeo de 27 s). Com pouca memória fica o automático, que já entra no modo econômico.
+const WORKERS = os.totalmem() > 12 * 2 ** 30 ? String(Math.max(1, Math.min(8, Math.floor(os.cpus().length / 2)))) : null;
+
+// Um render pesado por vez (CONFIG.rendersSimultaneos, padrão 1): vários renders HDR ao mesmo tempo (cada um com até 8
+// workers do Chrome + GPU + quadros de 16 bits em disco) coincidiram com a queda do servidor em 06/11/2026. Os demais
+// ficam "na fila" (state "rodando", log explica) e começam sozinhos quando o anterior termina.
+const filaJobs = []; let jobsAtivos = 0;
+// Modo leve (cookie ec_leve=1 do último navegador que falou com o servidor): no máximo 2 Chromes, render em prioridade
+// baixa, um job por vez e a lista de projetos reanalisada a cada 2 min.
+let LEVE_SRV = false;
+const workersAgora = () => (LEVE_SRV ? "2" : WORKERS);
+// Prévia em PC com pouca memória (26/11/2026): o automático do HyperFrames (≤ 8 GB) entra no modo econômico e prende o
+// render em 1 Chrome. Medido no i5-11300H de 7,8 GB (VID 6, 92 s): 1 worker 448 s → 2 workers 295 s, mesmo vídeo; a
+// placa de vídeo (--gpu, --browser-gpu) não mudou nada (o Chrome já usa a GPU). Com 2 workers a memória livre cai ~1,5 GB,
+// então só liga se houver folga na hora (fora do modo leve); senão fica o automático.
+function argsWorkers() {
+  const w = workersAgora();
+  if (w) return ["--workers", w];
+  if (!LEVE_SRV && os.freemem() >= 1.5 * 2 ** 30) return ["--no-low-memory-mode", "--workers", "2"];
+  return [];
+}
+const maxJobs = () => (LEVE_SRV ? 1 : Math.max(1, parseInt(CONFIG.rendersSimultaneos, 10) || 1));
+function proximoDaFila() { while (jobsAtivos < maxJobs() && filaJobs.length) filaJobs.shift()(); }
+function runJob(id, kind, cwd, args, onDone) {
+  const job = { kind, state: "rodando", log: "", started: Date.now(), dir: pathOf(id), itens: kind === "exportar" || kind === "preparar" ? [] : undefined };
+  jobs[id] = job;
+  const iniciar = () => {
+    jobsAtivos++; job.started = Date.now(); job.log = "";
+    logErro("JOB_INICIO", `${kind} ${job.dir} (ativos=${jobsAtivos}, na fila=${filaJobs.length})`);
+    avisarExtensoes("inicio", id, kind, job.dir);
+    const p = spawn("cmd.exe", ["/d", "/s", "/c", ...args], { cwd, windowsHide: true });
+    Object.defineProperty(job, "proc", { value: p, enumerable: false, writable: true }); // fora do JSON de /job
+    // a prévia roda em prioridade normal (é por ela que se espera); a exportação, longa, fica abaixo do normal antes de o
+    // cmd abrir os filhos, para o render das camadas não disputar a CPU com o Premiere aberto
+    if (kind === "exportar" || kind === "preparar" || LEVE_SRV) try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
+    let resto = "";
+    const add = (d) => { const s = d.toString(); job.log = (job.log + s).slice(-6000); if (job.itens) resto = lerItens(job, resto + s); };
+    p.stdout.on("data", add); p.stderr.on("data", add);
+    let fechou = false;
+    const fim = (code) => {
+      if (fechou) return; fechou = true; jobsAtivos = Math.max(0, jobsAtivos - 1);
+      job.state = job.cancelado ? "cancelado" : code === 0 ? "ok" : "erro"; job.code = code; job.fim = Date.now();
+      if (job.itens && code !== 0) for (const it of job.itens) if (it.estado === "rodando") it.estado = "erro";
+      logErro("JOB_FIM", `${kind} ${job.dir} código=${code} em ${Math.round((job.fim - job.started) / 1000)} s`);
+      registrarTempo(job);
+      avisarExtensoes("fim", id, kind, job.dir, job.state, Math.round((job.fim - job.started) / 1000));
+      try { if (onDone) onDone(code, job); } finally { proximoDaFila(); }
+    };
+    p.on("close", fim);
+    p.on("error", (e) => { job.log += " | " + e.message; fim(1); });
+  };
+  if (jobsAtivos >= maxJobs()) {
+    job.log = `Na fila: aguardando ${jobsAtivos} render${jobsAtivos > 1 ? "s" : ""} anterior${jobsAtivos > 1 ? "es" : ""} terminar (um por vez, para não sobrecarregar o computador). Começa sozinho. `;
+    job.iniciar = iniciar; filaJobs.push(iniciar);
+  } else iniciar();
+  return job;
+}
+// cancela um render/exportação: se ainda está na fila só sai dela; se já roda, encerra o cmd e os filhos dele
+// (npx → node → Chrome/ffmpeg). taskkill /T /F é o jeito do Windows de matar a árvore inteira.
+function cancelarJob(id) {
+  const job = jobs[id]; if (!job || job.state !== "rodando") return false;
+  job.cancelado = true;
+  if (!job.proc) { // na fila: nunca chegou a rodar
+    const i = filaJobs.indexOf(job.iniciar); if (i >= 0) filaJobs.splice(i, 1);
+    job.state = "cancelado"; job.fim = Date.now(); job.log += "\nCancelado antes de começar."; return true;
+  }
+  const pid = job.proc.pid;
+  try { spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" }).on("error", () => { try { job.proc.kill(); } catch {} }); }
+  catch { try { job.proc.kill(); } catch {} }
+  logErro("JOB_CANCELADO", `${job.kind} ${job.dir}`);
+  return true;
+}
+// exportação: o exportar.js anuncia cada faixa ("@ec-item {json}") e o render dela manda a porcentagem ("pct"); lido
+// linha a linha na chegada, porque o job.log guarda só o fim da saída
+function lerItens(job, txt) {
+  const linhas = txt.split(/\r?\n/), resto = linhas.pop();
+  for (const l of linhas) {
+    const m = l.match(/@ec-item (\{.*\})/);
+    if (m) { try { const it = JSON.parse(m[1]), i = job.itens.findIndex((x) => x.id === it.id); if (i < 0) job.itens.push(it); else job.itens[i] = { ...job.itens[i], ...it }; } catch {} continue; }
+    const p = l.match(/"pct":\s*(\d+)/), r = p && job.itens.find((x) => x.estado === "rodando");
+    if (r) r.pct = +p[1];
+  }
+  return resto.length > 4000 ? "" : resto;
+}
+// tempo de cada render/exportação no editclau.log, com o resumo por etapa do HyperFrames: é por aqui que se descobre onde demorou
+function registrarTempo(job) {
+  const limpo = job.log.replace(/\x1b\[[0-9;]*m/g, "");
+  const etapas = (limpo.match(/[^\r\n]*capture [\d.]+s[^\r\n]*/g) || []).pop();
+  const workers = (limpo.match(/\((\d+) workers?\)/g) || []).pop();
+  console.log(`${new Date().toLocaleString("pt-BR")} · ${job.kind === "exportar" ? "exportação" : "prévia"} ${job.state === "ok" ? "pronta" : "com erro"} em ${Math.round((job.fim - job.started) / 1000)} s · ${job.dir}`
+    + (etapas ? `\n    ${etapas.trim()}${workers ? " " + workers : ""}` : ""));
+}
+
+function studioUrl(dir) {
+  return new Promise((res) => {
+    execFile("cmd.exe", ["/d", "/s", "/c", "npx", "hyperframes", "preview", "--status"], { cwd: dir, windowsHide: true }, (err, so, se) => {
+      const txt = (so || "") + (se || "");
+      const m = txt.match(/https?:\/\/localhost:\d+[^\s]*/);
+      res(m ? m[0] : null);
+    });
+  });
+}
+
+function previewLogUrl() {
+  // o preview --background grava o endereço do Studio no log dele
+  const d = path.join(process.env.USERPROFILE, ".local", "state", "hyperframes", "previews");
+  let best = null;
+  try {
+    for (const f of fs.readdirSync(d)) {
+      const full = path.join(d, f);
+      const st = fs.statSync(full);
+      if (!best || st.mtimeMs > best.t) best = { full, t: st.mtimeMs };
+    }
+    if (!best) return null;
+    const m = fs.readFileSync(best.full, "utf8").match(/Studio\s+(http:\/\/localhost:\d+\/#project\/[^\s]+)/);
+    return m ? m[1] : null;
+  } catch { return null; }
+}
+
+// painel do Premiere (premiere/<id>): fila de áudios para inserir na agulha, só em memória
+const PREMIERE_ID = "com.editclau.premiere";
+const premiere = { fila: [], n: 0, visto: 0, versao: "" };
+// o painel vai no pacote do programa e se instala sozinho: ao ligar, se o Premiere existe neste PC e a cópia em
+// CEP/extensions falta ou difere da daqui, copia de novo (só arquivos). O painel é assinado (META-INF): mudou, reassine (LEIA-ME).
+const pastaPainelPremiere = () => path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "Adobe", "CEP", "extensions", PREMIERE_ID);
+// Premiere em qualquer disco (15/11/2026): Arquivos de Programas do sistema e "<letra>:\Program Files\Adobe" ou "<letra>:\Adobe"
+// nos outros discos (instalação fora do C:). Só fs.
+function premiereNestePC() {
+  const tem = (dir) => { try { return fs.readdirSync(dir).some((n) => /^Adobe Premiere Pro/i.test(n)); } catch { return false; } };
+  const bases = [process.env.ProgramFiles, process.env["ProgramW6432"], process.env["ProgramFiles(x86)"]].filter(Boolean).map((p) => path.join(p, "Adobe"));
+  for (const l of "CDEFGHIJ") for (const p of ["Program Files\\Adobe", "Arquivos de Programas\\Adobe", "Adobe"]) bases.push(l + ":\\" + p);
+  return [...new Set(bases)].some(tem);
+}
+function instalarPainelPremiere(forcar = false) {
+  const de = path.join(APP, "premiere", PREMIERE_ID), para = pastaPainelPremiere();
+  if (!fs.existsSync(de)) return { instalado: false, mudou: false, pasta: para };
+  const igual = !forcar && listarArquivos(de).every((rel) => { try { return fs.readFileSync(path.join(de, rel)).equals(fs.readFileSync(path.join(para, rel))); } catch { return false; } });
+  if (igual) return { instalado: true, mudou: false, pasta: para };
+  fs.rmSync(para, { recursive: true, force: true }); fs.cpSync(de, para, { recursive: true });
+  return { instalado: true, mudou: true, pasta: para };
+}
+// skills que são ferramentas da equipe (15/11/2026): moram em ferramentas/<nome>/ (com SKILL.md), viajam no pacote
+// do programa e, ao ligar, são copiadas para ~/.claude/skills/<nome> se faltam ou diferem. Só fs (antivírus).
+// As dependências (Python, pacotes pip) não viajam: a própria skill confere e pede ao editor no primeiro uso.
+// PC cujo editor se chamava "Base" antes de 21/11/2026: a skill pessoal dele se chamava editor-base, o mesmo nome da skill da
+// equipe. Antes de instalar a da equipe, a pessoal vai para editor-base-pessoal (e o config acompanha); nada é apagado.
+function migrarPerfilEditorBase() {
+  if (CONFIG.editor?.skill !== "editor-base") return;
+  const de = pastaSkill("editor-base"), para = pastaSkill("editor-base-pessoal");
+  if (fs.existsSync(de) && !fs.existsSync(para)) {
+    fs.renameSync(de, para);
+    const f = path.join(para, "SKILL.md"); try { fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(/^(name:\s*).*$/m, "$1editor-base-pessoal"), "utf8"); } catch {}
+  }
+  CONFIG.editor.skill = "editor-base-pessoal"; salvarConfig();
+  try { // a seção pessoal do CLAUDE.md cita o nome da skill
+    const t = lerClaudeMd(); if (t.includes("`editor-base`")) fs.writeFileSync(CLAUDE_MD, t.replace(/Skill pessoal: `editor-base`/g, "Skill pessoal: `editor-base-pessoal`"), "utf8");
+  } catch {}
+}
+function instalarSkillsFerramentas() {
+  try { migrarPerfilEditorBase(); } catch (e) { console.log("EditClau: não migrei o perfil editor-base: " + e.message); return []; } // sem migrar, não instala por cima
+  const raiz = path.join(APP, "ferramentas"), mudaram = [];
+  let nomes = [];
+  try { nomes = fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(raiz, e.name, "SKILL.md"))).map((e) => e.name); } catch { return mudaram; }
+  for (const nome of nomes) {
+    if (!/^[a-z0-9-]+$/.test(nome) || nome === "banco-visual" || (nome.startsWith("editor-") && nome !== "editor-base")) continue; // nunca pisa no banco nem em skill pessoal (editor-base é a da equipe)
+    const de = path.join(raiz, nome), para = pastaSkill(nome), arqs = listarArquivos(de).filter((rel) => !/(^|\/)__pycache__\//.test(rel));
+    const igual = arqs.every((rel) => { try { return fs.readFileSync(path.join(de, rel)).equals(fs.readFileSync(path.join(para, rel))); } catch { return false; } });
+    if (igual) continue;
+    fs.mkdirSync(para, { recursive: true });
+    for (const rel of arqs) { const f = path.join(para, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(path.join(de, rel), f); }
+    mudaram.push(nome);
+  }
+  return mudaram;
+}
+
+// ---------------------------------------------------------------- http helpers
+const send = (res, code, body, type = "application/json; charset=utf-8") => {
+  res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
+  res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+};
+// junta os pedaços como bytes antes de decodificar (o arquivo de configuração tem dezenas de MB e acentos)
+const readBody = (req) => new Promise((r) => { const partes = []; req.on("data", (d) => partes.push(d)); req.on("end", () => { try { r(JSON.parse(Buffer.concat(partes).toString("utf8") || "{}")); } catch { r({}); } }); });
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".md": "text/plain; charset=utf-8", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".m4v": "video/mp4", ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".flac": "audio/flac", ".aif": "audio/aiff", ".aiff": "audio/aiff" };
+
+function safeJoin(base, rel) {
+  const full = path.resolve(base, rel);
+  return full.toLowerCase().startsWith(path.resolve(base).toLowerCase() + path.sep) || full.toLowerCase() === path.resolve(base).toLowerCase() ? full : null;
+}
+
+// ---------------------------------------------------------------- referências vinculadas do board (12/11/2026)
+// O arquivo solto no board que já existe na pasta do projeto (a pasta do board ou a de cima dela) não é copiado:
+// o nó aponta para ele (arquivo.vinculo = true, rel relativo à pasta do board, caminho = último caminho absoluto).
+// Só o que vem de fora é copiado para referencias/<noId>/. Arquivo vinculado que some (renomeado, movido) fica com
+// arquivo.falta = true e o board pede para vincular de novo, mostrando o último caminho, como o Premiere.
+const EXT_IMG_REF = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?)$/i, EXT_VID_REF = /\.(mp4|mov|m4v|webm|mkv|avi|mxf|mts)$/i;
+const PULAR_BUSCA_REF = new Set(["node_modules", ".git", ".lixeira-editclau", ".miniaturas", ".montagem-historico", "renders", ".rascunhos-design"]);
+const PEDACO_REF = 65536;
+function lerTrecho(f, pos, len) { const fd = fs.openSync(f, "r"); try { const b = Buffer.alloc(len); return b.subarray(0, fs.readSync(fd, b, 0, len, pos)); } finally { fs.closeSync(fd); } }
+// começo e fim do arquivo (64 KB cada): com o nome e o tamanho, basta para reconhecer o mesmo arquivo
+const assinaturaRef = (f, tam) => [lerTrecho(f, 0, Math.min(PEDACO_REF, tam)), lerTrecho(f, Math.max(0, tam - PEDACO_REF), Math.min(PEDACO_REF, tam))];
+// comparação inteira, byte a byte (antes de apagar uma cópia)
+function mesmoConteudo(a, b) {
+  const ta = fs.statSync(a).size; if (ta !== fs.statSync(b).size) return false;
+  const fa = fs.openSync(a, "r"), fb = fs.openSync(b, "r"), ba = Buffer.alloc(1 << 22), bb = Buffer.alloc(1 << 22);
+  try { for (let pos = 0; pos < ta;) { const na = fs.readSync(fa, ba, 0, ba.length, pos), nb = fs.readSync(fb, bb, 0, bb.length, pos); if (!na || na !== nb || !ba.subarray(0, na).equals(bb.subarray(0, nb))) return false; pos += na; } return true; }
+  finally { fs.closeSync(fa); fs.closeSync(fb); }
+}
+// onde procurar: a pasta de cima do board (a pasta do projeto que o editor criou, com o board dentro); rascunho: só ele
+const pastaBuscaRef = (dir) => (ehRascunho(dir) ? dir : path.dirname(dir) || dir);
+// procura um arquivo com um dos nomes e o tamanho dados que passe no teste; prefere o que não é cópia do próprio board
+function acharArquivoIgual(dir, nomes, tam, aceita) {
+  const alvos = new Set(nomes.filter(Boolean).map((n) => n.toLowerCase())), refsBoard = path.join(dir, "referencias"), t0 = Date.now();
+  let vistos = 0, copia = null;
+  const andar = (d, prof) => {
+    if (prof > 6 || vistos > 40000 || Date.now() - t0 > 5000) return null;
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return null; }
+    const pastas = [];
+    for (const e of ents) {
+      vistos++;
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) {
+        if (PULAR_BUSCA_REF.has(e.name.toLowerCase()) || e.name.startsWith(".")) continue;
+        // referencias/ de OUTRO board são cópias do EditClau, não o original
+        if (e.name.toLowerCase() === "referencias" && !mesmo(d, dir) && fs.existsSync(path.join(d, BOARD_FILE))) continue;
+        pastas.push(full);
+      } else if (e.isFile() && alvos.has(e.name.toLowerCase())) {
+        let ok = false; try { ok = fs.statSync(full).size === tam && aceita(full); } catch {}
+        if (!ok) continue;
+        if (dentro(full, refsBoard)) { copia = copia || full; continue; }
+        return full;
+      }
+    }
+    for (const p of pastas) { const r = andar(p, prof + 1); if (r) return r; }
+    return null;
+  };
+  return andar(pastaBuscaRef(dir), 0) || copia;
+}
+// cópia leve .mp4 (só para a tela) do vídeo que o navegador não toca; fica em referencias/<noId>/
+function previaLeveRef(dir, noId, full) {
+  if (NAVEGADOR_TOCA.includes(path.extname(full).toLowerCase())) return Promise.resolve(null);
+  const refdir = path.join(dir, "referencias", noId); fs.mkdirSync(refdir, { recursive: true });
+  const leve = path.join(refdir, ".previa-" + path.parse(full).name + ".mp4");
+  if (fs.existsSync(leve)) return Promise.resolve(path.relative(dir, leve).replace(/\\/g, "/"));
+  return new Promise((r) => execFile("ffmpeg", ["-v", "error", "-y", "-i", full, "-vf", "scale='min(720,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", leve], { windowsHide: true, maxBuffer: 1 << 24 }, (e) => r(e ? null : path.relative(dir, leve).replace(/\\/g, "/"))));
+}
+// monta o arquivo do nó a partir de um caminho no disco (vinculado se estiver fora de referencias/ do board)
+async function arquivoRefDeCaminho(dir, noId, full, antigo) {
+  full = path.resolve(full);
+  const st = fs.statSync(full), a = { rel: path.relative(dir, full).replace(/\\/g, "/"), nome: path.basename(full), tamanho: st.size };
+  if (!dentro(full, path.join(dir, "referencias"))) { a.vinculo = true; a.caminho = full; }
+  if (EXT_VID_REF.test(full)) {
+    const pr = await ffprobe(full);
+    Object.assign(a, { video: true, w: pr.width || 0, h: pr.height || 0, duracao: pr.duration ? Math.round(pr.duration * 100) / 100 : 0 });
+    const pv = await previaLeveRef(dir, noId, full); if (pv) a.previa = pv;
+  } else if (antigo?.w && antigo?.h) { a.w = antigo.w; a.h = antigo.h; }
+  if (antigo?.mime && !a.video) a.mime = antigo.mime;
+  return a;
+}
+// arquivos de referência de um nó (o único e a lista), como pares [onde, índice]
+const arquivosDoNo = (n) => [...(n.arquivo && typeof n.arquivo === "object" ? [[n, "arquivo"]] : []), ...(Array.isArray(n.arquivos) ? n.arquivos.map((_, i) => [n.arquivos, i]) : [])];
+// confere se os arquivos de referência ainda estão lá: marca falta, acompanha o projeto que mudou de lugar. Devolve se mudou algo.
+function conferirArquivosRef(dir, board) {
+  let mudou = false;
+  for (const n of board.nos || []) {
+    if (n.tipo !== "referencia" && n.tipo !== "refvideo") continue;
+    for (const [o, k] of arquivosDoNo(n)) {
+      const a = o[k]; if (!a?.rel) continue;
+      const p = path.resolve(dir, a.rel);
+      if (fs.existsSync(p)) { if (a.falta) { delete a.falta; mudou = true; } if (a.vinculo && (!a.caminho || !mesmo(a.caminho, p))) { a.caminho = p; mudou = true; } continue; }
+      if (a.caminho && fs.existsSync(a.caminho)) { a.rel = path.relative(dir, a.caminho).replace(/\\/g, "/"); delete a.falta; mudou = true; continue; }
+      if (!a.falta) { a.falta = true; mudou = true; }
+      if (!a.caminho) { a.caminho = p; mudou = true; }
+    }
+  }
+  return mudou;
+}
+// caminho no disco de uma mídia vinculada do board (a rota de mídia só serve, fora da pasta, o que o board aponta)
+function midiaVinculada(dir, rel) {
+  const board = readJson(path.join(dir, BOARD_FILE), null);
+  for (const n of board?.nos || []) for (const [o, k] of arquivosDoNo(n)) {
+    const a = o[k];
+    if (a?.vinculo && a.rel === rel) { const p = path.resolve(dir, a.rel); return fs.existsSync(p) ? p : a.caminho && fs.existsSync(a.caminho) ? a.caminho : null; }
+  }
+  return null;
+}
+// troca as cópias em referencias/ pelo original igual que esteja na pasta do projeto e apaga a cópia (só se for idêntica, byte a byte)
+async function trocarCopiasPorOriginais(dir) {
+  if (ehRascunho(dir)) return { trocados: 0, bytes: 0 };
+  const bf = path.join(dir, BOARD_FILE), board = readJson(bf, null); if (!board) return { trocados: 0, bytes: 0 };
+  const refsBoard = path.join(dir, "referencias"), apagar = [];
+  let trocados = 0, bytes = 0;
+  for (const n of board.nos || []) {
+    if (n.tipo !== "referencia" && n.tipo !== "refvideo") continue;
+    for (const [o, k] of arquivosDoNo(n)) {
+      const a = o[k]; if (!a?.rel || a.vinculo) continue;
+      const cop = path.resolve(dir, a.rel);
+      if (!dentro(cop, refsBoard) || !fs.existsSync(cop)) continue;
+      const tam = fs.statSync(cop).size, [c1, c2] = assinaturaRef(cop, tam), nomeCop = path.basename(cop), semSufixo = nomeCop.replace(/ \(\d+\)(\.[^.]+)$/, "$1");
+      const orig = acharArquivoIgual(dir, [nomeCop, semSufixo], tam, (f) => { if (dentro(f, refsBoard)) return false; const [x, y] = assinaturaRef(f, tam); return x.equals(c1) && y.equals(c2) && mesmoConteudo(f, cop); });
+      if (!orig || dentro(orig, refsBoard)) continue;
+      o[k] = { ...a, rel: path.relative(dir, orig).replace(/\\/g, "/"), nome: path.basename(orig), vinculo: true, caminho: path.resolve(orig) };
+      delete o[k].falta;
+      apagar.push(cop); trocados++; bytes += tam;
+    }
+  }
+  if (!trocados) return { trocados, bytes };
+  board.atualizado = new Date().toISOString();
+  fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+  try { await fecharArquivosDe(dir); } catch {}
+  for (const f of apagar) { try { fs.unlinkSync(f); } catch {} try { const d = path.dirname(f); if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch {} }
+  return { trocados, bytes, atualizado: board.atualizado };
+}
+
+function streamFile(req, res, file) {
+  let st;
+  try { st = fs.statSync(file); } catch { return send(res, 404, { erro: "arquivo não encontrado" }); }
+  if (!st.isFile()) return send(res, 404, { erro: "arquivo não encontrado" }); // pasta: o erro de leitura derrubaria o servidor
+  // erro ao ler (arquivo apagado ou travado por outro programa) corta só esta resposta; sem isto, derruba o servidor inteiro
+  // cada arquivo servido fica registrado enquanto está aberto: o navegador segura vídeos (miniaturas dos cards) por muito tempo,
+  // e no Windows uma pasta com arquivo aberto não pode ser movida (lixeira). fecharArquivosDe() solta os de uma pasta
+  const enviar = (opcoes) => {
+    const st = fs.createReadStream(file, opcoes), reg = { file, st, res };
+    arquivosAbertos.add(reg); st.on("close", () => arquivosAbertos.delete(reg));
+    st.on("error", () => res.destroy()).pipe(res);
+  };
+  const type = MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
+  const range = req.headers.range;
+  const m = range && range.match(/bytes=(\d*)-(\d*)/);
+  if (m) {
+    let start = m[1] ? parseInt(m[1], 10) : 0, end = m[2] ? parseInt(m[2], 10) : st.size - 1;
+    if (start >= st.size) { res.writeHead(416, { "Content-Range": `bytes */${st.size}` }); return res.end(); }
+    end = Math.min(end, st.size - 1);
+    res.writeHead(206, { "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${st.size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
+    enviar({ start, end });
+  } else {
+    res.writeHead(200, { "Content-Type": type, "Content-Length": st.size, "Accept-Ranges": "bytes" });
+    enviar();
+  }
+}
+
+function ffprobe(file) {
+  return new Promise((res) => {
+    execFile("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate,width,height:format=duration", "-of", "json", file], { windowsHide: true }, (err, so) => {
+      try {
+        const j = JSON.parse(so); const s = j.streams[0]; const [a, b] = s.r_frame_rate.split("/").map(Number);
+        res({ fps: b ? a / b : a, width: s.width, height: s.height, duration: parseFloat(j.format.duration) });
+      } catch { res({ fps: 30, duration: null }); }
+    });
+  });
+}
+
+// forma de onda do áudio: picos normalizados (0–1) em n faixas; [] se o vídeo não tem áudio.
+// IMPORTANTE: a varredura das amostras roda em fatias, com o event loop respirando entre elas.
+// Em bloco único, um áudio de 3 min travava o servidor por ~85 ms — e o Banco de áudio dispara
+// várias waveforms de uma vez, o que somava segundos de servidor parado ao abrir a aba.
+const waveCache = new Map(); // "arquivo|mtime|n" -> picos
+// 800 Hz dá ~2 300 amostras por faixa num áudio de 3 min: pico de sobra para 160 barras, com 5× menos
+// dados para percorrer do que os 4 000 Hz de antes.
+const WAVE_HZ = 800;
+const respira = () => new Promise((r) => setImmediate(r));
+async function picosDoBuffer(b, n) {
+  const total = Math.floor(b.length / 2);
+  if (!total) return [];
+  const peaks = new Array(n).fill(0), per = total / n;
+  const FATIA = 120000; // ~15 ms de trabalho por volta do loop
+  for (let ini = 0; ini < total; ini += FATIA) {
+    const fim = Math.min(total, ini + FATIA);
+    for (let i = ini; i < fim; i++) {
+      const v = Math.abs(b.readInt16LE(i * 2));
+      const k = Math.min(n - 1, Math.floor(i / per));
+      if (v > peaks[k]) peaks[k] = v;
+    }
+    if (fim < total) await respira();
+  }
+  const max = Math.max(1, ...peaks);
+  return peaks.map((v) => +(v / max).toFixed(3));
+}
+// Só algumas waveforms por vez: evita uma enxurrada de ffmpeg quando a lista inteira entra na tela.
+let waveRodando = 0; const waveFila = [];
+const vagaWave = () => waveRodando < 2 ? (waveRodando++, Promise.resolve()) : new Promise((r) => waveFila.push(r));
+const liberaWave = () => { const prox = waveFila.shift(); if (prox) prox(); else waveRodando--; };
+async function waveform(file, n) {
+  let st; try { st = fs.statSync(file); } catch { return []; }
+  const key = `${file}|${st.mtimeMs}|${n}`;
+  if (waveCache.has(key)) return waveCache.get(key);
+  await vagaWave();
+  try {
+    const b = await new Promise((res) => {
+      const p = spawn("ffmpeg", ["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", String(WAVE_HZ), "-f", "s16le", "-"], { windowsHide: true });
+      const bufs = [];
+      p.stdout.on("data", (d) => bufs.push(d));
+      p.on("error", () => res(null));
+      p.on("close", () => res(Buffer.concat(bufs)));
+    });
+    if (!b) return [];
+    const out = await picosDoBuffer(b, n);
+    waveCache.set(key, out);
+    return out;
+  } finally { liberaWave(); }
+}
+
+// som de uma faixa para o mixer da revisão (mute/solo): o áudio do arquivo (até de um vídeo bruto pesado) vira um
+// mp3 leve em renders/editclau/sons/, refeito só quando o arquivo muda
+const sonsEmCurso = new Map();
+function somDaFaixa(dir, file) {
+  const st = fs.statSync(file);
+  const nome = require("crypto").createHash("sha1").update(`${file}|${st.mtimeMs}|${st.size}`).digest("hex").slice(0, 16) + ".mp3";
+  const pasta = path.join(dir, "renders", "editclau", "sons"), out = path.join(pasta, nome);
+  if (fs.existsSync(out)) return Promise.resolve(out);
+  if (sonsEmCurso.has(out)) return sonsEmCurso.get(out);
+  fs.mkdirSync(pasta, { recursive: true });
+  const tmp = out + ".tmp.mp3";
+  const pr = new Promise((res, rej) => {
+    const p = spawn("ffmpeg", ["-v", "error", "-y", "-i", file, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "128k", tmp], { windowsHide: true });
+    p.on("error", rej);
+    p.on("close", (code) => { sonsEmCurso.delete(out); if (code === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); res(out); } else { fs.rmSync(tmp, { force: true }); rej(new Error("sem áudio neste arquivo")); } });
+  });
+  sonsEmCurso.set(out, pr);
+  return pr;
+}
+
+// ---------------------------------------------------------------- Prévia rápida leve (20/11/2026)
+// No modo leve (cookie ec_leve=1, posto pela tela), os vídeos que a composição pede na Prévia rápida saem de cópias de
+// até 540 px (lado menor) em renders/editclau/leve/, feitas uma vez em segundo plano, um ffmpeg por vez, com 2 threads.
+// Na revisão ao vivo o navegador decodifica todos os vídeos da composição ao mesmo tempo (até 14, alguns em 1080p e com
+// transparência): era o que travava nas partes densas num PC de 8 GB. Só a Prévia rápida usa isso; render, quadros e
+// exportação seguem com os arquivos de sempre. Sem mexer na cor (só escala) e com keyframe a cada 1 s (pular fica leve).
+// Para não trocar o arquivo no meio de um vídeo já carregado (pedidos por pedaços), a cópia só passa a valer quando a
+// composição é carregada de novo (instantâneo de prontos tirado a cada pedido do HTML).
+const leveFila = [], leveEmCurso = new Set(), leveProntos = new Map(); let leveRodando = false;
+const VID_LEVE = /\.(mp4|m4v|mov|webm)$/i;
+function alvoLeve(dir, file) {
+  const st = fs.statSync(file), h = require("crypto").createHash("sha1").update(`${file}|${st.mtimeMs}|${st.size}`).digest("hex").slice(0, 16);
+  const pasta = path.join(dir, "renders", "editclau", "leve");
+  return { pasta, mp4: path.join(pasta, h + ".mp4"), webm: path.join(pasta, h + ".webm"), nao: path.join(pasta, h + ".nao") };
+}
+function prontoLeve(dir, file) { try { const a = alvoLeve(dir, file); return fs.existsSync(a.mp4) ? a.mp4 : fs.existsSync(a.webm) ? a.webm : null; } catch { return null; } }
+function pedirLeve(dir, file) {
+  let a; try { a = alvoLeve(dir, file); } catch { return; }
+  if (fs.existsSync(a.mp4) || fs.existsSync(a.webm) || fs.existsSync(a.nao) || leveEmCurso.has(a.nao)) return;
+  leveEmCurso.add(a.nao); leveFila.push({ file, a }); rodarLeve();
+}
+function rodarLeve() {
+  if (leveRodando || !leveFila.length) return;
+  leveRodando = true;
+  const { file, a } = leveFila.shift();
+  const fim = () => { leveEmCurso.delete(a.nao); leveRodando = false; setTimeout(rodarLeve, 200); };
+  execFile("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name,pix_fmt:stream_tags=alpha_mode", "-of", "json", file], { windowsHide: true }, (err, so) => {
+    let s = null; try { s = JSON.parse(so).streams[0]; } catch {}
+    try { fs.mkdirSync(a.pasta, { recursive: true }); } catch {}
+    if (!s || !s.width || Math.min(s.width, s.height) <= 540) { try { fs.writeFileSync(a.nao, ""); } catch {} return fim(); } // já é leve (ou não é vídeo): usa o original
+    const alfa = s.tags?.alpha_mode === "1" || /a/.test(s.pix_fmt || "") && /yuva|rgba|argb|bgra|gbrap/.test(s.pix_fmt || "");
+    const escala = "scale='if(gt(iw,ih),-2,540)':'if(gt(iw,ih),540,-2)'";
+    const out = alfa ? a.webm : a.mp4, tmp = out + ".tmp" + path.extname(out);
+    const entrada = alfa && s.codec_name === "vp9" ? ["-c:v", "libvpx-vp9", "-i", file] : ["-i", file]; // vp9 com transparência: o decodificador padrão perde o alfa
+    const args = ["-v", "error", "-y", ...entrada, "-map", "0:v:0", "-map", "0:a?", "-vf", escala, "-g", "30", "-threads", "2",
+      ...(alfa ? ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "0", "-crf", "34", "-c:a", "libopus", "-b:a", "96k"]
+        : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]), tmp];
+    const p = spawn("ffmpeg", args, { windowsHide: true });
+    p.on("error", () => { try { fs.rmSync(tmp, { force: true }); fs.writeFileSync(a.nao, ""); } catch {} fim(); });
+    p.on("close", (code) => {
+      try { if (code === 0 && fs.existsSync(tmp)) fs.renameSync(tmp, out); else { fs.rmSync(tmp, { force: true }); fs.writeFileSync(a.nao, ""); } } catch {}
+      fim();
+    });
+  });
+}
+const pedidoLeve = (req) => /(?:^|;\s*)ec_leve=1(?:;|$)/.test(req.headers.cookie || "");
+
+// ---------------------------------------------------------------- sessões do Claude
+// Cada sessão do Claude Code (CLI ou app) fica em ~/.claude/projects/<pasta>/<id>.jsonl, com as pastas de trabalho
+// ("cwd") por onde passou e o título. Um projeto casa com a sessão quando uma dessas pastas é a do projeto (ou uma
+// subpasta), ou quando o fim do caminho bate com a pasta do projeto: assim projetos que mudaram de lugar continuam achando a sessão.
+// O app do Claude guarda o chat de cada sessão em claude-code-sessions/**/local_<id>.json (com o cliSessionId);
+// com ele o botão abre o chat no app (claude://claude.ai/epitaxy/local_<id>) em vez de importar a sessão de novo.
+const CLAUDE_PROJECTS = path.join(process.env.USERPROFILE || "", ".claude", "projects");
+// Leve (20/11/2026): eram ~31 MB de JSON relidos e analisados a cada chamada (várias vezes por pedido, a cada poucos
+// segundos), o que travava o servidor ~0,2–0,8 s por vez, inclusive o envio dos vídeos. Agora: o resultado vale 3 s e
+// cada arquivo só é analisado de novo quando muda (mtime/tamanho).
+const chatsArq = new Map(); // arquivo -> { m, s, v }
+let chatsMemo = null;
+function desktopChats() {
+  if (chatsMemo && Date.now() - chatsMemo.t < 3000) return chatsMemo.map;
+  const map = new Map(); // cliSessionId -> { local, title, archived }
+  const L = process.env.LOCALAPPDATA || "", R = process.env.APPDATA || "";
+  const bases = [path.join(R, "Claude", "claude-code-sessions")];
+  try { for (const d of fs.readdirSync(path.join(L, "Claude-Data"))) bases.push(path.join(L, "Claude-Data", d, "claude-code-sessions")); } catch {}
+  const walk = (d, depth) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory() && depth < 3) walk(full, depth + 1);
+      else if (e.isFile() && /^local_[0-9a-f-]{36}\.json$/i.test(e.name)) {
+        try {
+          const st = fs.statSync(full), c = chatsArq.get(full);
+          let v = c && c.m === st.mtimeMs && c.s === st.size ? c.v : undefined;
+          if (v === undefined) { const j = JSON.parse(fs.readFileSync(full, "utf8")); v = j.cliSessionId ? [j.cliSessionId, { local: j.sessionId, title: j.title, archived: !!j.isArchived }] : null; chatsArq.set(full, { m: st.mtimeMs, s: st.size, v }); }
+          if (v) map.set(v[0], v[1]);
+        } catch {}
+      }
+    }
+  };
+  bases.forEach((b) => walk(b, 0));
+  chatsMemo = { t: Date.now(), map };
+  return map;
+}
+const sessCache = new Map(); // arquivo -> { mtime, info, lido }
+// pedido do EditClau que a pessoa mandou na sessão (revisão, montagem, versão final): só mensagem dela, não o que o
+// Claude escreveu ou leu. Marca a sessão que está trabalhando num pedido do EditClau (etiqueta "Claude editando").
+const PEDIDO_EDITCLAU = /EditClau: (?:aplicar a revisão|montar o vídeo|exportar o MP4 final|versão final APROVADA)/;
+function pedidosNas(linhas) {
+  let ultimo = 0;
+  for (const l of linhas) {
+    if (!l.includes('"type":"user"') || !l.includes("EditClau: ")) continue;
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    const c = o.message?.content, txt = typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b.type === "text").map((b) => b.text).join("\n") : "";
+    if (PEDIDO_EDITCLAU.test(txt)) ultimo = Date.parse(o.timestamp) || Date.now();
+  }
+  return ultimo;
+}
+// Última vez que o Claude de fato MEXEU em arquivo nesta sessão (Write/Edit/MultiEdit/NotebookEdit) — não conta
+// Bash nem leitura. É isso que decide o selo "Claude editando": uma sessão aberta na pasta, só de papo, não acende.
+const FERRAMENTAS_EDICAO = /"name":"(?:Write|Edit|MultiEdit|NotebookEdit)"/;
+function ultimaEdicaoNas(linhas) {
+  let ultimo = 0;
+  for (const l of linhas) {
+    if (!l.includes('"type":"assistant"') || !FERRAMENTAS_EDICAO.test(l)) continue;
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    const c = o.message?.content;
+    if (!Array.isArray(c) || !c.some((b) => b.type === "tool_use" && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name))) continue;
+    ultimo = Math.max(ultimo, Date.parse(o.timestamp) || 0);
+  }
+  return ultimo;
+}
+// leve: arquivo já lido antes só lê o trecho novo (as sessões só crescem no fim), sem reler tudo a cada consulta;
+// usado pela etiqueta "Claude editando", que pergunta a cada poucos segundos
+function claudeSessions(leve = false) {
+  const out = [];
+  let dirs = [];
+  try { dirs = fs.readdirSync(CLAUDE_PROJECTS, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return out; }
+  for (const d of dirs) {
+    let files = [];
+    try { files = fs.readdirSync(path.join(CLAUDE_PROJECTS, d.name)).filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f)); } catch { continue; }
+    for (const f of files) {
+      const full = path.join(CLAUDE_PROJECTS, d.name, f);
+      let st; try { st = fs.statSync(full); } catch { continue; }
+      const c = sessCache.get(full);
+      if (c && c.mtime === st.mtimeMs) { out.push(c.info); continue; }
+      if (c && leve && st.size >= c.lido) {
+        try {
+          const fd = fs.openSync(full, "r"), buf = Buffer.alloc(st.size - c.lido); fs.readSync(fd, buf, 0, buf.length, c.lido); fs.closeSync(fd);
+          const fimLinha = buf.lastIndexOf(10) + 1, linhasNovas = buf.subarray(0, fimLinha).toString("utf8").split("\n");
+          const ped = pedidosNas(linhasNovas), ed = ultimaEdicaoNas(linhasNovas);
+          c.lido += fimLinha; if (ped) c.info.pedido = ped; if (ed) c.info.editando = ed;
+        } catch {}
+        out.push({ ...c.info, updated: st.mtimeMs }); continue;
+      }
+      let txt = ""; try { txt = fs.readFileSync(full, "utf8"); } catch { continue; }
+      const cwds = new Set();
+      for (const m of txt.matchAll(/"cwd":"((?:[^"\\]|\\.)*)"/g)) { try { cwds.add(JSON.parse(`"${m[1]}"`)); } catch {} }
+      const titles = [...txt.matchAll(/"customTitle":"((?:[^"\\]|\\.)*)"/g)];
+      let title = ""; try { title = titles.length ? JSON.parse(`"${titles[titles.length - 1][1]}"`) : ""; } catch {}
+      const linhas = txt.split("\n");
+      const info = { id: f.slice(0, 36), title: title || "Sessão sem título", updated: st.mtimeMs, cwds: [...cwds], pedido: pedidosNas(linhas), editando: ultimaEdicaoNas(linhas) };
+      sessCache.set(full, { mtime: st.mtimeMs, info, lido: Buffer.byteLength(txt.slice(0, txt.lastIndexOf("\n") + 1), "utf8") });
+      out.push(info);
+    }
+  }
+  return out;
+}
+// "/c/Users/x" e "C:\Users\x" viram ["c:", "users", "x"]
+const segsOf = (p) => String(p).replace(/\\/g, "/").replace(/^\/([a-z])\//i, "$1:/").toLowerCase().split("/").filter(Boolean);
+// base: { sessoes, chats } já lidos (para conferir vários projetos de uma vez)
+function sessionsFor(dir, leve = false, base = null) {
+  const proj = segsOf(dir), rootLen = segsOf(rootPath(rootOf(dir))).length;
+  const anchor = Math.min(rootLen + 1, proj.length - 1); // pasta do projeto logo abaixo do grupo (ex.: "VID 5-…")
+  const score = (cwd) => {
+    const c = segsOf(cwd);
+    // a pasta do projeto ou uma subpasta — menos a de um trecho (trechos/trecho-N): o trecho é outro projeto, com sessão própria
+    if (c.length >= proj.length && proj.every((s, i) => s === c[i])) return c[proj.length] === "trechos" && c.length > proj.length + 1 ? 0 : 1000 + c.length;
+    // sessão numa pasta-mãe do projeto (ex.: a do vídeo, quando o projeto é um trecho em trechos/trecho-N) não é dele:
+    // reabrir essa sessão mandava o pedido do trecho para a conversa do vídeo inteiro
+    if (c.length < proj.length && c.every((s, i) => s === proj[i])) return 0;
+    const last = c[c.length - 1];
+    for (let p = proj.length - 1; p >= anchor; p--) {
+      if (proj[p] !== last) continue;
+      let k = 1; while (p - k >= 0 && c.length - 1 - k >= 0 && proj[p - k] === c[c.length - 1 - k]) k++;
+      if (p - k + 1 <= anchor) return p * 10 + k; // o trecho igual inclui a pasta do projeto
+    }
+    return 0;
+  };
+  const chats = base?.chats || desktopChats();
+  return (base?.sessoes || claudeSessions(leve))
+    .map((s) => { const c = chats.get(s.id); return { id: s.id, local: c?.local || null, title: c?.title || s.title, archived: c?.archived || false, updated: s.updated, pedido: s.pedido || 0, editando: s.editando || 0, score: Math.max(0, ...s.cwds.map(score)) }; })
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score || b.updated - a.updated);
+}
+// o Claude está mexendo neste projeto agora? Não basta a sessão estar aberta na pasta (o editor às vezes pergunta
+// outra coisa, sem relação, na mesma sessão): só conta se ele de fato escreveu/editou um arquivo há pouco
+// (Write/Edit/MultiEdit/NotebookEdit — ver ultimaEdicaoNas). Candidatas: sessão que recebeu um pedido do EditClau
+// ou que trabalha na própria pasta do projeto (outras conversas que só citam a pasta não entram).
+function claudeAtivo(dir, base) {
+  const cands = sessionsFor(dir, true, base).filter((x) => x.pedido || x.score >= 1000);
+  const s = cands.filter((x) => x.editando).sort((a, b) => b.editando - a.editando)[0];
+  const ha = s ? Date.now() - s.editando : null;
+  if (ha != null && ha < 90000) return { ativo: true, ha, titulo: s?.title || null, motor: "claude" };
+  // OpenCode (motor secundário): sessão dele nesta pasta ocupada ou mexida há pouco
+  try { const o = motorMod().ativo(dir); if (o.ativo) return o; } catch {}
+  return { ativo: false, ha, titulo: s?.title || null };
+}
+// App do Claude para desktop: o instalador põe o claude.exe em %LOCALAPPDATA%\AnthropicClaude\app-<versão>\ (e um
+// lançador na raiz). Os links claude:// vão direto para ele, como o Windows faria (registro: claude.exe "%1"):
+// o explorer.exe perde tudo depois do "?" (a pasta e o pedido) e o rundll32 é vigiado pelo antivírus.
+function claudeExe() {
+  const base = path.join(process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local"), "AnthropicClaude");
+  const ver = (n) => n.slice(4).split(".").map(Number);
+  let versoes = [];
+  try { versoes = fs.readdirSync(base).filter((n) => /^app-\d/.test(n) && fs.existsSync(path.join(base, n, "claude.exe"))); } catch {}
+  versoes.sort((a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0); return 0; });
+  if (versoes.length) return path.join(base, versoes[0], "claude.exe");
+  if (fs.existsSync(path.join(base, "claude.exe"))) return path.join(base, "claude.exe");
+  // versão da Microsoft Store: o exe fica em WindowsApps (fechado para o Node); abre pelo atalho do app, que o
+  // fs.existsSync não enxerga (stat dá EACCES), por isso o lstat
+  const loja = path.join(process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local"), "Microsoft", "WindowsApps", "claude-desktop.exe");
+  try { fs.lstatSync(loja); return loja; } catch { return null; }
+}
+const SEM_APP_CLAUDE = "O app do Claude para desktop não está instalado neste computador.";
+// abre um link: claude:// pelo claude.exe (devolve false se o app não estiver instalado); http(s) pelo explorer.exe
+function openUrl(url) {
+  if (/^claude:/i.test(url)) {
+    const exe = claudeExe(); if (!exe) return false;
+    spawn(exe, [url], { detached: true, windowsHide: true, stdio: "ignore" }).on("error", () => {}).unref();
+    return true;
+  }
+  spawn("explorer.exe", [url], { detached: true, windowsHide: true }).unref();
+  return true;
+}
+// abre o agente na pasta (26/11/2026): o motor do pedido (o.motor) ou o padrão do PC (Configuração → Motor).
+// Claude: sessão o.session (chat do app ou importada da CLI) ou nova com o pedido escrito. OpenCode: janela própria,
+// sessão nova com o pedido (ou a última dele na pasta, sem pedido); sessão do Claude não vale lá e é ignorada.
+// o.tarefa "imagem" = trabalho que precisa enxergar imagem (Design): no OpenCode usa o modelo de imagem.
+const SEM_OPENCODE = "O OpenCode não foi encontrado neste computador.";
+function abrirAgente(dir, prompt, o = {}) {
+  const motor = o.motor === "opencode" || o.motor === "claude" ? o.motor : motorMod().motor();
+  if (motor === "opencode") {
+    if (!motorMod().abrir(dir, prompt, o.tarefa)) return { ok: false, motor, erro: SEM_OPENCODE, semOpencode: true };
+    return { ok: true, motor };
+  }
+  let url;
+  if (o.session) { const c = desktopChats().get(o.session); url = c ? `claude://claude.ai/epitaxy/${c.local}` : `claude://resume?session=${o.session}`; }
+  else url = `claude://code/new?folder=${encodeURIComponent(dir)}` + (prompt ? `&q=${encodeURIComponent(String(prompt).slice(0, 4000))}` : "");
+  if (!openUrl(url)) return { ok: false, motor, erro: SEM_APP_CLAUDE, semApp: true, temOpencode: !!motorMod().exe() };
+  return { ok: true, motor, url };
+}
+// resposta 409 padrão quando o agente não abriu (a tela oferece copiar o pedido ou abrir no outro motor)
+const falhaAgente = (res, r, dir, prompt) => send(res, 409, { erro: r.erro, semApp: !!r.semApp, semOpencode: !!r.semOpencode, temOpencode: !!r.temOpencode, motor: r.motor, dir, prompt });
+
+// ---------------------------------------------------------------- banco de áudio
+// Músicas e efeitos das pastas em "audioRoots" do config. Categoria = primeira subpasta dentro da raiz.
+const AUDIO_EXT = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".aif", ".aiff"];
+// ---------------------------------------------------------------- banco de encerramentos prontos (13/11/2026)
+// Encerramentos já editados das empresas (mp4 fechado ou .mov com fundo transparente), prontos para entrar no fim do vídeo.
+// Não é referência de estilo: o arquivo vai como está. O banco só aponta para os arquivos (nada é copiado): pastas
+// cadastradas (cada subpasta = uma empresa) e arquivos avulsos. Fica em banco-encerramentos.json (de cada PC, não viaja no pacote).
+// Arquivos da mesma empresa com o mesmo título (sem a palavra do formato: 9x16, vertical…) viram um cartão só, com uma versão por formato.
+const ENC_DATA = path.join(APP, "banco-encerramentos.json"), ENC_CACHE = path.join(APP, ".encerramentos-cache");
+const EXT_ENC = /\.(mp4|mov|m4v|webm)$/i;
+const lerEnc = () => { const d = readJson(ENC_DATA, {}); return { pastas: (Array.isArray(d.pastas) ? d.pastas : []).map((p) => typeof p === "string" ? { caminho: p, empresa: "" } : p && typeof p.caminho === "string" ? { caminho: p.caminho, empresa: String(p.empresa || "").slice(0, 60) } : null).filter(Boolean), avulsos: (Array.isArray(d.avulsos) ? d.avulsos : []).filter((a) => a && typeof a.caminho === "string") }; };
+const gravarEnc = (d) => fs.writeFileSync(ENC_DATA, JSON.stringify(d, null, 2), "utf8");
+const encInfos = new Map(); // caminho|mtime|tamanho -> Promise<info>
+const encExtras = new Set(); // arquivos escolhidos só para um vídeo (fora do banco): também têm prévia
+let encScan = { t: 0, v: null, p: null };
+const encReset = () => { encScan.t = 0; encScan.v = null; };
+const formatoDe = (w, h) => { const r = w / h; return r < 0.7 ? "9:16" : r < 0.9 ? "4:5" : r < 1.1 ? "1:1" : r < 1.5 ? "4:3" : "16:9"; };
+const FMT_ORDEM = ["9:16", "4:5", "1:1", "4:3", "16:9"];
+const TOKEN_FMT = /(^|[\s._-])(9\s*[x:×]\s*16|16\s*[x:×]\s*9|1\s*[x:×]\s*1|4\s*[x:×]\s*5|vertical|horizontal|quadrado|stories|story|reels|feed|fundo\s*transparente|transparente|alfa|alpha)(?=[\s._-]|$)/gi;
+const tituloEnc = (nome) => path.parse(nome).name.replace(TOKEN_FMT, " ").replace(/[\s._-]+/g, " ").trim() || path.parse(nome).name;
+// Muitos .mov de encerramento têm canal alfa mas o fundo é opaco (ex.: "fundo branco"): só vale como transparente se algum quadro
+// amostrado tem alfa abaixo de 250 (amostras a 30%, 60% e 90%: a abertura da animação costuma nascer do transparente mesmo com fundo opaco). As informações ficam em .encerramentos-cache/info.json (a leitura de ProRes é lenta).
+let encInfoDisco = null, encInfoSalvarT = 0;
+const infoDisco = () => (encInfoDisco ||= readJson(path.join(ENC_CACHE, "info.json"), {}));
+const salvarInfoDisco = () => { clearTimeout(encInfoSalvarT); encInfoSalvarT = setTimeout(() => { try { fs.mkdirSync(ENC_CACHE, { recursive: true }); fs.writeFileSync(path.join(ENC_CACHE, "info.json"), JSON.stringify(encInfoDisco)); } catch {} }, 1500); };
+const alfaAmostra = (full, t) => new Promise((res) => execFile("ffmpeg", ["-v", "error", "-ss", String(t), "-i", full, "-frames:v", "1", "-vf", "alphaextract,signalstats,metadata=print:key=lavfi.signalstats.YMIN:file=-", "-f", "null", "-"], { windowsHide: true, maxBuffer: 1 << 22 }, (e, so) => { const m = /YMIN=(\d+)/.exec(String(so || "")); res(m ? +m[1] : null); }));
+async function alfaReal(full, dur) {
+  for (const f of [0.3, 0.6, 0.9]) { const y = await alfaAmostra(full, Math.max(0, Math.round((dur || 1) * f * 100) / 100)); if (y == null || y < 250) return true; }
+  return false;
+}
+function infoEnc(full) {
+  let st; try { st = fs.statSync(full); } catch { return Promise.resolve(null); }
+  const chave = full.toLowerCase() + "|" + Math.round(st.mtimeMs) + "|" + st.size;
+  if (encInfos.has(chave)) return encInfos.get(chave);
+  const salvo = infoDisco()[chave]; if (salvo?.v === 3) { const p = Promise.resolve({ ...salvo, caminho: full }); encInfos.set(chave, p); return p; }
+  const p = new Promise((res) => {
+    execFile("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:format=duration", "-of", "json", full], { windowsHide: true }, async (err, so) => {
+      try {
+        const j = JSON.parse(so), vi = (j.streams || []).find((s) => s.codec_type === "video"); if (!vi?.width) return res(null);
+        const duracao = Math.round((parseFloat(j.format?.duration) || 0) * 100) / 100, canalAlfa = /^(yuva|rgba|argb|bgra|abgr|gbrap|ya)/.test(vi.pix_fmt || "");
+        const info = { v: 3, caminho: full, nome: path.basename(full), tamanho: st.size, w: vi.width, h: vi.height, formato: formatoDe(vi.width, vi.height), duracao,
+          canalAlfa, alpha: canalAlfa ? await alfaReal(full, duracao) : false, audio: (j.streams || []).some((s) => s.codec_type === "audio"), codec: vi.codec_name || "" };
+        infoDisco()[chave] = info; salvarInfoDisco(); res(info);
+      } catch { res(null); }
+    });
+  });
+  encInfos.set(chave, p); return p;
+}
+// prévia leve (mp4, 640 px, com o som quando o encerramento tem): o navegador não toca .mov ProRes/alfa. Com fundo transparente, a prévia vai sobre um cinza escuro.
+const prevaEncDe = (info) => path.join(ENC_CACHE, require("crypto").createHash("sha1").update(`${info.caminho.toLowerCase()}|${info.tamanho}|${info.duracao}|${info.alpha}|${info.audio}`).digest("hex").slice(0, 16) + ".mp4");
+const encFila = [], encNaFila = new Set(); let encRodando = false;
+function enfileirarPrevia(info) {
+  const dest = prevaEncDe(info);
+  if (fs.existsSync(dest) || encNaFila.has(dest)) return;
+  encNaFila.add(dest); encFila.push({ info, dest });
+  if (encRodando) return;
+  encRodando = true;
+  (async () => {
+    fs.mkdirSync(ENC_CACHE, { recursive: true });
+    while (encFila.length) {
+      const { info, dest } = encFila.shift(), tmp = dest + ".parcial";
+      const args = ["-v", "error", "-y", "-t", "30"];
+      if (info.alpha) args.push("-i", info.caminho, "-filter_complex", `color=c=0x2b3040:s=${info.w}x${info.h}:r=30[bg];[bg][0:v]overlay=shortest=1,scale='min(640,iw)':-2,format=yuv420p[v]`, "-map", "[v]");
+      else args.push("-i", info.caminho, "-vf", "scale='min(640,iw)':-2,format=yuv420p", "-map", "0:v:0");
+      args.push(...(info.audio ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "96k"] : ["-an"]), "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-movflags", "+faststart", "-f", "mp4", tmp);
+      await new Promise((r) => execFile("ffmpeg", args, { windowsHide: true, maxBuffer: 1 << 24 }, (e) => { try { if (!e) fs.renameSync(tmp, dest); else fs.unlinkSync(tmp); } catch {} r(); }));
+      encNaFila.delete(dest);
+    }
+    encRodando = false;
+  })();
+}
+async function listarEncerramentos(forcar) {
+  if (!forcar && encScan.v && Date.now() - encScan.t < 15000) return encScan.v;
+  if (encScan.p) return encScan.p;
+  encScan.p = (async () => {
+    const d = lerEnc(), achados = [], vistos = new Set(), faltando = [];
+    const novo = (caminho, empresa, nomeFixo) => { const k = path.resolve(caminho).toLowerCase(); if (!vistos.has(k)) { vistos.add(k); achados.push({ caminho: path.resolve(caminho), empresa: empresa || "Sem empresa", nomeFixo }); } };
+    const andar = (dir, prof, empresa) => {
+      let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of ents) {
+        if (achados.length > 1500) return;
+        if (e.isDirectory()) { if (prof < 4 && !e.name.startsWith(".") && !/^(node_modules|\$RECYCLE\.BIN)$/i.test(e.name)) andar(path.join(dir, e.name), prof + 1, empresa || e.name); }
+        else if (e.isFile() && EXT_ENC.test(e.name) && !e.name.startsWith(".")) novo(path.join(dir, e.name), empresa);
+      }
+    };
+    // avulsos primeiro: a empresa e o nome que o editor deu valem mesmo que o arquivo também esteja numa pasta cadastrada
+    for (const a of d.avulsos) { if (fs.existsSync(a.caminho)) novo(a.caminho, a.empresa, a.nome); else faltando.push({ caminho: a.caminho, empresa: a.empresa || "Sem empresa", nome: a.nome || path.basename(a.caminho) }); }
+    for (const p of d.pastas) andar(p.caminho, 0, p.empresa || "");
+    const infos = new Array(achados.length); let i = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => { while (i < achados.length) { const k = i++; infos[k] = await infoEnc(achados[k].caminho); } }));
+    const grupos = new Map();
+    achados.forEach((a, k) => {
+      const inf = infos[k]; if (!inf) return;
+      const titulo = a.nomeFixo ? tituloEnc(a.nomeFixo + ".x") : tituloEnc(path.basename(a.caminho)), chave = a.empresa.toLowerCase() + "|" + titulo.toLowerCase();
+      if (!grupos.has(chave)) grupos.set(chave, { id: require("crypto").createHash("sha1").update(chave).digest("hex").slice(0, 10), empresa: a.empresa, titulo, versoes: [] });
+      enfileirarPrevia(inf);
+      grupos.get(chave).versoes.push({ ...inf, avulso: !!a.nomeFixo || d.avulsos.some((x) => path.resolve(x.caminho).toLowerCase() === a.caminho.toLowerCase()), previa: fs.existsSync(prevaEncDe(inf)) ? "/api/encerramentos/previa?f=" + encodeURIComponent(inf.caminho) : null });
+    });
+    const lista = [...grupos.values()].map((g) => ({ ...g, versoes: g.versoes.sort((a, b) => (FMT_ORDEM.indexOf(a.formato) - FMT_ORDEM.indexOf(b.formato)) || (a.alpha - b.alpha) || a.nome.localeCompare(b.nome)) }))
+      .sort((a, b) => a.empresa.localeCompare(b.empresa, "pt") || a.titulo.localeCompare(b.titulo, "pt"));
+    const res = { pastas: d.pastas.map((p) => ({ caminho: p.caminho, empresa: p.empresa || "", existe: fs.existsSync(p.caminho) })), grupos: lista, empresas: [...new Set(lista.map((g) => g.empresa))], faltando, preparando: lista.reduce((s, g) => s + g.versoes.filter((x) => !x.previa).length, 0) };
+    encScan.t = Date.now(); encScan.v = res;
+    return res;
+  })();
+  try { return await encScan.p; } finally { encScan.p = null; }
+}
+const AUDIO_DATA = path.join(APP, "banco-audio.json"); // { favoritos: [caminho…], info: { caminho: { mtime, dur, peaks } } }
+const readAudioData = () => { try { return JSON.parse(fs.readFileSync(AUDIO_DATA, "utf8")); } catch { return { favoritos: [], info: {} }; } };
+let audioData = readAudioData(), audioSaveT = null;
+// gravação assíncrona: writeFileSync aqui travava o servidor a cada waveform nova
+const saveAudioData = () => { clearTimeout(audioSaveT); audioSaveT = setTimeout(() => { fs.promises.writeFile(AUDIO_DATA, JSON.stringify(audioData), "utf8").catch(() => {}); }, 1500); };
+const audioRoots = () => (CONFIG.audioRoots || []).map((r) => ({ label: rootLabel(r), path: rootPath(r) }));
+let audioScan = { t: 0, list: [] };
+function scanAudio(force) {
+  if (!force && Date.now() - audioScan.t < 60000) return audioScan.list;
+  const out = [];
+  audioRoots().forEach((root, ri) => {
+    const walk = (d, depth) => {
+      if (depth > 8) return;
+      let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      for (const e of ents) {
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) { if (!e.name.startsWith(".")) walk(full, depth + 1); continue; }
+        if (!AUDIO_EXT.includes(path.extname(e.name).toLowerCase())) continue;
+        const rel = path.relative(root.path, full).replace(/\\/g, "/"), parts = rel.split("/");
+        let st; try { st = fs.statSync(full); } catch { continue; }
+        out.push({ f: full, root: root.label, cat: parts.length > 1 ? parts[0] : "(raiz)", sub: parts.slice(1, -1).join(" / "), name: e.name.replace(/\.[^.]+$/, ""), ext: path.extname(e.name).slice(1).toLowerCase(), size: st.size, mtime: st.mtimeMs });
+      }
+    };
+    walk(root.path, 0);
+  });
+  audioScan = { t: Date.now(), list: out };
+  return out;
+}
+const audioAllowed = (f) => { const n = path.resolve(f).toLowerCase(); return audioRoots().some((r) => n.startsWith(path.resolve(r.path).toLowerCase() + path.sep)) && AUDIO_EXT.includes(path.extname(n)); };
+let extrairJob = null;
+async function extrairSons(pasta, dest, subpastas) {
+  const VID = /\.(mp4|mov|m4v|mkv|webm|avi|mts|m2ts|mxf|wmv)$/i, vids = [];
+  const walk = (d, depth) => { let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) { if (e.name.startsWith(".") || e.name === "node_modules") continue; const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (subpastas && depth < 5 && path.resolve(f) !== path.resolve(dest)) walk(f, depth + 1); } else if (VID.test(e.name)) vids.push(f); } };
+  walk(pasta, 0);
+  vids.sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
+  const job = extrairJob = { estado: "rodando", pasta, dest, total: vids.length, feitos: 0, criados: 0, pulados: 0, semAudio: [], erros: [], atual: "", inicio: new Date().toISOString() };
+  for (const v of vids) {
+    const rel = path.relative(pasta, v), out = path.join(dest, rel.replace(/\.[^.\\/]+$/, ".mp3"));
+    job.atual = rel;
+    if (fs.existsSync(out)) { job.pulados++; job.feitos++; continue; }
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    const tmp = out + ".parcial"; // sem extensão de áudio: a lista do banco não pega o arquivo pela metade
+    const erro = await new Promise((ok) => execFile("ffmpeg", ["-v", "error", "-y", "-i", v, "-vn", "-map", "0:a:0", "-c:a", "libmp3lame", "-q:a", "2", "-f", "mp3", tmp], { windowsHide: true, maxBuffer: 4 << 20 }, (e, so, se) => ok(e ? String(se || e.message) : null)));
+    if (erro) { fs.rmSync(tmp, { force: true }); if (/matches no streams|does not contain any stream|Stream map '0:a:0'/i.test(erro)) job.semAudio.push(rel); else job.erros.push(rel + ": " + erro.split(/\r?\n/).filter(Boolean).pop()); }
+    else { try { fs.renameSync(tmp, out); job.criados++; } catch (e) { job.erros.push(rel + ": " + e.message); } }
+    job.feitos++;
+  }
+  job.estado = "pronto"; job.atual = ""; job.fim = new Date().toISOString();
+  audioScan.t = 0; // a lista do banco relê as pastas
+}
+// janela nativa do Windows (escolher ou salvar arquivo) num processo à parte: escolher-arquivo.js (FFI, sem PowerShell)
+function seletorNativo(args) {
+  return new Promise((resolve) => {
+    const cp = spawn(process.execPath, [path.join(__dirname, "escolher-arquivo.js"), ...args.map(String)], { cwd: __dirname, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", err = "";
+    cp.stdout.on("data", (d) => (out += d));
+    cp.stderr.on("data", (d) => (err += d));
+    cp.on("close", (code, signal) => {
+      const txt = out.trim();
+      if (txt) { try { return resolve(JSON.parse(txt)); } catch {} }
+      if (signal) return resolve({ path: null, erro: "seletor interrompido (" + signal + ")" });
+      if (code !== 0) return resolve({ path: null, erro: err.trim() || ("seletor saiu com código " + code) });
+      resolve({ path: null, erro: "resposta inválida do seletor: " + out.slice(0, 200) });
+    });
+    cp.on("error", (e) => resolve({ path: null, erro: e.message }));
+  });
+}
+function audioDuration(file) {
+  return new Promise((res) => execFile("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { windowsHide: true }, (e, so) => res(parseFloat(so) || 0)));
+}
+
+// ---------------------------------------------------------------- banco visual
+const BANCO = CONFIG.banco;
+// Referências completas (R01…) que também aparecem na aba Motion e no "Estilo completo" da Montagem, sem sair de Vídeo › Referências.
+// Só uma lista de códigos num arquivo à parte (espelhos-motion.json, na pasta do banco): o catálogo e as fichas não são tocados.
+const ESPELHOS_FILE = () => path.join(BANCO, "espelhos-motion.json");
+const lerEspelhos = () => { const j = readJson(ESPELHOS_FILE(), {}); return [...new Set((j.refs || []).filter((c) => /^R\d{2}$/.test(c)))].sort(); };
+function bancoIndex() {
+  const fichas = [];
+  try {
+    for (const f of fs.readdirSync(path.join(BANCO, "fichas"))) if (f.endsWith(".md")) fichas.push("fichas/" + f);
+  } catch {}
+  const extra = ["clientes.md", "preferencias.md", "referencias.md"].filter((f) => fs.existsSync(path.join(BANCO, f)));
+  let previews = [];
+  try { previews = fs.readdirSync(path.join(BANCO, "previews")).filter((f) => /\.(jpe?g|png)$/i.test(f)).sort(); } catch {}
+  // prévias em vídeo por ficha (previews/clips/<código>.mp4): o card toca ao passar o mouse; ?v= muda quando o clipe é refeito
+  const clips = {};
+  try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "clips"))) { const m = /^([A-Z]{1,3}\d{2,3})\.(mp4|png|jpg)$/.exec(f); if (m) clips[m[1]] = { ext: m[2], v: Math.round(fs.statSync(path.join(BANCO, "previews", "clips", f)).mtimeMs) }; } } catch {}
+  // vídeo inteiro (cópia leve) de cada referência R… (previews/refs/<R>.mp4)
+  const refVideos = {};
+  try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "refs"))) { const m = /^(R\d{2})\.mp4$/.exec(f); if (m) refVideos[m[1]] = Math.round(fs.statSync(path.join(BANCO, "previews", "refs", f)).mtimeMs); } } catch {}
+  const novos = readNovos();
+  return { arquivos: [...extra, ...fichas], previews, clips, refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos() };
+}
+// recorta o trecho [ini, fim] de um vídeo numa prévia leve (480 px, sem som, no máx. 8 s)
+function cutPreview(src, out, ini, fim) {
+  const a = Math.max(0, +ini || 0), b = Math.min(a + 8, +fim > a ? +fim : a + 4);
+  return new Promise((res) => execFile("ffmpeg", ["-v", "error", "-y", "-ss", String(a), "-to", String(b), "-i", src, "-an", "-vf", "scale='if(gt(iw,ih),640,480)':-2,fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], { windowsHide: true }, (e) => res(!e)));
+}
+
+// referências novas guardadas pelo EditClau, esperando o Claude cadastrar (novos/novos.json + mídia)
+const NOVOS_DIR = path.join(BANCO, "novos");
+const NOVOS_FILE = path.join(NOVOS_DIR, "novos.json");
+const bancoDesfazer = require("./banco-desfazer");
+const bancoFicha = require("./banco-ficha"); // editar uma ficha: o bloco do .md e o card do catalogo.js juntos // desfazer o cadastro de uma referência nova (fichas, catálogo, prévias)
+const bancoCascata = require("./banco-cascata"); // ficha apagada sai também de onde é citada (marcas, clientes, outras fichas, novos.json, receitas, Montagem dos projetos)
+// tira as citações das fichas apagadas; nunca derruba a exclusão (a ficha já saiu): erro vai junto na resposta
+function cascataBanco(codigos, pastaBackup) {
+  try {
+    const projetos = []; try { for (const p of scanProjects(false).slice(0, 400)) projetos.push({ nome: p.name || path.basename(p.dir), dir: p.dir }); } catch {}
+    return bancoCascata.limpar(codigos, { banco: BANCO, receitasFile: RECEITAS_FILE, projetos, montagemFile: MONTAGEM_FILE }, pastaBackup);
+  } catch (e) { return { total: 0, erros: [e.message] }; }
+}
+function readNovos() { try { return JSON.parse(fs.readFileSync(NOVOS_FILE, "utf8")); } catch { return []; } }
+function writeNovos(list) { fs.mkdirSync(NOVOS_DIR, { recursive: true }); fs.writeFileSync(NOVOS_FILE, JSON.stringify(list, null, 2), "utf8"); }
+const MEDIA_OK = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".mov", ".webm", ".m4v", ".pdf"];
+// mídias que a revisão aceita do PC (vídeo, imagem e áudio) e a pasta do projeto onde ficam
+const MIDIA_OK = [".mp4", ".mov", ".webm", ".m4v", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".aif", ".aiff"];
+const MIDIA_DIR = "revisao-midia";
+
+// ---------------------------------------------------------------- segurança: só o próprio EditClau (localhost)
+// O servidor ouve só em 127.0.0.1/::1, mas uma página aberta no navegador do mesmo PC (ou um domínio do atacante
+// apontando para 127.0.0.1, "DNS rebinding") poderia mandar requisições para cá. O Host barra o rebinding; o Origin
+// barra o CSRF de outra aba nas rotas que gravam. O painel do Premiere vem de file:// (Origin "null"/ausente) e usa
+// Host localhost: passa no Host e é exceção do Origin, nas rotas /api/premiere que já liberam CORS de propósito.
+const hostLocal = (h) => { const n = String(h || "").toLowerCase().replace(/:\d+$/, "").replace(/^\[|\]$/g, ""); return !h || n === "localhost" || n === "127.0.0.1" || n === "::1"; };
+const origemLocal = (o) => !o || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(o);
+
+// ---------------------------------------------------------------- rotas
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, `http://localhost:${PORT}`);
+  const seg = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (seg[0] === "api" && req.headers.cookie) LEVE_SRV = pedidoLeve(req);
+  try {
+    if (!hostLocal(req.headers.host)) return send(res, 403, { erro: "host não autorizado" });
+    // Origin só nas requisições que gravam; o painel do Premiere (/api/premiere) é a exceção (file://)
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !origemLocal(req.headers.origin) && !(seg[0] === "api" && seg[1] === "premiere"))
+      return send(res, 403, { erro: "origem não autorizada" });
+    if (u.pathname === "/" || u.pathname === "/index.html") return streamFile(req, res, path.join(APP, "public", "index.html"));
+    // EditClau como aplicativo (15/11/2026): manifesto e service worker na raiz (o service worker vale para o que está abaixo dele)
+    if (u.pathname === "/manifest.webmanifest") return streamFile(req, res, path.join(APP, "public", "manifest.webmanifest"));
+    if (u.pathname === "/sw.js") return streamFile(req, res, path.join(APP, "public", "sw.js"));
+    if (seg[0] === "static") { const f = safeJoin(path.join(APP, "public"), seg.slice(1).join("/")); return f ? streamFile(req, res, f) : send(res, 403, {}); }
+    // ---- revisão ao vivo: o tocador do HyperFrames (versão fixa em vendor/hyperframes) toca o HTML do projeto direto, sem render
+    // e sem abrir outro programa. /hf/player.js = o <hyperframes-player>; /aovivo/<id>/runtime.js = o runtime; /aovivo/<id>/composition/…
+    // = os arquivos do projeto, com o runtime injetado no começo do <head> dos .html (o mesmo que o "hyperframes play" faz)
+    if (seg[0] === "hf" && seg[1] === "player.js") return streamFile(req, res, path.join(APP, "vendor", "hyperframes", "hyperframes-player.global.js"));
+    if (seg[0] === "aovivo" && seg[1]) {
+      const dirV = pathOf(seg[1]);
+      if (!dirV || !fs.existsSync(path.join(workDir(dirV), "index.html"))) return send(res, 404, { erro: "projeto não encontrado" });
+      if (seg[2] === "runtime.js") return streamFile(req, res, path.join(APP, "vendor", "hyperframes", "hyperframe.runtime.iife.js"));
+      if (seg[2] === "composition") {
+        const rel = decodeURIComponent(seg.slice(3).join("/")) || "index.html", f = safeJoin(workDir(dirV), rel);
+        if (!f || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 404, { erro: "arquivo não encontrado" });
+        if (/\.html?$/i.test(f)) {
+          if (rel === "index.html") leveProntos.set(dirV, new Set()); // composição carregada de novo: as cópias leves prontas agora passam a valer
+          const html = fs.readFileSync(f, "utf8"), tag = `<script src="/aovivo/${seg[1]}/runtime.js"></script>`;
+          const comRuntime = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
+          return res.end(comRuntime);
+        }
+        if (VID_LEVE.test(f) && pedidoLeve(req)) {
+          // instantâneo por carga da composição: o 1º pedido de cada vídeo decide (cópia leve pronta ou original) e os
+          // pedidos seguintes do mesmo vídeo (pedaços) mantêm a escolha até a composição ser carregada de novo
+          let snap = leveProntos.get(dirV); if (!snap) { snap = new Set(); leveProntos.set(dirV, snap); }
+          const chave = f, decidido = snap.has(chave + "|o") ? "o" : snap.has(chave + "|l") ? "l" : null;
+          const leve = decidido === "o" ? null : prontoLeve(workDir(dirV), f);
+          if (!decidido) snap.add(chave + (leve ? "|l" : "|o"));
+          if (leve) return streamFile(req, res, leve);
+          pedirLeve(workDir(dirV), f); // ainda não tem: faz em segundo plano para a próxima carga
+        }
+        return streamFile(req, res, f);
+      }
+      return send(res, 404, {});
+    }
+
+    // renders e exportações em andamento (e os que acabaram há pouco), para a barra de progresso do topo
+    if (seg[0] === "api" && seg[1] === "jobs") {
+      const agora = Date.now();
+      // erro fica visível mais tempo que um "pronta" (30 s): não dá para ler o motivo em 6 s
+      return send(res, 200, Object.entries(jobs).filter(([, j]) => j.state === "rodando" || agora - (j.fim || 0) < (j.state === "erro" ? 30000 : 6000)).map(([id, j]) => {
+        const log = j.log || "";
+        const pcts = [...log.matchAll(/"pct":\s*(\d+)/g)];
+        const brutos = [...log.matchAll(/(\d{1,3})%\s/g)];
+        let pct = pcts.length ? +pcts[pcts.length - 1][1] : brutos.length ? +brutos[brutos.length - 1][1] : null;
+        const et = [...log.matchAll(/ETAPA (\d+)\/(\d+): ([^\r\n]+)/g)].pop();
+        if (et) { const i = +et[1], n = +et[2]; const desde = log.lastIndexOf(et[0]); const dentro = [...log.slice(desde).matchAll(/"pct":\s*(\d+)/g)].pop(); pct = Math.round(((i - 1) + (dentro ? +dentro[1] / 100 : 0)) / n * 100); }
+        // exportação: a porcentagem geral sai das faixas (cada camada a renderizar pesa 1; cortes e sons, que são rápidos, menos)
+        const peso = (it) => it.estado === "reaproveitado" ? 0 : it.id === "cortes" ? 0.4 : it.id === "sons" ? 0.2 : 1;
+        const total = (j.itens || []).reduce((s, it) => s + peso(it), 0);
+        if (total) pct = Math.round(j.itens.reduce((s, it) => s + peso(it) * (it.estado === "feito" ? 1 : it.estado === "rodando" ? (it.pct || 0) / 100 : 0), 0) / total * 100);
+        const nome = j.dir ? `${path.basename(path.dirname(j.dir))} · ${path.basename(j.dir)}` : "";
+        // motivo do erro: a última linha não vazia do log (limpa de cor do terminal), para mostrar no card sem abrir o editclau.log
+        const erro = j.state === "erro" ? log.replace(/\x1b\[[0-9;]*m/g, "").trim().split(/\r?\n/).filter(Boolean).pop()?.slice(0, 200) : null;
+        return { id, kind: j.kind, state: j.state, pct: j.state === "ok" ? 100 : pct, etapa: et ? et[3].trim() : null, nome, started: j.started, itens: j.itens, erro };
+      }));
+    }
+    if (seg[0] === "api" && seg[1] === "projects" && seg.length === 2) return send(res, 200, scanProjects(u.searchParams.has("atualizar")).sort((a, b) => b.updated - a.updated));
+
+    // + Novo projeto: raiz + subpasta (grupo) + nome; cria o esqueleto e devolve o id para abrir a Montagem
+    // tela Projetos: em quais projetos o Claude está trabalhando agora (uma leitura das sessões para todos os cards)
+    // vigia global (faixa "em andamento" e avisos): de quem é a vez em cada projeto de Vídeo + se há sessão do Claude nele agora
+    if (seg[0] === "api" && seg[1] === "vez" && req.method === "GET") {
+      const extras = [], base = { sessoes: claudeSessions(true), chats: desktopChats() }, out = []; // sessões lidas uma vez só por pedido
+      try { for (const d of scanDesign(false)) { if (d.rascunho) continue; let ativo = null; try { const r = claudeAtivo(d.dir, base); if (r.ativo) ativo = r.titulo || ""; } catch {} extras.push({ id: d.id, nome: d.name, cor: d.cor, marca: d.marca, vez: d.vez, ativo, lado: "design" }); } } catch {}
+      for (const p of (scanCache.list || [])) {
+        if (p.type === "design") continue;
+        const dir = p.dir; let ativo = null; try { const r = claudeAtivo(dir, base); if (r.ativo) ativo = r.titulo || ""; } catch {}
+        if (fs.existsSync(path.join(dir, "TRECHO.json"))) continue; // trecho isolado não é projeto à parte
+        const rel = path.relative(rootPath(rootOf(dir)), dir).split(path.sep).join("/"), parts = rel.split("/");
+        const nome = CONFIG.names?.[rel] || (parts.length > 1 ? parts.slice(-2).join(" · ") : parts[0]);
+        let cor = null; try { cor = capasMod().cor(rel, nome); } catch {}
+        out.push({ id: idOf(dir), nome, cor: cor?.hex, marca: cor?.marca, vez: vezDoProjeto(dir, p.type), ativo });
+      }
+      return send(res, 200, out.concat(extras));
+    }
+    if (seg[0] === "api" && seg[1] === "claude-ativos" && req.method === "POST") {
+      const ids = (await readBody(req)).ids || [], base = { sessoes: claudeSessions(true), chats: desktopChats() }, out = {};
+      for (const id of ids.slice(0, 500)) { try { const r = claudeAtivo(pathOf(String(id)), base); if (r.ativo) out[id] = r.titulo; } catch {} }
+      return send(res, 200, out);
+    }
+    if (seg[0] === "api" && seg[1] === "projects" && seg[2] === "novo" && req.method === "POST") {
+      const b = await readBody(req), root = CONFIG.roots[+b.root || 0];
+      const limpa = (s) => String(s || "").trim().replace(/[<>:"|?*\\/]/g, "").replace(/\s+/g, " ");
+      const nome = limpa(b.nome), grupo = limpa(b.grupo);
+      if ((!root && !b.pasta) || !nome) return send(res, 400, { erro: "dê um nome ao projeto" });
+      let dir;
+      try { dir = b.pasta ? destino(b, nome) : path.join(rootPath(root), ...(grupo ? [grupo] : []), nome); } catch (e) { return send(res, e.code || 500, { erro: e.message }); }
+      if (!b.pasta && !dentroDasRaizes(dir)) return send(res, 403, { erro: "fora das pastas de projetos" });
+      if (fs.existsSync(dir) && fs.readdirSync(dir).length) return send(res, 409, { erro: "já existe uma pasta com esse nome aí" });
+      criarProjeto(dir, nome, b.formato); registrarAvulso(dir);
+      scanCache.t = 0;
+      return send(res, 200, { id: idOf(dir), dir });
+    }
+
+
+    // ---- ações em lote (09/11/2026): vários projetos (vídeo e/ou board) num .zip só, cada um na pasta dele dentro do zip.
+    // POST /api/lote/exportar-zip { itens: [{ lado, id }], modo, brutos, destino, estimar } · GET /api/lote/exportar-zip/status
+    if (seg[0] === "api" && seg[1] === "lote" && seg[2] === "exportar-zip") {
+      if (seg[3] === "status" && req.method === "GET") return send(res, 200, zipJobs.get("@lote") || { estado: "nenhum" });
+      if (req.method !== "POST") return send(res, 404, {});
+      const b = await readBody(req);
+      const dirs = (Array.isArray(b.itens) ? b.itens : []).map((x) => ({ lado: x.lado === "design" ? "design" : "video", dir: pathOf(String(x.id || "")) }))
+        .filter((x) => x.dir && fs.existsSync(x.dir) && (x.lado === "design" ? ehProjetoDesign(x.dir) : !!detectType(x.dir)));
+      if (!dirs.length) return send(res, 400, { erro: "nenhum projeto selecionado foi encontrado" });
+      // cada projeto vai numa pasta com o nome dele; nomes repetidos ganham (2), (3)…
+      const usados = new Set(), itens = [];
+      for (const { lado, dir } of dirs) {
+        const base = path.basename(dir); let nome = base;
+        for (let i = 2; usados.has(nome.toLowerCase()); i++) nome = `${base} (${i})`;
+        usados.add(nome.toLowerCase());
+        for (const it of listarParaZip(dir, { modo: b.modo, brutos: b.brutos !== false, design: lado === "design" })) itens.push({ ...it, nome: nome + it.nome.slice(base.length) });
+      }
+      // sem pasta escolhida: a pasta que contém todos os projetos (ou Documentos)
+      const pais = dirs.map((x) => path.dirname(x.dir).split(path.sep));
+      let comum = pais[0]; for (const p of pais) { let i = 0; while (i < comum.length && i < p.length && comum[i].toLowerCase() === p[i].toLowerCase()) i++; comum = comum.slice(0, i); }
+      const padrao = comum.length > 1 ? comum.join(path.sep) : path.join(HOME, "Documents");
+      const pasta = b.destino ? path.resolve(b.destino) : padrao;
+      const nomeZip = `Projetos EditClau - ${dirs.length} projeto${dirs.length === 1 ? "" : "s"} - ${new Date().toISOString().slice(0, 10)}`;
+      let saida = path.join(pasta, nomeZip + ".zip"); for (let i = 2; fs.existsSync(saida); i++) saida = path.join(pasta, `${nomeZip} (${i}).zip`);
+      const bytes = itens.reduce((t, i) => t + i.tamanho, 0);
+      if (b.estimar) return send(res, 200, { projetos: dirs.length, arquivos: itens.length, bytes, saida });
+      if (zipJobs.get("@lote")?.estado === "rodando") return send(res, 409, { erro: "já tem uma exportação em lote rodando" });
+      if (!fs.existsSync(pasta) || !fs.statSync(pasta).isDirectory()) return send(res, 400, { erro: "a pasta de destino não existe" });
+      if (dirs.some((x) => dentro(pasta, x.dir))) return send(res, 400, { erro: "escolha uma pasta fora dos projetos para guardar o .zip" });
+      if (!itens.length) return send(res, 400, { erro: "os projetos não têm arquivos para exportar" });
+      const job = { estado: "rodando", feito: 0, total: bytes, arquivo: "", saida, arquivos: itens.length, projetos: dirs.length, inicio: Date.now() };
+      zipJobs.set("@lote", job);
+      const parcial = saida + ".part";
+      (async () => {
+        try {
+          const r = await criarZip(parcial, itens, { onProgresso: (p) => { job.feito = p.feito; job.arquivo = p.arquivo; } });
+          fs.renameSync(parcial, saida);
+          Object.assign(job, { estado: "ok", feito: job.total, tamanho: r.tamanho });
+        } catch (e) { fs.rmSync(parcial, { force: true }); Object.assign(job, { estado: "erro", erro: e.code === "ENOSPC" ? "o disco de destino ficou sem espaço" : e.message }); }
+      })();
+      return send(res, 200, { ok: true, saida, projetos: dirs.length, arquivos: itens.length, bytes });
+    }
+
+    if (seg[0] === "api" && seg[1] === "projects" && seg[2]) {
+      const dir = pathOf(seg[2]);
+      const type = detectType(dir);
+      if (!type) return send(res, 404, { erro: "projeto não encontrado" });
+      const action = seg[3];
+
+      if (!action) return send(res, 200, projectInfo(dir, type));
+      if (action === "capa" && req.method === "GET") return capasMod().servir(req, res, u, dir, type, send, streamFile);
+      if (action === "exportar-zip") return rotaExportarZip(req, res, u, dir, seg[4], "video");
+      if (type === "montagem" && ["render", "studio"].includes(action)) return send(res, 400, { erro: "ainda em montagem: a IA cria o projeto ao montar" });
+      if (type === "video" && ["render", "studio"].includes(action)) return send(res, 400, { erro: "vídeo importado: não tem timeline nem render (importe a nova versão)" });
+      if (action === "ocultar" && req.method === "POST") { // some da lista; nada muda no disco
+        CONFIG.ocultos = [...(CONFIG.ocultos || []).filter((o) => !mesmo(o, dir)), dir]; salvarConfig(); scanCache.t = 0;
+        return send(res, 200, { ok: true });
+      }
+      if (action === "pausa" && req.method === "POST") { // marca/desmarca "Pausado" (continuar depois); estado de cada máquina
+        const b = await readBody(req);
+        CONFIG.pausados = [...(CONFIG.pausados || []).filter((o) => !mesmo(o, dir)), ...(b.pausado ? [dir] : [])];
+        salvarConfig(); scanCache.t = 0;
+        return send(res, 200, { ok: true, pausado: !!b.pausado });
+      }
+      if (action === "lixeira" && req.method === "POST") { // lixeira do EditClau: dá para restaurar
+        if (!dentroDasRaizes(dir) || CONFIG.roots.some((r) => mesmo(rootPath(r), dir))) return send(res, 403, { erro: "só pastas de projeto dentro das pastas monitoradas" });
+        if (!(await paraLixeira(dir))) return send(res, 500, { erro: "o Windows não deixou mover a pasta: algum programa está com ela aberta (um terminal ou sessão da IA aberta nessa pasta, o Studio/preview, o Premiere com mídia dela ou o Explorador dentro dela). Feche e tente de novo" });
+        CONFIG.avulsos = (CONFIG.avulsos || []).filter((a) => !mesmo(a, dir)); salvarConfig(); scanCache.t = 0;
+        return send(res, 200, { ok: true });
+      }
+      if (action === "versao" && req.method === "POST") { // vídeo importado: nova versão para a próxima rodada
+        if (type !== "video") return send(res, 400, {});
+        const b = await readBody(req);
+        if (!b.src || !fs.existsSync(b.src)) return send(res, 400, { erro: "arquivo não encontrado" });
+        const out = await importarVideo(b.src, dir); scanCache.t = 0;
+        return send(res, 200, { ok: true, arquivo: path.relative(dir, out).replace(/\\/g, "/") });
+      }
+
+      if (action === "review" && req.method === "GET") {
+        const r = readReview(dir) || { fps: 30, rodadas: [] }, ja = u.searchParams.get("atualizado");
+        return send(res, 200, ja && r.atualizado === ja ? { mesmo: true } : r);
+      }
+      if (action === "review" && req.method === "PUT") {
+        const body = await readBody(req);
+        const rf = path.join(dir, REVIEW_FILE);
+        // trava otimista: se o arquivo mudou desde a versão que o cliente carregou (ex.: o Claude gravou uma nota
+        // nota a nota nesse meio-tempo), não sobrescreve — devolve a versão atual para o cliente mesclar e tentar de novo
+        const atual = readJson(rf, null);
+        if (atual && atual.atualizado && body.atualizado && atual.atualizado !== body.atualizado)
+          return send(res, 409, { erro: "a revisão mudou desde que você abriu (a IA pode ter gravado uma nota); recarregue antes de salvar", atual });
+        body.projeto = dir;
+        body.atualizado = new Date().toISOString();
+        fs.writeFileSync(rf, JSON.stringify(body, null, 2), "utf8");
+        return send(res, 200, { ok: true, atualizado: body.atualizado });
+      }
+      // "+ Mídia" da revisão: arquivo do PC (b-roll, imagem, efeito sonoro) copiado para <projeto>/revisao-midia/
+      if (action === "midia" && req.method === "POST") {
+        const orig = path.basename(u.searchParams.get("nome") || ""), ext = path.extname(orig).toLowerCase();
+        if (!MIDIA_OK.includes(ext)) return send(res, 400, { erro: "tipo de arquivo não aceito (" + (ext || "sem extensão") + ")" });
+        const pasta = path.join(dir, MIDIA_DIR); fs.mkdirSync(pasta, { recursive: true });
+        const base = orig.slice(0, -ext.length).replace(/[^\w\-. À-ÿ]+/g, "_").trim().slice(0, 80) || "midia";
+        let nome = base + ext;
+        for (let k = 2; fs.existsSync(path.join(pasta, nome)); k++) nome = `${base}-${k}${ext}`; // nunca sobrescreve
+        await new Promise((ok, fail) => { const w = fs.createWriteStream(path.join(pasta, nome)); req.pipe(w); w.on("finish", ok); w.on("error", fail); });
+        return send(res, 200, { arquivo: MIDIA_DIR + "/" + nome });
+      }
+      if (action === "midia" && req.method === "DELETE") { // tirou a mídia antes de marcar a nota: só apaga dentro de revisao-midia/
+        const f = safeJoin(path.join(dir, MIDIA_DIR), (u.searchParams.get("f") || "").replace(new RegExp("^" + MIDIA_DIR + "/"), ""));
+        if (!f) return send(res, 403, {});
+        fs.rmSync(f, { force: true });
+        return send(res, 200, { ok: true });
+      }
+      if (action === "videoinfo") {
+        const f = mediaPath(dir, u.searchParams.get("file") || "");
+        return f ? send(res, 200, await ffprobe(f)) : send(res, 403, {});
+      }
+      if (action === "waveform") {
+        const f = mediaPath(dir, u.searchParams.get("file") || "");
+        const n = Math.min(4000, Math.max(100, parseInt(u.searchParams.get("n"), 10) || 1600));
+        return f ? send(res, 200, { peaks: await waveform(f, n) }) : send(res, 403, {});
+      }
+      // faixas do projeto para a timeline da revisão (só ver); "desatualizado": o HTML mudou depois do vídeo em revisão
+      if (action === "faixas") {
+        if (type !== "hyperframes") return send(res, 200, { erro: "as faixas só aparecem em projetos HyperFrames" });
+        const r = lerFaixas(dir), f = u.searchParams.get("file") ? mediaPath(dir, u.searchParams.get("file")) : null; // sem arquivo (ao vivo): nunca "desatualizado"
+        let vmt = 0; try { vmt = f ? fs.statSync(f).mtimeMs : 0; } catch {}
+        return send(res, 200, { ...r, desatualizado: !!(vmt && r.mtime > vmt + 1000) });
+      }
+      // timeline editável: o editor move, apara, divide e troca de faixa; grava no HTML e registra em AJUSTES-TIMELINE.json
+      // (o Claude lê como "feito pelo editor"). Com o Claude editando o projeto agora, recusa: as duas mudanças se atropelariam.
+      if (action === "timeline-ajustes" && req.method === "GET") return send(res, 200, timelineEd.lerLog(dir));
+      if ((action === "timeline-editar" || action === "timeline-desfazer") && req.method === "POST") {
+        if (type !== "hyperframes") return send(res, 400, { erro: "a timeline só é editável em projetos HyperFrames" });
+        const b = await readBody(req);
+        const ca = claudeAtivo(dir);
+        if (ca.ativo && !b.forcar) return send(res, 409, { erro: `a IA está editando este projeto agora${ca.titulo ? ` ("${ca.titulo}")` : ""}; espere ela terminar para mexer na timeline`, claudeAtivo: true });
+        try {
+          const r = action === "timeline-editar" ? timelineEd.editar(dir, b) : timelineEd.desfazer(dir);
+          scanCache.t = 0;
+          return send(res, 200, { ...r, ajustes: timelineEd.lerLog(dir).ajustes.length });
+        } catch (e) { return send(res, e.code || 500, { erro: e.message }); }
+      }
+      if (action === "som-faixa") {
+        const f = mediaPath(dir, u.searchParams.get("file") || "");
+        if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
+        try { return streamFile(req, res, await somDaFaixa(dir, f)); } catch (e) { return send(res, 422, { erro: e.message }); }
+      }
+      // sessões para reabrir: as do Claude. Com o OpenCode como motor, nenhuma: a tela abre sessão nova com o pedido,
+      // que o OpenCode já envia sozinho (a sessão do Claude não serve lá)
+      if (action === "sessions") {
+        const m = u.searchParams.get("motor") || motorMod().motor();
+        return send(res, 200, m === "opencode" ? [] : sessionsFor(dir));
+      }
+      if (action === "claude-ativo") return send(res, 200, claudeAtivo(dir));
+      if (action === "claude" && req.method === "POST") {
+        // abre o agente: no Claude, a sessão pedida (chat do app ou claude://resume) ou uma nova na pasta do projeto;
+        // no OpenCode, sempre na janela dele (abrirAgente)
+        const b = await readBody(req);
+        if (b.session && !/^[0-9a-f-]{36}$/i.test(b.session)) return send(res, 400, { erro: "sessão inválida" });
+        // pedido que manda conferir quadros ou rabiscos precisa enxergar imagem (no OpenCode: modelo de imagem)
+        const tarefa = b.tarefa || (/quadros\.js|marcac|rabisco|\.png|\.jpe?g/i.test(String(b.prompt || "")) ? "imagem" : "codigo");
+        const r = abrirAgente(dir, b.prompt, { session: b.session, motor: b.motor, tarefa });
+        if (!r.ok) return falhaAgente(res, r, dir, b.prompt);
+        return send(res, 200, r);
+      }
+      if (action === "media") {
+        const f = mediaPath(dir, u.searchParams.get("f") || seg.slice(4).join("/"));
+        return f ? streamFile(req, res, f) : send(res, 403, {});
+      }
+      if (action === "cancelar-job" && req.method === "POST") return send(res, 200, { ok: cancelarJob(seg[2]) });
+      // revisão ao vivo: o mtime do HTML do projeto (index + cenas); mudou = o Claude editou, o tocador recarrega
+      if (action === "html-mtime") return send(res, 200, { mtime: edicaoCore.mtimeHtml(workDir(dir)) });
+      // quadro exato do HTML atual num instante (revisão ao vivo: o rabisco da nota precisa de uma imagem e não há MP4 novo).
+      // "hyperframes snapshot --at" abre o Chrome do HyperFrames e fotografa só aquele instante (alguns segundos)
+      if (action === "quadro" && req.method === "GET") {
+        if (type !== "hyperframes") return send(res, 400, { erro: "só projetos HyperFrames" });
+        const tq = Math.max(0, +u.searchParams.get("t") || 0), out = path.join(dir, ".hyperframes", "editclau-quadros");
+        const nome = `at-${+tq.toFixed(3)}s.png`, alvo = path.join(out, nome);
+        fs.mkdirSync(out, { recursive: true });
+        // o snapshot leva ~1 min: o quadro já tirado vale enquanto o HTML do projeto não mudar (a tela pede o quadro ao pausar, antes da nota)
+        const mudouDepois = (() => { try { const ref = fs.statSync(alvo).mtimeMs, wd = workDir(dir); const htmls = [path.join(wd, "index.html"), ...(fs.existsSync(path.join(wd, "compositions")) ? fs.readdirSync(path.join(wd, "compositions")).map((f) => path.join(wd, "compositions", f)) : [])]; return htmls.some((f) => { try { return fs.statSync(f).mtimeMs > ref; } catch { return false; } }); } catch { return true; } })();
+        if (!mudouDepois) return streamFile(req, res, alvo);
+        const chaveQ = alvo;
+        if (quadrosEmCurso.has(chaveQ)) { await quadrosEmCurso.get(chaveQ); if (fs.existsSync(alvo)) return streamFile(req, res, alvo); }
+        fs.rmSync(alvo, { force: true });
+        let fimQ; quadrosEmCurso.set(chaveQ, new Promise((ok) => (fimQ = ok)));
+        const r = await new Promise((ok) => { const p = spawn("cmd.exe", ["/d", "/s", "/c", "npx", "hyperframes", "snapshot", ".", "--at", String(+tq.toFixed(3)), "--no-end", "--keep", "-o", out], { cwd: workDir(dir), windowsHide: true }); let log = ""; p.stdout.on("data", (d) => (log += d)); p.stderr.on("data", (d) => (log += d)); p.on("close", (c) => ok({ c, log })); p.on("error", (e) => ok({ c: 1, log: e.message })); });
+        quadrosEmCurso.delete(chaveQ); fimQ();
+        if (!fs.existsSync(alvo)) { const achou = fs.readdirSync(out).filter((x) => x.endsWith(".png")).map((x) => path.join(out, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]; if (!achou || r.c !== 0) return send(res, 500, { erro: "não consegui o quadro: " + r.log.trim().split(/\r?\n/).pop() }); return streamFile(req, res, achou); }
+        return streamFile(req, res, alvo);
+      }
+      // ---- editor de edição ("Preparar timeline"): EDICAO.json, preparo das camadas e liga/desliga (edicao-core.js, public/edicao.js)
+      if (action === "edicao" && req.method === "GET") {
+        const ed = edicaoCore.lerEdicao(dir);
+        if (!ed) return send(res, 200, { existe: false });
+        return send(res, 200, { existe: true, edicao: ed, htmlMudou: edicaoCore.mtimeHtml(dir) > (ed.htmlMtime || 0) + 1000 });
+      }
+      if (action === "edicao" && req.method === "PUT") {
+        const b = await readBody(req), atual = edicaoCore.lerEdicao(dir);
+        if (!atual) return send(res, 404, { erro: "este projeto ainda não tem a timeline preparada" });
+        if (b.base && atual.atualizado && b.base !== atual.atualizado) return send(res, 409, { erro: "a edição mudou em outro lugar (outra aba ou o preparo); recarreguei", edicao: atual });
+        const e = b.edicao || {};
+        if (!Array.isArray(e.trilhas) || !Array.isArray(e.clipes)) return send(res, 400, { erro: "edição inválida" });
+        // o que o preparo decide (mídias, tamanho, duração, origem) não muda pela tela
+        const nova = { ...atual, trilhas: e.trilhas, clipes: e.clipes, marcadores: Array.isArray(e.marcadores) ? e.marcadores : [], excluidos: Array.isArray(e.excluidos) ? e.excluidos : atual.excluidos || [] };
+        edicaoCore.gravarEdicao(dir, nova);
+        return send(res, 200, { ok: true, atualizado: nova.atualizado });
+      }
+      if (action === "edicao-preparar" && req.method === "POST") {
+        if (type !== "hyperframes") return send(res, 400, { erro: "a timeline de edição funciona só em projetos HyperFrames" });
+        if (jobs[seg[2]]?.state === "rodando") return send(res, 409, { erro: "já tem um render rodando neste projeto" });
+        runJob(seg[2], "preparar", APP, ["node", path.join(APP, "edicao-core.js"), "preparar", dir]);
+        return send(res, 200, { ok: true });
+      }
+      if (action === "edicao-ativa" && req.method === "POST") {
+        const b = await readBody(req), ed = edicaoCore.lerEdicao(dir);
+        if (!ed) return send(res, 404, { erro: "sem timeline preparada" });
+        ed.ativa = b.ativa !== false; edicaoCore.gravarEdicao(dir, ed); scanCache.t = 0;
+        return send(res, 200, { ok: true, ativa: ed.ativa });
+      }
+      if (action === "render" && req.method === "POST") {
+        if (jobs[seg[2]]?.state === "rodando") return send(res, 409, { erro: "já tem um render rodando" });
+        // edição ativa: a prévia sai da edição do editor (edicao.html, gerado agora do EDICAO.json)
+        const edAtiva = type === "hyperframes" && edicaoCore.ativa(dir);
+        if (edAtiva) {
+          try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edAtiva), "utf8"); } catch (e) { return send(res, 500, { erro: "não consegui montar a edição: " + e.message }); }
+          fs.mkdirSync(path.join(dir, "renders", "editclau"), { recursive: true });
+          const outE = path.join(dir, PREVIA_TMP); fs.rmSync(outE, { force: true });
+          runJob(seg[2], "render", dir, ["npx", "hyperframes", "render", ".", "-c", "edicao.html", "--quality", "draft", ...argsWorkers(), "-o", outE], (code, job) => {
+            if (code !== 0) return fs.rmSync(outE, { force: true });
+            try { trocarPrevia(dir); } catch (e) { job.state = "erro"; job.log += "\nNão consegui substituir a prévia: " + e.message; }
+          });
+          return send(res, 200, { ok: true, out: PREVIA, edicao: true });
+        }
+        if (type !== "hyperframes") return send(res, 400, { erro: "a prévia só renderiza projetos HyperFrames" });
+        fs.mkdirSync(path.join(dir, "renders", "editclau"), { recursive: true });
+        const wd = workDir(dir), outAbs = path.join(dir, PREVIA_TMP);
+        fs.rmSync(outAbs, { force: true });
+        const args = ["npx", "hyperframes", "render", ".", "--quality", "draft", ...argsWorkers(), "-o", outAbs];
+        runJob(seg[2], "render", wd, args, (code, job) => {
+          if (code !== 0) return fs.rmSync(outAbs, { force: true });
+          try { trocarPrevia(dir); } catch (e) { job.state = "erro"; job.log += "\nNão consegui substituir a prévia: " + e.message; }
+        });
+        return send(res, 200, { ok: true, out: PREVIA });
+      }
+      // o que o projeto tem para exportar (cortes, camadas por faixa, voz/trilha/efeitos sonoros): a janela "Exportar faixas" monta a escolha com isto
+      if (action === "exportar-itens" && req.method === "GET") {
+        if (type !== "hyperframes") return send(res, 400, { erro: "a exportação em faixas funciona só em projetos HyperFrames" });
+        // edição ativa: as faixas saem da edição do editor (edicao.html, gerado agora), uma por trilha
+        const edL = edicaoCore.ativa(dir);
+        if (edL) try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edL), "utf8"); } catch {}
+        const saida = await new Promise((resolve) => execFile(process.execPath, [path.join(APP, "exportar.js"), dir, "premiere", ...(edL ? ["--html=edicao.html"] : [])], { env: { ...process.env, EXPORTAR_LISTAR: "1" }, windowsHide: true, timeout: 30000, maxBuffer: 1 << 24 }, (e, so, se) => resolve({ so: String(so || ""), se: String(se || ""), e })));
+        const m = saida.so.match(/@ec-lista (.+)/);
+        if (!m) return send(res, 500, { erro: (saida.se.trim().split(/\r?\n/).pop() || "não consegui ler o projeto") });
+        return send(res, 200, JSON.parse(m[1]));
+      }
+      if (action === "exportar" && req.method === "POST") {
+        // faixas separadas por camada (sem cor) para o Premiere (com XML) ou o CapCut; ao terminar abre a pasta
+        const b = await readBody(req);
+        const editor = b.editor === "capcut" ? "capcut" : "premiere";
+        // exportação parcial: só os itens escolhidos (ids simples), numa pasta própria; vazio = tudo
+        const faixas = Array.isArray(b.faixas) ? [...new Set(b.faixas.map(String).filter((x) => /^[a-z0-9-]{1,40}$/.test(x)))] : [];
+        if (Array.isArray(b.faixas) && b.faixas.length && !faixas.length) return send(res, 400, { erro: "escolha pelo menos uma faixa para exportar" });
+        if (type !== "hyperframes") return send(res, 400, { erro: "a exportação em faixas funciona só em projetos HyperFrames" });
+        if (jobs[seg[2]]?.state === "rodando") return send(res, 409, { erro: "já tem um render rodando neste projeto" });
+        // as faixas saem dos arquivos atuais do projeto: se mudaram depois da prévia, seria exportar algo que ninguém revisou
+        if (previaDesatualizada(dir, type, listVideos(dir))) return send(res, 409, { erro: "a prévia está desatualizada: renderize a prévia e confira antes de exportar" });
+        const edX = edicaoCore.ativa(dir);
+        if (edX) try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edX), "utf8"); } catch (e) { return send(res, 500, { erro: "não consegui montar a edição: " + e.message }); }
+        runJob(seg[2], "exportar", APP, ["node", path.join(APP, "exportar.js"), dir, editor, ...(faixas.length ? ["--so=" + faixas.join(",")] : []), ...(edX ? ["--html=edicao.html"] : []), ...(editor === "premiere" && b.formato === "separado" ? ["--separado"] : [])], (code, job) => {
+          const m = code === 0 && job.log.match(/PASTA: (.+)/);
+          if (!m) return;
+          job.pasta = m[1].trim(); spawn("explorer.exe", [job.pasta], { detached: true }).unref();
+          // registra no REVISAO.json que as faixas saíram (uma entrada por editor): só tag e aviso, sem aprovação
+          try {
+            const f = path.join(dir, REVIEW_FILE), r = readJson(f, null);
+            if (r && faixas.length) { // parcial: não troca a pasta da exportação completa, mas conta como exportado (sai de "em andamento")
+              r.exportacao = { ...(r.exportacao || {}), parciais: [...(r.exportacao?.parciais || []).filter((x) => x.editor !== editor), { editor, em: new Date().toISOString(), pasta: job.pasta, itens: faixas }] };
+              r.atualizado = new Date().toISOString();
+              fs.writeFileSync(f, JSON.stringify(r, null, 2), "utf8");
+            } else if (r) {
+              const ex = exportacaoDe(r) || { faixas: [] };
+              r.exportacao = { ...(r.exportacao || {}), mp4: ex.mp4 || undefined, faixas: [...ex.faixas.filter((x) => x.editor !== editor), { editor, em: new Date().toISOString(), pasta: job.pasta }] };
+              if (!r.exportacao.mp4) delete r.exportacao.mp4;
+              r.atualizado = new Date().toISOString();
+              fs.writeFileSync(f, JSON.stringify(r, null, 2), "utf8");
+            }
+          } catch (e) { job.log += "\nNão consegui registrar a exportação no REVISAO.json: " + e.message; }
+        });
+        return send(res, 200, { ok: true, editor });
+      }
+      // "Refazer só este trecho": cria trechos/<nome>/ com o pedaço [ini, fim) do vídeo (o vídeo inteiro não muda)
+      if (action === "trecho" && req.method === "POST") {
+        if (type !== "hyperframes") return send(res, 400, { erro: "trecho isolado só em projetos HyperFrames" });
+        if (TRECHOS.lerTrecho(dir)) return send(res, 400, { erro: "isto já é um trecho: marque o trecho novo no vídeo inteiro" });
+        const b = await readBody(req);
+        try {
+          const r = TRECHOS.criarTrecho(dir, { ini: b.ini, fim: b.fim, nome: b.nome, pedido: b.pedido, referencia: b.referencia });
+          scanCache.t = 0;
+          return send(res, 200, { id: idOf(r.dir), dir: r.dir, info: r.info });
+        } catch (e) { return send(res, e.code || 500, { erro: e.message }); }
+      }
+      if (action === "job") return send(res, 200, jobs[seg[2]] || { state: "nenhum" });
+      if (action === "audio") { // checagem de áudio da prévia atual; se faltar, dispara e responde "analisando"
+        const videos = listVideos(dir), a = audioDaPrevia(dir, videos, true);
+        return send(res, 200, a || { analisando: videos.some((v) => v.playable) });
+      }
+      if (action === "studio" && req.method === "POST") {
+        if (type === "hyperframes") {
+          const wd = workDir(dir);
+          let url = await studioUrl(wd);
+          if (!url) {
+            await new Promise((r) => { const p = spawn("cmd.exe", ["/d", "/s", "/c", "npx", "hyperframes", "preview", "--background"], { cwd: wd, windowsHide: true }); p.on("close", r); });
+            url = (await studioUrl(wd)) || previewLogUrl();
+          }
+          if (url && !url.includes("#project")) url = previewLogUrl() || url;
+          return send(res, 200, { url });
+        }
+        return send(res, 400, { erro: "o Studio só abre projetos HyperFrames" });
+      }
+      if (action === "folder" && req.method === "POST") { spawn("explorer.exe", [dir], { detached: true }).unref(); return send(res, 200, { ok: true }); }
+      if (action === "abrir-entrega" && req.method === "POST") { // pasta das faixas já exportadas (mesma regra de pasta do exportar.js), ou o MP4 final
+        const b = await readBody(req);
+        if (b.editor === "final") { // MP4 final exportado: seleciona o arquivo no Explorer (regras/versao-final.md)
+          const arq = exportacaoDe(readReview(dir))?.mp4?.arquivo;
+          if (!arq || !fs.existsSync(arq)) return send(res, 404, { erro: "o MP4 final não existe mais: exporte de novo" });
+          spawn("explorer.exe", ["/select,", arq], { detached: true }).unref();
+          return send(res, 200, { ok: true });
+        }
+        const pasta = path.join(pastaEntrega(dir), b.editor === "capcut" ? "Faixas CapCut" : "Faixas Premiere");
+        if (!fs.existsSync(pasta)) return send(res, 404, { erro: "a pasta das faixas não existe mais: exporte de novo" });
+        spawn("explorer.exe", [pasta], { detached: true }).unref();
+        return send(res, 200, { ok: true });
+      }
+      return send(res, 404, { erro: "rota desconhecida" });
+    }
+
+    if (seg[0] === "api" && seg[1] === "importar" && req.method === "POST") {
+      const b = await readBody(req);
+      try {
+        if (seg[2] === "video") {
+          if (!b.src || !fs.existsSync(b.src)) return send(res, 400, { erro: "vídeo não encontrado" });
+          const dir = destino(b, b.nome || path.basename(b.src, path.extname(b.src)));
+          fs.mkdirSync(dir, { recursive: true });
+          try { await importarVideo(b.src, dir); } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
+          registrarAvulso(dir); scanCache.t = 0;
+          return send(res, 200, { id: idOf(dir), dir });
+        }
+        if (seg[2] === "zip") {
+          if (!b.src || !/\.zip$/i.test(b.src) || !fs.existsSync(b.src)) return send(res, 400, { erro: "escolha um arquivo .zip" });
+          const dir = destino(b, b.nome || path.basename(b.src, ".zip"));
+          fs.mkdirSync(dir, { recursive: true });
+          // só extrai (nada do que vem dentro é executado): leitor próprio (nomes UTF-8, ZIP64); se ele não entender o zip, tenta o tar do Windows
+          let motivo = "";
+          let ok = await extrairZip(b.src, dir).then(() => true, (e) => { motivo = e.message; return false; });
+          if (!ok) ok = await new Promise((res2) => execFile(TAR, ["-xf", b.src, "-C", dir], { windowsHide: true }, (e) => res2(!e)));
+          if (!ok) { fs.rmSync(dir, { recursive: true, force: true }); return send(res, 500, { erro: "não consegui extrair o .zip" + (motivo ? ": " + motivo : "") }); }
+          scanCache.t = 0;
+          const achados = projetosEm(dir);
+          achados.forEach((p) => registrarAvulso(p.dir)); scanCache.t = 0;
+          return send(res, 200, { dir, projetos: achados.map((p) => ({ id: idOf(p.dir), nome: path.basename(p.dir), type: p.type })) });
+        }
+        if (seg[2] === "pasta") {
+          const src = String(b.src || "");
+          if (!src || !fs.existsSync(src) || !fs.statSync(src).isDirectory()) return send(res, 400, { erro: "pasta não encontrada" });
+          const type = detectType(src), achados = type ? [{ dir: src, type }] : projetosEm(src);
+          if (b.inspecionar) return send(res, 200, { type, nome: path.basename(src), projetos: achados.length, jaMonitorada: dentroDasRaizes(src), material: !achados.length ? await resumoMaterial(src) : null });
+          if (b.transformar) { // pasta só com material: vira projeto (no lugar, como avulso, ou copiada para dentro)
+            if (type) return send(res, 409, { erro: "essa pasta já é um projeto" });
+            if (achados.length) return send(res, 400, { erro: "essa pasta tem projetos dentro: use \"Pastas de projetos\" para monitorá-la" });
+            let dir = path.resolve(src);
+            if (!dentroDasRaizes(dir)) {
+              if (b.modo === "copiar") { dir = destino(b, b.nome || path.basename(src)); await fs.promises.cp(src, dir, { recursive: true, filter: (s) => !/[\\/](node_modules|\.git)([\\/]|$)/i.test(s) }); }
+              else { CONFIG.avulsos = [...(CONFIG.avulsos || []), dir]; salvarConfig(); }
+            }
+            await transformarEmProjeto(dir, b.formato);
+            scanCache.t = 0; novasCache.t = 0;
+            return send(res, 200, { id: idOf(dir), dir });
+          }
+          if (!achados.length) return send(res, 400, { erro: "não achei projeto HyperFrames nessa pasta" });
+          if (b.modo === "lugar") { // registra só esse projeto, sem copiar
+            if (!type) return send(res, 400, { erro: "essa pasta tem vários projetos: use \"Pastas de projetos\" para monitorá-la" });
+            if (dentroDasRaizes(src)) return send(res, 409, { erro: "esse projeto já está numa pasta monitorada" });
+            CONFIG.avulsos = [...(CONFIG.avulsos || []), path.resolve(src)]; CONFIG.ocultos = (CONFIG.ocultos || []).filter((o) => !mesmo(o, src));
+            salvarConfig(); scanCache.t = 0;
+            return send(res, 200, { id: idOf(path.resolve(src)), dir: path.resolve(src) });
+          }
+          const dir = destino(b, b.nome || path.basename(src));
+          if (dentro(dir, src)) return send(res, 400, { erro: "o destino não pode ficar dentro da própria pasta" });
+          await fs.promises.cp(src, dir, { recursive: true, filter: (s) => !/[\\/](node_modules|\.git)([\\/]|$)/i.test(s) });
+          scanCache.t = 0;
+          return send(res, 200, { id: type ? idOf(dir) : null, dir, projetos: projetosEm(dir).length });
+        }
+      } catch (e) { return send(res, e.code || 500, { erro: e.message }); }
+    }
+    // Home: projetos recentes dos dois lados (vídeo e design), já misturados e ordenados
+    if (seg[0] === "api" && seg[1] === "recentes" && req.method === "GET") {
+      const lim = Math.min(60, +u.searchParams.get("n") || 24);
+      const videos = scanProjects(false).map((p) => ({
+        lado: "video", id: p.id, dir: p.dir, nome: p.name, rel: p.rel, grupo: p.grupo,
+        updated: p.updated || 0, sig: p.sig, type: p.type,
+        capa: p.videos?.find((v) => v.playable)?.rel || null,
+        revisao: p.review?.status || null, montagem: p.montagem?.status || null,
+      }));
+      const design = scanDesign(false).map((p) => ({
+        lado: "design", id: p.id, dir: p.dir, nome: p.name, rel: p.rel, grupo: p.grupo,
+        updated: p.atualizado || 0, sig: p.sig, formato: p.formato,
+        capa: p.renders?.[0]?.rel || null, slots: p.slots,
+        pedido: p.pedido, gerados: p.gerados,
+      }));
+      return send(res, 200, [...videos, ...design].sort((a, b) => b.updated - a.updated).slice(0, lim));
+    }
+    if (seg[0] === "api" && seg[1] === "pastas-novas") { // pastas criadas no Explorer, só com material
+      if (req.method === "GET") return send(res, 200, pastasNovas(u.searchParams.has("atualizar")));
+      const b = await readBody(req);
+      if (seg[2] === "dispensar" && req.method === "POST") { CONFIG.dispensadas = [...(CONFIG.dispensadas || []), b.dir]; salvarConfig(); novasCache.t = 0; return send(res, 200, { ok: true }); }
+      if (seg[2] === "transformar" && req.method === "POST") {
+        if (!dentroDasRaizes(b.dir || "") || detectType(b.dir)) return send(res, 400, { erro: "pasta inválida" });
+        await transformarEmProjeto(b.dir, b.formato); scanCache.t = 0; novasCache.t = 0;
+        return send(res, 200, { id: idOf(path.resolve(b.dir)), dir: b.dir });
+      }
+      if (seg[2] === "resumo" && req.method === "POST") return send(res, 200, dentroDasRaizes(b.dir || "") ? await resumoMaterial(b.dir) : {});
+    }
+    if (seg[0] === "api" && seg[1] === "ocultos") { // projetos tirados da lista pelo card
+      // ?lado=design (GET) ou body.lado === "design" (POST) usa os ocultos do Design; sem isso, os de vídeo (como sempre)
+      if (req.method === "GET") {
+        const design = u.searchParams.get("lado") === "design";
+        return send(res, 200, ((design ? CONFIG.ocultosDesign : CONFIG.ocultos) || []).map((d) => ({ dir: d, nome: path.basename(d), pai: path.basename(path.dirname(d)), existe: fs.existsSync(d), lado: design ? "design" : "video" })));
+      }
+      if (req.method === "POST") {
+        const b = await readBody(req);
+        if (b.lado === "design") { CONFIG.ocultosDesign = (CONFIG.ocultosDesign || []).filter((o) => !mesmo(o, b.dir || "")); salvarConfig(); scanDesignCache.t = 0; }
+        else { CONFIG.ocultos = (CONFIG.ocultos || []).filter((o) => !mesmo(o, b.dir || "")); salvarConfig(); scanCache.t = 0; }
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // configuração para levar a outro PC: baixar o arquivo, ou ler um arquivo (prévia) e aplicar
+    // instalação em PC novo e aviso de editor (15/11/2026): estado, conferência e conclusão do assistente Bem-vindo
+    if (seg[0] === "api" && seg[1] === "instalacao") {
+      if (!seg[2] && req.method === "GET") return send(res, 200, estadoInstalacao());
+      if (seg[2] === "checar" && req.method === "GET") return send(res, 200, await checagensInstalacao(u.searchParams.get("hf") === "1" ? true : undefined));
+      if (seg[2] === "concluir" && req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, await concluirInstalacao(b || {})); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+      // perfil de outro PC: POST com o arquivo exportado (Configuração → Meu perfil) confere e guarda até o Instalar; DELETE desiste
+      if (seg[2] === "perfil" && req.method === "POST") { const b = await readBody(req); try { return send(res, 200, receberPerfil(b)); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+      if (seg[2] === "perfil" && req.method === "DELETE") { esquecerPerfil(); return send(res, 200, { ok: true }); }
+      // o que o assistente não instala sozinho: abre o Claude na pasta do EditClau com o pedido escrito (regras/instalacao.md)
+      if (seg[2] === "claude" && req.method === "POST") {
+        const b = await readBody(req), prompt = String(b.prompt || "").slice(0, 4000);
+        const r = abrirAgente(APP, prompt, { motor: b.motor });
+        if (!r.ok) return falhaAgente(res, r, APP, prompt);
+        return send(res, 200, { ok: true, dir: APP, motor: r.motor });
+      }
+    }
+    // atalho duplicado do aplicativo: o cliente chama depois do "appinstalled" (?simular=1 só lista)
+    if (seg[0] === "api" && seg[1] === "aplicativo" && seg[2] === "atalhos" && req.method === "POST") return send(res, 200, limparAtalhoDuplicado(u.searchParams.get("simular") === "1"));
+    // desinstalar (15/11/2026): GET mostra o que sai; POST apaga (exige a palavra de confirmação; simular: true só lista)
+    if (seg[0] === "api" && seg[1] === "config" && seg[2] === "desinstalar") {
+      if (req.method === "GET") return send(res, 200, planoDesinstalar());
+      if (req.method === "POST") { const b = await readBody(req); try { return send(res, 200, await executarDesinstalar(b || {})); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+    }
+    // instalador com ferramentas portáteis (15/11/2026): lista o que dá para levar deste PC, gera em segundo plano
+    // (POST, acompanha por status: os .zip das ferramentas podem levar minutos na 1ª vez) e entrega o arquivo (baixar)
+    if (seg[0] === "api" && seg[1] === "config" && seg[2] === "instalador" && seg[3]) {
+      if (seg[3] === "ferramentas" && req.method === "GET") return send(res, 200, listarFerramentasKit(u.searchParams.get("forcar") === "1"));
+      if (seg[3] === "status" && req.method === "GET") return send(res, 200, kitJob ? { ...kitJob, saida: undefined } : { estado: "nenhum" });
+      if (seg[3] === "gerar" && req.method === "POST") {
+        if (kitJob?.estado === "rodando") return send(res, 409, { erro: "já há um instalador sendo gerado" });
+        const b = await readBody(req), ferr = (Array.isArray(b.ferramentas) ? b.ferramentas : []).map(String);
+        if (kitJob?.saida) fs.rm(kitJob.saida, { force: true }, () => {});
+        const saida = path.join(os.tmpdir(), `editclau-instalador-${Date.now()}.zip`);
+        kitJob = { estado: "rodando", etapa: "Começando", feito: 0, total: 0, arquivo: "", saida, inicio: Date.now(), ferramentas: ferr };
+        const job = kitJob;
+        gerarInstalador(saida, ferr, job).then((r) => Object.assign(job, { estado: "ok", tamanho: r.tamanho, etapa: "Pronto" }))
+          .catch((e) => { fs.rm(saida, { force: true }, () => {}); Object.assign(job, { estado: "erro", erro: e.code === "ENOSPC" ? "o disco ficou sem espaço" : e.message }); });
+        return send(res, 200, { ok: true });
+      }
+      if (seg[3] === "baixar" && req.method === "GET") {
+        if (kitJob?.estado !== "ok" || !fs.existsSync(kitJob.saida)) return send(res, 404, { erro: "nenhum instalador pronto" });
+        const f = kitJob.saida, dia = new Date().toISOString().slice(0, 10);
+        res.writeHead(200, { "Content-Type": "application/zip", "Cache-Control": "no-store", "Content-Length": fs.statSync(f).size, "Content-Disposition": `attachment; filename="EditClau-instalador-${dia}.zip"` });
+        const rs = fs.createReadStream(f);
+        rs.on("close", () => { if (kitJob?.saida === f) { fs.rm(f, { force: true }, () => {}); kitJob = { ...kitJob, estado: "entregue", saida: null }; } });
+        res.on("close", () => rs.destroy());
+        return rs.pipe(res);
+      }
+    }
+    if (seg[0] === "api" && seg[1] === "config" && seg[2] === "instalador" && req.method === "GET") { // Configuração → Gerar instalador (sem ferramentas)
+      // o navegador pergunta onde salvar (showSaveFilePicker) e recebe o .zip por aqui, como o perfil
+      const tmpZip = path.join(os.tmpdir(), `editclau-instalador-${Date.now()}.zip`);
+      try {
+        await gerarInstalador(tmpZip);
+        const dia = new Date().toISOString().slice(0, 10);
+        res.writeHead(200, { "Content-Type": "application/zip", "Cache-Control": "no-store", "Content-Length": fs.statSync(tmpZip).size, "Content-Disposition": `attachment; filename="EditClau-instalador-${dia}.zip"` });
+        const rs = fs.createReadStream(tmpZip);
+        const limpar = () => fs.rm(tmpZip, { force: true }, () => {});
+        rs.on("close", limpar); res.on("close", () => { rs.destroy(); limpar(); });
+        return rs.pipe(res);
+      } catch (e) { fs.rm(tmpZip, { force: true }, () => {}); return send(res, 500, { erro: e.message }); }
+    }
+    if (seg[0] === "api" && seg[1] === "config") {
+      if (seg[2] === "exportar" && req.method === "GET") {
+        await prepararLeves(); // 1ª vez com vídeo pesado novo no banco: alguns minutos; depois, na hora
+        const escopo = u.searchParams.get("escopo") === "equipe" ? "equipe" : "perfil", ed = editorAtual(), dia = new Date().toISOString().slice(0, 10);
+        const nome = (escopo === "equipe" ? `editclau-equipe-${dia}.json` : `editclau-perfil-${slug(ed.nome) || os.hostname()}-${dia}.json`).replace(/[^\w.-]/g, "_");
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Content-Disposition": `attachment; filename="${nome}"` });
+        return res.end(JSON.stringify(exportarConfig(escopo, u.searchParams.get("pastas") === "1"), null, 2));
+      }
+      if (seg[2] === "editor") { // editor deste PC: define o que é pessoal no CLAUDE.md, na skill e no perfil
+        if (req.method === "GET") { const ed = editorAtual(); return send(res, 200, { ...ed, skillExiste: !!ed.skill && fs.existsSync(path.join(pastaSkill(ed.skill), "SKILL.md")) }); }
+        if (req.method === "POST") { const b = await readBody(req); try { return send(res, 200, definirEditor(b.nome)); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+      }
+      // motor do agente (Claude Code ou OpenCode) e modelos do OpenCode; ?modelos=1 lista os do OpenCode deste PC
+      if (seg[2] === "motor") {
+        if (req.method === "GET") { const e = motorMod().estado(); if (u.searchParams.get("modelos") === "1") e.opencode.modelos = await motorMod().modelos(); return send(res, 200, e); }
+        if (req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, motorMod().definir(b || {})); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+      }
+      if (seg[2] === "atualizacoes" && req.method === "GET") return send(res, 200, atualizacoes());
+      if (seg[2] === "cache" && req.method === "GET") return send(res, 200, infoCache());
+      if (seg[2] === "cache" && req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, limparCache(b?.itens)); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+      if (seg[2] === "mod") { // mod do Claude (barra de sessão): GET = situação neste PC, POST = instalar
+        if (req.method === "GET") return send(res, 200, statusMod());
+        if (req.method === "POST") { try { return send(res, 200, instalarMod()); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+      }
+      // o Claude anota aqui o que fez, para a mexida aparecer descrita no painel de atualizações
+      if (seg[2] === "anotar" && req.method === "POST") {
+        const b = await readBody(req);
+        if (!String(b.texto || "").trim() && !(b.itens || []).length) return send(res, 400, { erro: "mande texto ou itens" });
+        return send(res, 200, anotarMudanca(b.texto, b.itens));
+      }
+      if (seg[2] === "importar" && req.method === "POST") {
+        const b = await readBody(req);
+        let r;
+        try { r = importarConfig(b.dados, !!b.aplicar, b.modo === "substituir" ? "substituir" : "mesclar", b.claude !== false, b.codigo !== false, b.pastas === true); }
+        catch (e) { return send(res, e.code || 500, { erro: e.message }); }
+        send(res, 200, r);
+        if (r.reiniciar) reiniciarServidor(); // programa novo: o servidor volta em ~2 s e a página recarrega
+        return;
+      }
+    }
+    // Marcas (13/11/2026): kits das empresas (logos, ícones, cores, fontes, encerramentos, outros); lógica em marcas.js
+    if (seg[0] === "api" && seg[1] === "marcas") {
+      if (await marcasMod().tratar(req, res, u, seg)) return;
+    }
+    // navegador de pastas da página (no lugar da janela do Windows): ?dir=<pasta>&tipo=video|zip|pasta
+    // Banco de encerramentos prontos (13/11/2026): GET lista (grupos por empresa e título, uma versão por formato); POST/DELETE pasta e avulso;
+    // POST info (um arquivo escolhido no PC, mesmo fora do banco); GET previa (só de arquivo que o banco conhece)
+    if (seg[0] === "api" && seg[1] === "encerramentos") {
+      try {
+        if (!seg[2] && req.method === "GET") return send(res, 200, await listarEncerramentos(u.searchParams.get("novo") === "1"));
+        if (seg[2] === "previa" && req.method === "GET") {
+          const f = path.resolve(String(u.searchParams.get("f") || ""));
+          const conhecido = encExtras.has(f.toLowerCase()) || (encScan.v?.grupos || []).some((g) => g.versoes.some((x) => path.resolve(x.caminho).toLowerCase() === f.toLowerCase()));
+          if (!conhecido) return send(res, 403, {});
+          const inf = await infoEnc(f); if (!inf) return send(res, 404, {});
+          const p = prevaEncDe(inf); return fs.existsSync(p) ? streamFile(req, res, p) : send(res, 404, { erro: "a prévia ainda está sendo preparada" });
+        }
+        if (seg[2] === "info" && req.method === "POST") {
+          const b = await readBody(req), p = path.resolve(String(b.caminho || "x:"));
+          if (!EXT_ENC.test(p) || !fs.existsSync(p)) return send(res, 400, { erro: "escolha um vídeo (mp4, mov, m4v ou webm)" });
+          const inf = await infoEnc(p); if (!inf) return send(res, 400, { erro: "não consegui ler esse vídeo" });
+          encExtras.add(p.toLowerCase()); enfileirarPrevia(inf);
+          return send(res, 200, { ...inf, titulo: tituloEnc(inf.nome) });
+        }
+        if (seg[2] === "pasta" && req.method === "POST") {
+          const b = await readBody(req), p = path.resolve(String(b.caminho || ""));
+          if (!String(b.caminho || "").trim() || !fs.existsSync(p) || !fs.statSync(p).isDirectory()) return send(res, 400, { erro: "pasta não encontrada" });
+          const d = lerEnc(), emp = String(b.empresa || "").trim().slice(0, 60), ja = d.pastas.find((x) => mesmo(x.caminho, p));
+          if (ja) { if (b.empresa !== undefined) ja.empresa = emp; } else d.pastas.push({ caminho: p, empresa: emp });
+          gravarEnc(d); encReset(); return send(res, 200, await listarEncerramentos(true));
+        }
+        if (seg[2] === "abrir" && req.method === "POST") { // mostra o arquivo no Explorador (só arquivo que o banco conhece)
+          const b = await readBody(req), f = path.resolve(String(b.caminho || "x:"));
+          const conhecido = encExtras.has(f.toLowerCase()) || (encScan.v?.grupos || []).some((g) => g.versoes.some((x) => path.resolve(x.caminho).toLowerCase() === f.toLowerCase()));
+          if (!conhecido || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
+          spawn("explorer.exe", ["/select,", f], { detached: true }).unref(); return send(res, 200, { ok: true });
+        }
+        if (seg[2] === "vincular" && req.method === "POST") { // arquivo avulso que sumiu: aponta para onde ele está agora
+          const b = await readBody(req), de = String(b.de || ""), para = path.resolve(String(b.para || "x:"));
+          if (!EXT_ENC.test(para) || !fs.existsSync(para)) return send(res, 400, { erro: "escolha um vídeo (mp4, mov, m4v ou webm)" });
+          const d = lerEnc(), a = d.avulsos.find((x) => mesmo(x.caminho, de)); if (!a) return send(res, 404, { erro: "arquivo não está na lista do banco" });
+          d.avulsos = d.avulsos.filter((x) => x !== a && !mesmo(x.caminho, para)); d.avulsos.push({ ...a, caminho: para }); gravarEnc(d); encReset();
+          return send(res, 200, await listarEncerramentos(true));
+        }
+        if (seg[2] === "pasta" && req.method === "DELETE") {
+          const d = lerEnc(), i = +u.searchParams.get("i"); if (!(i >= 0 && i < d.pastas.length)) return send(res, 400, { erro: "pasta não encontrada" });
+          d.pastas.splice(i, 1); gravarEnc(d); encReset(); return send(res, 200, await listarEncerramentos(true));
+        }
+        if (seg[2] === "avulso" && req.method === "POST") {
+          const b = await readBody(req), p = path.resolve(String(b.caminho || "x:"));
+          if (!EXT_ENC.test(p) || !fs.existsSync(p)) return send(res, 400, { erro: "vídeo não encontrado" });
+          const d = lerEnc(), reg = { caminho: p, empresa: String(b.empresa || "").trim().slice(0, 60) || "Sem empresa", nome: String(b.nome || "").trim().slice(0, 80) || tituloEnc(path.basename(p)) };
+          d.avulsos = d.avulsos.filter((a) => !mesmo(a.caminho, p)); d.avulsos.push(reg); gravarEnc(d); encReset();
+          return send(res, 200, await listarEncerramentos(true));
+        }
+        if (seg[2] === "avulso" && req.method === "DELETE") {
+          const d = lerEnc(), p = String(u.searchParams.get("caminho") || "");
+          d.avulsos = d.avulsos.filter((a) => !mesmo(a.caminho, p)); gravarEnc(d); encReset();
+          return send(res, 200, await listarEncerramentos(true));
+        }
+        return send(res, 404, { erro: "rota não encontrada" });
+      } catch (e) { return send(res, 500, { erro: e.message }); }
+    }
+    if (seg[0] === "api" && seg[1] === "navegar" && req.method === "GET") {
+      try { return send(res, 200, await navegar(u.searchParams.get("dir") || "", u.searchParams.get("tipo") || "pasta")); }
+      catch (e) { return send(res, e.code || 500, { erro: e.message }); }
+    }
+    // Abre o Explorer do Windows numa pasta (ou na pasta do usuário quando dir não existe).
+    // O editor copia o caminho de lá com "Shift + clique direito → Copiar como caminho" e cola na página.
+    if (seg[0] === "api" && seg[1] === "abrir-explorer" && req.method === "POST") {
+      const b = await readBody(req);
+      let dir = String(b.dir || "").trim().replace(/^~/, HOME);
+      if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) dir = process.env.USERPROFILE || process.env.HOME || "";
+      try { spawn("explorer.exe", dir ? [dir] : [], { detached: true, windowsHide: false }).unref(); return send(res, 200, { ok: true, dir }); }
+      catch (e) { return send(res, 500, { erro: e.message }); }
+    }
+    // Abre o Google Drive no navegador padrão, pra o editor arrastar o .zip exportado até lá à mão.
+    if (seg[0] === "api" && seg[1] === "abrir-nuvem" && req.method === "POST") {
+      try { openUrl("https://drive.google.com/drive/my-drive"); return send(res, 200, { ok: true }); }
+      catch (e) { return send(res, 500, { erro: e.message }); }
+    }
+    // Abre o picker nativo de pastas do Windows direto via FFI (koffi → shell32.dll).
+    // Sem powershell/wscript/mshta/rundll32: Node chama a API do Windows na worker thread.
+    if (seg[0] === "api" && seg[1] === "escolher-pasta" && req.method === "POST") {
+      const b = await readBody(req);
+      const titulo = String(b.titulo || "Escolher pasta do projeto"), pastaInicial = String(b.dir || "");
+      // Picker nativo roda em child_process (NÃO worker_thread): se o koffi der segfault no FFI,
+      // só o filho morre; o servidor continua. Resposta vem no stdout do filho como { path: ... }.
+      try {
+        const script = path.join(__dirname, "escolher-pasta.js");
+        const resultado = await new Promise((resolve) => {
+          const cp = spawn(process.execPath, [script, titulo, pastaInicial, b.multi ? "multi" : ""], { cwd: __dirname, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+          let out = "", err = "";
+          cp.stdout.on("data", (d) => (out += d));
+          cp.stderr.on("data", (d) => (err += d));
+          cp.on("close", (code, signal) => {
+            // Se o JSON já foi escrito no stdout, aceita mesmo que o filho tenha dado SIGSEGV no cleanup.
+            const txt = out.trim();
+            if (txt) { try { return resolve(JSON.parse(txt)); } catch {} }
+            if (signal) return resolve({ path: null, erro: "picker interrompido (" + signal + ")" });
+            if (code !== 0) return resolve({ path: null, erro: err.trim() || ("picker saiu com código " + code) });
+            resolve({ path: null, erro: "resposta inválida do picker: " + out.slice(0, 200) });
+          });
+          cp.on("error", (e) => resolve({ path: null, erro: e.message }));
+        });
+        if (resultado.erro) return send(res, 500, { erro: resultado.erro });
+        return send(res, 200, b.multi ? { paths: resultado.paths || (resultado.path ? [resultado.path] : []), path: resultado.path || null } : { path: resultado.path || null });
+      } catch (e) {
+        return send(res, 500, { erro: e.message });
+      }
+    }
+    // Abre o seletor nativo de ARQUIVOS do Windows (koffi → comdlg32.dll), mesmo esquema do escolher-pasta.
+    // Serve para apontar o roteiro (.docx, .pdf…) sem o editor ter que copiar o caminho na mão.
+    // Exportar a configuração pela janela "Salvar como" do Windows (11/11/2026): antes era um link de download do navegador,
+    // que salvava calado em Downloads (ou não aparecia nada). nuvem: começa na pasta do Google Drive para computador, se houver,
+    // e depois abre o Drive no navegador e o Explorer com o arquivo marcado.
+    if (seg[0] === "api" && seg[1] === "config" && seg[2] === "exportar-salvar" && req.method === "POST") {
+      const b = await readBody(req), escopo = b.escopo === "equipe" ? "equipe" : "perfil", ed = editorAtual(), dia = new Date().toISOString().slice(0, 10);
+      const nome = (escopo === "equipe" ? `editclau-equipe-${dia}.json` : `editclau-perfil-${slug(ed.nome) || os.hostname()}-${dia}.json`).replace(/[^\w.-]/g, "_");
+      const casa = os.homedir(), existe = (d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
+      const drive = ["G:/Meu Drive", "G:/My Drive", path.join(casa, "Google Drive"), path.join(casa, "Meu Drive"), path.join(casa, "My Drive")].find(existe);
+      const ini = (b.nuvem ? drive : null) || (existe(CONFIG.exportarDir || "") ? CONFIG.exportarDir : null) || path.join(casa, "Downloads");
+      const r = await seletorNativo([b.nuvem ? "Salvar a configuração (escolha a pasta do Google Drive para ir à nuvem)" : "Salvar a configuração do EditClau", ini, JSON.stringify([["Configuração do EditClau (*.json)", "*.json"]]), "salvar", nome]);
+      if (r.erro) return send(res, 500, { erro: r.erro });
+      if (!r.path) return send(res, 200, { cancelado: true });
+      await prepararLeves();
+      const destino = /\.json$/i.test(r.path) ? r.path : r.path + ".json";
+      fs.writeFileSync(destino, JSON.stringify(exportarConfig(escopo, !!b.pastas), null, 2), "utf8");
+      CONFIG.exportarDir = path.dirname(destino); salvarConfig();
+      if (b.nuvem) { try { spawn("explorer.exe", ["/select,", destino], { detached: true }).unref(); } catch {} try { openUrl("https://drive.google.com/drive/my-drive"); } catch {} } // nuvem: sempre abre o Drive no navegador
+      return send(res, 200, { path: destino, tamanho: fs.statSync(destino).size, drive: drive || null });
+    }
+    if (seg[0] === "api" && seg[1] === "escolher-arquivo" && req.method === "POST") {
+      const b = await readBody(req);
+      const titulo = String(b.titulo || "Escolher arquivo");
+      let pasta = String(b.dir || "");
+      // a pasta pedida pode não existir mais (arquivo movido): abre na mais próxima que ainda existe
+      for (let i = 0; pasta && i < 30 && !fs.existsSync(pasta); i++) { const up = path.dirname(pasta); if (up === pasta) { pasta = ""; break; } pasta = up; }
+      const filtro = Array.isArray(b.filtro) ? JSON.stringify(b.filtro.slice(0, 6).map((x) => [String(x?.[0] || "").slice(0, 80), String(x?.[1] || "*.*").slice(0, 300)])) : "";
+      try {
+        const resultado = await seletorNativo([titulo, pasta, filtro, b.multi ? "multi" : ""]);
+        if (resultado.erro) return send(res, 500, { erro: resultado.erro });
+        const p = resultado.path || null;
+        let info = null;
+        if (p) { try { const st = fs.statSync(p); info = { tamanho: st.size, mtime: st.mtimeMs }; } catch {} }
+        // multi: o seletor devolve a lista inteira em `paths` (antes a rota só repassava `path` e a tela recebia lista vazia)
+        const paths = Array.isArray(resultado.paths) ? resultado.paths.map(String) : undefined;
+        return send(res, 200, { path: p, ...(paths ? { paths } : {}), ...(info || {}) });
+      } catch (e) {
+        return send(res, 500, { erro: e.message });
+      }
+    }
+    // lixeira do EditClau: listar e restaurar
+    if (seg[0] === "api" && seg[1] === "lixeira") {
+      if (req.method === "GET") return send(res, 200, listarLixeira());
+      if (seg[2] === "restaurar" && req.method === "POST") {
+        const b = await readBody(req);
+        try { const origem = await restaurarDaLixeira(String(b.dir || "")); scanCache.t = 0; return send(res, 200, { ok: true, dir: origem }); }
+        catch (e) { return send(res, e.code === "EBUSY" || e.code === "EPERM" ? 500 : e.code || 500, { erro: e.code === "EBUSY" || e.code === "EPERM" ? "algum arquivo está aberto; feche e tente de novo" : e.message }); }
+      }
+    }
+
+    // pastas de projetos monitoradas (roots do config): listar com subpastas, adicionar, tirar
+    if (seg[0] === "api" && seg[1] === "pastas") {
+      if (req.method === "GET") {
+        const lista = scanProjects(false);
+        return send(res, 200, CONFIG.roots.map((r, i) => {
+          let subs = [];
+          try { subs = fs.readdirSync(rootPath(r), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".") && !(CONFIG.ignore || []).includes(e.name)).map((e) => e.name).sort((a, b) => a.localeCompare(b, "pt")); } catch {}
+          const p = rootPath(r).replace(/\\/g, "/").toLowerCase();
+          return { i, label: rootLabel(r), path: rootPath(r), existe: fs.existsSync(rootPath(r)), subs, projetos: lista.filter((x) => x.dir.replace(/\\/g, "/").toLowerCase().startsWith(p + "/")).length };
+        }));
+      }
+      if (req.method === "POST") {
+        const b = await readBody(req), p = String(b.path || "").trim().replace(/\\/g, "/").replace(/\/+$/, "");
+        let st; try { st = fs.statSync(p); } catch { return send(res, 400, { erro: "pasta não encontrada" }); }
+        if (!st.isDirectory()) return send(res, 400, { erro: "isso não é uma pasta" });
+        if (CONFIG.roots.some((r) => path.resolve(rootPath(r)).toLowerCase() === path.resolve(p).toLowerCase())) return send(res, 409, { erro: "essa pasta já está na lista" });
+        CONFIG.roots.push({ label: String(b.label || "").trim() || path.basename(p), path: p });
+        salvarConfig(); scanCache.t = 0;
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "DELETE" && seg[2] != null) {
+        if (CONFIG.roots.length <= 1) return send(res, 400, { erro: "precisa ficar pelo menos uma pasta" });
+        CONFIG.roots.splice(+seg[2], 1); salvarConfig(); scanCache.t = 0;
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // =================================================================== EditClau Design (API)
+    // Rotas isoladas das de vídeo. Projeto Design = pasta com BOARD.json; raízes em CONFIG.rootsDesign.
+    if (seg[0] === "api" && seg[1] === "design") {
+      // Lista todos os projetos de design.
+      if (seg[2] === "projects" && seg.length === 3 && req.method === "GET") {
+        return send(res, 200, scanDesign(u.searchParams.has("atualizar")).sort((a, b) => b.atualizado - a.atualizado));
+      }
+      // Board vazio: abre o canvas já, sem escolher pasta (fica em .rascunhos-design até o editor dizer onde guardar).
+      if (seg[2] === "rascunho" && req.method === "POST") {
+        const b = await readBody(req), d0 = new Date(), z = (n) => String(n).padStart(2, "0");
+        const dir = path.join(DESIGN_RASCUNHOS, `board-${d0.getFullYear()}${z(d0.getMonth() + 1)}${z(d0.getDate())}-${z(d0.getHours())}${z(d0.getMinutes())}${z(d0.getSeconds())}`);
+        criarProjetoDesign(dir, "Board sem título", b.formato || "1:1", true);
+        scanDesignCache.t = 0;
+        return send(res, 200, { id: idOf(dir), dir });
+      }
+      // Importar um projeto de design compactado (.zip): extrai numa pasta de design (a primeira, ou a que o editor escolher) e registra.
+      if (seg[2] === "importar-zip" && req.method === "POST") {
+        const b = await readBody(req), src = String(b.src || "");
+        if (!/\.zip$/i.test(src) || !fs.existsSync(src)) return send(res, 400, { erro: "escolha um arquivo .zip" });
+        let pai;
+        if (b.destino) {
+          pai = path.resolve(String(b.destino));
+          if (!fs.existsSync(pai) || !fs.statSync(pai).isDirectory()) return send(res, 400, { erro: "pasta de destino não encontrada" });
+        } else {
+          const root = (CONFIG.rootsDesign || [])[+b.root || 0];
+          if (!root) return send(res, 409, { erro: "nenhuma pasta do board cadastrada: escolha onde guardar", semPasta: true });
+          pai = rootPath(root);
+        }
+        const tmp = path.join(pai, ".importando-" + Date.now());
+        try {
+          await extrairZip(src, tmp);
+          const achados = [];
+          const procura = (d, prof) => { if (ehProjetoDesign(d)) { achados.push(d); return; } if (prof >= 3) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) procura(path.join(d, e.name), prof + 1); };
+          procura(tmp, 0);
+          if (!achados.length) { fs.rmSync(tmp, { recursive: true, force: true }); return send(res, 400, { erro: "não achei projeto do board (BOARD.json) nesse .zip" }); }
+          const criados = [];
+          for (const a of achados) {
+            const nome = limpaNome(a === tmp ? path.basename(src, ".zip") : path.basename(a)) || "design";
+            let destino = path.join(pai, nome); for (let i = 2; fs.existsSync(destino); i++) destino = path.join(pai, `${nome} (${i})`);
+            fs.renameSync(a, destino); criados.push(destino);
+          }
+          fs.rmSync(tmp, { recursive: true, force: true });
+          for (const d of criados) if (!dentroDasRaizesDesign(d)) CONFIG.avulsosDesign = [...(CONFIG.avulsosDesign || []), d];
+          salvarConfig(); scanDesignCache.t = 0;
+          return send(res, 200, { id: idOf(criados[0]), dir: criados[0], ids: criados.map(idOf) });
+        } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); return send(res, 500, { erro: "não consegui importar: " + e.message }); }
+      }
+      // Novo projeto Design: pasta nova dentro de uma raiz de design + BOARD.json vazio.
+      if (seg[2] === "novo" && req.method === "POST") {
+        const b = await readBody(req);
+        const roots = CONFIG.rootsDesign || [];
+        if (!roots.length) return send(res, 400, { erro: "nenhuma pasta do board cadastrada; cadastre em Pastas do board" });
+        const root = roots[+b.root || 0], grupo = limpaNome(b.grupo), nome = limpaNome(b.nome);
+        if (!nome) return send(res, 400, { erro: "dê um nome ao projeto" });
+        const dir = path.join(rootPath(root), ...(grupo ? [grupo] : []), nome);
+        if (!dentroDasRaizesDesign(dir)) return send(res, 403, { erro: "fora das pastas do board" });
+        if (fs.existsSync(dir) && fs.readdirSync(dir).length) return send(res, 409, { erro: `já existe "${nome}" nesse lugar` });
+        criarProjetoDesign(dir, nome, b.formato || "1:1");
+        scanDesignCache.t = 0;
+        return send(res, 200, { id: idOf(dir), dir });
+      }
+      // Começar projeto Design a partir de uma pasta existente (vinda do picker nativo).
+      // Igual ao fluxo "pasta" dos vídeos: inspeciona, transforma (cria BOARD.json) ou registra se já for um.
+      if (seg[2] === "importar" && req.method === "POST") {
+        const b = await readBody(req), src = String(b.src || "");
+        if (!src || !fs.existsSync(src) || !fs.statSync(src).isDirectory()) return send(res, 400, { erro: "pasta não encontrada" });
+        const temBoard = ehProjetoDesign(src);
+        if (b.inspecionar) {
+          return send(res, 200, { temBoard, nome: path.basename(src), jaMonitorada: dentroDasRaizesDesign(src), material: !temBoard ? await resumoMaterial(src) : null });
+        }
+        if (temBoard) {
+          if (!dentroDasRaizesDesign(src)) { CONFIG.avulsosDesign = [...(CONFIG.avulsosDesign || []), path.resolve(src)]; salvarConfig(); scanDesignCache.t = 0; }
+          return send(res, 200, { id: idOf(path.resolve(src)), dir: path.resolve(src) });
+        }
+        // transforma a pasta em projeto Design: cria BOARD.json no lugar
+        let dir = path.resolve(src);
+        if (!dentroDasRaizesDesign(dir)) { CONFIG.avulsosDesign = [...(CONFIG.avulsosDesign || []), dir]; salvarConfig(); }
+        criarProjetoDesign(dir, b.nome || path.basename(dir), b.formato || "1:1");
+        scanDesignCache.t = 0;
+        return send(res, 200, { id: idOf(dir), dir });
+      }
+      // Info individual + leitura e gravação do BOARD.json (trava otimista pelo campo "atualizado")
+      if (seg[2] === "projects" && seg[3]) {
+        const dir = pathOf(seg[3]), acao = seg[4];
+        if (!ehProjetoDesign(dir)) return send(res, 404, { erro: "projeto do board não encontrado" });
+        if (!acao) return send(res, 200, projectInfoDesign(dir));
+        if (acao === "exportar-zip") return rotaExportarZip(req, res, u, dir, seg[5], "design");
+        if (acao === "salvar" && req.method === "POST") { // tira o board do rascunho e guarda (com as referências) na pasta que o editor escolheu
+          if (!ehRascunho(dir)) return send(res, 400, { erro: "este board já está guardado numa pasta" });
+          const b = await readBody(req), nome = limpaNome(b.nome);
+          if (!nome) return send(res, 400, { erro: "dê um nome ao board" });
+          let pai;
+          if (b.destino) {
+            pai = path.resolve(String(b.destino));
+            if (!fs.existsSync(pai) || !fs.statSync(pai).isDirectory()) return send(res, 400, { erro: "pasta de destino não encontrada" });
+          } else {
+            const root = (CONFIG.rootsDesign || [])[+b.root || 0];
+            if (!root) return send(res, 400, { erro: "nenhuma pasta do board cadastrada: escolha uma pasta do computador" });
+            const grupo = limpaNome(b.grupo);
+            pai = path.join(rootPath(root), ...(grupo ? [grupo] : []));
+          }
+          const novo = path.join(pai, nome);
+          if (fs.existsSync(novo) && fs.readdirSync(novo).length) return send(res, 409, { erro: `já existe "${nome}" nesse lugar` });
+          try {
+            fs.mkdirSync(pai, { recursive: true });
+            if (fs.existsSync(novo)) fs.rmdirSync(novo);
+            try { fs.renameSync(dir, novo); } catch { fs.cpSync(dir, novo, { recursive: true }); fs.rmSync(dir, { recursive: true, force: true }); } // outro disco: copia e apaga
+            const bf = path.join(novo, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+            board.nome = nome; board.atualizado = new Date().toISOString();
+            let txt = JSON.stringify(board, null, 2);
+            const jsonEsc = (s) => JSON.stringify(s).slice(1, -1); // caminhos antigos que estejam dentro do board passam a apontar para a pasta nova
+            for (const [de, para] of [[dir, novo], [dir.replace(/\\/g, "/"), novo.replace(/\\/g, "/")]]) txt = txt.split(jsonEsc(de)).join(jsonEsc(para));
+            fs.writeFileSync(bf, txt, "utf8");
+            if (!dentroDasRaizesDesign(novo)) { CONFIG.avulsosDesign = [...(CONFIG.avulsosDesign || []), path.resolve(novo)]; salvarConfig(); }
+            scanDesignCache.t = 0;
+            const troca = await trocarCopiasPorOriginais(novo).catch(() => ({ trocados: 0 }));
+            return send(res, 200, { id: idOf(novo), dir: novo, trocados: troca.trocados || 0 });
+          } catch (e) { return send(res, 500, { erro: "não consegui mover o board: " + e.message }); }
+        }
+        if (acao === "descartar" && req.method === "POST") { // rascunho que o editor não quer guardar: vai para a lixeira do EditClau (dá para recuperar)
+          if (!ehRascunho(dir)) return send(res, 400, { erro: "só dá para descartar um rascunho" });
+          if (!(await paraLixeira(dir))) return send(res, 500, { erro: "não consegui mover para a lixeira" });
+          scanDesignCache.t = 0;
+          return send(res, 200, { ok: true });
+        }
+        if (acao === "board" && req.method === "GET") {
+          try {
+            const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+            if (conferirArquivosRef(dir, board)) fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8"); // mantém o atualizado: não conflita com o que está aberto
+            return send(res, 200, board);
+          }
+          catch (e) { return send(res, 500, { erro: e.message }); }
+        }
+        if (acao === "board" && req.method === "PUT") {
+          const body = await readBody(req), bf = path.join(dir, BOARD_FILE);
+          const atual = readJson(bf, null);
+          if (atual && atual.atualizado && body.atualizado && atual.atualizado !== body.atualizado)
+            return send(res, 409, { erro: "o board mudou desde que você abriu; recarregue antes de salvar", atual });
+          body.atualizado = new Date().toISOString();
+          fs.writeFileSync(bf, JSON.stringify(body, null, 2), "utf8"); scanDesignCache.t = 0;
+          return send(res, 200, { ok: true, atualizado: body.atualizado });
+        }
+        if (acao === "media" && req.method === "GET") {
+          const q = u.searchParams.get("f") || seg.slice(5).join("/");
+          const f = mediaPath(dir, q) || midiaVinculada(dir, q);
+          return f ? streamFile(req, res, f) : send(res, 403, {});
+        }
+        // Vídeo de referência (nó "Vídeo", tipo refvideo): o arquivo vem cru no corpo (sem base64, para caber vídeo grande),
+        // vai para referencias/<noId>/<nome> e troca o vídeo do nó. O que o navegador não toca (.mov ProRes, .mkv…) ganha
+        // uma cópia leve .mp4 só para a tela (arquivo.previa); o pedido ao Claude usa sempre o original.
+        // Antes de enviar: o arquivo solto já existe na pasta do projeto? (nome, tamanho, começo e fim iguais) Então o nó
+        // aponta para ele, sem copiar. { achado: false } = o navegador envia a cópia como antes.
+        if (acao === "refs-achar" && req.method === "POST") {
+          const b = await readBody(req), noId = String(b.noId || "").replace(/[^a-z0-9_-]/gi, ""), nome = path.basename(String(b.nome || "")), tam = +b.tamanho;
+          if (!noId || !nome || !(tam > 0)) return send(res, 400, { erro: "arquivo não informado" });
+          const c1 = Buffer.from(String(b.cabeca || ""), "base64"), c2 = Buffer.from(String(b.cauda || ""), "base64");
+          const achado = acharArquivoIgual(dir, [nome], tam, (f) => { const [x, y] = assinaturaRef(f, tam); return x.equals(c1) && y.equals(c2); });
+          if (!achado) return send(res, 200, { achado: false });
+          const arquivo = await arquivoRefDeCaminho(dir, noId, achado, { w: +b.w || 0, h: +b.h || 0, mime: b.mime ? String(b.mime).slice(0, 60) : undefined });
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          const no = (board.nos || []).find((q) => q.id === noId);
+          if (no) { no.arquivo = arquivo; delete no.arquivos; board.atualizado = new Date().toISOString(); fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8"); }
+          return send(res, 200, { achado: true, arquivo, atualizado: board.atualizado });
+        }
+        // Vincular de novo um arquivo que falta (como no Premiere): o editor aponta o arquivo; os outros que faltam e
+        // estão na mesma pasta nova (mesmo nome) são vinculados juntos.
+        if (acao === "vincular" && req.method === "POST") {
+          const b = await readBody(req), noId = String(b.noId || "").replace(/[^a-z0-9_-]/gi, ""), novo = path.resolve(String(b.caminho || ""));
+          let st; try { st = fs.statSync(novo); } catch {}
+          if (!st?.isFile()) return send(res, 400, { erro: "arquivo não encontrado" });
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          conferirArquivosRef(dir, board);
+          const no = (board.nos || []).find((q) => q.id === noId);
+          const par = no && arquivosDoNo(no).find(([o, k]) => o[k].rel === b.rel);
+          if (!par) return send(res, 404, { erro: "referência não encontrada no board" });
+          const [o, k] = par, velho = o[k];
+          const ehVid = (a) => !!a.video || EXT_VID_REF.test(a.rel || "");
+          if (ehVid(velho) !== EXT_VID_REF.test(novo)) return send(res, 400, { erro: ehVid(velho) ? "esperava um vídeo" : "esperava uma imagem" });
+          o[k] = await arquivoRefDeCaminho(dir, no.id, novo, velho);
+          let outros = 0;
+          const pastaNova = path.dirname(novo);
+          for (const n of board.nos || []) for (const [oo, kk] of arquivosDoNo(n)) {
+            const a = oo[kk]; if (!a?.falta || a === velho) continue;
+            const cand = path.join(pastaNova, a.nome || path.basename(a.caminho || a.rel));
+            try { if (!fs.statSync(cand).isFile() || (a.tamanho && fs.statSync(cand).size !== a.tamanho)) continue; } catch { continue; }
+            oo[kk] = await arquivoRefDeCaminho(dir, n.id, cand, a); outros++;
+          }
+          board.atualizado = new Date().toISOString(); fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+          return send(res, 200, { ok: true, outros, board });
+        }
+        // boards que já existem: troca as cópias em referencias/ pelos originais iguais da pasta do projeto
+        if (acao === "trocar-copias" && req.method === "POST") {
+          try { return send(res, 200, await trocarCopiasPorOriginais(dir)); }
+          catch (e) { return send(res, 500, { erro: e.message }); }
+        }
+        if (acao === "refs-video" && req.method === "POST") {
+          const noId = String(u.searchParams.get("no") || "").replace(/[^a-z0-9_-]/gi, "");
+          const nome = String(u.searchParams.get("nome") || "video.mp4").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 180);
+          const ext = path.extname(nome).toLowerCase();
+          if (!noId) return send(res, 400, { erro: "nó não informado" });
+          if (!EXT_VIDEO.has(ext)) return send(res, 400, { erro: "envie um vídeo (mp4, mov, webm, m4v, mkv…)" });
+          const refdir = path.join(dir, "referencias", noId);
+          fs.mkdirSync(refdir, { recursive: true });
+          let destino = path.join(refdir, nome), base = path.parse(nome).name, n = 2;
+          while (fs.existsSync(destino)) { destino = path.join(refdir, `${base} (${n})${ext}`); n++; }
+          const tmp = destino + ".parcial", LIMITE = 1024 * 1024 * 1024; // 1 GB
+          const ok = await new Promise((r) => {
+            let total = 0, falhou = false;
+            const ws = fs.createWriteStream(tmp);
+            req.on("data", (d) => { total += d.length; if (total > LIMITE && !falhou) { falhou = true; req.unpipe(ws); ws.destroy(); r(false); } });
+            ws.on("finish", () => r(!falhou && total > 0)); ws.on("error", () => r(false));
+            req.pipe(ws);
+          });
+          if (!ok) { try { fs.unlinkSync(tmp); } catch {} return send(res, 400, { erro: "o vídeo não chegou inteiro (limite de 1 GB)" }); }
+          fs.renameSync(tmp, destino);
+          const rel = path.relative(dir, destino).replace(/\\/g, "/");
+          const pr = await ffprobe(destino);
+          const arquivo = { rel, nome: path.basename(destino), tamanho: fs.statSync(destino).size, video: true, w: pr.width || 0, h: pr.height || 0, duracao: pr.duration ? Math.round(pr.duration * 100) / 100 : 0 };
+          if (!NAVEGADOR_TOCA.includes(ext)) {
+            const leve = path.join(refdir, ".previa-" + path.parse(destino).name + ".mp4");
+            const feito = await new Promise((r) => execFile("ffmpeg", ["-v", "error", "-y", "-i", destino, "-vf", "scale='min(720,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", leve], { windowsHide: true, maxBuffer: 1 << 24 }, (e) => r(!e)));
+            if (feito) arquivo.previa = path.relative(dir, leve).replace(/\\/g, "/");
+          }
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          const no = (board.nos || []).find((q) => q.id === noId);
+          if (no) { no.arquivo = arquivo; board.atualizado = new Date().toISOString(); fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8"); }
+          return send(res, 200, { arquivo, atualizado: board.atualizado });
+        }
+        // Upload de referências: recebe arquivos em base64 (data URL), salva em referencias/<noId>/<nome>
+        // e acrescenta ao nó referência do BOARD.json. Max 25 MB por chamada (limite prático do JSON body).
+        if (acao === "refs" && req.method === "POST") {
+          const b = await readBody(req);
+          const noId = String(b.noId || "ref1").replace(/[^a-z0-9_-]/gi, "");
+          if (!Array.isArray(b.arquivos) || !b.arquivos.length) return send(res, 400, { erro: "nenhum arquivo enviado" });
+          const refdir = path.join(dir, "referencias", noId);
+          fs.mkdirSync(refdir, { recursive: true });
+          const salvos = [];
+          for (const f of b.arquivos) {
+            if (!f.nome || !f.dataUrl) continue;
+            const nome = String(f.nome).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 180);
+            const m = String(f.dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+            if (!m) continue;
+            const dados = Buffer.from(m[2], "base64");
+            if (dados.length > 25 * 1024 * 1024) continue;
+            // Se já existe, acrescenta sufixo numérico (para não sobrescrever)
+            let destino = path.join(refdir, nome), base = path.parse(nome).name, ext = path.parse(nome).ext, n = 2;
+            while (fs.existsSync(destino)) { destino = path.join(refdir, `${base} (${n})${ext}`); n++; }
+            fs.writeFileSync(destino, dados);
+            salvos.push({ rel: path.relative(dir, destino).replace(/\\/g, "/"), nome: path.basename(destino), mime: m[1], tamanho: dados.length });
+          }
+          // atualiza o BOARD.json: "unico" troca a imagem do nó (1 por nó); senão acrescenta à lista
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          const no = (board.nos || []).find((n) => n.id === noId);
+          if (no) {
+            if (b.unico) { no.arquivo = salvos[0] || null; delete no.arquivos; }
+            else no.arquivos = [...(no.arquivos || []), ...salvos];
+            board.atualizado = new Date().toISOString(); fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+          }
+          return send(res, 200, { salvos, no });
+        }
+        // Remove uma referência do nó e do disco.
+        if (acao === "refs" && req.method === "DELETE") {
+          const noId = String(u.searchParams.get("no") || "ref1").replace(/[^a-z0-9_-]/gi, "");
+          const rel = String(u.searchParams.get("f") || "");
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          const no = (board.nos || []).find((n) => n.id === noId);
+          const vinc = no && arquivosDoNo(no).some(([o, k]) => o[k].rel === rel && o[k].vinculo);
+          if (!vinc) { // cópia do EditClau: sai do disco; vinculado: o original do editor fica onde está
+            const alvo = safeJoin(dir, rel); if (!alvo) return send(res, 403, {});
+            try { fs.unlinkSync(alvo); } catch {}
+          }
+          if (no) {
+            if (no.arquivo?.rel === rel && no.arquivo.previa) { const lv = safeJoin(dir, no.arquivo.previa); if (lv) try { fs.unlinkSync(lv); } catch {} }
+            if (no.arquivo?.rel === rel) no.arquivo = null;
+            if (no.arquivos) no.arquivos = no.arquivos.filter((a) => a.rel !== rel);
+            board.atualizado = new Date().toISOString(); fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+          }
+          return send(res, 200, { ok: true });
+        }
+        // Mudar etapa à mão (13/11/2026 → 17/11): só muda o que o card mostra (de quem é a vez); fica num arquivo ao lado, sem mexer no BOARD.json aberto no canvas
+        if (acao === "etapa" && req.method === "POST") {
+          const b = await readBody(req), f = path.join(dir, ".etapa-board.json");
+          if (!b.etapa || b.etapa === "auto") { try { fs.unlinkSync(f); } catch {} }
+          else if (["monte", "gerar", "gerando", "escolher", "conferir", "pronto", "pausado"].includes(b.etapa)) fs.writeFileSync(f, JSON.stringify({ etapa: b.etapa, em: new Date().toISOString() }), "utf8");
+          else return send(res, 400, { erro: "etapa inválida" });
+          scanDesignCache.t = 0; return send(res, 200, { ok: true, vez: vezMod().vezBoard(dir, 0) });
+        }
+        if (acao === "folder" && req.method === "POST") { spawn("explorer.exe", [dir], { detached: true }).unref(); return send(res, 200, { ok: true }); }
+        if (acao === "ocultar" && req.method === "POST") { // some da lista; nada muda no disco
+          CONFIG.ocultosDesign = [...(CONFIG.ocultosDesign || []).filter((o) => !mesmo(o, dir)), dir]; salvarConfig(); scanDesignCache.t = 0;
+          return send(res, 200, { ok: true });
+        }
+        // Salva as imagens com o rabisco queimado (vêm do cliente em base64) em referencias/marcacoes/
+        if (acao === "marcacoes" && req.method === "POST") {
+          const b = await readBody(req), out = [];
+          const mdir = path.join(dir, "referencias", "marcacoes");
+          fs.mkdirSync(mdir, { recursive: true });
+          for (const m of b.imagens || []) {
+            const mm = String(m.dataUrl || "").match(/^data:image\/(png|jpeg);base64,(.+)$/);
+            if (!mm || !m.nome) continue;
+            const nome = String(m.nome).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 160);
+            const alvo = path.join(mdir, nome);
+            fs.writeFileSync(alvo, Buffer.from(mm[2], "base64"));
+            out.push(path.relative(dir, alvo).replace(/\\/g, "/"));
+          }
+          return send(res, 200, { salvos: out });
+        }
+        // Monta o pedido de geração de um nó de saída e abre o Claude na pasta com o texto pronto.
+        // Imagens por IA (nós Personagem e Imagem IA): grava o pedidoIA no BOARD.json e abre o Claude (conector do Magnific). Ver regras/ia.md.
+        if (acao === "gerar-ia" && req.method === "POST") {
+          const b = await readBody(req);
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          const alvo = (board.nos || []).find((n) => n.id === b.no);
+          if (!alvo || !["ia", "personagem"].includes(alvo.tipo)) return send(res, 400, { erro: "nó de IA não encontrado" });
+          if (board.pedidoIA?.status === "aguardando" && board.pedidoIA.no !== alvo.id) return send(res, 409, { erro: `já há um pedido de IA em andamento no nó "${board.pedidoIA.titulo}"` });
+          const feito = montarPedidoIA(board, alvo, dir);
+          if (feito.erro) return send(res, 400, { erro: feito.erro });
+          board.pedidoIA = feito.pedidoIA;
+          board.atualizado = new Date().toISOString();
+          fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+          const msg = `/banco-visual EditClau Design IA: gerar ${feito.pedidoIA.quantidade} ${feito.pedidoIA.quantidade > 1 ? "imagens" : "imagem"} de "${alvo.titulo}"\n${dir}\\${BOARD_FILE}`;
+          const ag = abrirAgente(dir, msg, { motor: b.motor, tarefa: "imagem" });
+          if (!ag.ok) return falhaAgente(res, ag, dir, msg);
+          scanDesignCache.t = 0;
+          return send(res, 200, { pedidoIA: board.pedidoIA, atualizado: board.atualizado });
+        }
+        // Vídeo por IA (nó Vídeo IA): grava o pedidoVideo no BOARD.json e abre o Claude (conector do Magnific/Seedance). Ver regras/ia-video.md.
+        if (acao === "gerar-video" && req.method === "POST") {
+          const b = await readBody(req);
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          const alvo = (board.nos || []).find((n) => n.id === b.no);
+          if (!alvo || alvo.tipo !== "video") return send(res, 400, { erro: "nó de vídeo não encontrado" });
+          if (board.pedidoVideo?.status === "aguardando" && board.pedidoVideo.no !== alvo.id) return send(res, 409, { erro: `já há um pedido de vídeo em andamento no nó "${board.pedidoVideo.titulo}"` });
+          const feito = montarPedidoVideo(board, alvo, dir);
+          if (feito.erro) return send(res, 400, { erro: feito.erro });
+          board.pedidoVideo = feito.pedidoVideo;
+          board.atualizado = new Date().toISOString();
+          fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+          const msg = `/banco-visual EditClau Design IA: gerar vídeo de "${alvo.titulo}"\n${dir}\\${BOARD_FILE}`;
+          const ag = abrirAgente(dir, msg, { motor: b.motor, tarefa: "imagem" });
+          if (!ag.ok) return falhaAgente(res, ag, dir, msg);
+          scanDesignCache.t = 0;
+          return send(res, 200, { pedidoVideo: board.pedidoVideo, atualizado: board.atualizado });
+        }
+        if (acao === "gerar" && req.method === "POST") {
+          const b = await readBody(req);
+          const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
+          const alvo = (board.nos || []).find((n) => n.id === b.no);
+          if (!alvo || !["saida", "saidaUnica"].includes(alvo.tipo)) return send(res, 400, { erro: "nó de saída não encontrado" });
+
+          // Caminha o grafo para trás a partir do nó (e de cada slot dele), juntando referências e textos.
+          const chaveNo = (a) => String(a).split("#")[0];
+          const vistos = new Set(), refs = [], textos = [];
+          const visitar = (alvoId, prof) => {
+            if (prof > 8) return;
+            for (const l of board.ligacoes || []) {
+              const destino = String(l.para);
+              const casa = destino === alvoId || (alvoId.indexOf("#") < 0 && chaveNo(destino) === alvoId);
+              if (!casa) continue;
+              const origem = String(l.de), oid = chaveNo(origem);
+              if (vistos.has(origem)) continue;
+              vistos.add(origem);
+              const no = (board.nos || []).find((n) => n.id === oid);
+              if (!no) continue;
+              if (no.tipo === "referencia" && no.arquivo) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.arquivo.rel, rabiscada: no.marcacao || null });
+              else if (no.tipo === "texto") textos.push({ no: no.id, titulo: no.titulo, html: no.html || "" });
+              else if (no.tipo === "saidaUnica" && no.arquivo) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.arquivo, gerada: true, rabiscada: (no.rabisco?.length && no.marcacao) || null });
+              else if (no.tipo === "saida") {
+                const sid = origem.split("#")[1];
+                for (const s of no.slots || []) if ((!sid || s.id === sid) && s.arquivo) refs.push({ no: `${no.id}#${s.id}`, titulo: `${no.titulo} · slot ${s.id}`, arquivo: s.arquivo, gerada: true, rabiscada: (s.rabisco?.length && s.marcacao) || null });
+              }
+              visitar(origem, prof + 1);
+            }
+          };
+          visitar(alvo.id, 0);
+          for (const s of alvo.slots || []) visitar(`${alvo.id}#${s.id}`, 0);
+          if (!refs.length && !textos.length) return send(res, 400, { erro: "ligue pelo menos um nó de texto ou de imagem na entrada" });
+
+          const quantos = alvo.tipo === "saidaUnica" ? 1 : (alvo.slots || []).length;
+          // O que o editor rabiscou nas imagens atuais deste próprio nó: é o ajuste pedido em cada slot.
+          const ajustes = alvo.tipo === "saidaUnica"
+            ? (alvo.arquivo && alvo.rabisco?.length && alvo.marcacao ? [{ slot: 1, atual: alvo.arquivo, rabiscada: alvo.marcacao }] : [])
+            : (alvo.slots || []).map((s, i) => (s.arquivo && s.rabisco?.length && s.marcacao ? { slot: i + 1, atual: s.arquivo, rabiscada: s.marcacao } : null)).filter(Boolean);
+          const saidaEm = `renders/editclau/${alvo.id}/`;
+          const slidesEm = `slides/${alvo.id}/`;
+          fs.mkdirSync(path.join(dir, "renders", "editclau", alvo.id), { recursive: true });
+          fs.mkdirSync(path.join(dir, "slides", alvo.id), { recursive: true });
+          // proporção, qualidade e formato vêm do próprio nó (cfg); sem cfg, caem no padrão do projeto
+          const PROP = { "1:1": [1, 1], "4:5": [4, 5], "9:16": [9, 16], "16:9": [16, 9], "3:4": [3, 4], "2:3": [2, 3], "3:2": [3, 2] };
+          const QUAL = { "1k": 1080, "2k": 2048, "4k": 4096 };
+          const cfg = { proporcao: alvo.cfg?.proporcao || board.formato || "1:1", formato: alvo.cfg?.formato || "png", qualidade: alvo.cfg?.qualidade || "1k" };
+          const [pa, pb] = PROP[cfg.proporcao] || [1, 1], base = QUAL[cfg.qualidade] || 1080;
+          const w = pa >= pb ? base : Math.round(base * pa / pb);
+          const h = pa >= pb ? Math.round(base * pb / pa) : base;
+          board.pedido = {
+            no: alvo.id, titulo: alvo.titulo, em: new Date().toISOString(), status: "aguardando",
+            proporcao: cfg.proporcao, qualidade: cfg.qualidade, extensao: cfg.formato,
+            largura: w, altura: h, quantidade: quantos,
+            saidaEm, slidesEm,
+            marca: marcaParaPedido(board),
+            referencias: refs, textos, ajustes,
+            instrucoes: DESIGN_INSTRUCOES,
+          };
+          board.atualizado = new Date().toISOString();
+          fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+
+          const prompt = `/banco-visual EditClau Design: gerar "${alvo.titulo}" (${quantos} ${quantos > 1 ? "imagens" : "imagem"}, ${board.formato})\n${dir}\\${BOARD_FILE}`;
+          const ag = abrirAgente(dir, prompt, { motor: b.motor, tarefa: "imagem" });
+          if (!ag.ok) return falhaAgente(res, ag, dir, prompt);
+          scanDesignCache.t = 0;
+          return send(res, 200, { ok: true, pedido: board.pedido, prompt });
+        }
+        // Estado da geração: lista os PNGs já prontos na pasta do nó (para o polling preencher os slots)
+        if (acao === "saida" && req.method === "GET") {
+          const noId = String(u.searchParams.get("no") || "").replace(/[^a-z0-9_#-]/gi, "");
+          const sdir = path.join(dir, "renders", "editclau", noId);
+          let arquivos = [];
+          try {
+            arquivos = fs.readdirSync(sdir).filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
+              .sort((a, b) => a.localeCompare(b, "pt", { numeric: true }))
+              .map((f) => ({ rel: `renders/editclau/${noId}/${f}`, mtime: fs.statSync(path.join(sdir, f)).mtimeMs }));
+          } catch {}
+          const board = readJson(path.join(dir, BOARD_FILE), {});
+          // Abandonado = o editor cancelou a sessão que o pedido abriu: só contam sessões desta pasta gravadas depois do
+          // pedido. Nenhuma ainda → dá 60 s para ele enviar a mensagem; alguma, mas parada há mais de 2 min (ou
+          // arquivada) → foi encerrada.
+          let abandonado = false;
+          const ped = board.pedido;
+          const emMs = Date.parse(ped?.em) || 0;
+          const novos = arquivos.filter((a) => a.mtime >= emMs - 2000).length; // gerados depois do pedido (os antigos não contam)
+          if (ped?.status === "aguardando" && !novos) {
+            const em = emMs, agora = Date.now();
+            try {
+              const ses = sessionsFor(dir, true).filter((s) => s.score >= 1000 && s.updated >= em - 3000 && !s.archived);
+              abandonado = ses.length ? agora - Math.max(...ses.map((s) => s.updated)) > 120000 : agora - em > 60000;
+            } catch {}
+          }
+          return send(res, 200, { arquivos, pedido: board.pedido || null, abandonado, novos });
+        }
+        if (acao === "lixeira" && req.method === "POST") {
+          if (!dentroDasRaizesDesign(dir) || (CONFIG.rootsDesign || []).some((r) => mesmo(rootPath(r), dir))) return send(res, 403, { erro: "só pastas de projeto dentro das pastas do board" });
+          if (!(await paraLixeira(dir))) return send(res, 500, { erro: "não consegui mover para a lixeira" });
+          CONFIG.avulsosDesign = (CONFIG.avulsosDesign || []).filter((a) => !mesmo(a, dir)); salvarConfig(); scanDesignCache.t = 0;
+          return send(res, 200, { ok: true });
+        }
+      }
+      // Pastas de design (raízes): listar, adicionar, remover.
+      if (seg[2] === "pastas") {
+        if (req.method === "GET") {
+          const lista = scanDesign(false);
+          return send(res, 200, (CONFIG.rootsDesign || []).map((r, i) => {
+            let subs = []; try { subs = fs.readdirSync(rootPath(r), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".") && !(CONFIG.ignore || []).includes(e.name)).map((e) => e.name).sort((a, b) => a.localeCompare(b, "pt")); } catch {}
+            const p = rootPath(r).replace(/\\/g, "/").toLowerCase();
+            return { i, label: rootLabel(r), path: rootPath(r), existe: fs.existsSync(rootPath(r)), subs, projetos: lista.filter((x) => x.dir.replace(/\\/g, "/").toLowerCase().startsWith(p + "/")).length };
+          }));
+        }
+        if (req.method === "POST") {
+          const b = await readBody(req), p = String(b.path || "").trim().replace(/\\/g, "/").replace(/\/+$/, "");
+          let st; try { st = fs.statSync(p); } catch { return send(res, 400, { erro: "pasta não encontrada" }); }
+          if (!st.isDirectory()) return send(res, 400, { erro: "isso não é uma pasta" });
+          if ((CONFIG.rootsDesign || []).some((r) => path.resolve(rootPath(r)).toLowerCase() === path.resolve(p).toLowerCase())) return send(res, 409, { erro: "essa pasta já está na lista" });
+          CONFIG.rootsDesign = [...(CONFIG.rootsDesign || []), { label: String(b.label || "").trim() || path.basename(p), path: p }];
+          salvarConfig(); scanDesignCache.t = 0;
+          return send(res, 200, { ok: true });
+        }
+        if (req.method === "DELETE" && seg[3] != null) {
+          CONFIG.rootsDesign = (CONFIG.rootsDesign || []).filter((_, i) => i !== +seg[3]);
+          salvarConfig(); scanDesignCache.t = 0;
+          return send(res, 200, { ok: true });
+        }
+      }
+    }
+
+    if (seg[0] === "api" && seg[1] === "montagem") {
+      if (seg[2] === "raizes") return send(res, 200, CONFIG.roots.map((r, i) => ({ i, label: rootLabel(r), path: rootPath(r) })));
+      if (seg[2] === "receitas") {
+        const list = readJson(RECEITAS_FILE, []);
+        if (req.method === "GET") return send(res, 200, list);
+        if (req.method === "POST") {
+          const b = await readBody(req);
+          if (!String(b.nome || "").trim()) return send(res, 400, { erro: "dê um nome para a receita" });
+          const item = { id: "r" + Date.now().toString(36), nome: String(b.nome).trim(), descricao: String(b.descricao || ""), etapas: b.etapas || {}, criada: new Date().toISOString() };
+          list.push(item); fs.writeFileSync(RECEITAS_FILE, JSON.stringify(list, null, 2), "utf8");
+          return send(res, 200, item);
+        }
+        if (req.method === "DELETE" && seg[3]) { fs.writeFileSync(RECEITAS_FILE, JSON.stringify(list.filter((r) => r.id !== seg[3]), null, 2), "utf8"); return send(res, 200, { ok: true }); }
+      }
+      // roteiro criado com o Claude (pedido "EditClau Roteiro"): o Claude grava Roteiro/Roteiro.md na pasta do projeto e a tela do
+      // Briefing confere aqui (sem o Claude mexer no MONTAGEM.json, que a tela regrava inteiro). Devolve só se o arquivo existe e seu tamanho.
+      if (seg[2] === "roteiro" && req.method === "GET") {
+        const rdir = u.searchParams.get("dir") || "";
+        if (!dentroDasRaizes(rdir) || !fs.existsSync(rdir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
+        const arq = path.join(rdir, "Roteiro", "Roteiro.md");
+        try { const st = fs.statSync(arq); return send(res, 200, { existe: st.isFile() && st.size > 0, arquivo: arq, mtime: Math.round(st.mtimeMs), tamanho: st.size }); }
+        catch { return send(res, 200, { existe: false, arquivo: arq, mtime: 0, tamanho: 0 }); }
+      }
+      // material bruto da pasta (vídeos e imagens) para as miniaturas do Briefing; os arquivos saem por /api/projects/:id/media
+      if (seg[2] === "material" && req.method === "GET") {
+        const mdir = u.searchParams.get("dir") || "";
+        if (!dentroDasRaizes(mdir) || !fs.existsSync(mdir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
+        const itens = []; let total = 0;
+        const walk = (d, depth) => {
+          if (depth > 4) return;
+          let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+          for (const e of ents.sort((a, b) => a.name.localeCompare(b.name, "pt", { numeric: true }))) {
+            if (e.name.startsWith(".") || /^(node_modules|renders|storyboard|revisao-midia|backups)$/i.test(e.name)) continue;
+            const full = path.join(d, e.name), rel = path.relative(mdir, full).replace(/\\/g, "/");
+            if (e.isDirectory()) { if (/^assets\/previa$/i.test(rel)) continue; walk(full, depth + 1); continue; }
+            const ext = path.extname(e.name).toLowerCase(), tipo = EXT_VIDEO.has(ext) ? "video" : EXT_IMAGEM.has(ext) ? "imagem" : null;
+            if (!tipo) continue;
+            total++;
+            if (itens.length < 48) itens.push({ rel, nome: e.name, tipo, pasta: path.dirname(rel) === "." ? "" : path.dirname(rel), web: tipo === "video" || /\.(jpe?g|png|webp|gif|svg)$/i.test(ext) });
+          }
+        };
+        walk(mdir, 0);
+        return send(res, 200, { itens, total });
+      }
+      // toca uma trilha de fora do projeto, só se ela estiver listada no MONTAGEM.json deste projeto (etapa Áudio)
+      if (seg[2] === "trilha" && req.method === "GET") {
+        const tdir = u.searchParams.get("dir") || "", tf = u.searchParams.get("f") || "";
+        if (!dentroDasRaizes(tdir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
+        const mj = readJson(path.join(tdir, MONTAGEM_FILE), null), norm = (x) => path.resolve(String(x)).toLowerCase();
+        const ok = (mj?.etapas?.audio?.itens || []).some((i) => i.externa && i.f && norm(i.f) === norm(tf));
+        if (!ok || !/\.(mp3|wav|m4a|aac|ogg|flac|aif|aiff)$/i.test(tf) || !fs.existsSync(tf)) return send(res, 404, { erro: "trilha não encontrada" });
+        return streamFile(req, res, tf);
+      }
+      // etapa "Cortar silêncios": mede o bruto, gera o clipe limpo em assets/cortes/ e registra o mapa no MONTAGEM.json
+      if (seg[2] === "silencios") {
+        const b = req.method === "POST" ? await readBody(req) : {};
+        const sdir = b.dir || u.searchParams.get("dir") || "";
+        if (!dentroDasRaizes(sdir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
+        // só arquivos dentro da pasta do projeto, ou vídeos brutos de fora dele que o editor adicionou (guardados em brutosExtras no MONTAGEM.json)
+        const extrasDe = () => (readJson(mf, {}).brutosExtras || []).map(String);
+        const arq = (r) => { r = String(r || ""); if (path.isAbsolute(r)) return extrasDe().some((x) => path.isAbsolute(x) && mesmo(x, r)) ? path.resolve(r) : null; return safeJoin(sdir, r); };
+        const mf = path.join(sdir, MONTAGEM_FILE);
+        if (seg[3] === undefined && req.method === "GET") { // vídeos do bruto + o que já foi limpo
+          const pasta = ["Bruto", "Brutos", "bruto", "brutos"].find((n) => fs.existsSync(path.join(sdir, n)));
+          const lista = [], vistos = new Set();
+          const somar = async (rel, f, extra) => {
+            if (vistos.has(rel.toLowerCase()) || !VIDEO_EXT.includes(path.extname(f).toLowerCase()) || !fs.existsSync(f)) return;
+            vistos.add(rel.toLowerCase());
+            lista.push({ rel, nome: path.basename(f), dur: await duracaoDe(f), job: silJobs[sdir + "|" + rel] || null, extra });
+          };
+          // Decupagem: com cenas recortadas e origem "cenas" (padrão), quem aparece são as cenas, no lugar do bruto de onde saíram
+          const mC = readJson(mf, {}), cenasUso = (mC.decupagem?.origem || "cenas") === "cenas" ? (mC.cenas || []) : [];
+          if (mC.decupagem?.origem === "material") for (const x of mC.material || []) { await somar(x.arquivo, path.join(sdir, x.arquivo), false); const it = lista.find((y) => y.rel === x.arquivo); if (it) it.material = true; }
+          for (const c of cenasUso) { await somar(c.arquivo, path.join(sdir, c.arquivo), false); const it = lista.find((x) => x.rel === c.arquivo); if (it) { it.cena = c.nome; it.deBruto = c.origem; } }
+          const soMaterial = mC.decupagem?.origem === "material" && (mC.material || []).length > 0;
+          const temCenas = (rel) => soMaterial || cenasUso.some((c) => String(c.origem).toLowerCase() === rel.toLowerCase());
+          for (const nome of pasta ? fs.readdirSync(path.join(sdir, pasta)).sort() : []) if (!temCenas(pasta + "/" + nome)) await somar(pasta + "/" + nome, path.join(sdir, pasta, nome), false);
+          const extras = extrasDe(); // brutos que o editor adicionou à mão (dentro do projeto ou em qualquer pasta do PC)
+          for (const rel of extras) if (!temCenas(rel)) await somar(rel, path.isAbsolute(rel) ? rel : path.join(sdir, rel), true);
+          const candidatos = lista.length ? [] : acharBrutosSoltos(sdir); // sem Bruto/: sugere os vídeos soltos que achar no projeto
+          return send(res, 200, { pasta: pasta || null, videos: lista, silencios: readJson(mf, {}).silencios || [], extras, candidatos });
+        }
+        if (seg[3] === "brutos" && req.method === "POST") { // adiciona/tira vídeos brutos que não estão em Bruto/ (dentro do projeto ou em qualquer pasta do PC); o arquivo nunca é movido nem alterado
+          const m = readJson(mf, null) || { versao: 1, status: "rascunho", briefing: {}, etapas: {} };
+          let lista = (m.brutosExtras || []).map(String);
+          const norm = (p) => (path.isAbsolute(p) ? path.resolve(p) : p).replace(/\\/g, "/");
+          for (const p0 of Array.isArray(b.adicionar) ? b.adicionar : []) {
+            const p = norm(String(p0 || "")), f = path.isAbsolute(p) ? p : safeJoin(sdir, p);
+            if (!f || !fs.existsSync(f) || !VIDEO_EXT.includes(path.extname(f).toLowerCase())) return send(res, 400, { erro: "não é um vídeo (mp4, mov, webm ou m4v) que exista: " + p0 });
+            if (!lista.some((x) => x.toLowerCase() === p.toLowerCase())) lista.push(p);
+          }
+          if (b.remover) lista = lista.filter((x) => x.toLowerCase() !== norm(String(b.remover)).toLowerCase());
+          m.brutosExtras = lista; m.pasta = sdir; m.atualizado = new Date().toISOString();
+          fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8");
+          return send(res, 200, { ok: true, extras: lista });
+        }
+        if (seg[3] === "analisar" && req.method === "POST") {
+          const f = arq(b.arquivo);
+          if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
+          try {
+            const d = await proporCortes(f, { ruido: b.ruido, pausa: b.pausa, sobra: b.sobra, folga: b.folga });
+            const tr = readJson(path.join(path.dirname(f), path.basename(f, path.extname(f)) + ".transcript.json"), null);
+            d.palavras = Array.isArray(tr) ? tr.filter((w) => w && w.start != null && w.end != null).map((w) => ({ t: String(w.text || ""), s: +w.start, e: +w.end })) : [];
+            d.hes = acharHesitacoes(d, d.palavras); // candidatos a "é…"/respiração: só propõe, o editor marca
+            return send(res, 200, d);
+          } catch (e) { return send(res, 500, { erro: e.message }); }
+        }
+        if (seg[3] === "aplicar" && req.method === "POST") {
+          const f = arq(b.arquivo);
+          if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
+          const cortes = (Array.isArray(b.cortes) ? b.cortes : []).map((c) => ({ ini: +c.ini, fim: +c.fim, fade: Math.min(500, Math.max(0, +c.fade || 0)), ...(+c.xfade > 0 ? { xfade: Math.min(300, +c.xfade) } : {}), ...(+c.jl ? { jl: Math.max(-0.5, Math.min(0.5, +c.jl)) } : {}) })).filter((c) => c.fim > c.ini && c.ini >= 0);
+          if (!cortes.length) return send(res, 400, { erro: "nenhum corte para aplicar" });
+          const chave = sdir + "|" + b.arquivo;
+          if (silJobs[chave]?.estado === "rodando") return send(res, 409, { erro: "este arquivo já está sendo cortado" });
+          // um clipe limpo por bruto: aplicar de novo SUBSTITUI o atual (e apaga versões antigas deste bruto), para não acumular cópias.
+          // O nome é o do clipe atual, ou o que o editor digitar; só ganha sufixo se o nome já for de outro arquivo
+          const mf0 = readJson(mf, null), mesmos = (mf0?.silencios || []).filter((x) => x.origem === b.arquivo), ultimo = mesmos[mesmos.length - 1];
+          const slug = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 60);
+          const base = slug(String(b.saida || "").trim() || (ultimo ? path.basename(ultimo.saida, path.extname(ultimo.saida)) : path.basename(f, path.extname(f)) + (/^assets[\\/]cenas[\\/]/i.test(String(b.arquivo)) ? "-limpo" : ""))) || "corte"; // cena: "-limpo" para a cópia leve não ter o mesmo nome da cópia leve da cena
+          const pastaOut = path.join(sdir, "assets", "cortes"), meus = new Set(mesmos.map((x) => path.basename(x.saida).toLowerCase()));
+          let nome = base + ".mp4";
+          for (let k = 2; fs.existsSync(path.join(pastaOut, nome)) && !meus.has(nome.toLowerCase()); k++) nome = `${base}-${k}.mp4`;
+          const tmpNome = ".novo-" + nome; // gerado ao lado; só troca o clipe atual quando termina bem
+          const sem = (p) => p.replace(/\.[^.]+$/, ""), lado = [".cortes.json", ".transcript.json"];
+          const job = (silJobs[chave] = { estado: "rodando", progresso: 0, saida: "assets/cortes/" + nome, inicio: Date.now(), substitui: mesmos.length > 0 });
+          const transc = path.join(path.dirname(f), path.basename(f, path.extname(f)) + ".transcript.json");
+          const limparTmp = () => [path.join(pastaOut, tmpNome), ...lado.map((x) => sem(path.join(pastaOut, tmpNome)) + x), path.join(pastaOut, tmpNome) + ".filtro.txt"].forEach((x) => fs.rmSync(x, { force: true }));
+          aplicarCortes(f, cortes, path.join(pastaOut, tmpNome), { transcricao: transc, nomeSaida: nome, onProgresso: (p) => { job.progresso = p; } }).then(async (r) => {
+            const fin = path.join(pastaOut, nome);
+            try {
+              for (const x of mesmos) { const o = arq(x.saida); if (o && sem(o).toLowerCase() !== sem(fin).toLowerCase() && /^assets[\\/]cortes[\\/]/i.test(x.saida)) [o, ...lado.map((y) => sem(o) + y)].forEach((y) => fs.rmSync(y, { force: true })); if (o) fs.rmSync(path.join(sdir, "assets", "previa", path.basename(x.saida)), { force: true }); } // versões antigas com outro nome (e a cópia leve delas)
+              [fin, ...lado.map((x) => sem(fin) + x), path.join(sdir, "assets", "previa", nome)].forEach((x) => fs.rmSync(x, { force: true })); // a versão atual de mesmo nome (e a cópia leve dela: nunca fica cópia velha)
+              fs.renameSync(path.join(pastaOut, tmpNome), fin);
+              for (const x of lado) if (fs.existsSync(sem(path.join(pastaOut, tmpNome)) + x)) fs.renameSync(sem(path.join(pastaOut, tmpNome)) + x, sem(fin) + x);
+            } catch (e) { limparTmp(); throw new Error("não deu para trocar o clipe atual (está aberto em outro programa?): " + e.message); }
+            const m = readJson(mf, null) || { versao: 1, status: "rascunho", briefing: {}, etapas: {} };
+            m.silencios = (m.silencios || []).filter((x) => x.origem !== b.arquivo && x.saida !== job.saida).concat([{ origem: b.arquivo, saida: job.saida, mapa: sem(job.saida) + ".cortes.json", transcricao: r.transcricao ? sem(job.saida) + ".transcript.json" : null, palavras: r.transcricao || 0,
+              emendas: r.emendas || [], fades: r.fades || 0, fadeMs: r.fadeMs || 0, durOriginal: r.durOriginal, durNova: r.durNova, removido: r.removido, cortes: r.cortes, corIgual: r.corIgual, palavrasEmCorte: r.palavrasEmCorte || [], em: new Date().toISOString() }]);
+            m.pasta = sdir; m.atualizado = new Date().toISOString();
+            fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8");
+            // cópia leve para revisar (padrão ligado); se falhar, o clipe limpo fica valendo e o erro vai no relatório
+            if (b.previa !== false) {
+              job.fase = "previa"; job.progresso = 0;
+              try { const pv = await criarPrevia(sdir, job.saida, (p) => { job.progresso = p; }, b.manterCor === true); const e = m.silencios.find((x) => x.saida === job.saida); e.previa = pv.rel; e.previaInfo = { tonemap: pv.r.tonemap, aviso: pv.r.avisoTonemap, fps: pv.r.fps, manterCor: !!pv.r.manterCor }; r.previa = pv.rel; r.previaAviso = pv.r.avisoTonemap; fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8"); }
+              catch (e) { r.previaErro = e.message; }
+            }
+            Object.assign(job, { estado: "pronto", progresso: 1, relatorio: r, silencios: m.silencios });
+          }).catch((e) => { limparTmp(); Object.assign(job, { estado: "erro", erro: e.message }); });
+          return send(res, 200, { ok: true, saida: job.saida });
+        }
+        // vídeo (com Range, para tocar e pular) e forma de onda do bruto ou do clipe limpo, para a minitimeline da etapa
+        if (seg[3] === "miniatura") { // um quadro do vídeo (bruto da pasta, achado solto ou adicionado à mão)
+          const f = arq(u.searchParams.get("f") || "");
+          if (!f || !fs.existsSync(f) || !VIDEO_EXT.includes(path.extname(f).toLowerCase())) return send(res, 404, { erro: "arquivo não encontrado" });
+          const jpg = await miniaturaDe(f);
+          if (!jpg) return send(res, 404, { erro: "não deu para tirar um quadro" });
+          res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
+          return res.end(fs.readFileSync(jpg));
+        }
+        if (seg[3] === "arquivo" || seg[3] === "onda") {
+          const rel = u.searchParams.get("f") || "", f = arq(rel);
+          if (!f || !fs.existsSync(f) || !VIDEO_EXT.includes(path.extname(f).toLowerCase())) return send(res, 404, { erro: "arquivo não encontrado" });
+          if (seg[3] === "arquivo") return streamFile(req, res, f);
+          return send(res, 200, { peaks: await waveform(f, Math.min(16000, Math.max(100, parseInt(u.searchParams.get("n"), 10) || 900))) });
+        }
+        // só a cópia leve de um clipe limpo que já existe (os gerados antes de haver cópia leve, ou se ela falhou)
+        if (seg[3] === "previa" && req.method === "POST") {
+          const rel = String(b.saida || ""), m0 = readJson(mf, null), ent = (m0?.silencios || []).find((x) => x.saida === rel), f = arq(rel);
+          if (!ent || !f || !fs.existsSync(f)) return send(res, 404, { erro: "clipe limpo não encontrado" });
+          const chave = sdir + "|" + ent.origem;
+          if (silJobs[chave]?.estado === "rodando") return send(res, 409, { erro: "este arquivo já está em processamento" });
+          const job = (silJobs[chave] = { estado: "rodando", fase: "previa", progresso: 0, saida: rel, inicio: Date.now() });
+          criarPrevia(sdir, rel, (p) => { job.progresso = p; }, b.manterCor === true).then((pv) => {
+            const m = readJson(mf, null) || m0, e = m.silencios.find((x) => x.saida === rel);
+            if (e) { e.previa = pv.rel; e.previaInfo = { tonemap: pv.r.tonemap, aviso: pv.r.avisoTonemap, fps: pv.r.fps, manterCor: !!pv.r.manterCor }; }
+            m.atualizado = new Date().toISOString(); fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8");
+            Object.assign(job, { estado: "pronto", progresso: 1, relatorio: { soPrevia: true, previa: pv.rel, previaAviso: pv.r.avisoTonemap }, silencios: m.silencios });
+          }).catch((e) => Object.assign(job, { estado: "erro", erro: e.message }));
+          return send(res, 200, { ok: true });
+        }
+        if (seg[3] === "status") return send(res, 200, silJobs[sdir + "|" + (u.searchParams.get("arquivo") || "")] || { estado: "nenhum" });
+        if (seg[3] === "desfazer" && req.method === "POST") { // apaga só o clipe limpo e o que veio com ele; o bruto nunca é tocado
+          const rel = String(b.saida || ""), f = arq(rel);
+          if (!f || !/^assets[\\/]cortes[\\/]/i.test(rel)) return send(res, 403, { erro: "arquivo inválido" });
+          const sem = f.replace(/\.[^.]+$/, "");
+          [f, sem + ".cortes.json", sem + ".transcript.json", path.join(sdir, "assets", "previa", path.basename(f))].forEach((x) => fs.rmSync(x, { force: true })); // inclui a cópia leve
+          const m = readJson(mf, null);
+          if (m) { m.silencios = (m.silencios || []).filter((x) => x.saida !== rel); m.atualizado = new Date().toISOString(); fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8"); }
+          return send(res, 200, { ok: true, silencios: m?.silencios || [] });
+        }
+        return send(res, 404, { erro: "rota não encontrada" });
+      }
+      // Decupagem › Recortar cenas (regras/montagem.md "Decupagem"): o primeiro corte. Cada cena vira um arquivo em assets/cenas/
+      // (sem recodificar por padrão, com o áudio do bruto), registrada em cenas[] no MONTAGEM.json. decupagem{} guarda a escolha de
+      // origem (cenas | brutos), se a decupagem foi pulada e o que voltou do upscale. Só estas rotas escrevem cenas e decupagem.
+      if (seg[2] === "cenas") {
+        const b = req.method === "POST" ? await readBody(req) : {};
+        const cdir = b.dir || u.searchParams.get("dir") || "";
+        if (!dentroDasRaizes(cdir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
+        const mf = path.join(cdir, MONTAGEM_FILE);
+        const extrasDe = () => (readJson(mf, {}).brutosExtras || []).map(String);
+        const arq = (r) => { r = String(r || ""); if (path.isAbsolute(r)) return extrasDe().some((x) => path.isAbsolute(x) && mesmo(x, r)) ? path.resolve(r) : null; return safeJoin(cdir, r); };
+        const lerM = () => readJson(mf, null) || { versao: 1, status: "rascunho", briefing: {}, etapas: {} };
+        const gravarM = (m) => { m.pasta = cdir; m.atualizado = new Date().toISOString(); fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8"); };
+        const slug = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 50);
+        const PASTA_UP = path.join(cdir, "Decupagem", "Para upscale"), PASTA_VOLTA = path.join(cdir, "Decupagem", "Upscale");
+        // o arquivo "atual" de uma cena: o clipe sem silêncios feito a partir dela, se houver; senão a própria cena
+        const atualDe = (m, c) => (m.silencios || []).find((x) => x.origem === c.arquivo)?.saida || c.arquivo;
+        const apagarCena = (c) => { const f = arq(c.arquivo); if (!f || !/^assets[\\/]cenas[\\/]/i.test(c.arquivo)) return; [f, f.replace(/\.[^.]+$/, ".transcript.json"), path.join(cdir, "assets", "previa", path.basename(c.arquivo))].forEach((x) => fs.rmSync(x, { force: true })); };
+        if (seg[3] === undefined && req.method === "GET") {
+          const m = lerM(), pasta = ["Bruto", "Brutos", "bruto", "brutos"].find((n) => fs.existsSync(path.join(cdir, n)));
+          const brutos = [], vistos = new Set();
+          const somar = async (rel, f, extra) => { if (vistos.has(rel.toLowerCase()) || !VIDEO_EXT.includes(path.extname(f).toLowerCase()) || !fs.existsSync(f)) return; vistos.add(rel.toLowerCase()); brutos.push({ rel, nome: path.basename(f), dur: await duracaoDe(f), extra, job: cenJobs[cdir + "|" + rel] || null }); };
+          for (const nome of pasta ? fs.readdirSync(path.join(cdir, pasta)).sort() : []) await somar(pasta + "/" + nome, path.join(cdir, pasta, nome), false);
+          for (const rel of extrasDe()) await somar(rel, path.isAbsolute(rel) ? rel : path.join(cdir, rel), true);
+          if (!pasta) for (const rel of acharBrutosSoltos(cdir)) { await somar(rel, path.join(cdir, rel), false); const it = brutos.find((x) => x.rel === rel); if (it && !it.extra) it.solto = true; }
+          const cenas = (m.cenas || []).map((c) => ({ ...c, atual: atualDe(m, c), existe: !!arq(c.arquivo) && fs.existsSync(arq(c.arquivo)) }));
+          let voltas = []; try { voltas = fs.readdirSync(PASTA_VOLTA).filter((n) => VIDEO_EXT.includes(path.extname(n).toLowerCase())); } catch {}
+          return send(res, 200, { pasta: pasta || null, brutos, cenas, decupagem: m.decupagem || {}, pedidoDecupagem: m.pedidoDecupagem || null, material: (m.material || []).map((x) => ({ ...x, job: matJobs[cdir + "|" + x.arquivo] || null })), materialObs: m.materialObs || "", pedidoMaterial: m.pedidoMaterial || null, montada: m.status === "montada", voz: m.voz || [], pedidoVoz: m.pedidoVoz || null, silencios: m.silencios || [], paraUpscale: fs.existsSync(PASTA_UP), voltas });
+        }
+        if (seg[3] === "propor" && req.method === "POST") {
+          const f = arq(b.arquivo);
+          if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
+          try { return send(res, 200, await proporCenas(f, { pausa: b.pausa, ruido: b.ruido, limiarCena: b.limiarCena })); } catch (e) { return send(res, 500, { erro: e.message }); }
+        }
+        if (seg[3] === "status") return send(res, 200, cenJobs[cdir + "|" + (u.searchParams.get("arquivo") || "")] || { estado: "nenhum" });
+        if (seg[3] === "gerar" && req.method === "POST") { // gera (ou refaz) as cenas de UM bruto
+          const f = arq(b.arquivo), modo = b.modo === "exato" ? "exato" : "copia";
+          if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
+          const lista = (Array.isArray(b.cenas) ? b.cenas : []).map((c) => ({ ini: Math.max(0, +c.ini), fim: +c.fim, nome: String(c.nome || "").trim().slice(0, 60), motivo: String(c.motivo || "").trim().slice(0, 400), ...(c.ordem != null && !isNaN(+c.ordem) ? { ordem: +c.ordem } : {}) })).filter((c) => c.fim - c.ini >= 0.2).sort((x, y) => x.ini - y.ini);
+          if (!lista.length) return send(res, 400, { erro: "marque pelo menos uma cena (entrada antes da saída)" });
+          const chave = cdir + "|" + b.arquivo;
+          if (cenJobs[chave]?.estado === "rodando") return send(res, 409, { erro: "as cenas deste bruto já estão sendo geradas" });
+          const m0 = lerM(), velhas = (m0.cenas || []).filter((c) => c.origem === b.arquivo);
+          // refazer apaga as cenas antigas deste bruto e o que foi feito a partir delas (clipe sem silêncios), para não ficar nada solto
+          const derivados = (m0.silencios || []).filter((x) => velhas.some((c) => c.arquivo === x.origem));
+          if (derivados.length && b.confirmar !== true) return send(res, 409, { erro: "refazer", derivados: derivados.map((x) => x.saida) });
+          const job = (cenJobs[chave] = { estado: "rodando", progresso: 0, inicio: Date.now(), total: lista.length, feitas: 0 });
+          (async () => {
+            const pastaOut = path.join(cdir, "assets", "cenas"), base = slug(path.basename(f, path.extname(f))) || "bruto";
+            const outras = (m0.cenas || []).filter((c) => c.origem !== b.arquivo);
+            const usados = new Set(outras.map((c) => path.basename(c.arquivo).toLowerCase()));
+            const tmpDir = path.join(pastaOut, ".novo-" + base); fs.rmSync(tmpDir, { recursive: true, force: true }); fs.mkdirSync(tmpDir, { recursive: true });
+            const transcBruto = f.replace(/\.[^.]+$/, ".transcript.json"), novas = [];
+            try {
+              for (let i = 0; i < lista.length; i++) {
+                const c = lista[i], n = String(i + 1).padStart(2, "0");
+                let nome = `${base}-cena-${n}${c.nome ? "-" + slug(c.nome) : ""}`;
+                for (let k = 2; usados.has((nome + ".mp4").toLowerCase()) || usados.has((nome + ".mov").toLowerCase()); k++) nome = `${base}-cena-${n}-${k}`;
+                const ext = modo === "exato" ? ".mov" : (path.extname(f).toLowerCase() === ".mov" ? ".mov" : ".mp4");
+                job.fase = `cena ${i + 1} de ${lista.length}`;
+                const r = await gerarCena(f, c.ini, c.fim, path.join(tmpDir, nome + ext), { modo });
+                novas.push({ nome: c.nome || `Cena ${n}`, ...(c.motivo ? { motivo: c.motivo } : {}), ...(c.ordem != null ? { ordem: c.ordem } : {}), ini: +c.ini.toFixed(3), fim: +c.fim.toFixed(3), kf: +r.kf.toFixed(6), entrada: r.entrada, dur: +r.dur.toFixed(3), modo: r.recodificado ? "exato" : "copia", arqTmp: r.arquivo, semAudio: !!r.semAudio });
+                job.feitas = i + 1; job.progresso = (i + 1) / lista.length * (b.previa === false ? 1 : 0.5);
+              }
+              // troca: só agora apaga as antigas e põe as novas no lugar
+              for (const x of derivados) { const o = arq(x.saida); if (o && /^assets[\\/]cortes[\\/]/i.test(x.saida)) [o, o.replace(/\.[^.]+$/, ".cortes.json"), o.replace(/\.[^.]+$/, ".transcript.json"), path.join(cdir, "assets", "previa", path.basename(x.saida))].forEach((y) => fs.rmSync(y, { force: true })); }
+              velhas.forEach(apagarCena);
+              for (const c of novas) {
+                const fin = path.join(pastaOut, path.basename(c.arqTmp)); fs.rmSync(fin, { force: true }); fs.renameSync(c.arqTmp, fin);
+                c.arquivo = "assets/cenas/" + path.basename(fin); delete c.arqTmp;
+                c.transcricao = fs.existsSync(transcBruto) && transcricaoDaCena(transcBruto, c.kf, c.fim, fin.replace(/\.[^.]+$/, ".transcript.json")) ? c.arquivo.replace(/\.[^.]+$/, ".transcript.json") : null;
+              }
+            } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+            const m = lerM(); // relê: outra rota pode ter gravado no meio
+            m.cenas = (m.cenas || []).filter((c) => c.origem !== b.arquivo).concat(novas.map((c, i) => ({ id: slug(b.arquivo) + "-" + (i + 1), origem: b.arquivo, ...c, em: new Date().toISOString() })));
+            m.silencios = (m.silencios || []).filter((x) => !derivados.some((d) => d.saida === x.saida));
+            m.decupagem = { ...(m.decupagem || {}), origem: m.decupagem?.origem || "cenas", pulada: false };
+            gravarM(m);
+            if (b.previa !== false) { // cópia leve de cada cena, para revisar (mesmo nome em assets/previa/, sempre .mp4)
+              for (let i = 0; i < novas.length; i++) {
+                job.fase = `cópia leve ${i + 1} de ${novas.length}`;
+                try { const rel = m.cenas.find((c) => c.origem === b.arquivo && c.ini === novas[i].ini).arquivo, pv = await criarPrevia(cdir, rel, () => {}, b.manterCor === true);
+                  const mm = lerM(), e = (mm.cenas || []).find((c) => c.arquivo === rel); if (e) { e.previa = pv.rel; gravarM(mm); }
+                } catch (e) { job.previaErro = e.message; }
+                job.progresso = 0.5 + (i + 1) / novas.length * 0.5;
+              }
+            }
+            Object.assign(job, { estado: "pronto", progresso: 1, cenas: lerM().cenas });
+          })().catch((e) => Object.assign(job, { estado: "erro", erro: e.message }));
+          return send(res, 200, { ok: true });
+        }
+        if (seg[3] === "desfazer" && req.method === "POST") { // apaga as cenas de um bruto (o bruto nunca é tocado)
+          const m = lerM(), velhas = (m.cenas || []).filter((c) => c.origem === b.arquivo);
+          if ((m.silencios || []).some((x) => velhas.some((c) => c.arquivo === x.origem))) return send(res, 409, { erro: "há clipes sem silêncios feitos destas cenas: desfaça-os antes, na ferramenta Cortar silêncios" });
+          velhas.forEach(apagarCena);
+          m.cenas = (m.cenas || []).filter((c) => c.origem !== b.arquivo); gravarM(m);
+          return send(res, 200, { ok: true, cenas: m.cenas });
+        }
+        if (seg[3] === "pedido" && req.method === "POST") { // pedido de decupagem automática (o Claude faz: regras/decupagem.md)
+          const m = lerM();
+          if (b.cancelar) { if (m.pedidoDecupagem) { m.pedidoDecupagem.status = "cancelado"; m.pedidoDecupagem.fim = new Date().toISOString(); } gravarM(m); return send(res, 200, { ok: true, pedidoDecupagem: m.pedidoDecupagem || null }); }
+          const brutos = (Array.isArray(b.brutos) ? b.brutos : []).map(String).filter((r) => { const f = arq(r); return f && fs.existsSync(f); });
+          if (!brutos.length) return send(res, 400, { erro: "marque pelo menos um vídeo" });
+          const t = { cenas: b.cenas !== false, silencios: b.silencios !== false };
+          if (!t.cenas && !t.silencios) return send(res, 400, { erro: "marque pelo menos uma tarefa" });
+          { const pastaB = ["Bruto", "Brutos", "bruto", "brutos"].find((n) => fs.existsSync(path.join(cdir, n))), ex = (m.brutosExtras || []).map(String);
+            for (const r of brutos) if (!path.isAbsolute(r) && !(pastaB && r.toLowerCase().startsWith(pastaB.toLowerCase() + "/")) && !ex.some((x) => x.toLowerCase() === r.toLowerCase())) ex.push(r);
+            m.brutosExtras = ex; }
+          m.pedidoDecupagem = { status: "aguardando", em: new Date().toISOString(), brutos, tarefas: t,
+            obs: String(b.obs || "").slice(0, 4000), refazer: b.refazer === true, roteiro: !!(m.briefing?.roteiro || m.briefing?.roteiroArquivo) };
+          m.decupagem = { ...(m.decupagem || {}), pulada: false, origem: m.decupagem?.origem || "cenas" };
+          gravarM(m); return send(res, 200, { ok: true, pedidoDecupagem: m.pedidoDecupagem });
+        }
+        if (seg[3] === "config" && req.method === "POST") { // origem das próximas ferramentas (cenas | brutos) e pular a decupagem
+          const m = lerM(); m.decupagem = { ...(m.decupagem || {}) };
+          if (["cenas", "brutos", "material"].includes(b.origem)) m.decupagem.origem = b.origem;
+          if (typeof b.pulada === "boolean") m.decupagem.pulada = b.pulada;
+          gravarM(m); return send(res, 200, { ok: true, decupagem: m.decupagem });
+        }
+        // 13/11/2026: escolher quais cenas vão no "Levar para…" (cenas[].levar = false fica de fora; não mexe na montagem)
+        if (seg[3] === "levar-marcar" && req.method === "POST") {
+          const m = lerM(), c = (m.cenas || []).find((x) => x.arquivo === b.arquivo);
+          if (!c) return send(res, 404, { erro: "cena não encontrada" });
+          if (b.levar === false) c.levar = false; else delete c.levar;
+          gravarM(m); return send(res, 200, { ok: true, levar: c.levar !== false });
+        }
+        if (seg[3] === "exportar" && req.method === "POST") { // manda o arquivo atual de cada cena para Decupagem/Para upscale (hardlink; cópia se não der)
+          const m = lerM(), cenas = m.cenas || [];
+          if (!cenas.length) return send(res, 400, { erro: "ainda não há cenas geradas" });
+          fs.mkdirSync(PASTA_UP, { recursive: true }); fs.mkdirSync(PASTA_VOLTA, { recursive: true });
+          const nomes = [];
+          for (const c of cenas) {
+            const rel = atualDe(m, c), f = arq(rel); if (!f || !fs.existsSync(f)) continue;
+            const alvo = path.join(PASTA_UP, path.basename(f)); fs.rmSync(alvo, { force: true });
+            try { fs.linkSync(f, alvo); } catch { fs.copyFileSync(f, alvo); }
+            nomes.push(path.basename(f));
+          }
+          for (const n of fs.readdirSync(PASTA_UP)) if (!nomes.includes(n)) fs.rmSync(path.join(PASTA_UP, n), { force: true }); // sobras de uma exportação anterior
+          fs.writeFileSync(path.join(cdir, "Decupagem", "LEIA-ME.md"), `# Decupagem — upscale\n\n1. Faça o upscale dos arquivos de \`Para upscale/\` (${nomes.length}) no CapCut.\n2. Exporte cada um para \`Upscale/\` com o **mesmo nome** do arquivo de origem (pode mudar só a extensão), **mesmo fps** e **sem cortar nada** (a duração precisa ser a mesma).\n3. No EditClau, Montagem › Decupagem › Recortar cenas, clique em **Conferir upscale**. O EditClau liga cada arquivo à cena dele; a montagem e a exportação passam a usar o upscale.\n`, "utf8");
+          if (b.abrir !== false) spawn("explorer.exe", [PASTA_UP], { detached: true }).unref();
+          return send(res, 200, { ok: true, pasta: PASTA_UP, arquivos: nomes });
+        }
+        // Ida e volta (09/11/2026): "Levar para…" entrega o material em arquivos normais (Premiere com XML da sequência; CapCut numerado)
+        // e "Trazer material" registra o que voltou de outro programa como material novo, sem exigir mesmo nome nem mesma duração.
+        if (seg[3] === "levar" && req.method === "POST") {
+          const m = lerM(), editor = b.editor === "capcut" ? "capcut" : "premiere";
+          const vozDe = (rel) => (m.voz || []).find((x) => x.origem === rel && x.usada)?.saida;
+          // o que levar: as cenas (na ordem: campo ordem, senão a do registro); sem cenas, os clipes sem silêncios
+          const todas = m.cenas || [];
+          if (todas.length && todas.every((c) => c.levar === false)) return send(res, 400, { erro: "nenhuma cena marcada para levar: marque pelo menos uma" });
+          const cenas = todas.map((c, i) => ({ c, i })).filter(({ c }) => c.levar !== false).sort((x, y) => (x.c.ordem ?? x.i) - (y.c.ordem ?? y.i)).map(({ c }) => ({ rel: atualDe(m, c), nome: c.nome }));
+          const lista = cenas.length ? cenas : (m.silencios || []).map((x) => ({ rel: x.saida, nome: path.basename(x.saida).replace(/\.[^.]+$/, "") }));
+          if (!lista.length) return send(res, 400, { erro: "ainda não há cenas nem clipes sem silêncios para levar" });
+          const pasta = path.join(cdir, "Decupagem", editor === "capcut" ? "Para o CapCut" : "Para o Premiere");
+          fs.mkdirSync(pasta, { recursive: true });
+          for (const n of fs.readdirSync(pasta)) fs.rmSync(path.join(pasta, n), { recursive: true, force: true }); // a pasta é só desta entrega
+          const itens = [], limpaN = (t) => String(t).replace(/[\\/:*?"<>|]+/g, "-").trim().slice(0, 60);
+          lista.forEach((x, k) => {
+            const f = arq(x.rel); if (!f || !fs.existsSync(f)) return;
+            const n = String(k + 1).padStart(2, "0"), alvo = path.join(pasta, `${n} - ${limpaN(x.nome)}${path.extname(f)}`);
+            try { fs.linkSync(f, alvo); } catch { fs.copyFileSync(f, alvo); }
+            const vz = vozDe(x.rel), fv = vz && arq(vz); let alvoVoz = null;
+            if (fv && fs.existsSync(fv)) { alvoVoz = path.join(pasta, `${n} - ${limpaN(x.nome)} - voz limpa.wav`); try { fs.linkSync(fv, alvoVoz); } catch { fs.copyFileSync(fv, alvoVoz); } }
+            itens.push({ arq: alvo, voz: alvoVoz, nome: `${n} - ${x.nome}` });
+          });
+          const projeto = path.basename(cdir);
+          if (editor === "premiere") fs.writeFileSync(path.join(pasta, `${projeto} - decupagem.xml`), await xmlSequencia(itens, `${projeto} - decupagem`), "utf8");
+          fs.writeFileSync(path.join(pasta, "LEIA-ME.md"), `# ${projeto} — decupagem para o ${editor === "capcut" ? "CapCut" : "Premiere"}\n\n` + (editor === "premiere"
+            ? `No Premiere: **Arquivo › Importar** e escolha \`${projeto} - decupagem.xml\`. A sequência abre com as ${itens.length} cena(s) em ordem na V1, o som original na A1${itens.some((x) => x.voz) ? " (desligado: a voz limpa está na A2, no mesmo tempo)" : ""}.\n`
+            : `Ponha os arquivos na timeline na ordem dos números (${itens.length}).${itens.some((x) => x.voz) ? " A voz limpa de cada cena está ao lado dela (\"… - voz limpa.wav\"): use no lugar do som do vídeo." : ""}\n`)
+            + `\nOs vídeos saem como estão no EditClau (sem recodificar, cor do bruto). Para voltar ao EditClau depois: exporte **uma faixa só** (o bruto refeito ou já com inserções) e use *Trazer material* na Decupagem.\n`, "utf8");
+          if (b.abrir !== false) spawn("explorer.exe", [pasta], { detached: true }).unref();
+          return send(res, 200, { ok: true, pasta, arquivos: itens.length });
+        }
+        if (seg[3] === "material" && req.method === "POST") {
+          const m = lerM();
+          if (b.rotular) { // dá um nome ao que é o material ("Apresentador", "Apoio - tags na mão"…): sai nos nomes dos arquivos e dos clipes da exportação para o Premiere/CapCut
+            const e = (m.material || []).find((x) => x.arquivo === String(b.rotular.arquivo));
+            if (!e) return send(res, 404, { erro: "esse material não está na lista" });
+            const r = String(b.rotular.rotulo || "").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 60);
+            if (r) e.rotulo = r; else delete e.rotulo;
+            gravarM(m); return send(res, 200, { ok: true, arquivo: e.arquivo, rotulo: e.rotulo || "" });
+          }
+          if (b.remover) { // tira um material da lista (apaga a cópia em assets/material e a cópia leve dela)
+            const rel = String(b.remover); if (!/^assets[\\/]material[\\/]/i.test(rel)) return send(res, 403, { erro: "arquivo inválido" });
+            await matJobs[cdir + "|" + rel]?.p?.catch(() => {}); // a cópia leve em andamento segura o arquivo (Windows): espera ela terminar
+            const f = arq(rel); if (f) [f, path.join(cdir, "assets", "previa", path.basename(rel))].forEach((x) => fs.rmSync(x, { force: true }));
+            m.material = (m.material || []).filter((x) => x.arquivo !== rel);
+            if (!m.material.some((x) => (x.tipo || "video") === "video") && m.decupagem?.origem === "material") m.decupagem.origem = (m.cenas || []).length ? "cenas" : "brutos";
+            gravarM(m); return send(res, 200, { ok: true, material: m.material });
+          }
+          if (b.mover) { // muda a posição de um material na ordem (a montagem segue esta ordem)
+            const l = m.material || [], i = l.findIndex((x) => x.arquivo === b.mover), j = i + (+b.passo < 0 ? -1 : 1);
+            if (i >= 0 && j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; gravarM(m); }
+            return send(res, 200, { ok: true, material: l });
+          }
+          if (b.cancelar) { if (m.pedidoMaterial) { m.pedidoMaterial.status = "cancelado"; m.pedidoMaterial.fim = new Date().toISOString(); } gravarM(m); return send(res, 200, { ok: true, pedidoMaterial: m.pedidoMaterial || null }); }
+          if (b.pedir) { // pede ao Claude para seguir a partir do material (montar sobre ele ou atualizar a montagem já feita)
+            if (!(m.material || []).length) return send(res, 400, { erro: "traga o material primeiro" });
+            m.pedidoMaterial = { status: "aguardando", em: new Date().toISOString(), arquivos: m.material.map((x) => x.arquivo), tipos: m.material.map((x) => ({ arquivo: x.arquivo, tipo: x.tipo || "video" })), obs: String(b.obs || "").slice(0, 4000), montada: m.status === "montada" }; m.materialObs = m.pedidoMaterial.obs;
+            gravarM(m); return send(res, 200, { ok: true, pedidoMaterial: m.pedidoMaterial });
+          }
+          // trazer: copia (hardlink quando dá) para assets/material/ e faz a cópia leve para revisar
+          // 18/11/2026: o material pode ser vídeo, áudio ou imagem (tipo guardado em cada item); trazer sempre soma à lista
+          const EXT_V = VIDEO_EXT.concat([".mxf", ".mkv", ".avi"]);
+          const tipoMat = (f) => { const e = path.extname(f).toLowerCase(); return EXT_V.includes(e) ? "video" : EXT_AUDIO.has(e) ? "audio" : EXT_IMAGEM.has(e) ? "imagem" : null; };
+          const ordemTipo = { video: 0, audio: 1, imagem: 2 };
+          const natural = (x, y) => path.basename(x).localeCompare(path.basename(y), "pt", { numeric: true });
+          const lista = (Array.isArray(b.arquivos) ? b.arquivos : []).map(String);
+          if (b.pasta) { // uma pasta: vídeos, áudios e imagens dela (e das subpastas, se o editor quiser), cada tipo em ordem de nome (01, 02… como o Premiere/CapCut numeram)
+            const pd = path.isAbsolute(String(b.pasta)) ? path.resolve(String(b.pasta)) : safeJoin(cdir, String(b.pasta));
+            const achados = [], subs = new Set();
+            const varrer = (d, nivel) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch {} for (const e of es) {
+              if (e.name.startsWith(".") || e.name.startsWith("~") || /^(thumbs\.db|desktop\.ini)$/i.test(e.name) || /\.(tmp|part|crdownload|prproj|cap|aep|xml|json|txt)$/i.test(e.name)) continue;
+              const full = path.join(d, e.name);
+              if (e.isDirectory()) { if (nivel < 3 && !/^(adobe premiere pro auto-save|media cache|cache|proxies|proxy)/i.test(e.name)) varrer(full, nivel + 1); continue; }
+              if (!e.isFile() || !tipoMat(full)) continue;
+              if (nivel > 0) { if (!b.subpastas) { subs.add(path.relative(pd, d).split(path.sep)[0]); continue; } }
+              achados.push(full); } };
+            varrer(pd, 0);
+            achados.sort((x, y) => ordemTipo[tipoMat(x)] - ordemTipo[tipoMat(y)] || natural(x, y));
+            if (b.listar) { const c = { videos: 0, audios: 0, imagens: 0 }; achados.forEach((f) => { c[{ video: "videos", audio: "audios", imagem: "imagens" }[tipoMat(f)]]++; }); return send(res, 200, { ok: true, ...c, total: achados.length, subpastas: [...subs] }); }
+            achados.forEach((f) => lista.push(f));
+            if (!achados.length) return send(res, 400, { erro: "não achei vídeos, áudios nem imagens nessa pasta" });
+          }
+          if (!lista.length) return send(res, 400, { erro: "escolha o arquivo que voltou do outro programa" });
+          if (lista.length > 200) return send(res, 400, { erro: "arquivos demais de uma vez (máximo 200)" });
+          if (!b.pasta && lista.length > 1) lista.sort((x, y) => ordemTipo[tipoMat(x)] - ordemTipo[tipoMat(y)] || natural(x, y));
+          // trazer soma à lista; o mesmo arquivo de origem trazido de novo troca só a cópia dele
+          for (const p of lista) { const f = path.isAbsolute(p) ? path.resolve(p) : safeJoin(cdir, p); if (!f || !fs.existsSync(f) || !tipoMat(f)) return send(res, 400, { erro: "não é um vídeo, áudio ou imagem que exista: " + p }); } // confere tudo antes de apagar qualquer cópia antiga
+          const apagarMat = (x) => { const f0 = arq(x.arquivo); if (f0 && /^assets[\\/]material[\\/]/i.test(x.arquivo)) [f0, path.join(cdir, "assets", "previa", path.basename(x.arquivo))].forEach((y) => fs.rmSync(y, { force: true })); };
+          const deDe = (p) => (path.isAbsolute(p) ? path.resolve(p) : p.replace(/\\/g, "/")).toLowerCase();
+          const saem = (m.material || []).filter((x) => !b.somar || lista.some((p) => deDe(p) === String(x.de).toLowerCase() || deDe(p) === deDe(path.resolve(cdir, String(x.de)))));
+          for (const x of saem) await matJobs[cdir + "|" + x.arquivo]?.p?.catch(() => {}); // a cópia leve em andamento segura o arquivo (Windows): espera ela terminar
+          saem.forEach(apagarMat); m.material = (m.material || []).filter((x) => !saem.includes(x));
+          const pastaM = path.join(cdir, "assets", "material"); fs.mkdirSync(pastaM, { recursive: true });
+          const novos = [];
+          for (const p of lista) {
+            const f = path.isAbsolute(p) ? path.resolve(p) : safeJoin(cdir, p);
+            if (!f || !fs.existsSync(f) || !tipoMat(f)) return send(res, 400, { erro: "não é um vídeo, áudio ou imagem que exista: " + p });
+            const tp = tipoMat(f);
+            const slugM = slug(path.basename(f, path.extname(f))).replace(/-+/g, "-") || "material";
+            let nome = slugM + path.extname(f).toLowerCase();
+            for (let k = 2; fs.existsSync(path.join(pastaM, nome)) && !mesmo(path.join(pastaM, nome), f); k++) nome = `${slugM}-${k}${path.extname(f).toLowerCase()}`;
+            const alvo = path.join(pastaM, nome);
+            if (!mesmo(alvo, f)) { fs.rmSync(alvo, { force: true }); try { fs.linkSync(f, alvo); } catch { await fs.promises.copyFile(f, alvo); } }
+            const de = path.isAbsolute(p) ? p : p.replace(/\\/g, "/");
+            if (tp === "audio") { novos.push({ arquivo: "assets/material/" + nome, tipo: "audio", de, dur: +(await duracaoDe(alvo)).toFixed(3), w: 0, h: 0, fps: 0, alpha: false, audio: true, em: new Date().toISOString() }); continue; }
+            if (tp === "imagem") { let w = 0, h = 0; try { const i = await infoVideo(alvo); w = i.w || 0; h = i.h || 0; } catch {} novos.push({ arquivo: "assets/material/" + nome, tipo: "imagem", de, dur: 0, w, h, fps: 0, alpha: /\.(png|webp|gif|svg)$/i.test(nome), audio: false, em: new Date().toISOString() }); continue; }
+            const inf = await infoVideo(alvo);
+            if (inf.alpha) inf.alpha = await alfaReal(alvo, inf.dur);
+            // nome relevante já na entrada quando o arquivo diz o que é (apoio, b-roll…); o resto o Claude ou o editor nomeia depois
+            const bn = path.basename(f, path.extname(f)), palpite = /apoio|b-?roll|cobertura|inser[cç]/i.test(bn) ? bn.replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) : "";
+            novos.push({ arquivo: "assets/material/" + nome, tipo: "video", de, dur: +inf.dur.toFixed(3), w: inf.w, h: inf.h, fps: +inf.fps.toFixed(3), alpha: inf.alpha, audio: inf.audio, em: new Date().toISOString(), ...(palpite ? { rotulo: palpite } : {}) });
+          }
+          for (const n of novos) { const ant = (m.material || []).find((x) => x.arquivo === n.arquivo); if (ant?.rotulo && !n.rotulo) n.rotulo = ant.rotulo; } // trazer de novo não perde o nome dado
+          m.material = [...(m.material || []).filter((x) => !novos.some((n) => n.arquivo === x.arquivo)), ...novos];
+          if (m.material.some((x) => (x.tipo || "video") === "video")) m.decupagem = { ...(m.decupagem || {}), origem: "material", pulada: false };
+          if (typeof b.obs === "string") m.materialObs = b.obs.slice(0, 4000);
+          gravarM(m);
+          for (const x of novos) { // cópia leve (vídeo com transparência fica sem: a revisão usa o próprio arquivo)
+            if (x.alpha || x.tipo !== "video") continue;
+            // cópias leves do mesmo arquivo em fila: trocar o material rápido não deixa duas gerando no mesmo lugar
+            const chave = cdir + "|" + x.arquivo, ant = matJobs[chave]?.p, job = (matJobs[chave] = { estado: "rodando", progresso: 0 });
+            const em = x.em;
+            job.p = (ant || Promise.resolve()).catch(() => {}).then(() => criarPrevia(cdir, x.arquivo, (p) => { job.progresso = p; }, false)).then((pv) => {
+              const mm = lerM(), e = (mm.material || []).find((y) => y.arquivo === x.arquivo && y.em === em);
+              if (e) { e.previa = pv.rel; gravarM(mm); } else if (!(mm.material || []).some((y) => y.arquivo === x.arquivo)) fs.rmSync(path.join(cdir, pv.rel), { force: true }); // material já saiu: a cópia leve também
+              Object.assign(job, { estado: "pronto", progresso: 1 });
+            }).catch((e) => Object.assign(job, { estado: "erro", erro: e.message }));
+          }
+          return send(res, 200, { ok: true, material: m.material, montada: m.status === "montada" });
+        }
+        if (seg[3] === "upscale" && req.method === "POST") { // confere o que voltou em Decupagem/Upscale e liga à cena (por nome)
+          const m = lerM(), cenas = m.cenas || [], semExt = (n) => n.replace(/\.[^.]+$/, "").toLowerCase();
+          let voltas = []; try { voltas = fs.readdirSync(PASTA_VOLTA).filter((n) => VIDEO_EXT.includes(path.extname(n).toLowerCase())); } catch {}
+          const up = {}, rel = (f) => path.relative(cdir, f).replace(/\\/g, "/"), relatorio = [];
+          for (const c of cenas) {
+            const atual = atualDe(m, c), fa = arq(atual); if (!fa || !fs.existsSync(fa)) continue;
+            const b0 = semExt(path.basename(fa)), achado = voltas.find((n) => semExt(n) === b0) || voltas.find((n) => semExt(n).startsWith(b0));
+            if (!achado) { relatorio.push({ cena: c.nome, arquivo: atual, estado: "falta" }); continue; }
+            const r = await conferirUpscale(fa, path.join(PASTA_VOLTA, achado));
+            up[atual] = { arq: rel(path.join(PASTA_VOLTA, achado)), ok: r.ok, avisos: r.avisos, w: r.w, h: r.h, fps: r.fps, em: new Date().toISOString() };
+            relatorio.push({ cena: c.nome, arquivo: atual, upscale: up[atual].arq, estado: r.ok ? "ligado" : "recusado", avisos: r.avisos, w: r.w, h: r.h, de: r.de });
+          }
+          m.decupagem = { ...(m.decupagem || {}), upscale: up }; gravarM(m);
+          return send(res, 200, { ok: true, relatorio, decupagem: m.decupagem });
+        }
+        return send(res, 404, { erro: "rota não encontrada" });
+      }
+      const dir = u.searchParams.get("dir") || "";
+      if (!dentroDasRaizes(dir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
+      const f = path.join(dir, MONTAGEM_FILE);
+      if (seg[2] === "historico") {
+        if (req.method === "GET") return send(res, 200, listarHistoricoMontagem(dir).map((h) => ({ id: h.id, em: h.em, motivo: h.motivo, status: h.montagem.status, plano: h.montagem.mapa?.status || "pendente", cenas: h.montagem.mapa?.linhas?.length || 0, etapas: Object.values(h.montagem.etapas || {}).filter((e) => e?.itens?.length || e?.modo === "claude" || e?.modo === "pular").length })));
+        if (req.method === "POST") {
+          const b = await readBody(req), id = String(b.id || "");
+          if (!/^[\w-]+\.json$/.test(id)) return send(res, 400, { erro: "versão inválida" });
+          const copia = readJson(path.join(dir, MONTAGEM_HIST, id), null);
+          if (!copia?.montagem) return send(res, 404, { erro: "esta versão não existe mais" });
+          const atual = readJson(f, null), r = copia.montagem;
+          guardarMontagem(dir, atual, "Antes de restaurar uma versão"); // o próprio restaurar pode ser desfeito
+          // os clipes limpos são os que estão no disco agora; a cópia pode citar arquivos que já foram substituídos
+          if (atual?.silencios) r.silencios = atual.silencios;
+          if (atual?.brutosExtras) r.brutosExtras = atual.brutosExtras;
+          if (atual?.pedidoDecupagem) r.pedidoDecupagem = atual.pedidoDecupagem; else delete r.pedidoDecupagem;
+          for (const k of ["material", "materialObs", "pedidoMaterial"]) { if (atual?.[k] !== undefined) r[k] = atual[k]; else delete r[k]; }
+          if (atual?.cenas) r.cenas = atual.cenas; else delete r.cenas; if (atual?.decupagem) r.decupagem = atual.decupagem; else delete r.decupagem;
+          if (atual?.voz) r.voz = atual.voz; if (atual?.pedidoVoz) r.pedidoVoz = atual.pedidoVoz;
+          if (r.status === "enviada") { r.status = "rascunho"; delete r.enviada; }
+          r.pasta = dir; r.atualizado = new Date().toISOString();
+          fs.writeFileSync(f, JSON.stringify(r, null, 2), "utf8");
+          return send(res, 200, { ok: true, montagem: r });
+        }
+        return send(res, 405, { erro: "método não permitido" });
+      }
+      if (req.method === "GET") return send(res, 200, readJson(f, null));
+      if (req.method === "PUT") {
+        const b = await readBody(req);
+        const recomecou = b._recomecar === true; delete b._recomecar;
+        b.pasta = dir; b.atualizado = new Date().toISOString();
+        {
+          const velho = readJson(f, null);
+          const motivo = recomecou ? "Antes de recomeçar do zero" : b.status === "enviada" && velho?.status !== "enviada" ? "Antes de enviar ao Claude" : b.receita?.id && b.receita.id !== velho?.receita?.id ? "Antes de aplicar uma receita" : "";
+          if (motivo) { try { guardarMontagem(dir, velho, motivo); } catch {} }
+          if (!b.silencios && velho?.silencios) b.silencios = velho.silencios; if (!b.brutosExtras && velho?.brutosExtras) b.brutosExtras = velho.brutosExtras;
+          // etapa Limpar voz: só as rotas de /voz escrevem aqui (e o Claude, no pedido); a cópia da tela nunca sobrescreve
+          // Decupagem: cenas e decupagem só são escritas pelas rotas /cenas
+          if (velho?.pedidoDecupagem) b.pedidoDecupagem = velho.pedidoDecupagem; else delete b.pedidoDecupagem;
+          for (const k of ["material", "materialObs", "pedidoMaterial"]) { if (velho?.[k] !== undefined) b[k] = velho[k]; else delete b[k]; }
+          if (velho?.cenas) b.cenas = velho.cenas; else delete b.cenas; if (velho?.decupagem) b.decupagem = velho.decupagem; else delete b.decupagem;
+          if (velho?.voz) b.voz = velho.voz; else delete b.voz; if (velho?.pedidoVoz) b.pedidoVoz = velho.pedidoVoz; else delete b.pedidoVoz;
+          // a tela pode ter uma cópia antiga: o plano que o Claude gravou só sai quando o editor recomeça de propósito
+          if (!recomecou && velho?.mapa) { if (!b.mapa) b.mapa = velho.mapa; else if (velho.mapa.linhas?.length && !b.mapa.linhas?.length) { b.mapa.linhas = velho.mapa.linhas; if ((b.mapa.status || "pendente") === "pendente") b.mapa.status = velho.mapa.status; } }
+        } // o que o servidor gravou da etapa Cortar silêncios não se perde
+        // o comando de publicar a prévia aponta para o previa.js desta instalação (não para um caminho fixo)
+        if (typeof b.instrucoes === "string") b.instrucoes = b.instrucoes.replace("{PREVIA_JS}", path.join(APP, "previa.js").replace(/\\/g, "/"));
+        fs.writeFileSync(f, JSON.stringify(b, null, 2), "utf8");
+        return send(res, 200, { ok: true, atualizado: b.atualizado });
+      }
+    }
+
+    // Premiere: o Banco de áudio pede "inserir na agulha" e o painel EditClau dentro do Premiere (premiere/) busca
+    // a fila daqui a cada segundo, importa o arquivo e coloca na timeline. Só local; o painel vem de file:// (CORS liberado).
+    if (seg[0] === "api" && seg[1] === "premiere") {
+      const pr = premiere, cors = (code, body) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" }); res.end(JSON.stringify(body)); };
+      const agora = Date.now(), painelAberto = () => agora - pr.visto < 4000;
+      pr.fila = pr.fila.filter((x) => agora - x.criado < 20000 || x.resultado);
+      if (req.method === "OPTIONS") return cors(204, {});
+      if (seg[2] === "inserir" && req.method === "POST") {
+        const b = await readBody(req);
+        if (!audioAllowed(b.f || "")) return cors(403, { erro: "arquivo fora das pastas de áudio" });
+        const item = { id: String(++pr.n), f: path.resolve(b.f), nome: String(b.nome || path.basename(b.f)), dur: +b.dur || 0, criado: agora, entregue: false, resultado: null };
+        pr.fila.push(item);
+        return cors(200, { id: item.id, painel: painelAberto() });
+      }
+      if (seg[2] === "fila") { pr.visto = agora; pr.versao = u.searchParams.get("v") || pr.versao; const novos = pr.fila.filter((x) => !x.entregue); novos.forEach((x) => (x.entregue = true)); return cors(200, novos.map(({ id, f, nome, dur }) => ({ id, f, nome, dur }))); }
+      if (seg[2] === "feito" && req.method === "POST") { const b = await readBody(req), x = pr.fila.find((i) => i.id === String(b.id)); if (x) x.resultado = { ok: !!b.ok, msg: String(b.msg || "") }; return cors(200, { ok: true }); }
+      if (seg[2] === "estado") { const x = pr.fila.find((i) => i.id === u.searchParams.get("id")); return cors(200, { painel: painelAberto(), versao: pr.versao, instalado: fs.existsSync(pastaPainelPremiere()), entregue: !!x?.entregue, resultado: x?.resultado || null, sumiu: !x }); }
+      // banco de áudio no painel do Premiere (12/11/2026, painel 1.2.0): a lista para arrastar cada som até a timeline
+      // (o painel põe o caminho em com.adobe.cep.dnd.file.0 e o Premiere solta onde o mouse estiver) e o som para ouvir
+      if (seg[2] === "banco") {
+        const fav = new Set(audioData.favoritos);
+        const list = scanAudio(u.searchParams.has("atualizar")).map((a) => { const i = audioData.info[a.f]; return { f: a.f, name: a.name, root: a.root, pasta: [a.root, a.cat === "(raiz)" ? "" : a.cat, ...String(a.sub || "").split(" / ")].filter(Boolean).join(" › "), fav: fav.has(a.f), dur: i && i.mtime === a.mtime ? i.dur : null }; });
+        return cors(200, { list, playlists: (audioData.playlists || []).map(({ id, nome, itens }) => ({ id, nome, itens })) });
+      }
+      if (seg[2] === "ouvir") {
+        const f = u.searchParams.get("f") || "";
+        if (!audioAllowed(f)) return cors(403, { erro: "arquivo fora das pastas de áudio" });
+        return streamFile(req, res, path.resolve(f));
+      }
+      // instala o painel na pasta de extensões do Premiere deste usuário (só cópia de arquivos)
+      if (seg[2] === "instalar" && req.method === "POST") {
+        try { const r = instalarPainelPremiere(true); return cors(200, { ok: true, pasta: r.pasta }); } catch (e) { return cors(500, { erro: e.message }); }
+      }
+      return cors(404, { erro: "rota desconhecida" });
+    }
+
+    if (seg[0] === "api" && seg[1] === "audio") {
+      if (!seg[2]) {
+        const fav = new Set(audioData.favoritos);
+        const list = scanAudio(u.searchParams.has("atualizar")).map((a) => { const i = audioData.info[a.f]; return { ...a, fav: fav.has(a.f), dur: i && i.mtime === a.mtime ? i.dur : null }; });
+        return send(res, 200, { roots: audioRoots(), list, playlists: audioData.playlists || [] });
+      }
+      // playlists (11/11/2026): listas nomeadas de áudios do banco, guardadas no banco-audio.json (de cada PC, como os favoritos)
+      if (seg[2] === "playlists" && req.method === "POST") {
+        const b = await readBody(req), P = (audioData.playlists ||= []), pl = P.find((x) => x.id === b.id), nome = String(b.nome || "").trim().slice(0, 80);
+        if (b.f && !audioAllowed(b.f)) return send(res, 403, { erro: "só áudios do Banco de áudio entram numa playlist" });
+        if (b.acao === "criar") { if (!nome) return send(res, 400, { erro: "dê um nome à playlist" }); P.push({ id: "pl" + Date.now().toString(36), nome, itens: b.f ? [b.f] : [], criada: new Date().toISOString() }); }
+        else if (!pl) return send(res, 404, { erro: "playlist não encontrada" });
+        else if (b.acao === "renomear") { if (!nome) return send(res, 400, { erro: "dê um nome à playlist" }); pl.nome = nome; }
+        else if (b.acao === "apagar") audioData.playlists = P.filter((x) => x !== pl);
+        else if (b.acao === "add" && b.f) { if (!pl.itens.includes(b.f)) pl.itens.push(b.f); }
+        else if (b.acao === "tirar" && b.f) pl.itens = pl.itens.filter((x) => x !== b.f);
+        else return send(res, 400, { erro: "ação desconhecida" });
+        saveAudioData(); return send(res, 200, { playlists: audioData.playlists });
+      }
+      // extrair o som dos vídeos de uma pasta (11/11/2026): um .mp3 por vídeo em <pasta do banco>/Extraídos de vídeos/<nome da pasta>/,
+      // mesma árvore de subpastas; o que já existe é pulado; vídeo sem áudio entra na lista de avisos. Só ffmpeg, um vídeo por vez.
+      if (seg[2] === "extrair") {
+        if (req.method === "GET") return send(res, 200, extrairJob || { estado: "parado" });
+        if (req.method === "POST") {
+          if (extrairJob?.estado === "rodando") return send(res, 409, { erro: "já há uma extração rodando" });
+          const b = await readBody(req), pasta = String(b.pasta || "").trim(), raiz = audioRoots()[+b.raiz || 0];
+          let st; try { st = fs.statSync(pasta); } catch { return send(res, 400, { erro: "pasta não encontrada" }); }
+          if (!st.isDirectory()) return send(res, 400, { erro: "isso não é uma pasta" });
+          if (!raiz) return send(res, 400, { erro: "acrescente antes uma pasta ao Banco de áudio (é lá que os sons vão ficar)" });
+          const dest = path.join(raiz.path, "Extraídos de vídeos", path.basename(path.resolve(pasta)) || "pasta");
+          extrairSons(path.resolve(pasta), dest, b.subpastas !== false);
+          return send(res, 200, { ok: true, dest });
+        }
+      }
+      // pastas do Banco de áudio (audioRoots): listar, acrescentar, tirar (nada é apagado do disco)
+      if (seg[2] === "pastas") {
+        // arvore (12/11/2026): subpastas de cada pasta, com quantos áudios há em cada uma (contando as de dentro)
+        if (req.method === "GET") {
+          const l = scanAudio(u.searchParams.has("atualizar"));
+          const arvore = (label) => {
+            const raiz = { filhos: new Map() };
+            for (const a of l) {
+              if (a.root !== label) continue;
+              const partes = a.cat === "(raiz)" ? [] : [a.cat, ...String(a.sub || "").split(" / ").filter(Boolean)];
+              let n = raiz; for (const pt of partes) { if (!n.filhos.has(pt)) n.filhos.set(pt, { nome: pt, n: 0, filhos: new Map() }); n = n.filhos.get(pt); n.n++; }
+            }
+            const lista = (m) => [...m.values()].sort((x, y) => x.nome.localeCompare(y.nome, "pt", { numeric: true })).map((x) => ({ nome: x.nome, n: x.n, filhos: lista(x.filhos) }));
+            return lista(raiz.filhos);
+          };
+          return send(res, 200, audioRoots().map((r, i) => ({ i, ...r, existe: fs.existsSync(r.path), audios: l.filter((a) => a.root === r.label).length, arvore: arvore(r.label) })));
+        }
+        // várias de uma vez (12/11/2026): a tela manda uma por vez; autoNome põe " (2)" se o nome já existe.
+        // Pasta dentro de outra já cadastrada: recusa (já aparece como subpasta). Pasta que contém outras cadastradas:
+        // entra no lugar delas, que passam a aparecer como subpastas (sem áudio repetido no banco).
+        if (req.method === "POST") {
+          const b = await readBody(req), p = String(b.path || "").trim().replace(/\\/g, "/").replace(/\/+$/, "");
+          let st; try { st = fs.statSync(p); } catch { return send(res, 400, { erro: "pasta não encontrada" }); }
+          if (!st.isDirectory()) return send(res, 400, { erro: "isso não é uma pasta" });
+          const R = CONFIG.audioRoots || [], norm = (x) => path.resolve(x).toLowerCase().replace(/[\\/]+$/, "");
+          const dentro = (filho, pai) => filho.startsWith(pai + path.sep), np = norm(p);
+          if (R.some((r) => mesmo(rootPath(r), p))) return send(res, 409, { erro: "essa pasta já está na lista" });
+          const pai = R.find((r) => dentro(np, norm(rootPath(r))));
+          if (pai) return send(res, 409, { erro: `já está dentro de "${rootLabel(pai)}" e aparece lá como subpasta` });
+          const absorvidas = R.filter((r) => dentro(norm(rootPath(r)), np)), ficam = R.filter((r) => !absorvidas.includes(r));
+          let label = String(b.label || "").trim() || path.basename(p);
+          if (ficam.some((r) => rootLabel(r) === label)) {
+            if (!b.autoNome) return send(res, 409, { erro: `já existe uma pasta chamada "${label}": dê outro nome` });
+            let k = 2; while (ficam.some((r) => rootLabel(r) === `${label} (${k})`)) k++; label = `${label} (${k})`;
+          }
+          CONFIG.audioRoots = [...ficam, { label, path: p }]; salvarConfig(); audioScan.t = 0;
+          return send(res, 200, { ok: true, label, absorvidas: absorvidas.map(rootLabel) });
+        }
+        if (req.method === "DELETE" && seg[3] != null) { (CONFIG.audioRoots || []).splice(+seg[3], 1); salvarConfig(); audioScan.t = 0; return send(res, 200, { ok: true }); }
+      }
+      const f = u.searchParams.get("f") || "";
+      if (seg[2] === "fav" && req.method === "POST") {
+        const b = await readBody(req);
+        if (!audioAllowed(b.f || "")) return send(res, 403, {});
+        audioData.favoritos = audioData.favoritos.filter((x) => x !== b.f);
+        if (b.on) audioData.favoritos.push(b.f);
+        saveAudioData(); return send(res, 200, { ok: true });
+      }
+      if (seg[2] === "folder" && req.method === "POST") {
+        const b = await readBody(req);
+        if (!audioAllowed(b.f || "")) return send(res, 403, {});
+        spawn("explorer.exe", ["/select,", b.f], { detached: true }).unref(); return send(res, 200, { ok: true });
+      }
+      if (!audioAllowed(f)) return send(res, 403, {});
+      if (seg[2] === "file") return streamFile(req, res, f);
+      if (seg[2] === "info") {
+        let st; try { st = fs.statSync(f); } catch { return send(res, 404, {}); }
+        let i = audioData.info[f];
+        if (!i || i.mtime !== st.mtimeMs) {
+          const [dur, peaks] = await Promise.all([audioDuration(f), waveform(f, 160)]);
+          i = audioData.info[f] = { mtime: st.mtimeMs, dur, peaks: peaks.map((v) => Math.round(v * 100)) };
+          saveAudioData();
+        }
+        return send(res, 200, { dur: i.dur, peaks: i.peaks.map((v) => v / 100) });
+      }
+      return send(res, 404, { erro: "rota desconhecida" });
+    }
+
+    if (seg[0] === "api" && seg[1] === "banco") {
+      if (!seg[2]) return send(res, 200, bancoIndex());
+      // espelho no Motion: a referência R… continua onde está e passa a aparecer também na aba Motion
+      if (seg[2] === "espelho" && req.method === "POST") {
+        const b = await readBody(req), code = String(b.code || "");
+        if (!/^R\d{2}$/.test(code)) return send(res, 400, { erro: "código de referência inválido" });
+        const lista = lerEspelhos().filter((c) => c !== code); if (b.motion) lista.push(code);
+        lista.sort(); fs.writeFileSync(ESPELHOS_FILE(), JSON.stringify({ refs: lista }, null, 2), "utf8");
+        return send(res, 200, { ok: true, espelhos: lista });
+      }
+      // editar uma ficha do banco (texto da ficha no .md e o card do catálogo), com cópia em backups/banco-ficha-…
+      if (seg[2] === "ficha" && seg[3] && /^[A-Z]{1,3}\d{2,3}$/.test(seg[3])) {
+        try {
+          if (seg[4] === "mover" && req.method === "POST") { const b = await readBody(req), stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14); return send(res, 200, bancoFicha.moverFicha(BANCO, seg[3], String(b.cat || ""), path.join(APP, "backups", `banco-mover-${stamp}-${seg[3]}`))); }
+          // copiar para outra aba (código novo, mesmo texto e prévia) e excluir (11/11/2026); cópia de antes em backups/banco-…
+          if (seg[4] === "copiar" && req.method === "POST") { const b = await readBody(req), stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14); return send(res, 200, bancoFicha.copiarFicha(BANCO, seg[3], String(b.cat || ""), path.join(APP, "backups", `banco-copiar-${stamp}-${seg[3]}`))); }
+          if (!seg[4] && req.method === "DELETE") { const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14), bk = path.join(APP, "backups", `banco-excluir-${stamp}-${seg[3]}`); const r = bancoFicha.excluirFicha(BANCO, seg[3], bk); r.citacoes = cascataBanco([seg[3]], bk); return send(res, 200, r); }
+          // prévia da ficha (o vídeo que toca no card): recorta [ini, fim] de um vídeo do banco ou do computador em previews/clips/<código>.mp4
+          if (seg[4] === "previa" && req.method === "POST") {
+            const b = await readBody(req), fonte = String(b.fonte || "").trim(), ini = +b.ini, fim = +b.fim;
+            const src = /^novos\//.test(fonte) ? safeJoin(BANCO, fonte) : path.isAbsolute(fonte) ? fonte : null;
+            if (!src || !fs.existsSync(src) || !/\.(mp4|mov|webm|m4v|mkv)$/i.test(src)) return send(res, 400, { erro: "escolha um vídeo (mp4, mov, webm, m4v ou mkv)" });
+            if (!(ini >= 0) || !(fim > ini)) return send(res, 400, { erro: "o fim precisa vir depois do início" });
+            if (fim - ini > 8) return send(res, 400, { erro: "a prévia tem no máximo 8 s" });
+            const dirC = path.join(BANCO, "previews", "clips"), out = path.join(dirC, seg[3] + ".mp4"), tmp = path.join(dirC, "." + seg[3] + "-novo.mp4");
+            fs.mkdirSync(dirC, { recursive: true });
+            if (!(await cutPreview(src, tmp, ini, fim))) { fs.rmSync(tmp, { force: true }); return send(res, 500, { erro: "o ffmpeg não conseguiu recortar esse vídeo" }); }
+            const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14), bk = path.join(APP, "backups", `banco-previa-${stamp}-${seg[3]}`);
+            for (const ext of ["mp4", "png", "jpg"]) { const o = path.join(dirC, seg[3] + "." + ext); if (fs.existsSync(o)) { fs.mkdirSync(bk, { recursive: true }); fs.copyFileSync(o, path.join(bk, seg[3] + "." + ext)); if (ext !== "mp4") fs.rmSync(o, { force: true }); } }
+            fs.renameSync(tmp, out);
+            try { // registra o trecho em cortes.tsv (o script clipe-previa.sh usa a mesma lista)
+              const tsv = path.join(dirC, "cortes.tsv"), linhas = (fs.existsSync(tsv) ? fs.readFileSync(tsv, "utf8").split(/\r?\n/) : []).filter((l) => l && !l.startsWith(seg[3] + "\t"));
+              linhas.push([seg[3], path.basename(src), +ini.toFixed(2), +fim.toFixed(2)].join("\t")); linhas.sort();
+              fs.writeFileSync(tsv, linhas.join("\n") + "\n", "utf8");
+            } catch {}
+            return send(res, 200, { ok: true, v: Math.round(fs.statSync(out).mtimeMs) });
+          }
+          // tocar um vídeo do computador na janela da prévia (só leitura, só vídeo)
+          if (seg[4] === "fonte" && req.method === "GET") { const f = u.searchParams.get("f") || ""; if (!path.isAbsolute(f) || !/\.(mp4|mov|webm|m4v|mkv)$/i.test(f) || !fs.existsSync(f)) return send(res, 404, {}); return streamFile(req, res, f); }
+          if (req.method === "GET") return send(res, 200, bancoFicha.lerFicha(BANCO, seg[3]));
+          if (req.method === "POST") {
+            const b = await readBody(req), stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+            const novo = { ...(typeof b.md === "string" ? { md: b.md } : {}), ...(b.card && typeof b.card === "object" ? { card: b.card } : {}) };
+            if (!novo.md && !novo.card) return send(res, 400, { erro: "nada para salvar" });
+            return send(res, 200, bancoFicha.gravarFicha(BANCO, seg[3], novo, path.join(APP, "backups", `banco-ficha-${stamp}-${seg[3]}`)));
+          }
+          return send(res, 405, { erro: "método não permitido" });
+        } catch (e) { return send(res, /não encontrada|inválido/.test(e.message) ? 404 : 400, { erro: e.message }); }
+      }
+      if (seg[2] === "novos" && req.method === "POST" && seg[3] === "upload") {
+        // corpo cru do arquivo; nome original só para a extensão
+        const ext = path.extname(u.searchParams.get("nome") || "").toLowerCase();
+        if (!MEDIA_OK.includes(ext)) return send(res, 400, { erro: "tipo de arquivo não aceito (" + (ext || "sem extensão") + ")" });
+        fs.mkdirSync(NOVOS_DIR, { recursive: true });
+        const nome = "ref_" + Date.now().toString(36) + ext;
+        await new Promise((ok, fail) => { const w = fs.createWriteStream(path.join(NOVOS_DIR, nome)); req.pipe(w); w.on("finish", ok); w.on("error", fail); });
+        return send(res, 200, { arquivo: "novos/" + nome });
+      }
+      if (seg[2] === "novos" && req.method === "POST" && !seg[3]) {
+        const b = await readBody(req);
+        // essencial: uma fonte (link/caminho ou arquivo) e o que chamou atenção; nome, categoria, tom, cores e recorte o Claude decide
+        if (!String(b.onde || "").trim() && !(Array.isArray(b.arquivos) && b.arquivos.length)) return send(res, 400, { erro: "cole o link (ou o caminho) ou anexe o vídeo/print" });
+        if (!String(b.descricao || "").trim()) return send(res, 400, { erro: "diga o que chamou atenção (pode ser curto)" });
+        const campos = ["categoria", "nome", "onde", "descricao", "tom", "cores"];
+        const item = { id: "n" + Date.now().toString(36), status: "pendente", criada: new Date().toISOString() };
+        for (const k of campos) item[k] = String(b[k] || "").trim();
+        item.categoria ||= "outro";
+        item.recorte = b.recorte === true ? true : b.recorte === false ? false : null; // null = o Claude decide
+        // pedido de análise pelo vidIQ (só com link público do Instagram/TikTok/YouTube): o Claude faz no cadastro
+        if (b.analisar && /^https?:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(item.onde)) item.analisar = true;
+        item.arquivos = (Array.isArray(b.arquivos) ? b.arquivos : []).filter((a) => /^novos\/ref_[\w]+\.\w+$/.test(a));
+        // trecho do estilo ("0:12" ou "12.5"): já recorta a prévia provisória do vídeo enviado (ou do caminho local em "onde")
+        const seg2s = (v) => { const p = String(v || "").trim().replace(",", ".").split(":").map(Number); return p.some(isNaN) || !String(v || "").trim() ? null : p.reduce((a, x) => a * 60 + x, 0); };
+        const ini = seg2s(b.trechoIni), fim = seg2s(b.trechoFim);
+        if (ini != null) {
+          item.trecho = { ini, fim: fim ?? ini + 4 };
+          const vid = item.arquivos.find((a) => /\.(mp4|mov|webm|m4v)$/i.test(a));
+          const src = vid ? path.join(BANCO, vid) : /\.(mp4|mov|webm|m4v)$/i.test(item.onde) && fs.existsSync(item.onde) ? item.onde : null;
+          if (src && (await cutPreview(src, path.join(NOVOS_DIR, item.id + "_previa.mp4"), ini, item.trecho.fim))) item.previa = "novos/" + item.id + "_previa.mp4";
+        }
+        const list = readNovos(); list.push(item); writeNovos(list);
+        return send(res, 200, item);
+      }
+      // Desfazer o cadastro de uma referência já cadastrada: GET .../impacto mostra o que sairia (e onde a ficha é usada); POST .../desfazer
+      // { destino: "pendente" | "remover" } faz (com cópia em backups/banco-…). Só o que o EditClau cadastrou; ficha base nunca.
+      if (seg[2] === "novos" && seg[3] && seg[4] === "editar" && req.method === "POST") { // editar uma referência que ainda aguarda cadastro
+        const b = await readBody(req), lista = readNovos(), item = lista.find((x) => x.id === seg[3]);
+        if (!item) return send(res, 404, { erro: "referência não encontrada" });
+        if (item.status === "cadastrado") return send(res, 409, { erro: "já foi cadastrada: use Editar na ficha ou Desfazer cadastro" });
+        if (!String(b.descricao || "").trim()) return send(res, 400, { erro: "diga o que chamou atenção (pode ser curto)" });
+        for (const k of ["categoria", "nome", "onde", "descricao", "tom", "cores"]) if (k in b) item[k] = String(b[k] || "").trim();
+        item.categoria ||= "outro";
+        if ("recorte" in b) item.recorte = b.recorte === true ? true : b.recorte === false ? false : null;
+        if (item.analisar && !/^https?:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(item.onde)) delete item.analisar;
+        const seg2s = (v) => { const p = String(v || "").trim().replace(",", ".").split(":").map(Number); return p.some(isNaN) || !String(v || "").trim() ? null : p.reduce((a, x) => a * 60 + x, 0); };
+        const ini = seg2s(b.trechoIni), fim = seg2s(b.trechoFim), antes = JSON.stringify(item.trecho || null);
+        if (ini == null) delete item.trecho; else item.trecho = { ini, fim: fim ?? ini + 4 };
+        if (JSON.stringify(item.trecho || null) !== antes) { // trecho mudou: refaz a prévia (ou tira a velha)
+          if (item.previa) { const f = safeJoin(BANCO, item.previa); if (f) fs.rmSync(f, { force: true }); delete item.previa; }
+          if (item.trecho) {
+            const vid = (item.arquivos || []).find((a) => /\.(mp4|mov|webm|m4v)$/i.test(a));
+            const src = vid ? path.join(BANCO, vid) : /\.(mp4|mov|webm|m4v)$/i.test(item.onde) && fs.existsSync(item.onde) ? item.onde : null;
+            if (src && (await cutPreview(src, path.join(NOVOS_DIR, item.id + "_previa.mp4"), item.trecho.ini, item.trecho.fim))) item.previa = "novos/" + item.id + "_previa.mp4";
+          }
+        }
+        item.editada = new Date().toISOString();
+        writeNovos(lista);
+        return send(res, 200, item);
+      }
+      if (seg[2] === "novos" && seg[3] && (seg[4] === "impacto" || seg[4] === "desfazer")) {
+        const lista = readNovos(), item = lista.find((x) => x.id === seg[3]);
+        if (!item) return send(res, 404, { erro: "referência não encontrada" });
+        const codesDe = (o) => { const out = new Set(); const rec = (v) => { if (Array.isArray(v)) v.forEach(rec); else if (v && typeof v === "object") { if (typeof v.code === "string") out.add(v.code); Object.values(v).forEach(rec); } }; rec(o); return [...out]; };
+        const receitas = (readJson(RECEITAS_FILE, []) || []).map((r) => ({ nome: r.nome || r.id, codes: codesDe(r.etapas) }));
+        const projetos = []; try { for (const p of scanProjects(false).slice(0, 400)) { const mj = readJson(path.join(p.dir, MONTAGEM_FILE), null); if (mj?.etapas) projetos.push({ nome: p.name || path.basename(p.dir), codes: codesDe(mj.etapas) }); } } catch {}
+        const ctx = { banco: BANCO, outros: lista.filter((x) => x.status === "cadastrado" && x.id !== item.id), receitas, projetos };
+        if (seg[4] === "impacto" && req.method === "GET") return send(res, 200, bancoDesfazer.impacto(item, ctx));
+        if (seg[4] === "desfazer" && req.method === "POST") {
+          const b = await readBody(req), destino = b.destino === "remover" ? "remover" : b.destino === "pendente" ? "pendente" : null;
+          if (!destino) return send(res, 400, { erro: "escolha o que fazer com a referência: voltar para aguardando cadastro ou remover de vez" });
+          const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+          const bk = path.join(APP, "backups", `banco-${stamp}-${item.id}`);
+          try { const r = bancoDesfazer.desfazer(item, ctx, destino, bk); r.citacoes = cascataBanco(r.fichas || [], bk); return send(res, 200, r); }
+          catch (e) { return send(res, 500, { erro: e.message }); }
+        }
+        return send(res, 405, { erro: "método não permitido" });
+      }
+      if (seg[2] === "novos" && seg[3] && req.method === "DELETE") {
+        const list = readNovos(), item = list.find((x) => x.id === seg[3]);
+        if (!item) return send(res, 404, { erro: "referência não encontrada" });
+        for (const a of [...(item.arquivos || []), item.previa].filter(Boolean)) { const f = safeJoin(BANCO, a); if (f) fs.rmSync(f, { force: true }); }
+        writeNovos(list.filter((x) => x !== item));
+        return send(res, 200, { ok: true });
+      }
+      const f = safeJoin(BANCO, seg.slice(2).join("/"));
+      return f ? streamFile(req, res, f) : send(res, 403, {});
+    }
+    send(res, 404, { erro: "não encontrado" });
+  } catch (e) {
+    send(res, 500, { erro: String(e && e.message || e) });
+  }
+});
+
+// depois de importar um programa novo, a cópia anterior ainda pode estar saindo: espera a porta liberar (até ~15 s)
+let tentativasPorta = 0;
+const ouvir = () => server.listen(PORT, "127.0.0.1");
+server.once("listening", () => {
+  console.log(`EditClau rodando em http://localhost:${PORT}`);
+  setTimeout(() => prepararLeves().catch(() => {}), 120000); // cópias leves dos vídeos pesados do banco, para a exportação sair na hora
+  try { const m = instalarSkillsFerramentas(); if (m.length) console.log("EditClau: skills da equipe instaladas/atualizadas: " + m.join(", ")); } catch (e) { console.log("EditClau: não instalei as skills da equipe: " + e.message); }
+  try { completarSkillPessoal(CONFIG.editor?.skill); } catch (e) { console.log("EditClau: não completei a skill pessoal: " + e.message); }
+  if (premiereNestePC()) try { const r = instalarPainelPremiere(); if (r.mudou) console.log("EditClau: painel do Premiere instalado/atualizado em " + r.pasta + " (reabra o Premiere)"); } catch (e) { console.log("EditClau: não instalei o painel do Premiere: " + e.message); }
+  // "localhost" resolve primeiro para ::1; sem ouvir ali, cada conexão esperava ~0,2 s antes de cair no 127.0.0.1
+  const v6 = http.createServer((req, res) => server.emit("request", req, res));
+  let t6 = 0; v6.on("error", (e) => { if (e.code === "EADDRINUSE" && ++t6 < 60) setTimeout(() => v6.listen(PORT, "::1"), 250); });
+  v6.listen(PORT, "::1");
+});
+server.on("error", (e) => {
+  if (e.code === "EADDRINUSE" && ++tentativasPorta < 60) return setTimeout(ouvir, 250);
+  console.error("EditClau: não consegui abrir a porta " + PORT + ": " + e.message); process.exit(1);
+});
+ouvir();

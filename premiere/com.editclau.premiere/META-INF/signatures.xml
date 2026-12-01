@@ -1,0 +1,39 @@
+<signatures>
+<Signature xmlns="http://www.w3.org/2000/09/xmldsig#" Id="PackageSignature">
+<SignedInfo>
+<CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+<SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+<Reference Type="http://www.w3.org/2000/09/xmldsig#Manifest" URI="#PackageContents">
+<Transforms>
+<Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+</Transforms>
+<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+<DigestValue>bsYn4EFElSEqtGJN+cAizGulOXpV7NfsyQool+IayF0=</DigestValue>
+</Reference>
+</SignedInfo>
+<SignatureValue Id="PackageSignatureValue">veRsmywINe42IQOJMCwoJWphUu/5lwIGEsMo418cqwBGgMctXQ0Z3UbXKpEbkn7r
+h3R8WrL/DAj9lmaZbBqiPzOssd/FE1HtVYUhAHni/NHsDXznC1nFdcbPM2t43tl8
+kvu6JOyJoTNRDcp1MzPhtcPUJXXNlnT/UB/8UNnwNxo=</SignatureValue>
+
+<KeyInfo>
+<X509Data>
+<X509Certificate>MIICCTCCAXICCQDL7tcm1+nokTANBgkqhkiG9w0BAQsFADBJMQswCQYDVQQGEwJC
+UjELMAkGA1UECAwCU1AxETAPBgNVBAoMCEVkaXRDbGF1MRowGAYDVQQDDBFFZGl0
+Q2xhdSBQcmVtaWVyZTAeFw0yNjEwMjkxNTU0NDRaFw0zNjEwMjYxNTU0NDRaMEkx
+CzAJBgNVBAYTAkJSMQswCQYDVQQIDAJTUDERMA8GA1UECgwIRWRpdENsYXUxGjAY
+BgNVBAMMEUVkaXRDbGF1IFByZW1pZXJlMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCB
+iQKBgQDIWUjWGAsUdkRj1f1q4+4YcO5XwVzWx50QnQmzykoFawH7dbCfDoQ8N+Wu
+PdtPlkYdmqmrb0h8/rYrjaZDydMYXTm2kiBWq0ixBXpbzLkGvw5RksS6b5y6KuqH
+3LH1m1RN3TU616P5KAgSt+CHS5EswsnXvBrLwnxxevU+dNpXIwIDAQABMA0GCSqG
+SIb3DQEBCwUAA4GBAKw57/OknS8dVx34YbqDJfiGgE3/iXcW+bf7oWeArsVrr/hM
+AI0FuqeDxzRphHMKGkdeOR2bMthGpBcJhKLRJJCfTAntBwhiy/kAkUsgYhDFvAtg
+OgnO9teOVT0jUYpWmU07nab+l0j1qvQhbGnRUmWxM7VirRcMuVOp9ZkrGOXN
+</X509Certificate>
+</X509Data>
+</KeyInfo>
+<Object>
+<Manifest Id="PackageContents">
+<Reference URI="mimetype"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>b07Onu9cTlGK1WpvgtFOlfk+Tl0HscuNIt6GZtesPX8=</DigestValue></Reference><Reference URI="banco.js"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>b+QeHwh90ZzPRQQfB+hdzWrqIrh2tQaZOcLaNM3uHg4=</DigestValue></Reference><Reference URI="conexao.html"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>63pOLbamqLg/sWAtgB5KnE2R0bpW5gO3b36g5mTX8zY=</DigestValue></Reference><Reference URI="CSXS/manifest.xml"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>Sv1aoRIIU+MW0KBW0Q2kvnGk9hzVMtsoheS01Ry14uk=</DigestValue></Reference><Reference URI="host.jsx"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>pa7G24kE2uTct8bpc4QwWbIc0XtoVCrcI+IooBWWm5U=</DigestValue></Reference><Reference URI="index.html"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>p9cfKFvGs/IfxOvD3+medyR+XAo+TNPC5uuv9TjdCzE=</DigestValue></Reference><Reference URI="painel.js"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>Afsl/UwDpCP4NKD0p7aM2k8jRiD6eeKQ7BBgaJOK6ws=</DigestValue></Reference></Manifest>
+</Object>
+</Signature>
+</signatures>

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  EditClau Design — modelo de canvas contínuo (3 slides 4:5). Copie para slides/<nó>/arte.svg e troque cores,
+  fontes, textos e assets pelos do kit (cliente) ou do banco-visual. Detalhe do método: regras/design.md.
+
+  Camadas, de baixo para cima:
+   1. #fundo        (dentro de <defs>, desenhado por <use>): cor, luzes, grid e formas que ATRAVESSAM as divisas.
+                     Fica em <defs> porque os cards de vidro reutilizam o mesmo #fundo desfocado por trás deles.
+   2. slides        um <g transform="translate(i*1080 0)"> por slide, coordenadas locais 0..1080.
+   3. acabamento    sombreado das bordas, linha contínua, granulado (feTurbulence, sem imagem externa).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 3240 1350">
+  <defs>
+    <!-- cores do kit: troque aqui -->
+    <linearGradient id="grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6C5CE7"/><stop offset="1" stop-color="#00B286"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B3749"/><stop offset="1" stop-color="#10151F"/></linearGradient>
+    <radialGradient id="luz"><stop offset="0" stop-color="#6C5CE7" stop-opacity=".7"/><stop offset="1" stop-color="#6C5CE7" stop-opacity="0"/></radialGradient>
+    <linearGradient id="vidro" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
+    <linearGradient id="vidroBorda" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient>
+    <!-- sombra projetada suave: região grande para não cortar o degradê (sombra "marcada") -->
+    <filter id="sombra" x="-40%" y="-80%" width="180%" height="300%"><feDropShadow dx="0" dy="20" stdDeviation="28" flood-color="#05070C" flood-opacity=".2"/></filter>
+    <!-- granulado procedural (opacidade final no <rect> que usa) -->
+    <filter id="grao" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/><feColorMatrix type="saturate" values="0"/></filter>
+    <!-- desfoque do vidro: um por card, com a região no tamanho do card (mais leve de renderizar) -->
+    <filter id="desfoqueCard1" filterUnits="userSpaceOnUse" x="1064" y="356" width="1112" height="460"><feGaussianBlur stdDeviation="16"/></filter>
+    <clipPath id="formaCard1"><rect x="64" y="436" width="952" height="300" rx="36"/></clipPath>
+
+    <linearGradient id="sombraTopo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070C" stop-opacity=".55"/><stop offset="1" stop-color="#05070C" stop-opacity="0"/></linearGradient>
+    <linearGradient id="sombraBase" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070C" stop-opacity="0"/><stop offset="1" stop-color="#05070C" stop-opacity=".45"/></linearGradient>
+    <g id="fundo">
+      <rect width="3240" height="1350" fill="url(#bg)"/>
+      <circle cx="1080" cy="420" r="620" fill="url(#luz)"/>
+      <circle cx="2160" cy="1100" r="560" fill="url(#luz)"/>
+      <!-- forma que cruza a divisa 1→2 (ex.: asset da IDV com transform) -->
+      <circle cx="1080" cy="900" r="260" fill="url(#grad)"/>
+      <!-- forma que cruza a divisa 2→3 -->
+      <rect x="1980" y="760" width="360" height="360" rx="80" fill="url(#grad)" transform="rotate(-12 2160 940)"/>
+    </g>
+  </defs>
+
+  <use xlink:href="#fundo"/>
+
+  <!-- sombreado das bordas: ANTES dos textos para não acinzentá-los -->
+  <rect width="3240" height="300" fill="url(#sombraTopo)"/>
+  <rect y="1030" width="3240" height="320" fill="url(#sombraBase)"/>
+
+  <!-- SLIDE 1 -->
+  <g id="Slide 1">
+    <text x="64" y="300" font-family="Sora" font-weight="800" font-size="120" fill="#fff" letter-spacing="-4">Título</text>
+    <text x="64" y="380" font-family="Sora" font-weight="300" font-size="48" fill="#fff" fill-opacity=".85">subtítulo de apoio</text>
+  </g>
+
+  <!-- SLIDE 2 (com card de vidro fosco sobre a forma que veio do slide 1) -->
+  <g id="Slide 2" transform="translate(1080 0)">
+    <g clip-path="url(#formaCard1)">
+      <!-- o mesmo fundo, desfocado e escurecido, só dentro do card; translate(-1080) desfaz o deslocamento do slide -->
+      <use xlink:href="#fundo" filter="url(#desfoqueCard1)" transform="translate(-1080 0)"/>
+      <rect x="0" y="0" width="1080" height="1350" fill="#10151F" fill-opacity=".4"/>
+    </g>
+    <rect x="64" y="436" width="952" height="300" rx="36" fill="url(#vidro)" stroke="url(#vidroBorda)" stroke-width="1.5" filter="url(#sombra)"/>
+    <text x="104" y="610" font-family="Sora" font-weight="700" font-size="56" fill="#fff">Card de vidro</text>
+  </g>
+
+  <!-- SLIDE 3 -->
+  <g id="Slide 3" transform="translate(2160 0)">
+    <text x="64" y="300" font-family="Sora" font-weight="800" font-size="96" fill="url(#grad)">Fechamento</text>
+  </g>
+
+  <!-- ACABAMENTO -->
+  <path d="M-60 1262 C 270 1232, 540 1232, 810 1262 S 1350 1292, 1620 1262 S 2160 1232, 2430 1262 S 2970 1292, 3300 1262" fill="none" stroke="url(#grad)" stroke-width="14" stroke-linecap="round"/>
+  <rect width="3240" height="1350" filter="url(#grao)" opacity=".1"/>
+</svg>

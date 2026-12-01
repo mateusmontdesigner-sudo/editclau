@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>EditClau</title>
+  <style>
+    html, body { margin: 0; background: #232323; color: #d8d8d8; font: 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+    body { padding: 10px; }
+    .st { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+    .st i { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; }
+    .st.on i { background: #3fb27f; } .st.off i { background: #e5484d; }
+    .dica { color: #8a8a8a; margin: 6px 0 10px; }
+    ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 5px 7px; background: #2c2c2c; border-left: 2px solid #3fb27f; }
+    li.bin { border-left-color: #e0a23a; } li.erro { border-left-color: #e5484d; }
+    #lista { margin-bottom: 8px; }
+    .bh { display: flex; gap: 6px; align-items: center; margin: 4px 0 6px; }
+    .bh input, .bh select { flex: 1; min-width: 0; background: #1b1b1b; color: #d8d8d8; border: 1px solid #3a3a3a; border-radius: 3px; padding: 4px 6px; font: inherit; }
+    .bh select { flex: 0 1 45%; }
+    .bh button, .som .play { background: #333; color: #d8d8d8; border: 1px solid #444; border-radius: 3px; cursor: pointer; font: inherit; }
+    .bh button { padding: 3px 8px; }
+    #binfo { color: #8a8a8a; font-size: 11px; margin-bottom: 4px; }
+    #bl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    #bl li.som { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 3px 6px; background: #2a2a2a; border: 0; border-left: 2px solid transparent; cursor: grab; }
+    #bl li.som:hover { background: #313131; border-left-color: #5b8def; }
+    #bl li.som.toc { border-left-color: #3fb27f; } #bl li.som.arr { opacity: .5; }
+    .som .play { width: 24px; height: 22px; padding: 0; font-size: 10px; }
+    .som .nm { display: flex; flex-direction: column; min-width: 0; }
+    .som .nm b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .som .nm span, .som .dur { color: #8a8a8a; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    h4 { margin: 10px 0 0; font-size: 12px; font-weight: 600; }
+    li b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } li span { color: #8a8a8a; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="st" id="st"><i></i><span>Procurando o EditClau…</span></div>
+  <p class="dica"><b>Arraste</b> um som da lista abaixo para onde quiser na timeline (ou no painel Projeto). O botão <b>Pr</b> do Banco de áudio do EditClau continua pondo o som na agulha, numa trilha livre.</p>
+  <ul id="lista"></ul>
+  <h4>Banco de áudio</h4>
+  <div class="bh"><input id="bq" type="search" placeholder="Buscar som…" /><select id="bf" title="Filtrar"></select><button id="batu" title="Procurar sons novos nas pastas">↻</button></div>
+  <div id="binfo">Carregando…</div>
+  <ul id="bl"></ul>
+  <script src="painel.js"></script>
+  <script src="banco.js"></script>
+</body>
+</html>
