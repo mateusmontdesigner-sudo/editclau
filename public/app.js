@@ -8188,27 +8188,35 @@ function configModal(done) {
     const local = r.local?.sha ? `Versão daqui: <b>${esc(dataGh(r.local.data))}</b>.` : "Versão daqui: ainda não atualizada pelo GitHub.";
     let corpo = "";
     if (r.estado === "erro") corpo = `<p class="cfg-alerta">✖ A atualização parou: ${esc(r.erro)}. Nada mudou no programa daqui.</p>`;
-    else if (r.estado === "pronto") corpo = `<p class="hint" style="margin:0 0 6px">✔ Atualizado. ${r.resultado?.regras && r.resultado.regras !== "igual" ? "As regras do Claude também foram atualizadas." : ""}</p>`;
+    else if (r.estado === "pronto") {
+      const f = r.resultado?.ferramentas;
+      corpo = `<p class="hint" style="margin:0 0 6px">✔ Pronto. ${r.resultado?.regras && r.resultado.regras !== "igual" ? "As regras do Claude também foram atualizadas. " : ""}${f?.feitas?.length ? "Baixadas: " + esc(f.feitas.join(", ")) + "." : ""}</p>
+        ${f?.falhas?.length ? `<p class="cfg-alerta">Não deu para baixar: ${f.falhas.map(esc).join("; ")}. Tente de novo mais tarde, ou use <i>Resolver com o Claude</i> na tela de boas-vindas.</p>` : ""}`;
+    }
     else if (r.estado === "confirmar") corpo = `<p class="cfg-alerta">⚠ Este PC tem mudanças no programa mais novas que a versão do GitHub (${(r.resultado?.mudam || []).length} arquivo(s)). Atualizar troca esses arquivos pelos do GitHub (os daqui ficam numa cópia de segurança).</p>`;
     if (r.erroVerif) corpo += `<p class="cfg-alerta">Não deu para conferir o GitHub: ${esc(r.erroVerif)}.</p>`;
     const novo = !r.erroVerif && !r.atual;
+    const faltam = (r.ferramentas || []).filter((f) => !f.tem), mbFaltam = faltam.reduce((s, f) => s + f.mb, 0);
     gh.innerHTML = `<p class="hint" style="margin:0 0 6px">${local} ${r.erroVerif ? "" : r.atual ? "Está na versão mais nova." : `Versão no GitHub: <b>${esc(dataGh(r.data))}</b>${r.mensagem ? ` (${esc(r.mensagem)})` : ""}.`}</p>
       ${novo && (r.novidades || []).length ? `<details class="sw-det" open><summary>O que muda (${r.novidades.length})</summary><ul>${r.novidades.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
+      ${(r.ferramentas || []).length ? `<p class="hint" style="margin:4px 0 6px">Ferramentas: ${faltam.length ? `faltam <b>${faltam.length}</b> (~${mbFaltam} MB), baixadas junto ao atualizar.` : "todas neste PC."}</p>
+        <details class="sw-det"><summary>Ver ferramentas</summary><ul>${r.ferramentas.map((f) => `<li>${f.tem ? "✔" : "✖"} <b>${esc(f.nome)}</b> (~${f.mb} MB): ${esc(f.para || "")}</li>`).join("")}</ul></details>` : ""}
       ${corpo}
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
         ${r.estado === "confirmar" ? `<button type="button" class="btn primary" data-gh-ir="1">${ic("importar")}<span>Atualizar mesmo assim</span></button>`
-          : novo ? `<button type="button" class="btn primary" data-gh-ir>${ic("importar")}<span>Atualizar agora</span></button>` : ""}
+          : novo ? `<button type="button" class="btn primary" data-gh-ir>${ic("importar")}<span>Atualizar agora${faltam.length ? ` (+ ${faltam.length} ferramenta${faltam.length > 1 ? "s" : ""})` : ""}</span></button>`
+          : faltam.length ? `<button type="button" class="btn primary" data-gh-ferr>${ic("importar")}<span>Baixar o que falta (~${mbFaltam} MB)</span></button>` : ""}
         <button type="button" class="btn ghost" data-gh-conferir title="Confere de novo no GitHub">Conferir de novo</button>
         <button type="button" class="btn ghost" data-gh-link title="Trocar o link do repositório (${esc(r.repo || "")})">Trocar link</button></div>
-      <p class="hint" style="margin:6px 0 0">Traz só o programa e as regras gerais. Projetos, pastas e o seu perfil (gosto, banco visual, marcas) não mudam.</p>`;
+      <p class="hint" style="margin:6px 0 0">Traz o programa, as regras gerais e as ferramentas que faltam (portáteis, sem administrador). Projetos, pastas e o seu perfil (gosto, banco visual, marcas) não mudam.</p>`;
   };
   const carregarGh = (forcar) => api("/api/config/github" + (forcar ? "?forcar=1" : "")).then(pintarGh).catch((e) => { gh.textContent = "Erro: " + e.message; });
   gh.onclick = async (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-gh-conferir")) { gh.textContent = "Conferindo…"; return carregarGh(true); }
     if (b.hasAttribute("data-gh-link")) return pintarGh({ semRepo: true });
-    if (b.hasAttribute("data-gh-ir")) {
-      try { await api("/api/config/github", { method: "POST", body: { confirmar: b.dataset.ghIr === "1" } }); mudou = true; pintarGh({ estado: "rodando", etapa: "Começando", pct: 1 }); }
+    if (b.hasAttribute("data-gh-ir") || b.hasAttribute("data-gh-ferr")) {
+      try { await api("/api/config/github", { method: "POST", body: b.hasAttribute("data-gh-ferr") ? { soFerramentas: true } : { confirmar: b.dataset.ghIr === "1" } }); mudou = true; pintarGh({ estado: "rodando", etapa: "Começando", pct: 1 }); }
       catch (er) { toast("Erro: " + er.message); }
     }
   };

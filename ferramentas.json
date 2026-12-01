@@ -1,0 +1,31 @@
+{
+  "_leia": "Ferramentas que o EditClau baixa sozinho quando faltam no PC (Configuração → Atualizar aplicativo). Vão para %LOCALAPPDATA%\\EditClau\\ferramentas\\<destino>, sem administrador. {repositorio} = o GitHub de onde este EditClau se atualiza. Pacotes nossos ficam no Release 'ferramentas-N' do repositório; ao trocar um, suba um Release novo e troque url e sha256 aqui.",
+  "itens": [
+    {
+      "id": "ffmpeg", "nome": "FFmpeg", "para": "render, faixas, cortes e prévias", "mb": 115,
+      "url": "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", "formato": "zip",
+      "pegar": ["ffmpeg.exe", "ffprobe.exe"], "destino": "ffmpeg"
+    },
+    {
+      "id": "git", "nome": "Git (Git Bash)", "para": "scripts do banco visual e o Bash do Claude", "mb": 200,
+      "githubUltimo": { "repo": "git-for-windows/git", "arquivo": "^Git-[\\d.]+-64-bit\\.tar\\.bz2$" }, "formato": "tar", "excluir": ["dev"], "conferir": "bin/bash.exe", "destino": "git"
+    },
+    {
+      "id": "python", "nome": "Python com yt-dlp e faster-whisper", "para": "assistir vídeos de links e transcrever", "mb": 105,
+      "url": "{repositorio}/releases/download/ferramentas-1/python.zip", "sha256": "62f16bb133fb43c2edc9f45084c4ae4a694747973d6546a61ce89169368fe123",
+      "formato": "zip", "destino": "python"
+    },
+    {
+      "id": "modelo", "nome": "Modelo de transcrição", "para": "transcrever sem gastar créditos", "mb": 464, "formato": "huggingface",
+      "hf": { "repo": "Systran/faster-whisper-small", "rev": "536b0662742c02347bc0e980a01041f333bce120", "arquivos": ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"] }
+    },
+    {
+      "id": "effectcraft", "nome": "EffectCraft com os modelos de recorte e rosto", "para": "recorte, rastreio, rosto, estabilizar, câmera lenta", "mb": 230,
+      "url": "{repositorio}/releases/download/ferramentas-1/effectcraft.zip", "sha256": "831062e5d34223d5b19599b18eb1efbc969085d2fce47536eaff26c2e5dc392e",
+      "formato": "zip", "destino": "effectcraft"
+    },
+    {
+      "id": "chrome", "nome": "Chrome do HyperFrames", "para": "o motor dos vídeos (render e quadros)", "mb": 150, "formato": "hyperframes"
+    }
+  ]
+}

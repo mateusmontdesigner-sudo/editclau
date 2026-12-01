@@ -8,9 +8,14 @@ rem Depois copia o programa, cria os atalhos, poe as pastas portateis no PATH do
 rem So este .cmd chama winget, pip, npm, tar, setx e wscript: os .js do EditClau nunca (antivirus).
 rem Modo de teste: "Instalar EditClau.cmd" /portatil ignora o que o PC ja tem (PATH so com o Windows) e instala tudo
 rem pelo portatil do kit, sem winget. Cada instalacao anota o que fez em instalacao.log, ao lado deste arquivo.
+rem Pelo GitHub (30/11/2026): "instalador\Instalar EditClau.cmd" /github dono/repositorio, rodado de dentro da pasta
+rem baixada do GitHub (zip do repositorio). Sem kit: o Node vem portatil de nodejs.org (curl e tar do Windows); FFmpeg,
+rem Git, Python e o resto o proprio EditClau baixa no assistente de boas-vindas (botao "Baixar o que falta").
 setlocal
 title Instalar EditClau
 set "KIT=%~dp0"
+rem rodado de dentro de instalador\ (pasta baixada do GitHub): o programa esta na pasta de cima
+if not exist "%KIT%instalador\instalar.js" if exist "%KIT%..\server.js" for %%I in ("%KIT%..") do set "KIT=%%~fI\"
 set "DEST=%USERPROFILE%\Documents\EditClau"
 set "FERR=%LOCALAPPDATA%\EditClau\ferramentas"
 set "TAR=%SystemRoot%\System32\tar.exe"
@@ -19,7 +24,11 @@ set "WG=--silent --accept-source-agreements --accept-package-agreements"
 set "AVISOS="
 set "PORT="
 set "FORCAR="
+set "GITHUB="
+set "REPO="
 if /i "%~1"=="/portatil" set "FORCAR=1"
+if /i "%~1"=="/github" (set "GITHUB=1"& set "REPO=%~2")
+if not exist "%KIT%ferramentas" if exist "%KIT%server.js" set "GITHUB=1"
 if defined FORCAR set "PATH=%FERR%\node;%FERR%\ffmpeg;%FERR%\git\cmd;%FERR%\python;%FERR%\python\Scripts;%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem"
 set "LOG=%KIT%instalacao.log"
 (echo.& echo ==== %date% %time% - usuario %USERNAME% - %~1) >> "%LOG%" 2>nul
@@ -43,6 +52,14 @@ if not errorlevel 1 (
   set "PORT=%PORT% "%FERR%\node""
   echo         portatil, do kit
   >>"%LOG%" 2>nul echo %time% node: portatil do kit
+  goto node_pronto
+)
+call :node_baixar
+call :node_ok
+if not errorlevel 1 (
+  set "PORT=%PORT% "%FERR%\node""
+  echo         portatil, de nodejs.org
+  >>"%LOG%" 2>nul echo %time% node: portatil baixado de nodejs.org
   goto node_pronto
 )
 if defined FORCAR goto node_falhou
@@ -74,6 +91,7 @@ if exist "%FERR%\ffmpeg\ffmpeg.exe" (
   goto ffmpeg_ok
 )
 if defined FORCAR goto ffmpeg_falhou
+if defined GITHUB (echo         o EditClau baixa no assistente de boas-vindas& >>"%LOG%" 2>nul echo %time% ffmpeg: fica para o assistente& goto ffmpeg_fim)
 echo         Tentando pelo winget...
 winget install -e --id Gyan.FFmpeg %WG% >nul 2>nul
 where ffmpeg >nul 2>nul
@@ -99,6 +117,7 @@ if exist "%FERR%\git\bin\bash.exe" (
   goto git_ok
 )
 if defined FORCAR goto git_falhou
+if defined GITHUB (echo         o EditClau baixa no assistente de boas-vindas& >>"%LOG%" 2>nul echo %time% git: fica para o assistente& goto git_fim)
 echo         Tentando pelo winget (so para este usuario)...
 winget install -e --id Git.Git --scope user %WG% >nul 2>nul
 if exist "%LOCALAPPDATA%\Programs\Git\bin\bash.exe" goto git_ok
@@ -133,6 +152,7 @@ if exist "%FERR%\python\python.exe" (
 )
 if defined PY goto py_pacotes
 if defined FORCAR goto py_falhou
+if defined GITHUB (echo         o EditClau baixa no assistente de boas-vindas& >>"%LOG%" 2>nul echo %time% python: fica para o assistente& goto py_fim)
 echo         Tentando o Python 3.12 pelo winget (so para este usuario)...
 winget install -e --id Python.Python.3.12 %WG% --override "/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1 Include_test=0" >nul 2>nul
 call :achar_python
@@ -173,7 +193,7 @@ echo         ok
 
 echo   [6/7] Copiando o EditClau
 if exist "%DEST%\Parar EditClau.vbs" wscript "%DEST%\Parar EditClau.vbs" /silencioso
-node "%KIT%instalador\instalar.js" "%KIT%." "%DEST%"
+node "%KIT%instalador\instalar.js" "%KIT%." "%DEST%" %REPO%
 if errorlevel 1 (
   >>"%LOG%" 2>nul echo %time% programa: FALHOU a copia
   pause
@@ -232,6 +252,24 @@ if errorlevel 1 (
 )
 exit /b 0
 
+
+rem Node.js portatil de nodejs.org (linha 22), sem kit: curl e tar do Windows (0 = baixou e descompactou)
+:node_baixar
+set "CURL=%SystemRoot%\System32\curl.exe"
+if not exist "%CURL%" exit /b 1
+set "NZ="
+rem (sem aspas no %CURL%: fica em %SystemRoot%, sem espaco, e o cmd /c do for nao embaralha as aspas)
+for /f "tokens=2" %%A in ('%CURL% -sSfL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt ^| findstr /c:"-win-x64.zip"') do set "NZ=%%A"
+if not defined NZ exit /b 1
+echo         Baixando o Node.js portatil (%NZ%, ~35 MB)...
+set "NTMP=%TEMP%\editclau-node.zip"
+"%CURL%" -sSfL -o "%NTMP%" "https://nodejs.org/dist/latest-v22.x/%NZ%"
+if errorlevel 1 exit /b 1
+if not exist "%FERR%\node" mkdir "%FERR%\node" >nul 2>nul
+"%TAR%" -xf "%NTMP%" -C "%FERR%\node" --strip-components=1 >nul 2>nul
+set "NERR=%errorlevel%"
+del "%NTMP%" >nul 2>nul
+exit /b %NERR%
 
 rem Node 22 ou mais novo no PATH (0 = ok)
 :node_ok

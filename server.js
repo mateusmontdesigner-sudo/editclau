@@ -752,6 +752,10 @@ async function atualizarDoGithub(confirmar) {
     if (cmp.bloqueado) throw new Error(`a versão do GitHub tem um comando que o antivírus barra (${cmp.bloqueado}); nada foi aplicado`);
     // programa daqui com mudanças mais novas que a versão do GitHub (PC onde se programa): só com confirmação
     if (cmp.maisNovoAqui && !confirmar) return Object.assign(atu, { estado: "confirmar", etapa: "", pct: 0, resultado: { mudam: cmp.mudam, novos: cmp.novos } });
+    // ferramentas que faltam neste PC, antes de trocar o programa (o reinício no fim mataria um download no meio)
+    let ferr = null;
+    if (fs.existsSync(path.join(raiz, "ferramentas.json")) && estadoFerramentas(raiz).some((i) => !i.tem))
+      ferr = await baixarFerramentas(raiz, v.repo, (t, p) => passo("Ferramentas " + t, 82 + Math.round(p * 0.05)));
     const fr = path.join(raiz, REGRAS_GITHUB), regras = fs.existsSync(fr) ? fs.readFileSync(fr, "utf8") : null;
     passo("Aplicando", 88);
     const d = { tipo: "editclau-config", versao: 3, escopo: "equipe", exportadoEm: v.data, origem: { computador: "GitHub", usuario: v.repo }, codigo, ...(regras ? { claude: { regras, banco: {}, skills: {} } } : {}) };
@@ -761,8 +765,16 @@ async function atualizarDoGithub(confirmar) {
     fs.writeFileSync(VERSAO_FILE, JSON.stringify({ repo: v.repo, sha: v.sha, data: v.data, mensagem: v.mensagem, em: new Date().toISOString() }, null, 2));
     atu.verif = null;
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
-    Object.assign(atu, { estado: r.reiniciar ? "reiniciando" : "pronto", etapa: "", pct: 100, resultado: { arquivos: r.programa?.arquivos || [], backup: r.programa?.backup || null, regras: regras ? r.claude?.claudeMd || null : null } });
+    Object.assign(atu, { estado: r.reiniciar ? "reiniciando" : "pronto", etapa: "", pct: 100, resultado: { arquivos: r.programa?.arquivos || [], backup: r.programa?.backup || null, regras: regras ? r.claude?.claudeMd || null : null, ferramentas: ferr } });
     if (r.reiniciar) setTimeout(reiniciarServidor, 1500);
+  } catch (e) { Object.assign(atu, { estado: "erro", erro: e.message, etapa: "", pct: 0 }); }
+}
+// só as ferramentas que faltam (programa já na versão mais nova), pelo manifesto daqui
+async function baixarSoFerramentas() {
+  try {
+    if (Object.values(jobs).some((j) => j.state === "rodando")) throw new Error("tem um render ou exportação rodando; baixe quando terminar");
+    const ferr = await baixarFerramentas(APP, repoAtual(), (t, p) => Object.assign(atu, { etapa: t, pct: Math.max(1, Math.round(p)) }));
+    Object.assign(atu, { estado: "pronto", etapa: "", pct: 100, resultado: { arquivos: [], ferramentas: ferr } });
   } catch (e) { Object.assign(atu, { estado: "erro", erro: e.message, etapa: "", pct: 0 }); }
 }
 
@@ -1063,11 +1075,59 @@ function configurarPluginHyperframes() {
   fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8");
   return true;
 }
+function ligarGitBashNoClaude() {
+  const bash = acharGitBash(); if (!bash || !dentro(bash, FERR)) return false;
+  const s = lerSettingsClaude(); if (s.env?.CLAUDE_CODE_GIT_BASH_PATH === bash) return false;
+  if (fs.existsSync(MOD_SETTINGS)) fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-" + new Date().toISOString().slice(0, 10).replace(/-/g, ""));
+  s.env = { ...(s.env || {}), CLAUDE_CODE_GIT_BASH_PATH: bash }; fs.mkdirSync(path.dirname(MOD_SETTINGS), { recursive: true }); fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8");
+  return true;
+}
+// Ferramentas que faltam (30/11/2026): ferramentas.json diz o que baixar e de onde; aqui só se confere o disco. Quem baixa é
+// o ferramentas.js (Node + tar.exe), pelo botão Atualizar aplicativo. Já instalada em outro lugar do PC = não baixa.
+const FERR_TEM = {
+  ffmpeg: () => fs.existsSync(path.join(FERR, "ffmpeg", "ffmpeg.exe")) || !!noPath("ffmpeg.exe"),
+  git: () => !!acharGitBash(),
+  python: () => { const py = acharPython(); return !!py && Object.values(pacotesPython(py)).every(Boolean); },
+  modelo: () => modeloWhisper(),
+  effectcraft: () => fs.existsSync(path.join(FERR, "effectcraft", "effectcraft-cli.exe")) || (!!process.env.EFFECTCRAFT_CLI && fs.existsSync(process.env.EFFECTCRAFT_CLI)),
+  chrome: () => !!chromeHyperframes(),
+};
+function estadoFerramentas(app = APP) {
+  let itens = []; try { itens = require("./ferramentas").lerManifesto(app); } catch {}
+  return itens.map((i) => ({ id: i.id, nome: i.nome, para: i.para, mb: i.mb || 0, tem: FERR_TEM[i.id] ? FERR_TEM[i.id]() : true }));
+}
+// põe no PATH deste processo as pastas portáteis que passaram a existir (o servidor e o que ele abre já acham)
+function atualizarPathFerramentas() {
+  const atual = String(process.env.PATH || "").split(path.delimiter);
+  const novas = PASTAS_FERR.filter((p) => fs.existsSync(p) && !atual.some((a) => a && path.resolve(a).toLowerCase() === p.toLowerCase()));
+  if (novas.length) process.env.PATH = [...novas, ...atual].join(path.delimiter);
+}
+// baixa as que faltam, uma por vez; avisa(texto, pct). Falha de uma não para as outras. Devolve { feitas, falhas }
+async function baixarFerramentas(app, repo, avisa) {
+  const mod = require(path.join(app, "ferramentas.js")), manif = mod.lerManifesto(app);
+  const faltam = manif.filter((i) => FERR_TEM[i.id] && !FERR_TEM[i.id]()), feitas = [], falhas = [];
+  fs.mkdirSync(FERR, { recursive: true });
+  for (const [n, it] of faltam.entries()) {
+    const base = (n / faltam.length) * 100, parte = 100 / faltam.length, rotulo = `(${n + 1}/${faltam.length})`;
+    try {
+      if (it.formato === "hyperframes") {
+        avisa(`${rotulo} ${it.nome}: baixando (~${it.mb} MB)`, base);
+        checagensInstalacao(true);
+        for (let s = 0; s < 1800 && ["verificando", "chrome"].includes(hfChecagem.estado); s++) await new Promise((r) => setTimeout(r, 1000));
+        if (!chromeHyperframes()) throw new Error(hfChecagem.erro || "não baixou");
+      } else await mod.instalar(it, { ferr: FERR, home: HOME, repo, onProgresso: (t, f) => avisa(`${rotulo} ${t}`, base + parte * Math.min(1, f || 0)) });
+      feitas.push(it.nome);
+    } catch (e) { falhas.push(`${it.nome}: ${e.message}`); }
+  }
+  atualizarPathFerramentas();
+  try { ligarGitBashNoClaude(); } catch {}
+  return { feitas, falhas };
+}
 const raizValida = (r) => { const p = rootPath(r); return !!p && !/PASTA_/.test(p); };
 function estadoInstalacao() {
   const i = CONFIG.instalacao || {}, ed = editorAtual();
   return {
-    pendente: !!i.pendente, novo: !!i.novo, concluida: i.concluida || null, pacote: i.pacote && fs.existsSync(i.pacote) ? i.pacote : null, app: APP,
+    pendente: !!i.pendente, novo: !!i.novo, concluida: i.concluida || null, pacote: i.pacote && fs.existsSync(i.pacote) ? i.pacote : null, app: APP, repo: repoAtual(),
     editor: ed.nome || "", skill: ed.skill || "", sugestaoNome: (() => { try { return os.userInfo().username; } catch { return ""; } })(),
     pastaProjetos: (CONFIG.roots || []).filter(raizValida).map(rootPath)[0] || path.join(HOME, "Documents", "EditClau Projetos"),
     pastaAudio: (CONFIG.audioRoots || []).filter(raizValida).map(rootPath)[0] || "",
@@ -1141,14 +1201,7 @@ async function concluirInstalacao(b) {
   if (o.premiere && premiereNestePC()) { try { const r = instalarPainelPremiere(true); ok("Painel do Premiere instalado (reabra o Premiere)" + (r.pasta ? "" : "")); } catch (e) { falha("Painel do Premiere", e); } }
   if (o.mod) { try { instalarMod(); ok("Barra de sessão do Claude instalada"); } catch (e) { falha("Barra de sessão do Claude", e); } }
   // Git portátil (fora do lugar padrão): o Claude Code acha o Bash por CLAUDE_CODE_GIT_BASH_PATH nas configurações dele
-  const bash = acharGitBash();
-  if (bash && dentro(bash, FERR)) {
-    try { const s = lerSettingsClaude();
-      if (s.env?.CLAUDE_CODE_GIT_BASH_PATH !== bash) {
-        if (fs.existsSync(MOD_SETTINGS)) fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-" + new Date().toISOString().slice(0, 10).replace(/-/g, ""));
-        s.env = { ...(s.env || {}), CLAUDE_CODE_GIT_BASH_PATH: bash }; fs.mkdirSync(path.dirname(MOD_SETTINGS), { recursive: true }); fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8"); }
-      ok("Git Bash portátil ligado no Claude"); } catch (e) { falha("Git Bash portátil no Claude", e); }
-  }
+  if (acharGitBash() && dentro(acharGitBash(), FERR)) { try { ligarGitBashNoClaude(); ok("Git Bash portátil ligado no Claude"); } catch (e) { falha("Git Bash portátil no Claude", e); } }
   if (o.hyperframes) { try { const mudou = configurarPluginHyperframes(); ok(mudou ? "HyperFrames ligado no Claude (instala ao abrir o Claude)" : "HyperFrames já estava ligado no Claude"); } catch (e) { falha("HyperFrames no Claude", e); } }
   const { perfil: _p, ...resto } = { ...i, ...(CONFIG.instalacao || {}) };
   CONFIG.instalacao = { ...resto, pendente: false, concluida: new Date().toISOString() };
@@ -3607,8 +3660,9 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "github") {
         if (req.method === "GET") {
           if (u.searchParams.get("estado") === "1") return send(res, 200, estadoAtu());
-          try { return send(res, 200, { ...(await verificarAtualizacao(u.searchParams.get("forcar") === "1")), ...estadoAtu() }); }
-          catch (e) { return send(res, 200, { erroVerif: e.message, repo: repoAtual(), local: versaoLocal(), ...estadoAtu() }); }
+          const ferramentas = estadoFerramentas();
+          try { return send(res, 200, { ...(await verificarAtualizacao(u.searchParams.get("forcar") === "1")), ferramentas, ...estadoAtu() }); }
+          catch (e) { return send(res, 200, { erroVerif: e.message, repo: repoAtual(), local: versaoLocal(), ferramentas, ...estadoAtu() }); }
         }
         if (req.method === "POST") {
           const b = await readBody(req).catch(() => ({})) || {};
@@ -3619,7 +3673,7 @@ const server = http.createServer(async (req, res) => {
           }
           if (atu.estado === "rodando") return send(res, 409, { erro: "já está atualizando" });
           Object.assign(atu, { estado: "rodando", erro: null, resultado: null, etapa: "Começando", pct: 1 });
-          atualizarDoGithub(!!b.confirmar);
+          if (b.soFerramentas) baixarSoFerramentas(); else atualizarDoGithub(!!b.confirmar);
           return send(res, 200, { ok: true });
         }
       }

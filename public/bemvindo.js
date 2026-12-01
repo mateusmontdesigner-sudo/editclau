@@ -46,9 +46,33 @@ function bvItens(c) {
 const bvFaltando = (c) => bvItens(c).filter((i) => !i.ok && !i.humano && !i.esp);
 
 // caixa do que falta: com o app do Claude, um botão que pede a ele; sem o app, o passo a passo na tela
+// ferramentas que o próprio EditClau baixa (ferramentas.json, sem administrador): botão antes de pedir ao Claude
+const BV_BAIXAVEIS = ["ffmpeg", "git", "python", "pacotes", "modelo"];
+function bvCaixaBaixar(c) {
+  if (!c || !BV.repo) return "";
+  if (BV.baixando) return `<div class="bv-resolver"><div><b>Baixando as ferramentas…</b><span>${esc(BV.baixando.etapa || "Começando")}</span><div class="gh-barra" style="margin-top:6px"><i style="width:${Math.max(2, BV.baixando.pct || 0)}%"></i></div></div></div>`;
+  const f = bvFaltando(c).filter((i) => BV_BAIXAVEIS.includes(i.id));
+  if (!f.length) return BV.erroBaixar ? `<p class="cfg-alerta">${esc(BV.erroBaixar)}</p>` : "";
+  return `<div class="bv-resolver"><div><b>O EditClau baixa sozinho: ${f.map((i) => esc(i.t.replace(/\s*\(.*\)$/, ""))).join(", ")}</b><span>Versões portáteis, sem administrador. Pode levar alguns minutos.${BV.erroBaixar ? " Última tentativa: " + esc(BV.erroBaixar) : ""}</span></div>
+    <button class="primary" data-bv="baixar">${rot("importar", "Baixar o que falta")}</button></div>`;
+}
+async function bvBaixar() {
+  BV.erroBaixar = ""; BV.baixando = { etapa: "Começando", pct: 1 }; bvDesenhar();
+  try { await api("/api/config/github", { method: "POST", body: { soFerramentas: true } }); }
+  catch (e) { BV.baixando = null; BV.erroBaixar = e.message; return bvDesenhar(); }
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    let r; try { r = await api("/api/config/github?estado=1"); } catch { continue; }
+    if (r.estado !== "rodando") { BV.baixando = null; BV.erroBaixar = r.estado === "erro" ? r.erro : (r.resultado?.ferramentas?.falhas || []).join("; "); break; }
+    BV.baixando = { etapa: r.etapa, pct: r.pct }; bvDesenhar();
+  }
+  await bvChecar(); bvDesenhar();
+}
 function bvCaixaFalta(c, falhas = []) {
   const f = bvFaltando(c);
   if (!c) return "";
+  const baixar = bvCaixaBaixar(c);
+  if (baixar) return baixar;
   if (!c.claude) return `<div class="bv-guia"><b>Falta o app do Claude${f.length ? ` (e mais ${f.length} ${f.length > 1 ? "itens" : "item"})` : ""}</b>
     <ol><li>Baixe e instale o app do Claude para desktop: <a class="btn ghost" href="https://claude.ai/download" target="_blank" rel="noopener">Baixar o Claude</a></li>
       <li>Abra o app e entre na sua conta (a aba <b>Code</b> precisa aparecer).</li>
@@ -271,6 +295,7 @@ async function renderBemVindo() {
   app.innerHTML = `<div id="bv-alvo" class="bv-wrap"></div>`;
   if (!BV.viuAbertura) { BV.viuAbertura = true; await bvAbertura(); }
   try { BV.estado = await api("/api/instalacao"); } catch { BV.estado = {}; }
+  BV.repo = BV.estado.repo || "";
   const e = BV.estado;
   BV.nome = BV.nome || e.editor || bvCap(e.sugestaoNome);
   BV.projetos = BV.projetos || e.pastaProjetos || "";
@@ -293,6 +318,7 @@ async function renderBemVindo() {
     if (a === "voltar") { BV.passo = Math.max(0, BV.passo - 1); return bvDesenhar(); }
     if (a === "rechecar") { BV.chec = null; bvDesenhar(); return bvChecar(); }
     if (a === "rechecar-hf") { BV.chec = { ...BV.chec, hyperframes: { estado: "verificando" } }; bvDesenhar(); return bvChecar(true); }
+    if (a === "baixar") return bvBaixar();
     if (a === "claude") return bvPedirClaude(bvPrompt(BV.chec, BV_PASSOS[BV.passo].id === "fim" ? (BV.resultado?.passos || []).filter((x) => !x.ok) : []));
     if (a === "app") { await instalarComoApp(); return bvDesenhar(); }
     if (a === "magnific") return bvMagnific();

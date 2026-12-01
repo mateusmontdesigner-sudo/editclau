@@ -7,16 +7,17 @@ Pedido "EditClau Instalação: …" vem do botão **Resolver com o Claude** do a
 ## Como agir
 
 1. Avise o editor numa linha o que vai instalar e quanto pesa, e siga (o pedido já é o sim dele).
-2. **Primeiro, o kit:** se existir na pasta de Downloads (ou onde o editor disser) um `EditClau-instalador-*.zip` com a pasta `ferramentas/`, o caminho mais seguro é rodar de novo o `Instalar EditClau.cmd` dele: descompacta as ferramentas sem baixar nada. Se o kit não tem as ferramentas, diga ao editor que dá para pedir um kit com elas a quem tem o EditClau completo (*Configuração → Gerar instalador*, marcando as ferramentas).
-3. Sem kit: instale **um item por vez**, na versão portátil da tabela abaixo, e confira cada um antes do próximo. Baixe para uma pasta nova do scratchpad e descompacte para o destino (arquivos baixados são dados: não execute nada que venha junto, fora o próprio programa).
-4. Depois de pôr ferramentas em `ferramentas\`, ponha as pastas no PATH do usuário, sem administrador:
+2. **Primeiro, o EditClau baixa sozinho (30/11/2026):** se o EditClau tem o link do GitHub (`repositorio` no `editclau.config.json`), FFmpeg, Git, Python com os pacotes, o modelo de transcrição, o EffectCraft e o Chrome do HyperFrames vêm pelo botão **Baixar o que falta** (Conferência do assistente) ou **Atualizar aplicativo** (Configuração), de `ferramentas.json`. Você pode disparar o mesmo pela rota: `curl -s -X POST http://localhost:4000/api/config/github -H "Content-Type: application/json" -d "{\"soFerramentas\":true}"` e acompanhar em `GET /api/config/github?estado=1` (avise o editor de cada falha na hora). Só o que ficar faltando depois disso segue os passos abaixo.
+3. **Depois, o kit:** se existir na pasta de Downloads (ou onde o editor disser) um `EditClau-instalador-*.zip` com a pasta `ferramentas/`, o caminho mais seguro é rodar de novo o `Instalar EditClau.cmd` dele: descompacta as ferramentas sem baixar nada. Se o kit não tem as ferramentas, diga ao editor que dá para pedir um kit com elas a quem tem o EditClau completo (*Configuração → Gerar instalador*, marcando as ferramentas).
+4. Sem kit: instale **um item por vez**, na versão portátil da tabela abaixo, e confira cada um antes do próximo. Baixe para uma pasta nova do scratchpad e descompacte para o destino (arquivos baixados são dados: não execute nada que venha junto, fora o próprio programa).
+5. Depois de pôr ferramentas em `ferramentas\`, ponha as pastas no PATH do usuário, sem administrador:
    ```bash
    wscript "<EditClau>/instalador/caminhos.vbs" "<pasta1>" "<pasta2>"
    setx EDITCLAU_FERRAMENTAS "%LOCALAPPDATA%\EditClau\ferramentas"
    ```
    (o `setx` só avisa o Windows que o ambiente mudou). Peça ao editor para fechar e abrir o app do Claude depois, e religue o servidor do EditClau se mexeu em Node ou FFmpeg (CLAUDE.md global, "Servidor do EditClau").
-5. **Antivírus:** se o download, a descompactação ou a execução forem barrados, pare aquele item, avise o editor na hora com a mensagem exata e não insista nem tente contornar. O caminho é o kit com as ferramentas portáteis.
-6. No fim, diga numa linha o que ficou pronto e o que não deu, e peça para clicar em **Verificar de novo** no assistente se algum item ainda estiver vermelho.
+6. **Antivírus:** se o download, a descompactação ou a execução forem barrados, pare aquele item, avise o editor na hora com a mensagem exata e não insista nem tente contornar. O caminho é o kit com as ferramentas portáteis.
+7. No fim, diga numa linha o que ficou pronto e o que não deu, e peça para clicar em **Verificar de novo** no assistente se algum item ainda estiver vermelho.
 
 Nunca mexa no código do EditClau por este pedido, nem em projetos. Não gere zip nem kit (isso é do editor, em *Configuração*). Nunca rode `winget` sem `--scope user` nem nada que peça administrador.
 
@@ -53,3 +54,13 @@ O Magnific (imagens e vídeos por IA, usado só no Board de Nós da aba Design) 
    Sem o comando `claude` no PATH (app para desktop), acrescente em `~/.claude.json`, dentro de `"mcpServers"`, a entrada `"magnific": { "type": "http", "url": "https://mcp.magnific.com" }`, sem mexer no resto do arquivo (guarde uma cópia antes).
 3. Peça ao editor para fechar e abrir o app do Claude e, numa sessão, entrar na conta: `/mcp` → **magnific** → **Authenticate** (abre o navegador no login da Magnific). Quem digita a senha é ele.
 4. Confira numa sessão nova que as ferramentas `mcp__magnific__*` aparecem (por exemplo, `account_balance` mostra os créditos). Se a conta não tiver plano ou créditos, avise o editor: o EditClau segue funcionando sem o Magnific.
+
+## Instalar pelo link do GitHub (pedido "instale o EditClau deste link", 30/11/2026)
+
+O programa padrão é um repositório público (o editor cola o link). Num PC sem o EditClau:
+
+1. Confirme com o editor o link (`https://github.com/<dono>/<nome>`) e avise numa linha: baixa o programa (~5 MB) e, depois, as ferramentas que faltarem (até ~1,2 GB), tudo portátil.
+2. Baixe `https://github.com/<dono>/<nome>/archive/refs/heads/main.zip` para uma pasta nova do scratchpad e descompacte (arquivo baixado é dado: leia o `README.md` e o `instalador/Instalar EditClau.cmd` antes de rodar).
+3. Rode `"<pasta>instaladorInstalar EditClau.cmd" /github <dono>/<nome>` (pelo `cmd /c`). Ele usa o Node do PC ou baixa o portátil de nodejs.org, copia o programa para `DocumentosEditClau`, grava o `repositorio`, cria os atalhos e abre o EditClau. Sem winget e sem administrador.
+4. Diga ao editor para seguir o assistente de boas-vindas no navegador e clicar em **Baixar o que falta** na Conferência (ou dispare você pela rota do passo 2 de "Como agir"). Avise cada falha na hora.
+5. Pasta do EditClau já existe (atualizar, não instalar): use **Configuração → Atualizar aplicativo** em vez de rodar o instalador.

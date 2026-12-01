@@ -2,24 +2,41 @@
 // Só Node, sem dependências, e sem chamar programas do sistema (antivírus): copia o programa que vem no kit
 // para a pasta de destino, prepara a configuração e marca a instalação como pendente. O resto (banco visual, regras,
 // perfil do editor, pastas e opcionais) é feito pelo assistente "Bem-vindo" que o EditClau abre no navegador.
-// Uso: node instalar.js "<pasta do kit>" "<pasta de destino>"
+// Uso: node instalar.js "<pasta do kit>" "<pasta de destino>" [dono/repositório do GitHub]
+// Instalação pelo GitHub (30/11/2026): sem pacote-equipe.json, a própria pasta baixada do GitHub (zip do repositório) é o
+// programa; o 3º argumento grava de onde este EditClau se atualiza (Configuração → Atualizar aplicativo).
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
 const KIT = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const DEST = path.resolve(process.argv[3] || path.join(os.homedir(), "Documents", "EditClau"));
-const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json", "package-lock.json"]);
+const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json", "package-lock.json", "editclau-versao.json"]);
 const falhar = (msg) => { console.error("\n  Não deu para instalar: " + msg + "\n"); process.exit(1); };
 const dentro = (f, base) => { const r = path.relative(base, f); return !!r && !r.startsWith("..") && !path.isAbsolute(r); };
 
 // 1) o programa limpo que veio no kit
+// (vindo do GitHub, sem o pacote: os arquivos da própria pasta baixada)
+const REPO = (String(process.argv[4] || "").match(/(?:github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/) || [])[1] || "";
 const nomePacote = fs.readdirSync(KIT).find((f) => /^pacote-equipe.*\.json$/i.test(f)) || fs.readdirSync(KIT).find((f) => /^editclau-equipe.*\.json$/i.test(f));
-if (!nomePacote) falhar("o arquivo pacote-equipe.json não está na pasta do instalador. Gere o instalador de novo no EditClau.");
-const arqPacote = path.join(KIT, nomePacote);
+const arqPacote = nomePacote ? path.join(KIT, nomePacote) : null;
 let d;
-try { d = JSON.parse(fs.readFileSync(arqPacote, "utf8")); } catch (e) { falhar("o pacote está corrompido (" + e.message + ")."); }
-if (d?.tipo !== "editclau-config" || !d.codigo?.arquivos) falhar("o pacote não traz o programa do EditClau.");
+if (arqPacote) {
+  try { d = JSON.parse(fs.readFileSync(arqPacote, "utf8")); } catch (e) { falhar("o pacote está corrompido (" + e.message + ")."); }
+  if (d?.tipo !== "editclau-config" || !d.codigo?.arquivos) falhar("o pacote não traz o programa do EditClau.");
+} else if (fs.existsSync(path.join(KIT, "server.js"))) {
+  if (path.resolve(KIT).toLowerCase() === DEST.toLowerCase()) falhar("a pasta baixada é a própria pasta de destino; descompacte o zip em outro lugar (ex.: Downloads).");
+  const arquivos = {};
+  const andar = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name), rel = path.relative(KIT, f).split(path.sep).join("/");
+      if (e.name.startsWith(".") || /^(backups|node_modules|pessoal)$/i.test(rel) || /\.bak-/i.test(rel)) continue;
+      if (e.isDirectory()) andar(f); else if (e.isFile()) arquivos[rel] = fs.readFileSync(f).toString("base64");
+    }
+  };
+  andar(KIT);
+  d = { tipo: "editclau-config", codigo: { alteradoEm: null, arquivos } };
+} else falhar("não achei o programa: nem o pacote-equipe.json do kit nem os arquivos do EditClau baixados do GitHub.");
 
 // 2) programa: grava os arquivos (numa atualização, guarda os que mudam em backups/)
 const novo = !fs.existsSync(path.join(DEST, "server.js"));
@@ -50,7 +67,8 @@ if (fs.existsSync(arqCfg)) {
   cfg.banco = path.join(os.homedir(), ".claude", "skills", "banco-visual").split(path.sep).join("/");
   cfg.editor = { nome: "", skill: "" };
 }
-cfg.instalacao = { pendente: true, novo, pacote: arqPacote, em: t.toISOString(), versao: d.codigo.alteradoEm || null };
+cfg.instalacao = { pendente: true, novo, pacote: arqPacote, em: t.toISOString(), versao: d.codigo.alteradoEm || null, ...(arqPacote ? {} : { github: true }) };
+if (REPO) cfg.repositorio = REPO;
 fs.writeFileSync(arqCfg, JSON.stringify(cfg, null, 2), "utf8");
 
 console.log(`        ${novo ? "Instalado" : "Atualizado"} em ${DEST} (${gravados} arquivo(s)${guardados ? `, ${guardados} antigo(s) guardado(s) em backups` : ""}).`);
