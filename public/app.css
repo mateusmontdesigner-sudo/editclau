@@ -2815,3 +2815,27 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 /* atualizar pelo GitHub (Configuração) */
 .gh-barra { height: 6px; border-radius: 3px; background: var(--borda); overflow: hidden; }
 .gh-barra i { display: block; height: 100%; background: var(--c1); transition: width .4s; }
+
+/* Configuração em abas (01/12/2026): janela maior, abas à esquerda; na tela estreita as abas vão para cima */
+.modal .in.cfg-modal { width: min(980px, 94vw); height: min(720px, 90vh); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
+.cfg-topo { display: flex; align-items: center; justify-content: space-between; }
+.cfg-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px 1fr; gap: 16px; }
+.cfg-abas { display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--line); padding-right: 12px; }
+.cfg-abas button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 12px; border-radius: calc(10px * var(--rk)); background: transparent; border: 1px solid transparent; color: var(--ink); cursor: pointer; }
+.cfg-abas button small { font-size: 11.5px; color: var(--mute); font-weight: 400; }
+.cfg-abas button:hover { background: var(--panel2); }
+.cfg-abas button.on { background: var(--panel2); border-color: var(--line); box-shadow: inset 3px 0 0 var(--c1); }
+.cfg-abas button.tem::after { content: ""; position: absolute; top: 11px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); }
+.cfg-conteudo { min-height: 0; overflow: auto; padding-right: 4px; }
+.cfg-conteudo > section { display: flex; flex-direction: column; gap: 12px; }
+.cfg-conteudo > section[hidden] { display: none; }
+@media (max-width: 720px) {
+  .cfg-corpo { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 10px; }
+  .cfg-abas { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; }
+  .cfg-abas button { flex: 0 0 auto; }
+  .cfg-abas button small { display: none; }
+  .cfg-abas button.on { box-shadow: inset 0 -3px 0 var(--c1); }
+}
+/* mantém os campos do .refform (rótulos, entradas, .dois); a rolagem é só da coluna de conteúdo */
+.modal .in.refform.cfg-modal { max-height: none; overflow: hidden; }
+.refform.cfg-modal > .cfg-corpo { flex-shrink: 1; }

@@ -8063,8 +8063,15 @@ function configModal(done) {
   document.addEventListener("keydown", tecla);
   const raizes = (l) => l.length ? `<div class="pst-list">${l.map((r) => `<div class="pst"><div><b>${esc(r.label)}</b><span>${esc(r.path)}</span></div>
       <span class="chip ${r.existe ? (r.ja ? "" : "aplicada") : "pendente"}">${!r.existe ? "não existe neste PC: será pulada" : r.ja ? "já está aqui" : "nova"}</span><span></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">nenhuma</p>`;
-  m.innerHTML = `<div class="in refform">
-    <h3 style="margin:0">Configuração</h3>
+  // Configuração em abas (01/12/2026): janela maior, abas à esquerda (em cima, na tela estreita). A aba escolhida fica
+  // lembrada neste navegador (localStorage cfg-aba).
+  const ABAS_CFG = [["geral", "Geral", "Aparência, editor e motor"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub"], ["perfil", "Perfil e outro PC", "Exportar, instalador e importar"], ["manutencao", "Manutenção", "Cache e desinstalar"]];
+  m.innerHTML = `<div class="in refform cfg-modal">
+    <div class="cfg-topo"><h3 style="margin:0">Configuração</h3><button type="button" class="ghost ico" data-x title="Fechar (Esc)">✕</button></div>
+    <div class="cfg-corpo">
+    <nav class="cfg-abas" role="tablist">${ABAS_CFG.map(([id, t, s]) => `<button type="button" role="tab" data-aba-btn="${id}"><b>${t}</b><small>${s}</small></button>`).join("")}</nav>
+    <div class="cfg-conteudo">
+    <section data-aba="geral">
     <div class="box cfg-box"><h3>Aparência</h3>
       <div class="tema-op" id="cfg-tema">${TEMAS.map(([v, l]) => `<button type="button" data-tema="${v}"><i data-t="${v}"></i>${l}</button>`).join("")}</div>
       <div class="sw-card"><label class="sw-linha" title="Liga sozinho em PC de até 8 GB de memória; aqui você força ligado ou desligado neste PC.">
@@ -8088,8 +8095,12 @@ function configModal(done) {
       <div data-motor-cfg>${htmlMotorCfg()}</div></div>
     ${modoJanela() === "sem-barra" ? "" : `<div class="box cfg-box"><h3>Aplicativo</h3>
       <div data-app-estado></div></div>`}
+    </section>
+    <section data-aba="atualizar" hidden>
     <div class="box cfg-box"><h3>Atualizar aplicativo</h3>
       <div id="cfg-gh" class="hint" style="margin:0">Conferindo a versão no GitHub…</div></div>
+    </section>
+    <section data-aba="perfil" hidden>
     <div class="box cfg-box"><h3>Exportar daqui</h3>
       <div class="cfg-exp">
         <div><b>Meu perfil completo</b><span title="O programa e tudo o que é seu: regras, skill pessoal (gosto e lições), banco visual, marcas, receitas, extensões pessoais e a seção &quot;Editor deste PC&quot; (projetos ocultos nunca vão). Caminhos da pasta de usuário vão como ~.">Para os seus PCs. O programa e tudo o que o EditClau aprendeu com você. Sem as pastas deste PC, a não ser que marque abaixo.</span>
@@ -8098,6 +8109,12 @@ function configModal(done) {
           <div style="display:flex;gap:6px"><button type="button" class="btn" data-instalador title="Pergunta onde salvar o .zip">${ic("exportar")}<span>Gerar instalador</span></button></div></div>
       </div>
       <label class="chk" style="margin-top:10px" title="Pastas de projetos e de áudio, nomes por pasta e favoritos de áudio. Projetos ocultos nunca vão. Cada PC tem as suas; só marque para levar para um PC com as mesmas pastas."><input type="checkbox" id="cfg-pastas-exp" /> Levar também as pastas e caminhos deste PC (só no perfil; normalmente deixe desmarcado)</label></div>
+    <div class="box cfg-box"><h3>Importar de outro computador</h3>
+      <p class="hint" style="margin:0 0 8px" title="PC sem EditClau: deixe o arquivo na pasta EditClau-kit e use o prompt de instalação; ele aplica o arquivo.">Mostra o que muda antes de aplicar; a configuração atual ganha uma cópia de segurança.</p>
+      <label class="btn" style="align-self:flex-start">${ic("importar")}<span>Escolher arquivo…</span><input type="file" id="cfg-arq" accept=".json,application/json" hidden /></label>
+      <div id="cfg-prev"></div></div>
+    </section>
+    <section data-aba="manutencao" hidden>
     <div class="box cfg-box"><h3>Cache e temporários</h3>
       <p class="hint" style="margin:0 0 8px" title="Nada aqui mexe em projeto ativo nem nas faixas da Entrega.">Cache, cópias antigas e sobras que só pesam no disco. Marque o que limpar. Projetos ativos e Entregas não entram.</p>
       <div id="cfg-cache-info" class="hint" style="margin:0 0 8px">Calculando…</div>
@@ -8106,14 +8123,21 @@ function configModal(done) {
     <div class="box cfg-box"><h3>Desinstalar</h3>
       <p class="hint" style="margin:0 0 8px">Tira o EditClau deste PC: programa, ferramentas portáteis, atalhos, o que ele pôs no Claude e no Premiere, e os caches. Seus projetos, entregas e pastas de áudio <b>não</b> são apagados. Você escolhe o que sai e confirma antes.</p>
       <button type="button" class="btn perigo-btn" data-desinstalar>${ic("lixo")}<span>Desinstalar o EditClau…</span></button></div>
-    <div class="box cfg-box"><h3>Importar de outro computador</h3>
-      <p class="hint" style="margin:0 0 8px" title="PC sem EditClau: deixe o arquivo na pasta EditClau-kit e use o prompt de instalação; ele aplica o arquivo.">Mostra o que muda antes de aplicar; a configuração atual ganha uma cópia de segurança.</p>
-      <label class="btn" style="align-self:flex-start">${ic("importar")}<span>Escolher arquivo…</span><input type="file" id="cfg-arq" accept=".json,application/json" hidden /></label>
-      <div id="cfg-prev"></div></div>
+    </section>
     <div class="job" hidden></div>
-    <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Fechar</button></div>
+    </div></div>
   </div>`;
   document.body.appendChild(m);
+  // abas: mostra uma seção por vez e lembra a última
+  const abrirAba = (id) => {
+    if (!ABAS_CFG.some((a) => a[0] === id)) id = "geral";
+    m.querySelectorAll("[data-aba]").forEach((s) => { s.hidden = s.dataset.aba !== id; });
+    m.querySelectorAll("[data-aba-btn]").forEach((b) => { const on = b.dataset.abaBtn === id; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+    $(".cfg-conteudo", m).scrollTop = 0;
+    try { localStorage.setItem("cfg-aba", id); } catch {}
+  };
+  m.querySelector(".cfg-abas").onclick = (e) => { const b = e.target.closest("[data-aba-btn]"); if (b) abrirAba(b.dataset.abaBtn); };
+  { let ult = "geral"; try { ult = localStorage.getItem("cfg-aba") || "geral"; } catch {} abrirAba(ult); }
   const job = $(".job", m);
   // cache e temporários: cada item com o tamanho e uma caixa; os que voltam sozinhos vêm marcados, a lixeira (sem volta) não
   const limpa = { itens: [] };
@@ -8197,6 +8221,7 @@ function configModal(done) {
     if (r.erroVerif) corpo += `<p class="cfg-alerta">Não deu para conferir o GitHub: ${esc(r.erroVerif)}.</p>`;
     const novo = !r.erroVerif && !r.atual;
     const faltam = (r.ferramentas || []).filter((f) => !f.tem), mbFaltam = faltam.reduce((s, f) => s + f.mb, 0);
+    m.querySelector('[data-aba-btn="atualizar"]')?.classList.toggle("tem", novo || faltam.length > 0); // bolinha: tem versão nova ou ferramenta faltando
     gh.innerHTML = `<p class="hint" style="margin:0 0 6px">${local} ${r.erroVerif ? "" : r.atual ? "Está na versão mais nova." : `Versão no GitHub: <b>${esc(dataGh(r.data))}</b>${r.mensagem ? ` (${esc(r.mensagem)})` : ""}.`}</p>
       ${novo && (r.novidades || []).length ? `<details class="sw-det" open><summary>O que muda (${r.novidades.length})</summary><ul>${r.novidades.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
       ${(r.ferramentas || []).length ? `<p class="hint" style="margin:4px 0 6px">Ferramentas: ${faltam.length ? `faltam <b>${faltam.length}</b> (~${mbFaltam} MB), baixadas junto ao atualizar.` : "todas neste PC."}</p>
