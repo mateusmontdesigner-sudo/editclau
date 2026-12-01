@@ -8209,7 +8209,6 @@ function configModal(done) {
         <button type="button" class="btn ghost" data-gh-conferir title="Confere de novo no GitHub">Conferir de novo</button></div>
       <p class="hint" style="margin:6px 0 0">Traz o programa, as regras gerais e as ferramentas que faltam (portáteis, sem administrador). Projetos, pastas e o seu perfil (gosto, banco visual, marcas) não mudam.</p>
       ${htmlPublicar(r.publicar, r)}`;
-    const ta = $("#cfg-pub-msg", m); if (ta && !ta.value && r.publicar?.sugestao) ta.value = r.publicar.sugestao;
     if (r.publicar?.estado === "rodando") acompanharPub();
   };
   // Publicar no GitHub (01/12/2026): manda as mudanças deste PC para o GitHub (os outros PCs pegam no Atualizar)
@@ -8223,8 +8222,7 @@ function configModal(done) {
       <p class="hint" style="margin:0 0 6px">Para mexer no EditClau aqui e mandar para o GitHub, ligue esta pasta ao GitHub uma vez (precisa de uma atualização feita antes${r.local?.sha ? ": ok" : ": clique em Atualizar"}).</p>
       <button type="button" class="btn ghost" data-gh-ligar ${r.local?.sha && p.estado !== "rodando" ? "" : "disabled"}>Ligar ao GitHub</button>${res}`;
     return `<h4 class="cfg-h" style="margin-top:12px">Publicar no GitHub</h4>
-      <p class="hint" style="margin:0 0 6px">${p.mudancas ? `<b>${p.mudancas}</b> arquivo(s) mudaram aqui desde o último envio.` : p.mudancas === 0 ? "Nada mudou no programa daqui desde o último envio." : ""} Antes de enviar, traz o que o outro PC publicou e confere nomes, marcas e e-mails.</p>
-      <textarea id="cfg-pub-msg" rows="3" style="width:100%;box-sizing:border-box" placeholder="O que mudou (aparece no Atualizar dos outros PCs)"></textarea>
+      <p class="hint" style="margin:0 0 6px">${p.mudancas ? `<b>${p.mudancas}</b> arquivo(s) mudaram aqui desde o último envio.` : p.mudancas === 0 ? "Nada mudou no programa daqui desde o último envio." : ""} Antes de enviar, traz o que o outro PC publicou e confere nomes, marcas e e-mails. A descrição do que mudou sai sozinha.</p>
       <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn" data-gh-pub ${p.estado === "rodando" ? "disabled" : ""}>${ic("exportar")}<span>Publicar no GitHub</span></button></div>${res}`;
   };
   let pubTimer = 0;
@@ -8235,8 +8233,7 @@ function configModal(done) {
       let p; try { p = await api("/api/config/github?pub=1"); } catch { return acompanharPub(); }
       if (p.estado === "rodando") return acompanharPub();
       if (p.estado === "reiniciando") { carregarGh(); return esperarReinicio(); }
-      const msg = $("#cfg-pub-msg", m)?.value; await carregarGh(true);
-      if (p.estado === "erro" && msg && $("#cfg-pub-msg", m)) $("#cfg-pub-msg", m).value = msg; // não perde o texto se falhou
+      await carregarGh(true);
     }, 1500);
   };
   const carregarGh = (forcar) => api("/api/config/github" + (forcar ? "?forcar=1" : "")).then(pintarGh).catch((e) => { gh.textContent = "Erro: " + e.message; });
@@ -8244,8 +8241,7 @@ function configModal(done) {
     const b = e.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-gh-conferir")) { gh.textContent = "Conferindo…"; return carregarGh(true); }
     if (b.hasAttribute("data-gh-pub") || b.hasAttribute("data-gh-ligar")) {
-      const corpo = b.hasAttribute("data-gh-ligar") ? { ligar: true } : { publicar: true, mensagem: $("#cfg-pub-msg", m)?.value || "" };
-      if (corpo.publicar && !corpo.mensagem.trim()) { toast("Escreva o que mudou"); $("#cfg-pub-msg", m)?.focus(); return; }
+      const corpo = b.hasAttribute("data-gh-ligar") ? { ligar: true } : { publicar: true };
       try { await api("/api/config/github", { method: "POST", body: corpo }); b.disabled = true; b.insertAdjacentHTML("afterend", `<span class="hint" style="margin-left:8px">${corpo.ligar ? "Ligando…" : "Publicando…"}</span>`); acompanharPub(); }
       catch (er) { toast("Erro: " + er.message); }
       return;

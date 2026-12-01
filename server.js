@@ -3709,8 +3709,9 @@ const server = http.createServer(async (req, res) => {
             if (b.ligar) { if (!repoAtual()) return send(res, 400, { erro: "falta o link do GitHub" }); rodarPublicar(["--ligar", repoAtual()]); }
             else {
               if (!ligadoGit()) return send(res, 400, { erro: "este PC ainda não está ligado ao GitHub" });
-              const msg = String(b.mensagem || "").trim().slice(0, 4000);
-              if (!msg) return send(res, 400, { erro: "escreva o que mudou" });
+              // a descrição sai sozinha: as anotações das mexidas desde o último envio, ou a data e quantos arquivos mudaram
+              const n = await gitStatus();
+              const msg = (String(b.mensagem || "").trim() || mensagemSugerida() || `Atualização de ${new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}${n ? ` (${n} arquivo(s))` : ""}`).slice(0, 4000);
               rodarPublicar([msg]);
             }
             return send(res, 200, { ok: true });
