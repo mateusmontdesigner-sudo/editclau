@@ -7,12 +7,14 @@
 //   2. modelos/banco-visual/      = o banco visual VAZIO para editor novo: como usar, como cadastrar e os scripts;
 //      nenhuma ficha, referência, marca ou cliente (isso é do perfil de cada editor)
 //   3. confere tudo o que vai subir: nome do editor, usuário do Windows, marcas do banco e e-mails param o envio
+//   4. confere o código (01/12/2026): sintaxe de todo .js que muda (node --check), linhas novas que chamam programa que
+//      o antivírus vigia, e sessão do Claude mexendo no EditClau nos últimos 3 min (fora a que está publicando)
 // Vários PCs programando (01/12/2026):
 //   node publicar.js --ligar [dono/nome]      liga ao GitHub uma pasta instalada pelo zip/instalador (sem mexer nos
 //                                             arquivos); depois disso este PC também publica (login do GitHub no 1º envio)
 //   Antes de enviar, confere se o GitHub tem versão mais nova (de outro PC). Se este PC já recebeu essa versão pelo
 //   Atualizar aplicativo, segue; se não recebeu (ou os dois PCs mexeram no mesmo arquivo), para e diz o que fazer.
-// Só Node e git (regra do antivírus: nada de shell do Windows além do git).
+// Só Node e git (regra do antivírus: nada de shell do Windows além do git; o node --check roda o próprio Node).
 const fs = require("fs"), path = require("path"), os = require("os"), { spawnSync } = require("child_process");
 const APP = __dirname, HOME = os.homedir();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(APP, "editclau.config.json"), "utf8"));
@@ -117,7 +119,70 @@ if (achados.length) {
   process.exit(1);
 }
 const mudou = git("diff", "--cached", "--name-only").split("\n").filter(Boolean);
+
+// 4. conferências do código (01/12/2026): o que vai subir funciona, não traz comando que o antivírus barra e nenhuma
+// sessão do Claude está no meio de um trabalho no EditClau. Qualquer uma para o envio e diz o motivo (o botão mostra).
+const parar = (titulo, itens) => { git("reset", "-q"); console.error(`✖ Não enviado: ${titulo}\n  ` + itens.slice(0, 30).join("\n  ")); process.exit(1); };
+const novosOuMudados = git("diff", "--cached", "--name-only", "--diff-filter=ACMR").split("\n").filter(Boolean);
+// 4a. sintaxe de todo .js que muda (um erro de digitação derrubaria o EditClau em todos os PCs)
+const sintaxe = [];
+for (const rel of novosOuMudados.filter((r) => /\.js$/i.test(r))) {
+  const r = spawnSync(process.execPath, ["--check", path.join(APP, rel)], { encoding: "utf8", windowsHide: true });
+  if (r.status !== 0) {
+    const err = String(r.stderr || ""), lin = (/:(\d+)\r?\n/.exec(err) || [])[1];
+    sintaxe.push(`${rel}${lin ? ", linha " + lin : ""}: ${(err.split(/\r?\n/).find((l) => /Error/.test(l)) || "erro de sintaxe").trim()}`);
+  }
+}
+if (sintaxe.length) parar(`erro de sintaxe em ${sintaxe.length} arquivo(s) (o EditClau não abriria nos outros PCs):`, sintaxe);
+// 4b. antivírus: linhas NOVAS dos .js que chamam o que o Kaspersky vigia (regras/codigo.md). Só as novas: as exceções
+// já testadas (o previa.js religando pelo wscript, o desinstalador que escreve um .cmd) ficam como estão.
+const VIGIADOS = /["'`](?:powershell|pwsh|rundll32|mshta|cscript|wscript|reg|regsvr32|certutil|bitsadmin)(?:\.exe)?(?=["'`\s])/i;
+const antivirus = [];
+{
+  let arq = null, n = 0;
+  for (const l of git("diff", "--cached", "-U0", "--", "*.js").split("\n")) {
+    if (l.startsWith("+++ ")) { arq = l.slice(6); continue; }
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(l); if (h) { n = +h[1]; continue; }
+    if (!l.startsWith("+") || !arq) continue;
+    const linha = l.slice(1), m = linha.trim().startsWith("//") ? null : linha.match(VIGIADOS);
+    if (m) antivirus.push(`${arq}:${n}  «${m[0].slice(1)}»`);
+    n++;
+  }
+}
+if (antivirus.length) parar(`${antivirus.length} linha(s) nova(s) chamam programa que o antivírus vigia (o Kaspersky derrubaria o EditClau; veja regras/codigo.md):`, antivirus);
+// 4c. sessão do Claude trabalhando no EditClau agora (editou ou rodou comando na pasta nos últimos 3 min): o envio
+// levaria o trabalho dela pela metade. A sessão que está publicando (CLAUDE_CODE_SESSION_ID) não conta.
+const ocupadas = [];
+{
+  const raiz = path.join(HOME, ".claude", "projects"), agora = Date.now(), JANELA = 3 * 60000, propria = process.env.CLAUDE_CODE_SESSION_ID || "";
+  const appN = appB.toLowerCase(), toca = (s) => String(s || "").split("\\").join("/").toLowerCase().includes(appN);
+  let pastas = []; try { pastas = fs.readdirSync(raiz, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch {}
+  for (const d of pastas) {
+    let arqs = []; try { arqs = fs.readdirSync(path.join(raiz, d.name)).filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f) && !f.startsWith(propria || "\0")); } catch { continue; }
+    for (const f of arqs) {
+      const full = path.join(raiz, d.name, f); let st; try { st = fs.statSync(full); } catch { continue; }
+      if (agora - st.mtimeMs > JANELA) continue;
+      let txt = ""; try { const fd = fs.openSync(full, "r"), tam = Math.min(st.size, 600000), b = Buffer.alloc(tam); fs.readSync(fd, b, 0, tam, st.size - tam); fs.closeSync(fd); txt = b.toString("utf8"); } catch { continue; }
+      let ultima = 0, oque = "", titulo = "";
+      for (const linha of txt.split("\n")) {
+        if (!linha.includes('"tool_use"') && !linha.includes("customTitle")) continue;
+        let j; try { j = JSON.parse(linha); } catch { continue; }
+        if (j.customTitle) titulo = j.customTitle;
+        const t = Date.parse(j.timestamp || 0); if (!(agora - t < JANELA)) continue;
+        for (const c of j.message?.content || []) {
+          if (c.type !== "tool_use") continue;
+          const alvo = c.input?.file_path || c.input?.notebook_path || c.input?.command || "";
+          if (toca(alvo) && t > ultima) { ultima = t; oque = c.input?.file_path ? path.basename(c.input.file_path) : "comando na pasta"; }
+        }
+      }
+      if (ultima) ocupadas.push(`sessão «${titulo || "sem título"}»: mexeu há ${Math.round((agora - ultima) / 1000)} s (${oque})`);
+    }
+  }
+}
+if (ocupadas.length) parar(`${ocupadas.length === 1 ? "uma sessão do Claude está" : ocupadas.length + " sessões do Claude estão"} trabalhando no EditClau agora. Espere terminar e publique de novo (o envio levaria o trabalho pela metade):`, ocupadas);
+
 console.log(`✔ Conferido: ${lista.length} arquivo(s), nenhuma menção de editor, usuário, marca ou e-mail. ${mudou.length} mudam.`);
+console.log(`✔ Código: sintaxe ok em ${novosOuMudados.filter((r) => /\.js$/i.test(r)).length} .js, nada que o antivírus vigia, nenhuma sessão do Claude mexendo agora.`);
 if (teste) { git("reset", "-q"); process.exit(0); }
 if (!mudou.length) { console.log("Nada novo para enviar."); process.exit(0); }
 if (!msg) { git("reset", "-q"); console.error("✖ Falta a mensagem: node publicar.js \"o que mudou\""); process.exit(1); }
