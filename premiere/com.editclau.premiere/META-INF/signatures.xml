@@ -8,12 +8,12 @@
 <Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
 </Transforms>
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
-<DigestValue>bsYn4EFElSEqtGJN+cAizGulOXpV7NfsyQool+IayF0=</DigestValue>
+<DigestValue>KmI1ymlgFOA33HM88FKiWpdYjG70mQCTwvdh5++zcGg=</DigestValue>
 </Reference>
 </SignedInfo>
-<SignatureValue Id="PackageSignatureValue">veRsmywINe42IQOJMCwoJWphUu/5lwIGEsMo418cqwBGgMctXQ0Z3UbXKpEbkn7r
-h3R8WrL/DAj9lmaZbBqiPzOssd/FE1HtVYUhAHni/NHsDXznC1nFdcbPM2t43tl8
-kvu6JOyJoTNRDcp1MzPhtcPUJXXNlnT/UB/8UNnwNxo=</SignatureValue>
+<SignatureValue Id="PackageSignatureValue">CS5rnVy3b4cP7A9nZz1uHXBjGX230Sn+wG9jf1BmnDdwl5NQoAr486Hr/dJQz0OJ
+62Oa/lXhXWs/3/UHBApJ9blgQxVpyEmhDH0zgGDOQ/snPzGgl8D9ER6wgk1t6ieH
+meZ/x+ogOCBV3J7wyNCx2TVgUDTQu891kj4iL2MLBjU=</SignatureValue>
 
 <KeyInfo>
 <X509Data>
@@ -33,7 +33,7 @@ OgnO9teOVT0jUYpWmU07nab+l0j1qvQhbGnRUmWxM7VirRcMuVOp9ZkrGOXN
 </KeyInfo>
 <Object>
 <Manifest Id="PackageContents">
-<Reference URI="mimetype"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>b07Onu9cTlGK1WpvgtFOlfk+Tl0HscuNIt6GZtesPX8=</DigestValue></Reference><Reference URI="banco.js"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>b+QeHwh90ZzPRQQfB+hdzWrqIrh2tQaZOcLaNM3uHg4=</DigestValue></Reference><Reference URI="conexao.html"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>63pOLbamqLg/sWAtgB5KnE2R0bpW5gO3b36g5mTX8zY=</DigestValue></Reference><Reference URI="CSXS/manifest.xml"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>Sv1aoRIIU+MW0KBW0Q2kvnGk9hzVMtsoheS01Ry14uk=</DigestValue></Reference><Reference URI="host.jsx"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>pa7G24kE2uTct8bpc4QwWbIc0XtoVCrcI+IooBWWm5U=</DigestValue></Reference><Reference URI="index.html"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>p9cfKFvGs/IfxOvD3+medyR+XAo+TNPC5uuv9TjdCzE=</DigestValue></Reference><Reference URI="painel.js"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>Afsl/UwDpCP4NKD0p7aM2k8jRiD6eeKQ7BBgaJOK6ws=</DigestValue></Reference></Manifest>
+<Reference URI="mimetype"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>b07Onu9cTlGK1WpvgtFOlfk+Tl0HscuNIt6GZtesPX8=</DigestValue></Reference><Reference URI="banco.js"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>aLkjTGWh96YFXjSoCa4ZBtovEly4FpYrSpjzfHarciI=</DigestValue></Reference><Reference URI="conexao.html"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>63pOLbamqLg/sWAtgB5KnE2R0bpW5gO3b36g5mTX8zY=</DigestValue></Reference><Reference URI="CSXS/manifest.xml"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>C1P0ZJl7xgEUeGN+p+gqT5XKNJaRMKJxWSQ2IiJ4gKw=</DigestValue></Reference><Reference URI="host.jsx"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>eJuTlFuGMRSyVl4MsPqcS9v52rjcz2K3GYocWsZFLTA=</DigestValue></Reference><Reference URI="index.html"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>nCiFBLzc5pIULDNuTPmCLIIfmO30jDPomveQlKlxotA=</DigestValue></Reference><Reference URI="painel.js"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>1MrJrg1DvinMMj0DE4UTzPWREM4Afh5qOHfcCBZFrY0=</DigestValue></Reference><Reference URI="projetos.js"><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>AzSDYxnaVhp2VXvvI945O3eT6Pv+5VM4bA+kkLUMUKE=</DigestValue></Reference></Manifest>
 </Object>
 </Signature>
 </signatures>

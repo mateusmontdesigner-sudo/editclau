@@ -1121,10 +1121,16 @@ const FERR_TEM = {
   modelo: () => modeloWhisper(),
   effectcraft: () => fs.existsSync(path.join(FERR, "effectcraft", "effectcraft-cli.exe")) || (!!process.env.EFFECTCRAFT_CLI && fs.existsSync(process.env.EFFECTCRAFT_CLI)),
   chrome: () => !!chromeHyperframes(),
+  // separador de voz (01/12/2026): só em PC com placa NVIDIA (no processador é lento demais); falta também quando a
+  // "versao" do item no ferramentas.json subiu (é assim que ele se atualiza em todos os PCs pelo GitHub)
+  // recebe o item do manifesto que está sendo conferido (no Atualizar, o NOVO, que veio do GitHub)
+  voz: (it) => !it || !temNvidia() || require("./ferramentas").temPip(it, FERR),
 };
+let _nvidia; // o nvidia-smi leva ~1 s: lido uma vez por vida do servidor (a conferência consulta a cada poucos segundos)
+const temNvidia = () => (_nvidia === undefined ? (_nvidia = !!require("./ferramentas").placaNvidia()) : _nvidia);
 function estadoFerramentas(app = APP) {
   let itens = []; try { itens = require("./ferramentas").lerManifesto(app); } catch {}
-  return itens.map((i) => ({ id: i.id, nome: i.nome, para: i.para, mb: i.mb || 0, tem: FERR_TEM[i.id] ? FERR_TEM[i.id]() : true }));
+  return itens.filter((i) => i.so !== "nvidia" || temNvidia()).map((i) => ({ id: i.id, nome: i.nome, para: i.para, mb: i.mb || 0, tem: FERR_TEM[i.id] ? FERR_TEM[i.id](i) : true }));
 }
 // põe no PATH deste processo as pastas portáteis que passaram a existir (o servidor e o que ele abre já acham)
 function atualizarPathFerramentas() {
@@ -1135,7 +1141,7 @@ function atualizarPathFerramentas() {
 // baixa as que faltam, uma por vez; avisa(texto, pct). Falha de uma não para as outras. Devolve { feitas, falhas }
 async function baixarFerramentas(app, repo, avisa) {
   const mod = require(path.join(app, "ferramentas.js")), manif = mod.lerManifesto(app);
-  const faltam = manif.filter((i) => FERR_TEM[i.id] && !FERR_TEM[i.id]()), feitas = [], falhas = [];
+  const faltam = manif.filter((i) => FERR_TEM[i.id] && !FERR_TEM[i.id](i)), feitas = [], falhas = [];
   fs.mkdirSync(FERR, { recursive: true });
   for (const [n, it] of faltam.entries()) {
     const base = (n / faltam.length) * 100, parte = 100 / faltam.length, rotulo = `(${n + 1}/${faltam.length})`;
@@ -1145,7 +1151,7 @@ async function baixarFerramentas(app, repo, avisa) {
         checagensInstalacao(true);
         for (let s = 0; s < 1800 && ["verificando", "chrome"].includes(hfChecagem.estado); s++) await new Promise((r) => setTimeout(r, 1000));
         if (!chromeHyperframes()) throw new Error(hfChecagem.erro || "não baixou");
-      } else await mod.instalar(it, { ferr: FERR, home: HOME, repo, onProgresso: (t, f) => avisa(`${rotulo} ${t}`, base + parte * Math.min(1, f || 0)) });
+      } else await mod.instalar(it, { ferr: FERR, home: HOME, repo, python: acharPython()?.exe, onProgresso: (t, f) => avisa(`${rotulo} ${t}`, base + parte * Math.min(1, f || 0)) });
       feitas.push(it.nome);
     } catch (e) { falhas.push(`${it.nome}: ${e.message}`); }
   }
@@ -1814,15 +1820,29 @@ function mediaPath(dir, rel) {
 
 // Exportações registradas no REVISAO.json (09/11/2026): o campo `exportacao` { mp4, faixas[], pedido } só registra o que saiu (tag e aviso),
 // não aprova nada. Lê também o `aprovacao` antigo ({ em, exportado, faixas, manual }) de projetos já existentes e de sessões antigas do Claude.
-function exportacaoDe(rev) {
+// `conferir` (01/12/2026, para a tela): só conta o que ainda existe completo (entrega-valida.js). Exportação cancelada ou com erro
+// esvazia a pasta "Faixas …" e um render do MP4 que não terminou regrava o arquivo: a tag "Exportado" sai até exportar de novo.
+// O que caiu vai em `invalidas` ({ tipo, editor, em }), para a revisão tirar o mesmo item do REVISAO.json que ela lê direto.
+const entregaValida = require("./entrega-valida");
+function exportacaoDe(rev, { conferir = false } = {}) {
   const e = rev?.exportacao || {}, a = rev?.aprovacao || {};
   const t = (x) => Date.parse(x?.em) || 0;
-  const mp4 = [e.mp4, a.exportado].filter(Boolean).sort((x, y) => t(y) - t(x))[0] || null;
+  const invalidas = [];
+  const mp4s = [e.mp4, a.exportado].filter(Boolean).sort((x, y) => t(y) - t(x));
+  const mp4 = (conferir ? mp4s.filter((m) => entregaValida.mp4Ok(m) || (invalidas.push({ tipo: "mp4", em: m.em || null }), false)) : mp4s)[0] || null;
   let faixas = [...(a.faixas || []), ...(e.faixas || [])].sort((x, y) => t(x) - t(y)).filter((x, i, arr) => arr.findLastIndex((y) => y.editor === x.editor) === i);
+  if (conferir) faixas = faixas.filter((x) => entregaValida.faixasOk(x) || (invalidas.push({ tipo: "faixas", editor: x.editor, em: x.em || null }), false));
   // exportação só de algumas faixas (seleção): conta como exportado quando aquele editor não tem a completa
-  for (const p of e.parciais || []) if (!faixas.some((x) => x.editor === p.editor)) faixas.push({ ...p, parcial: true });
-  const pedido = e.pedido || (a.em && !a.exportado ? { em: a.em } : null);
-  return mp4 || faixas.length || pedido ? { mp4, faixas, pedido: mp4 ? null : pedido, manual: !!(mp4?.manual) } : null;
+  for (const p of e.parciais || []) if (!faixas.some((x) => x.editor === p.editor)) {
+    if (conferir && !entregaValida.faixasOk(p)) { invalidas.push({ tipo: "faixas", editor: p.editor, em: p.em || null }); continue; }
+    faixas.push({ ...p, parcial: true });
+  }
+  let pedido = e.pedido || (a.em && !a.exportado ? { em: a.em } : null);
+  // pedido de MP4 mais antigo que um MP4 que caiu já foi atendido: não volta a dizer "Exportando o MP4 final…"
+  if (pedido && invalidas.some((x) => x.tipo === "mp4" && t(x) >= t(pedido))) pedido = null;
+  const ret = mp4 || faixas.length || pedido ? { mp4, faixas, pedido: mp4 ? null : pedido, manual: !!(mp4?.manual) } : null;
+  if (ret && invalidas.length) ret.invalidas = invalidas;
+  return ret;
 }
 function readReview(dir) {
   const f = path.join(dir, REVIEW_FILE);
@@ -2086,7 +2106,7 @@ function projectInfo(dir, type) {
     previaJs: path.join(APP, "previa.js"), // comando que o Claude roda para publicar a prévia deste projeto
     entrega: pastaEntrega(dir), // pasta ENTREGA: MP4 final e faixas exportadas, tudo no mesmo lugar
     // o que já foi exportado (MP4 final e faixas): só tag e aviso, não aprova nada e não some quando a prévia muda
-    exportacao: exportacaoDe(rev),
+    exportacao: exportacaoDe(rev, { conferir: true }),
     // "Pausado": projeto começado que o editor marcou para continuar depois (estado de cada máquina, como os ocultos)
     pausado: (CONFIG.pausados || []).some((o) => mesmo(o, dir)),
   };
@@ -3059,6 +3079,61 @@ const MIDIA_DIR = "revisao-midia";
 const hostLocal = (h) => { const n = String(h || "").toLowerCase().replace(/:\d+$/, "").replace(/^\[|\]$/g, ""); return !h || n === "localhost" || n === "127.0.0.1" || n === "::1"; };
 const origemLocal = (o) => !o || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(o);
 
+// Exportar faixas (Premiere/CapCut): a rota do EditClau e o painel do Premiere (POST /api/premiere/exportar) usam este mesmo
+// caminho; o painel não abre a pasta no Explorer ao terminar (o editor importa pelo próprio painel). Devolve { code, body }.
+function iniciarExportar(id, dir, type, b, abrirPasta = true) {
+  const r = (code, body) => ({ code, body });
+  // faixas separadas por camada (sem cor) para o Premiere (com XML) ou o CapCut; ao terminar abre a pasta
+  const editor = b.editor === "capcut" ? "capcut" : "premiere";
+  // exportação parcial: só os itens escolhidos (ids simples), numa pasta própria; vazio = tudo
+  const faixas = Array.isArray(b.faixas) ? [...new Set(b.faixas.map(String).filter((x) => /^[a-z0-9-]{1,40}$/.test(x)))] : [];
+  if (Array.isArray(b.faixas) && b.faixas.length && !faixas.length) return r(400, { erro: "escolha pelo menos uma faixa para exportar" });
+  if (type !== "hyperframes") return r(400, { erro: "a exportação em faixas funciona só em projetos HyperFrames" });
+  if (jobs[id]?.state === "rodando") return r(409, { erro: "já tem um render rodando neste projeto" });
+  // as faixas saem dos arquivos atuais do projeto: se mudaram depois da prévia, seria exportar algo que ninguém revisou
+  if (previaDesatualizada(dir, type, listVideos(dir))) return r(409, { erro: "a prévia está desatualizada: renderize a prévia e confira antes de exportar" });
+  const edX = edicaoCore.ativa(dir);
+  if (edX) try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edX), "utf8"); } catch (e) { return r(500, { erro: "não consegui montar a edição: " + e.message }); }
+  runJob(id, "exportar", APP, ["node", path.join(APP, "exportar.js"), dir, editor, ...(faixas.length ? ["--so=" + faixas.join(",")] : []), ...(edX ? ["--html=edicao.html"] : []), ...(editor === "premiere" && b.formato === "separado" ? ["--separado"] : [])], (code, job) => {
+    const m = code === 0 && job.log.match(/PASTA: (.+)/);
+    if (!m) return;
+    job.pasta = m[1].trim(); if (abrirPasta) spawn("explorer.exe", [job.pasta], { detached: true }).unref();
+    // registra no REVISAO.json que as faixas saíram (uma entrada por editor): só tag e aviso, sem aprovação
+    try {
+      const f = path.join(dir, REVIEW_FILE), r = readJson(f, null);
+      if (r && faixas.length) { // parcial: não troca a pasta da exportação completa, mas conta como exportado (sai de "em andamento")
+        r.exportacao = { ...(r.exportacao || {}), parciais: [...(r.exportacao?.parciais || []).filter((x) => x.editor !== editor), { editor, em: new Date().toISOString(), pasta: job.pasta, itens: faixas }] };
+        r.atualizado = new Date().toISOString();
+        fs.writeFileSync(f, JSON.stringify(r, null, 2), "utf8");
+      } else if (r) {
+        const ex = exportacaoDe(r) || { faixas: [] };
+        r.exportacao = { ...(r.exportacao || {}), mp4: ex.mp4 || undefined, faixas: [...ex.faixas.filter((x) => x.editor !== editor), { editor, em: new Date().toISOString(), pasta: job.pasta }] };
+        if (!r.exportacao.mp4) delete r.exportacao.mp4;
+        r.atualizado = new Date().toISOString();
+        fs.writeFileSync(f, JSON.stringify(r, null, 2), "utf8");
+      }
+    } catch (e) { job.log += "\nNão consegui registrar a exportação no REVISAO.json: " + e.message; }
+  });
+  return r(200, { ok: true, editor });
+}
+
+// resumo de um render/exportação (porcentagem, etapa, erro): a barra de trabalhos do EditClau e o painel do Premiere
+function resumoJob(id, j) {
+  const log = j.log || "";
+  const pcts = [...log.matchAll(/"pct":\s*(\d+)/g)];
+  const brutos = [...log.matchAll(/(\d{1,3})%\s/g)];
+  let pct = pcts.length ? +pcts[pcts.length - 1][1] : brutos.length ? +brutos[brutos.length - 1][1] : null;
+  const et = [...log.matchAll(/ETAPA (\d+)\/(\d+): ([^\r\n]+)/g)].pop();
+  if (et) { const i = +et[1], n = +et[2]; const desde = log.lastIndexOf(et[0]); const dentro = [...log.slice(desde).matchAll(/"pct":\s*(\d+)/g)].pop(); pct = Math.round(((i - 1) + (dentro ? +dentro[1] / 100 : 0)) / n * 100); }
+  // exportação: a porcentagem geral sai das faixas (cada camada a renderizar pesa 1; cortes e sons, que são rápidos, menos)
+  const peso = (it) => it.estado === "reaproveitado" ? 0 : it.id === "cortes" ? 0.4 : it.id === "sons" ? 0.2 : 1;
+  const total = (j.itens || []).reduce((s, it) => s + peso(it), 0);
+  if (total) pct = Math.round(j.itens.reduce((s, it) => s + peso(it) * (it.estado === "feito" ? 1 : it.estado === "rodando" ? (it.pct || 0) / 100 : 0), 0) / total * 100);
+  const nome = j.dir ? `${path.basename(path.dirname(j.dir))} · ${path.basename(j.dir)}` : "";
+  // motivo do erro: a última linha não vazia do log (limpa de cor do terminal), para mostrar no card sem abrir o editclau.log
+  const erro = j.state === "erro" ? log.replace(/\x1b\[[0-9;]*m/g, "").trim().split(/\r?\n/).filter(Boolean).pop()?.slice(0, 200) : null;
+  return { id, kind: j.kind, state: j.state, pct: j.state === "ok" ? 100 : pct, etapa: et ? et[3].trim() : null, nome, started: j.started, itens: j.itens, erro };
+}
 // ---------------------------------------------------------------- rotas
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`);
@@ -3111,22 +3186,7 @@ const server = http.createServer(async (req, res) => {
     if (seg[0] === "api" && seg[1] === "jobs") {
       const agora = Date.now();
       // erro fica visível mais tempo que um "pronta" (30 s): não dá para ler o motivo em 6 s
-      return send(res, 200, Object.entries(jobs).filter(([, j]) => j.state === "rodando" || agora - (j.fim || 0) < (j.state === "erro" ? 30000 : 6000)).map(([id, j]) => {
-        const log = j.log || "";
-        const pcts = [...log.matchAll(/"pct":\s*(\d+)/g)];
-        const brutos = [...log.matchAll(/(\d{1,3})%\s/g)];
-        let pct = pcts.length ? +pcts[pcts.length - 1][1] : brutos.length ? +brutos[brutos.length - 1][1] : null;
-        const et = [...log.matchAll(/ETAPA (\d+)\/(\d+): ([^\r\n]+)/g)].pop();
-        if (et) { const i = +et[1], n = +et[2]; const desde = log.lastIndexOf(et[0]); const dentro = [...log.slice(desde).matchAll(/"pct":\s*(\d+)/g)].pop(); pct = Math.round(((i - 1) + (dentro ? +dentro[1] / 100 : 0)) / n * 100); }
-        // exportação: a porcentagem geral sai das faixas (cada camada a renderizar pesa 1; cortes e sons, que são rápidos, menos)
-        const peso = (it) => it.estado === "reaproveitado" ? 0 : it.id === "cortes" ? 0.4 : it.id === "sons" ? 0.2 : 1;
-        const total = (j.itens || []).reduce((s, it) => s + peso(it), 0);
-        if (total) pct = Math.round(j.itens.reduce((s, it) => s + peso(it) * (it.estado === "feito" ? 1 : it.estado === "rodando" ? (it.pct || 0) / 100 : 0), 0) / total * 100);
-        const nome = j.dir ? `${path.basename(path.dirname(j.dir))} · ${path.basename(j.dir)}` : "";
-        // motivo do erro: a última linha não vazia do log (limpa de cor do terminal), para mostrar no card sem abrir o editclau.log
-        const erro = j.state === "erro" ? log.replace(/\x1b\[[0-9;]*m/g, "").trim().split(/\r?\n/).filter(Boolean).pop()?.slice(0, 200) : null;
-        return { id, kind: j.kind, state: j.state, pct: j.state === "ok" ? 100 : pct, etapa: et ? et[3].trim() : null, nome, started: j.started, itens: j.itens, erro };
-      }));
+      return send(res, 200, Object.entries(jobs).filter(([, j]) => j.state === "rodando" || agora - (j.fim || 0) < (j.state === "erro" ? 30000 : 6000)).map(([id, j]) => resumoJob(id, j)));
     }
     if (seg[0] === "api" && seg[1] === "projects" && seg.length === 2) return send(res, 200, scanProjects(u.searchParams.has("atualizar")).sort((a, b) => b.updated - a.updated));
 
@@ -3424,39 +3484,8 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, JSON.parse(m[1]));
       }
       if (action === "exportar" && req.method === "POST") {
-        // faixas separadas por camada (sem cor) para o Premiere (com XML) ou o CapCut; ao terminar abre a pasta
-        const b = await readBody(req);
-        const editor = b.editor === "capcut" ? "capcut" : "premiere";
-        // exportação parcial: só os itens escolhidos (ids simples), numa pasta própria; vazio = tudo
-        const faixas = Array.isArray(b.faixas) ? [...new Set(b.faixas.map(String).filter((x) => /^[a-z0-9-]{1,40}$/.test(x)))] : [];
-        if (Array.isArray(b.faixas) && b.faixas.length && !faixas.length) return send(res, 400, { erro: "escolha pelo menos uma faixa para exportar" });
-        if (type !== "hyperframes") return send(res, 400, { erro: "a exportação em faixas funciona só em projetos HyperFrames" });
-        if (jobs[seg[2]]?.state === "rodando") return send(res, 409, { erro: "já tem um render rodando neste projeto" });
-        // as faixas saem dos arquivos atuais do projeto: se mudaram depois da prévia, seria exportar algo que ninguém revisou
-        if (previaDesatualizada(dir, type, listVideos(dir))) return send(res, 409, { erro: "a prévia está desatualizada: renderize a prévia e confira antes de exportar" });
-        const edX = edicaoCore.ativa(dir);
-        if (edX) try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edX), "utf8"); } catch (e) { return send(res, 500, { erro: "não consegui montar a edição: " + e.message }); }
-        runJob(seg[2], "exportar", APP, ["node", path.join(APP, "exportar.js"), dir, editor, ...(faixas.length ? ["--so=" + faixas.join(",")] : []), ...(edX ? ["--html=edicao.html"] : []), ...(editor === "premiere" && b.formato === "separado" ? ["--separado"] : [])], (code, job) => {
-          const m = code === 0 && job.log.match(/PASTA: (.+)/);
-          if (!m) return;
-          job.pasta = m[1].trim(); spawn("explorer.exe", [job.pasta], { detached: true }).unref();
-          // registra no REVISAO.json que as faixas saíram (uma entrada por editor): só tag e aviso, sem aprovação
-          try {
-            const f = path.join(dir, REVIEW_FILE), r = readJson(f, null);
-            if (r && faixas.length) { // parcial: não troca a pasta da exportação completa, mas conta como exportado (sai de "em andamento")
-              r.exportacao = { ...(r.exportacao || {}), parciais: [...(r.exportacao?.parciais || []).filter((x) => x.editor !== editor), { editor, em: new Date().toISOString(), pasta: job.pasta, itens: faixas }] };
-              r.atualizado = new Date().toISOString();
-              fs.writeFileSync(f, JSON.stringify(r, null, 2), "utf8");
-            } else if (r) {
-              const ex = exportacaoDe(r) || { faixas: [] };
-              r.exportacao = { ...(r.exportacao || {}), mp4: ex.mp4 || undefined, faixas: [...ex.faixas.filter((x) => x.editor !== editor), { editor, em: new Date().toISOString(), pasta: job.pasta }] };
-              if (!r.exportacao.mp4) delete r.exportacao.mp4;
-              r.atualizado = new Date().toISOString();
-              fs.writeFileSync(f, JSON.stringify(r, null, 2), "utf8");
-            }
-          } catch (e) { job.log += "\nNão consegui registrar a exportação no REVISAO.json: " + e.message; }
-        });
-        return send(res, 200, { ok: true, editor });
+        const x = iniciarExportar(seg[2], dir, type, await readBody(req));
+        return send(res, x.code, x.body);
       }
       // "Refazer só este trecho": cria trechos/<nome>/ com o pedaço [ini, fim) do vídeo (o vídeo inteiro não muda)
       if (action === "trecho" && req.method === "POST") {
@@ -4968,6 +4997,64 @@ const server = http.createServer(async (req, res) => {
         const f = u.searchParams.get("f") || "";
         if (!audioAllowed(f)) return cors(403, { erro: "arquivo fora das pastas de áudio" });
         return streamFile(req, res, path.resolve(f));
+      }
+      // forma de onda do som que toca no player em faixa do painel (1.3.0): a mesma waveform() do Banco, com cache
+      if (seg[2] === "onda") {
+        const f = u.searchParams.get("f") || "";
+        if (!audioAllowed(f)) return cors(403, { erro: "arquivo fora das pastas de áudio" });
+        const n = Math.min(4000, Math.max(100, parseInt(u.searchParams.get("n"), 10) || 800));
+        return cors(200, { peaks: await waveform(path.resolve(f), n) });
+      }
+      // sinal do Banco (1.4.0): muda quando entra ou sai pasta de áudio, playlist ou favorito; o painel confere a cada 2 s e
+      // relê a lista só quando muda (pasta nova: relê com varredura nova)
+      if (seg[2] === "sinal") {
+        const pastas = JSON.stringify(CONFIG.audioRoots || []);
+        const resto = JSON.stringify([(audioData.playlists || []).map(({ id, nome, itens }) => [id, nome, itens]), audioData.favoritos || []]);
+        const h = (t) => require("crypto").createHash("sha1").update(t).digest("hex").slice(0, 12);
+        return cors(200, { pastas: h(pastas), banco: h(resto) });
+      }
+      // projetos do EditClau no painel (1.4.0): os em andamento e os com faixas do Premiere prontas (pasta e XML), mais o
+      // andamento da exportação de cada um. Só HyperFrames exporta faixas.
+      if (seg[2] === "projetos") {
+        const lista = scanProjects(u.searchParams.has("atualizar")).filter((p) => !p.trecho && !p.pausado).sort((a, b) => b.updated - a.updated).map((p) => {
+          const ex = (p.exportacao?.faixas || []).filter((x) => x.editor === "premiere" && x.pasta && fs.existsSync(x.pasta))
+            .sort((a, b) => (a.parcial ? 1 : 0) - (b.parcial ? 1 : 0) || String(b.em).localeCompare(String(a.em)))[0]
+            || (() => { // sem registro no REVISAO.json: a pasta "Faixas Premiere…" mais nova da Entrega que tenha XML
+              try {
+                const base = p.entrega || pastaEntrega(p.dir);
+                const ds = fs.readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory() && /^Faixas Premiere/i.test(d.name))
+                  .map((d) => path.join(base, d.name)).filter((d) => fs.readdirSync(d).some((n) => /\.xml$/i.test(n)))
+                  .map((d) => ({ d, t: fs.statSync(d).mtimeMs })).sort((a, b) => (/seleção/i.test(path.basename(a.d)) ? 1 : 0) - (/seleção/i.test(path.basename(b.d)) ? 1 : 0) || b.t - a.t);
+                return ds.length ? { pasta: ds[0].d, em: new Date(ds[0].t).toISOString(), parcial: /seleção/i.test(path.basename(ds[0].d)) } : null;
+              } catch { return null; }
+            })();
+          let xml = null;
+          if (ex) try { xml = fs.readdirSync(ex.pasta).filter((n) => /\.xml$/i.test(n)).map((n) => path.join(ex.pasta, n))[0] || null; } catch {}
+          const j = jobs[p.id];
+          return {
+            id: p.id, nome: path.basename(p.dir), grupo: path.basename(path.dirname(p.dir)), updated: p.updated, tipo: p.type,
+            vez: p.vez ? { quem: p.vez.quem, motivo: p.vez.motivo } : null, previaDesatualizada: !!p.previaDesatualizada,
+            faixas: ex ? { pasta: ex.pasta, xml, em: ex.em, parcial: !!ex.parcial, itens: ex.itens || null } : null,
+            job: j && (j.state === "rodando" || Date.now() - (j.fim || 0) < 60000) ? resumoJob(p.id, j) : null,
+          };
+        });
+        return cors(200, lista);
+      }
+      // exportar as faixas do Premiere pelo painel: o mesmo caminho do botão Faixas do EditClau (tudo, sem abrir o Explorer)
+      if (seg[2] === "exportar" && req.method === "POST") {
+        const b = await readBody(req), id = String(b.id || "");
+        let dir; try { dir = pathOf(id); } catch { dir = ""; }
+        const type = dir && detectType(dir);
+        if (!type) return cors(404, { erro: "projeto não encontrado" });
+        const x = iniciarExportar(id, dir, type, { editor: "premiere" }, false);
+        return cors(x.code, x.body);
+      }
+      // abrir o projeto no EditClau (navegador padrão) a partir do painel
+      if (seg[2] === "abrir-editclau" && req.method === "POST") {
+        const b = await readBody(req), id = String(b.id || "");
+        if (!/^[A-Za-z0-9_-]{1,2000}$/.test(id)) return cors(400, { erro: "projeto inválido" });
+        spawn("explorer.exe", [`http://localhost:${PORT}/#/p/${id}`], { detached: true }).unref();
+        return cors(200, { ok: true });
       }
       // instala o painel na pasta de extensões do Premiere deste usuário (só cópia de arquivos)
       if (seg[2] === "instalar" && req.method === "POST") {

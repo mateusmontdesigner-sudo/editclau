@@ -1,7 +1,7 @@
 // Ferramentas portáteis que faltam no PC (30/11/2026): baixa cada item de ferramentas.json (fonte oficial ou Release do
 // repositório do EditClau), confere o SHA256 quando há, e descompacta em <ferramentas>\<destino> sem administrador.
 // Execução externa: só o tar.exe do Windows (liberado na regra do antivírus), para o .tar.bz2 do Git; o resto é Node
-// (https, zipper.js). Nada daqui roda instalador. Uso no server.js; teste: node ferramentas.js <id> <pasta destino>
+// (https, zipper.js). Nada daqui roda instalador. O formato "pip" chama o python.exe (venv + pip) e o nvidia-smi.exe. Uso no server.js; teste: node ferramentas.js <id> <pasta destino>
 const fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto");
 const { spawn } = require("child_process");
 const github = require("./github");
@@ -25,8 +25,79 @@ const acharNome = (dir, nome) => { for (const e of fs.readdirSync(dir, { withFil
 const mover = (de, para) => { try { fs.renameSync(de, para); } catch (e) { if (e.code !== "EXDEV") throw e; fs.cpSync(de, para, { recursive: true }); fs.rmSync(de, { recursive: true, force: true }); } };
 const raizUnica = (dir) => { const l = fs.readdirSync(dir, { withFileTypes: true }); return l.length === 1 && l[0].isDirectory() ? path.join(dir, l[0].name) : dir; };
 
-// item: um de ferramentas.json; ctx: { ferr, home, repo ("dono/nome"), tmp, onProgresso(texto, fração 0–1) }
+// ---------- formato "pip" (01/12/2026): ambiente Python próprio montado das fontes oficiais (PyPI, download.pytorch.org),
+// para pacotes grandes demais para um Release (o separador de voz: torch com CUDA ~2,7 GB + modelos ~1,7 GB).
+// Placa NVIDIA: lida pelo nvidia-smi (vem com o driver). O "cuda" do item diz qual índice do torch usar por versão de CUDA.
+function placaNvidia() {
+  const exe = ["nvidia-smi.exe", path.join(process.env.SystemRoot || "C:\\Windows", "System32", "nvidia-smi.exe")];
+  for (const e of exe) {
+    try {
+      const r = require("child_process").spawnSync(e, [], { encoding: "utf8", windowsHide: true, timeout: 15000 });
+      const m = /CUDA (?:UMD )?Version:\s*([\d.]+)/i.exec(r.stdout || "");
+      if (r.status === 0 && m) return { cuda: parseFloat(m[1]), nome: (/\|\s+\d+\s+(NVIDIA[^|]*?)\s{2,}/.exec(r.stdout) || [])[1] || "NVIDIA" };
+    } catch {}
+  }
+  return null;
+}
+// roda um programa e devolve a saída; cada linha nova vai para aoLer (progresso)
+const rodarProg = (exe, args, { cwd, aoLer, env } = {}) => new Promise((ok, no) => {
+  const p = spawn(exe, args, { cwd, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8", PIP_DISABLE_PIP_VERSION_CHECK: "1", ...env } });
+  let txt = "";
+  const pega = (d) => { const s = String(d); txt = (txt + s).slice(-6000); if (aoLer) for (const l of s.split(/\r?\n/)) if (l.trim()) aoLer(l.trim()); };
+  p.stdout.on("data", pega); p.stderr.on("data", pega);
+  p.on("close", (c) => (c === 0 ? ok(txt) : no(new Error(`${path.basename(exe)} saiu com erro: ${txt.trim().split(/\r?\n/).slice(-3).join(" | ").slice(0, 300)}`))));
+  p.on("error", (e) => no(new Error(`${path.basename(exe)} não abriu (o antivírus pode ter barrado): ${e.message}`)));
+});
+const versaoPip = (ferr, item) => { try { return JSON.parse(fs.readFileSync(path.join(ferr, item.destino, "editclau-versao.json"), "utf8")); } catch { return null; } };
+// instalado e na versão do manifesto, com os modelos baixados
+function temPip(item, ferr) {
+  const v = versaoPip(ferr, item);
+  if (!v || v.versao !== item.versao || !fs.existsSync(path.join(ferr, item.destino, "Scripts", "python.exe"))) return false;
+  const md = path.join(ferr, item.modelosDestino || item.destino + "-modelos");
+  return (item.modelos || []).every((m) => fs.existsSync(path.join(md, m)));
+}
+async function instalarPip(item, ctx, avisa) {
+  const py = [path.join(ctx.ferr, "python", "python.exe"), ctx.python].find((p) => p && fs.existsSync(p));
+  if (!py) throw new Error("precisa do Python do EditClau antes (item python)");
+  const placa = placaNvidia();
+  if (item.so === "nvidia" && !placa) throw new Error("este PC não tem placa NVIDIA");
+  const idx = placa ? (item.pip.cuda || []).find((c) => placa.cuda >= c.min) : null;
+  const indice = "https://download.pytorch.org/whl/" + (idx ? idx.indice : "cpu");
+  const destino = path.join(ctx.ferr, item.destino), novo = destino + ".novo";
+  fs.rmSync(novo, { recursive: true, force: true });
+  // o venv nasce na pasta .novo e só troca no fim. Os .exe de Scripts guardam o caminho de onde nasceram, por isso
+  // quem usa o ambiente chama sempre o python.exe dele (que se acha pelo pyvenv.cfg) e nunca os outros .exe.
+  avisa(`${item.nome}: criando o ambiente`, 0.02);
+  await rodarProg(py, ["-m", "venv", novo]);
+  const vpy = path.join(novo, "Scripts", "python.exe");
+  let ult = 0;
+  const linha = (fase, f0, f1) => (l) => {
+    const m = /^(?:Downloading|Collecting)\s+(\S+)/.exec(l); if (!m || Date.now() - ult < 1500) return; ult = Date.now();
+    avisa(`${item.nome}: ${fase} (${path.basename(m[1]).slice(0, 60)})`, f0 + (f1 - f0) * 0.5);
+  };
+  avisa(`${item.nome}: baixando o PyTorch ${idx ? "para a placa (" + idx.indice + ")" : "(processador)"}`, 0.05);
+  await rodarProg(vpy, ["-m", "pip", "install", "--no-input", ...item.pip.torch, "--index-url", indice], { aoLer: linha("baixando o PyTorch", 0.05, 0.55) });
+  avisa(`${item.nome}: instalando os pacotes`, 0.55);
+  const pac = item.pip.pacotes.map((p) => p.replace("{placa}", placa ? "gpu" : "cpu"));
+  await rodarProg(vpy, ["-m", "pip", "install", "--no-input", ...pac], { aoLer: linha("instalando os pacotes", 0.55, 0.7) });
+  // modelos numa pasta à parte: atualizar o ambiente não baixa de novo os modelos que já estão aqui
+  const md = path.join(ctx.ferr, item.modelosDestino || item.destino + "-modelos"); fs.mkdirSync(md, { recursive: true });
+  for (const [i, m] of (item.modelos || []).entries()) {
+    if (fs.existsSync(path.join(md, m))) continue;
+    avisa(`${item.nome}: baixando o modelo ${i + 1} de ${item.modelos.length}`, 0.7 + 0.28 * (i / item.modelos.length));
+    await rodarProg(vpy, ["-c", item.pip.baixarModelo, "--download_model_only", "-m", m, "--model_file_dir", md]);
+    if (!fs.existsSync(path.join(md, m))) throw new Error(`o modelo ${m} não baixou`);
+  }
+  fs.writeFileSync(path.join(novo, "editclau-versao.json"), JSON.stringify({ versao: item.versao, indice: idx ? idx.indice : "cpu", placa: placa?.nome || null, em: new Date().toISOString() }, null, 2));
+  if (fs.existsSync(destino)) fs.renameSync(destino, destino + ".velho-" + Date.now());
+  fs.renameSync(novo, destino);
+  for (const v of fs.readdirSync(ctx.ferr)) if (v.startsWith(item.destino + ".velho-")) fs.rmSync(path.join(ctx.ferr, v), { recursive: true, force: true });
+  return destino;
+}
+
+// item: um de ferramentas.json; ctx: { ferr, home, repo ("dono/nome"), python, tmp, onProgresso(texto, fração 0–1) }
 async function instalar(item, ctx) {
+  if (item.formato === "pip") return instalarPip(item, ctx, (t, f) => ctx.onProgresso && ctx.onProgresso(t, f));
   const avisa = (t, f) => ctx.onProgresso && ctx.onProgresso(t, f);
   const tmp = path.join(ctx.tmp || ctx.ferr, ".baixando-" + item.id); // na mesma unidade do destino (renomear é instantâneo)
   fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
@@ -76,7 +147,7 @@ async function instalar(item, ctx) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-module.exports = { lerManifesto, instalar, hubHF };
+module.exports = { lerManifesto, instalar, hubHF, placaNvidia, temPip };
 
 if (require.main === module) {
   const [id, dest] = process.argv.slice(2), it = lerManifesto(__dirname).find((i) => i.id === id);

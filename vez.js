@@ -7,6 +7,7 @@
 //   externo = esperando o material voltar de outro programa (Premiere, CapCut)
 "use strict";
 const fs = require("fs"), path = require("path");
+const entregaValida = require("./entrega-valida");
 const ABERTO = new Set(["aguardando", "em andamento", "andamento", "rodando", "processando", "pedido", "enviado", "enviada"]);
 const st = (f) => { try { return fs.statSync(f); } catch { return null; } };
 const t = (x) => Date.parse(x) || (typeof x === "number" ? x : 0) || 0;
@@ -17,10 +18,14 @@ module.exports = function criar({ readJson }) {
     const rodadas = rev?.rodadas || [], last = rodadas[rodadas.length - 1];
     const R = last ? "R" + (String(last.id || "").replace(/^r/i, "") || rodadas.length) : "";
     const exp = rev?.exportacao || {}, aprov = rev?.aprovacao || {};
-    const mp4 = [exp.mp4, aprov.exportado].filter(Boolean).sort((a, b) => t(b.em) - t(a.em))[0] || null;
+    // só conta o que ainda existe completo (01/12/2026): exportação cancelada esvazia a pasta, render que não terminou regrava o MP4
+    const mp4s = [exp.mp4, aprov.exportado].filter(Boolean).sort((a, b) => t(b.em) - t(a.em));
+    const mp4 = mp4s.find((m) => entregaValida.mp4Ok(m)) || null;
+    const mp4Caiu = mp4s.filter((m) => !entregaValida.mp4Ok(m)).reduce((n, m) => Math.max(n, t(m.em)), 0);
     // entrega = MP4 final ou faixas exportadas (Premiere/CapCut): a mais recente
-    const entrega = [mp4, ...(exp.faixas || []), ...(exp.parciais || []), ...(aprov.faixas || [])].filter(Boolean).sort((a, b) => t(b.em) - t(a.em))[0] || null;
-    const pedidoExp = exp.pedido || (aprov.em && !aprov.exportado ? { em: aprov.em } : null);
+    const entrega = [mp4, ...[...(exp.faixas || []), ...(exp.parciais || []), ...(aprov.faixas || [])].filter((x) => entregaValida.faixasOk(x))].filter(Boolean).sort((a, b) => t(b.em) - t(a.em))[0] || null;
+    let pedidoExp = exp.pedido || (aprov.em && !aprov.exportado ? { em: aprov.em } : null);
+    if (pedidoExp && mp4Caiu && mp4Caiu >= t(pedidoExp.em)) pedidoExp = null; // pedido já atendido por um MP4 que depois caiu
     if (job) return { quem: "app", motivo: job === "exportar" ? "Exportando" : job === "preparar" ? "Preparando a timeline" : "Renderizando a prévia" };
     // 1) pedido em aberto com o Claude
     const abre = (p) => p && ABERTO.has(String(p.status || "").toLowerCase());

@@ -68,3 +68,25 @@ function editclauInserir(caminho, dur) {
     return "erro|" + e.toString();
   }
 }
+
+// Projetos do EditClau (painel 1.4.0): importa o XML das faixas do Premiere (Entrega/Faixas Premiere/*.xml) para a pasta
+// "EditClau · <projeto>" do projeto aberto e abre a sequência nova. Devolve "ok|…", "bin|…" (importou sem sequência) ou "erro|…".
+function editclauAbrirXml(caminho, nome) {
+  try {
+    var proj = app.project;
+    if (!proj || !proj.rootItem) return "erro|Abra ou crie um projeto no Premiere primeiro";
+    var f = new File(caminho);
+    if (!f.exists) return "erro|O XML das faixas não existe mais: exporte de novo";
+    var antes = {}, i;
+    for (i = 0; i < proj.sequences.numSequences; i++) antes[proj.sequences[i].sequenceID] = true;
+    var bin = editclauBin(proj.rootItem, "EditClau · " + String(nome || "projeto"));
+    proj.importFiles([f.fsName], true, bin, false);
+    var nova = null;
+    for (i = 0; i < proj.sequences.numSequences; i++) { var s = proj.sequences[i]; if (!antes[s.sequenceID]) { nova = s; break; } }
+    if (!nova) return "bin|Importado em “EditClau · " + nome + "” (não achei a sequência nova para abrir)";
+    proj.openSequence(nova.sequenceID);
+    return "ok|Sequência “" + nova.name + "” importada e aberta";
+  } catch (e) {
+    return "erro|" + e.toString();
+  }
+}

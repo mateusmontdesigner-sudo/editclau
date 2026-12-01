@@ -2,11 +2,17 @@
 // regra de cor enviada ao Claude em todo pedido de edição (montagem, revisão, versão final)
 const REGRA_COR = "Cor: não converta nem trate a cor da filmagem em nenhuma etapa (sem HLG→SDR/tone mapping, LUT, grade, correção ou filtro de cor, nem nos vídeos de assets/): corte direto do bruto mantendo o espaço de cor original; cor e upscale ficam com o editor, inclusive nas faixas exportadas.";
 // exportações registradas no REVISAO.json (09/11/2026): só tag e aviso, não aprovam nada. Lê o `aprovacao` antigo também.
-function expDe(r) {
+// inval (01/12/2026): o que o servidor conferiu e não existe mais completo (projectInfo → exportacao.invalidas: pasta esvaziada por
+// uma exportação cancelada, MP4 regravado por render que não terminou); some do botão até exportar de novo (o "em" novo não bate)
+function expDe(r, inval = []) {
   const e = r?.exportacao || {}, a = r?.aprovacao || {}, t = (x) => Date.parse(x?.em) || 0;
-  const mp4 = [e.mp4, a.exportado].filter(Boolean).sort((x, y) => t(y) - t(x))[0] || null;
-  const faixas = [...(a.faixas || []), ...(e.faixas || [])].sort((x, y) => t(x) - t(y)).filter((x, i, arr) => arr.findLastIndex((y) => y.editor === x.editor) === i);
-  return { mp4, faixas, pedido: mp4 ? null : (e.pedido || (a.em && !a.exportado ? { em: a.em } : null)) };
+  const caiu = (tipo, x) => (inval || []).some((i) => i.tipo === tipo && (i.em || null) === (x.em || null) && (tipo === "mp4" || i.editor === x.editor));
+  const mp4s = [e.mp4, a.exportado].filter(Boolean).sort((x, y) => t(y) - t(x));
+  const mp4 = mp4s.find((m) => !caiu("mp4", m)) || null;
+  const faixas = [...(a.faixas || []), ...(e.faixas || [])].sort((x, y) => t(x) - t(y)).filter((x, i, arr) => arr.findLastIndex((y) => y.editor === x.editor) === i).filter((x) => !caiu("faixas", x));
+  let pedido = mp4 ? null : (e.pedido || (a.em && !a.exportado ? { em: a.em } : null));
+  if (pedido && mp4s.some((m) => caiu("mp4", m) && t(m) >= t(pedido))) pedido = null;
+  return { mp4, faixas, pedido };
 }
 // regra de faixas: o vídeo é montado já separado para o "Exportar faixas" (Premiere/CapCut)
 const REGRA_FAIXAS = "Faixas: monte pensando na exportação em faixas separadas. Marque com data-faixa cada grupo visual (textos, graficos, fundos, efeitos, recortes; transições e overlays são efeitos) e cada som (voz, trilha, sfx); cada som é um <audio> próprio, nunca um mix pronto; cada corte de filmagem é um <video> próprio, vindo de um arquivo puro em assets/ (desfoque, zoom e escurecimento no HTML).";
@@ -2927,7 +2933,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   // MP4 final: pede ao Claude para exportar a prévia atual (só registra a exportação; não aprova nada)
   const previaAtual = () => proj.videos.find((v) => v.rel === videoRel);
   function renderAprovacao() {
-    const ex = expDe(rev), b = $("#b-aprovar");
+    const ex = expDe(rev, proj?.exportacao?.invalidas), b = $("#b-aprovar");
     if (!b) return;
     // o próprio botão mostra o que já foi exportado (MP4 final pelo Claude, faixas Premiere/CapCut)
     const faixas = ex.faixas;

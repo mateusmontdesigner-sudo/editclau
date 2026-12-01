@@ -580,14 +580,26 @@ const pastaCompleta = path.join(entrega, editor === "premiere" ? "Faixas Premier
 const temCompleta = fs.existsSync(pastaCompleta) && fs.readdirSync(pastaCompleta).some((f) => /\.(xml|mov|mp4)$/i.test(f));
 const ATUALIZA = !!SEL && temCompleta;
 const rotuloSel = SEL ? " - " + (SEL.size === 1 ? String(ROTULO_SEL[[...SEL][0]] || [...SEL][0]).replace(/[\\/:*?"<>|]+/g, "-").trim() : "seleção (" + SEL.size + ")") : "";
-const destino = ATUALIZA ? path.join(entrega, ".atualizando-" + path.basename(pastaCompleta)) : path.join(entrega, (editor === "premiere" ? "Faixas Premiere" : "Faixas CapCut") + rotuloSel);
+// Entrega anterior intacta até o fim (01/12/2026): a exportação completa (e a parcial em pasta própria) é montada em
+// "Entrega/.exportando-<pasta>" e só no fim troca de lugar com a pasta de verdade. Cancelar ou dar erro no meio não apaga mais a
+// entrega que já estava lá (antes a pasta era esvaziada ao começar). O XML já aponta para a pasta final (`naEntrega`).
+// O filho de trecho (EXPORTAR_FILHO) continua gravando direto: o pai faz hardlink dos arquivos dele logo depois.
+const pastaAlvo = ATUALIZA ? pastaCompleta : path.join(entrega, (editor === "premiere" ? "Faixas Premiere" : "Faixas CapCut") + rotuloSel);
+const TROCA = !ATUALIZA && !process.env.EXPORTAR_FILHO;
+const destino = ATUALIZA ? path.join(entrega, ".atualizando-" + path.basename(pastaCompleta)) : TROCA ? path.join(entrega, ".exportando-" + path.basename(pastaAlvo)) : pastaAlvo;
+const naEntrega = (p) => TROCA && (p === destino || p.startsWith(destino + path.sep)) ? path.join(pastaAlvo, path.relative(destino, p)) : p;
+// sobras de uma exportação cancelada antes (montagem pela metade, pasta antiga que não saiu)
+try { for (const f of fs.readdirSync(entrega)) if (f === path.basename(destino) || f.startsWith(".antiga-" + path.basename(pastaAlvo) + "-")) fs.rmSync(path.join(entrega, f), { recursive: true, force: true }); } catch {}
 fs.mkdirSync(destino, { recursive: true });
-// se um arquivo da exportação anterior está aberto (CapCut, Premiere, player), o Windows não deixa apagar:
-// confere todos antes (renomeando e voltando) para não deixar a entrega pela metade
+// se um arquivo da exportação anterior está aberto (CapCut, Premiere, player), o Windows não deixa trocar a pasta no fim:
+// confere todos antes (renomeando e voltando), para avisar já, e não depois do render inteiro
 const todos = (d) => fs.readdirSync(d).flatMap((f) => { const a = path.join(d, f); return fs.statSync(a).isDirectory() ? todos(a) : [a]; });
-const emUso = todos(destino).filter((a) => { const b = a + ".verificando"; try { fs.renameSync(a, b); fs.renameSync(b, a); return false; } catch { return true; } });
+const presosEm = (d) => { try { return todos(d).filter((a) => { const b = a + ".verificando"; try { fs.renameSync(a, b); fs.renameSync(b, a); return false; } catch { return true; } }); } catch { return []; } };
+const pastaVelha = TROCA ? pastaAlvo : destino;
+const emUso = presosEm(pastaVelha);
 if (emUso.length) {
-  console.error(`ARQUIVO EM USO: ${emUso.map((a) => path.relative(destino, a)).join(", ")} (da exportação anterior). Feche o ${editor === "capcut" ? "CapCut" : "Premiere"} ou o programa que está com ele aberto e exporte de novo.`);
+  console.error(`ARQUIVO EM USO: ${emUso.map((a) => path.relative(pastaVelha, a)).join(", ")} (da exportação anterior). Feche o ${editor === "capcut" ? "CapCut" : "Premiere"} ou o programa que está com ele aberto e exporte de novo.`);
+  if (TROCA) fs.rmSync(destino, { recursive: true, force: true });
   process.exit(3);
 }
 for (const f of fs.readdirSync(destino)) fs.rmSync(path.join(destino, f), { recursive: true, force: true });
@@ -860,7 +872,7 @@ if (editor === "premiere" && !SEL && !fs.existsSync(path.join(dir, "TRECHO.json"
   }
 }
 if (editor === "premiere") {
-  const url = (p) => "file://localhost/" + encodeURI(p.replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\(/g, "%28").replace(/\)/g, "%29");
+  const url = (p) => "file://localhost/" + encodeURI(naEntrega(p).replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\(/g, "%28").replace(/\)/g, "%29");
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const ntsc = (fps) => Math.abs(fps - Math.round(fps)) > 0.01;
   const rate = (fps) => `<rate><timebase>${Math.round(fps)}</timebase><ntsc>${ntsc(fps) ? "TRUE" : "FALSE"}</ntsc></rate>`;
@@ -1023,5 +1035,24 @@ if (ATUALIZA) {
   log(`Entrega completa atualizada: ${trocados.length} arquivo(s) trocado(s) em "${path.basename(pastaCompleta)}".`);
   if (sobrasRemovidas.length) log(`Sobras da exportação anterior removidas: ${sobrasRemovidas.length} (${sobrasRemovidas.slice(0, 8).join(", ")}${sobrasRemovidas.length > 8 ? "…" : ""}). O XML da entrega completa não foi refeito: exporte as faixas completas de novo para ele apontar para os cortes novos.`);
   pastaFinal = pastaCompleta;
+}
+// troca no fim: a entrega anterior sai de lado (.antiga-…), a nova entra no lugar e só então a anterior é apagada
+if (TROCA) {
+  const presos = presosEm(pastaAlvo);
+  if (presos.length) {
+    fs.rmSync(destino, { recursive: true, force: true });
+    console.error(`ARQUIVO EM USO: ${presos.map((a) => path.relative(pastaAlvo, a)).join(", ")} (da exportação anterior, aberto durante a exportação). A entrega anterior ficou como estava. Feche o ${editor === "capcut" ? "CapCut" : "Premiere"} ou o programa que está com ele aberto e exporte de novo.`);
+    process.exit(3);
+  }
+  const antiga = path.join(entrega, ".antiga-" + path.basename(pastaAlvo) + "-" + Date.now());
+  const tenta = (f) => { for (let i = 0; ; i++) { try { return f(); } catch (e) { if (i >= 4) throw e; const ate = Date.now() + 600; while (Date.now() < ate); } } };
+  if (fs.existsSync(pastaAlvo)) {
+    try { tenta(() => fs.renameSync(pastaAlvo, antiga)); }
+    catch (e) { fs.rmSync(destino, { recursive: true, force: true }); console.error(`Não consegui trocar a pasta "${path.basename(pastaAlvo)}" (${e.code || e.message}): a entrega anterior ficou como estava. Feche o que estiver usando essa pasta (Explorer, Premiere, CapCut) e exporte de novo.`); process.exit(3); }
+  }
+  try { tenta(() => fs.renameSync(destino, pastaAlvo)); }
+  catch (e) { try { fs.renameSync(antiga, pastaAlvo); } catch {} fs.rmSync(destino, { recursive: true, force: true }); console.error(`Não consegui pôr a entrega nova no lugar (${e.code || e.message}): a anterior ficou como estava. Exporte de novo.`); process.exit(3); }
+  fs.rmSync(antiga, { recursive: true, force: true });
+  pastaFinal = pastaAlvo;
 }
 log(`PASTA: ${pastaFinal}`);
