@@ -449,7 +449,7 @@ function route() {
   if (h.startsWith("banco")) return renderBanco(decodeURIComponent(h.slice(6) || ""));
   if (h.startsWith("audio")) return renderAudio();
   if (h.startsWith("marcas")) return renderMarcas(decodeURIComponent(h.slice(7).split("?")[0] || ""));
-  if (h.startsWith("encerramentos")) return renderEncerramentos(new URLSearchParams(h.split("?")[1] || "").get("empresa") || "");
+  if (h.startsWith("encerramentos")) { location.replace("#/marcas"); return; } // o banco de encerramentos virou parte das Marcas (01/12/2026)
   if (h.startsWith("guia") || h.startsWith("ajuda")) return renderAjuda(); // "#/ajuda" continua valendo (links antigos)
   if (h.startsWith("bem-vindo")) return renderBemVindo();                              // assistente da primeira abertura (bemvindo.js)
   if (h.startsWith("montagem/") && h.length > 9) return renderMontagem(h.slice(9)); // a Montagem é uma tela do projeto (entra pelo card)
@@ -960,10 +960,10 @@ async function startRender(id, jobEl, btn, done) {
 // gancho só na abertura; legenda e paleta valem para o vídeo inteiro.
 const ALCANCE = { transicoes: "momento", efeitos: "momento", layouts: "momento", ganchos: "abertura", legendas: "video", paletas: "video" };
 const ALCANCE_LBL = { momento: "neste momento", abertura: "abertura", video: "vídeo inteiro" };
-let bancoClips = null; // { código: versão } dos clipes em previews/clips
+let bancoClips = null, bancoReais = {}; // { código: versão } dos clipes em previews/clips (referência) e previews/real (resultado)
 const loadFichas = async () => {
   const [B, idx] = await Promise.all([loadCatalogo(), bancoClips ? null : api("/api/banco")]);
-  if (idx) bancoClips = idx.clips || {};
+  if (idx) { bancoClips = idx.clips || {}; bancoReais = idx.reais || {}; }
   return { B, BY: Object.fromEntries(B.ITEMS.filter((i) => ALCANCE[i.cat]).map((i) => [i.code, i])) };
 };
 // aviso quando a rodada pede mais do que as regras de combinação do banco
@@ -992,7 +992,7 @@ async function openFichaPicker(selecionadas, usadas, onOk) {
   document.body.appendChild(m);
   const hay = (i) => [i.code, i.name, i.tom, i.cores, i.fontes, (i.bullets || []).join(" ")].join(" ").toLowerCase();
   // mesma ordem do banco: amostras de cor, folha de contato (clipe no hover), quadro do clipe
-  const clip = (c) => bancoClips[c] ? `/api/banco/previews/clips/${c}.mp4?v=${bancoClips[c]}` : null;
+  const clip = (c) => bancoReais[c] ? `/api/banco/previews/real/${c}.mp4?v=${bancoReais[c]}` : bancoClips[c] ? `/api/banco/previews/clips/${c}.mp4?v=${bancoClips[c]}` : null; // a real (resultado) antes da referência
   const thumb = (i) => i.colors ? `<div class="bv-thumb"><div class="bv-sw">${i.colors.map((c) => `<span style="background:${esc(c)}"></span>`).join("")}</div></div>`
     : i.refs?.[0] ? `<div class="bv-thumb"${clip(i.code) ? ` data-clip="${clip(i.code)}"` : ""}><img src="${prevUrl(i.refs[0])}" loading="lazy" alt=""/></div>`
     : clip(i.code) ? `<div class="bv-thumb" data-clip="${clip(i.code)}"><video src="${clip(i.code)}#t=1.5" muted preload="metadata" loading="lazy"></video></div>`
@@ -6488,8 +6488,8 @@ async function renderDesignProjeto(id) {
   }
 }
 
-// ---------------- Encerramentos: o banco de encerramentos prontos das empresas (13/11/2026)
-// Aba para ver e organizar os encerramentos sem abrir a Montagem; a etapa Fechamento/CTA usa os mesmos dados (/api/encerramentos).
+// ---------------- Encerramentos prontos das empresas (13/11/2026). Desde 01/12/2026 não há tela própria: ficam na seção
+// Encerramentos de cada marca (marcas-ui.js) e a etapa Fechamento/CTA da Montagem escolhe deles (mesmos dados, /api/encerramentos).
 const ENC_FMT_ORDEM = ["9:16", "4:5", "1:1", "4:3", "16:9"];
 const encDuracao = (t) => (t >= 60 ? `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}` : `${Math.round((t || 0) * 10) / 10} s`);
 const encTamanho = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB");
@@ -6536,66 +6536,41 @@ function bancoEncAdicionar(caminhos, dados, aoMudar) {
     catch (er) { toast(er.message); }
   };
 }
-async function renderEncerramentos(empresaInicial) {
-  app.innerHTML = `
-    <div class="hero"><h1>Encerramentos</h1><a class="ghost btn mini" href="#/marcas" title="Voltar aos kits das marcas">← Marcas</a></div>
-    <div class="toolbar">
-      <input id="e-q" type="search" placeholder="Buscar encerramento ou empresa…" />
-      <select id="e-emp" title="Empresa"><option value="">Todas as empresas</option></select>
-      <select id="e-fmt" title="Formato"><option value="">Todos os formatos</option></select>
-      <button id="e-atualizar" class="ico" title="Atualizar a lista">${ic("atualizar")}</button>
-      <span class="hint" id="e-count" style="margin:0"></span>
-      <span style="flex:1"></span>
-      <button class="ghost" id="e-add" title="Escolher arquivos do computador e guardar no banco">${rot("mais1", "Adicionar arquivos…")}</button>
-      <button class="ghost" id="e-pastas" title="Pastas onde o banco procura os encerramentos">${rot("pasta", "Pastas do banco")}</button>
-    </div>
-    <div id="e-aviso"></div>
-    <div id="e-lista"><div class="empty">Carregando os encerramentos…</div></div>`;
-  let enc = null, fEmp = empresaInicial || "", fFmt = "", fBusca = "", vivo = true, timer = 0, aberto = null;
-  cleanup = () => { vivo = false; clearTimeout(timer); document.querySelectorAll(".enc-viewer").forEach((m) => m.remove()); };
-  const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-  const versaoDe = (g, i) => g.versoes[i] || g.versoes[0];
-  const carregar = async (novo) => {
-    clearTimeout(timer);
-    try { enc = await api("/api/encerramentos" + (novo ? "?novo=1" : "")); } catch (er) { enc = { erro: er.message, grupos: [], pastas: [], empresas: [], faltando: [] }; }
-    if (!vivo) return;
-    pinta(); if (aberto) pintaViewer(true);
-    if (enc.preparando) timer = setTimeout(() => carregar(), 2500);
-  };
-  const filtrados = () => (enc?.grupos || []).filter((g) => (!fEmp || g.empresa === fEmp) && (!fFmt || g.versoes.some((v) => v.formato === fFmt)) && (!fBusca || norm(g.titulo + " " + g.empresa + " " + g.versoes.map((v) => v.nome).join(" ")).includes(norm(fBusca))));
-  const card = (g) => {
-    const v = g.versoes[0];
-    return `<article class="mg-enc-card enc-card" data-eg="${esc(g.id)}">
-      <div class="mg-enc-v ${v.alpha ? "alfa" : ""}" data-rest="${Math.round((v.duracao || 0) * 50) / 100}" title="Passe o mouse para ver · clique para abrir">${v.previa ? `<video src="${esc(v.previa)}#t=${Math.round((v.duracao || 0) * 50) / 100 || 0.1}" muted playsinline preload="metadata"></video><div class="scrub"><i></i></div>` : `<span class="mg-enc-prep">preparando a prévia…</span>`}
+// cartão de um encerramento (Marcas e lista "sem marca"): miniatura que toca seguindo o mouse (encLigarScrub) e clique abre encAbrirViewer
+function encCardHtml(g) {
+  const v = g.versoes[0], rest = Math.round((v.duracao || 0) * 50) / 100;
+  return `<article class="mg-enc-card enc-card" data-eg="${esc(g.id)}">
+      <div class="mg-enc-v ${v.alpha ? "alfa" : ""}" data-rest="${rest}" title="Passe o mouse para ver · clique para abrir">${v.previa ? `<video src="${esc(v.previa)}#t=${rest || 0.1}" muted playsinline preload="auto"></video><div class="scrub"><i></i></div>` : `<span class="mg-enc-prep">preparando a prévia…</span>`}
         <span class="mg-enc-info">${esc(encDuracao(v.duracao))}${v.audio ? " · com som" : ""}</span></div>
-      <div class="mg-enc-t"><div class="bv-top">${v.alpha ? `<span class="chip" title="Fundo transparente: entra por cima do último plano">transparente</span>` : ""}${g.versoes.some((x) => x.avulso) ? `<span class="chip" title="Adicionado à mão ao banco">avulso</span>` : ""}</div>
+      <div class="mg-enc-t"><div class="bv-top">${v.alpha ? `<span class="chip" title="Fundo transparente: entra por cima do último plano">transparente</span>` : ""}</div>
         <b class="mg-enc-nome">${esc(g.titulo)}</b>
         <div class="mg-enc-fmts">${g.versoes.map((x) => `<span class="mg-enc-fmt" title="${esc(x.nome)}">${esc(x.formato)}${x.alpha ? " ◐" : ""}</span>`).join("")}</div></div>
     </article>`;
-  };
+}
+// passar o mouse reproduz seguindo o cursor (esquerda = começo, direita = fim), como nas miniaturas dos cards de vídeo
+function encLigarScrub(el) {
+  el.addEventListener("pointermove", (ev) => {
+    const th = ev.target.closest?.(".mg-enc-v"), v = th?.querySelector("video"); if (!v || !v.duration) return;
+    const r = th.getBoundingClientRect(), x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+    if (!v._scrub) { v._scrub = true; v.addEventListener("seeked", () => { if (v._want != null && Math.abs(v.currentTime - v._want) > 0.05) v.currentTime = v._want; }); }
+    v._want = x * v.duration; if (!v.seeking) v.currentTime = v._want;
+    th.classList.add("scrubbing"); const bar = th.querySelector(".scrub i"); if (bar) bar.style.width = x * 100 + "%";
+  });
+  el.addEventListener("pointerout", (ev) => {
+    const th = ev.target.closest?.(".mg-enc-v"); if (!th || th.contains(ev.relatedTarget)) return;
+    th.classList.remove("scrubbing"); const v = th.querySelector("video"), r = +th.dataset.rest || 0.1; if (v && v.duration) { v._want = r; if (!v.seeking) v.currentTime = r; }
+  });
+}
+// visualizador: o encerramento em tamanho grande, com as versões, os dados e a edição (nome, marca, tirar). aoMudar() depois de salvar/tirar.
+async function encAbrirViewer(gid, aoMudar) {
+  let enc; try { enc = await api("/api/encerramentos"); } catch (er) { toast(er.message); return; }
+  try { enc.marcas = ((await api("/api/marcas")).marcas || []).map((m) => m.nome); } catch {}
+  const aberto = { gid, i: 0, editando: false };
+  const md = document.createElement("div"); md.className = "modal enc-viewer"; document.body.appendChild(md);
+  const versaoDe = (g, i) => g.versoes[i] || g.versoes[0];
   const pinta = () => {
-    const todos = enc?.grupos || [], lista = filtrados(), fmts = ENC_FMT_ORDEM.filter((f) => todos.some((g) => g.versoes.some((v) => v.formato === f)));
-    const selE = $("#e-emp"), selF = $("#e-fmt");
-    selE.innerHTML = `<option value="">Todas as empresas</option>` + (enc?.empresas || []).map((x) => `<option ${x === fEmp ? "selected" : ""}>${esc(x)}</option>`).join("");
-    selF.innerHTML = `<option value="">Todos os formatos</option>` + fmts.map((f) => `<option ${f === fFmt ? "selected" : ""}>${f}</option>`).join("");
-    $("#e-count").textContent = todos.length ? `${lista.length} de ${todos.length} encerramento${todos.length > 1 ? "s" : ""}` : "";
-    const avisos = [];
-    for (const p of enc?.pastas || []) if (!p.existe) avisos.push(`<div class="mg-tipoaviso">A pasta <code>${esc(p.caminho)}</code> não foi encontrada (movida ou renomeada). Abra <b>Pastas do banco</b> para tirar da lista ou cadastrar de novo.</div>`);
-    for (const f of enc?.faltando || []) avisos.push(`<div class="mg-tipoaviso"><b>${esc(f.nome)}</b> (${esc(f.empresa)}) não foi encontrado. Último caminho: <code style="word-break:break-all">${esc(f.caminho)}</code> <button class="ghost mini" data-vinc="${esc(f.caminho)}">Vincular…</button> <button class="ghost mini" data-tirar="${esc(f.caminho)}">Tirar da lista</button></div>`);
-    $("#e-aviso").innerHTML = avisos.join("");
-    if (enc?.erro) { $("#e-lista").innerHTML = `<div class="empty">Não consegui abrir o banco: ${esc(enc.erro)}</div>`; return; }
-    if (!todos.length) { $("#e-lista").innerHTML = `<div class="empty">O banco de encerramentos está vazio.<br/>Cadastre a pasta onde estão os encerramentos (cada subpasta vira uma empresa) em <b>Pastas do banco</b>, ou use <b>Adicionar arquivos…</b> para arquivos soltos.</div>`; return; }
-    if (!lista.length) { $("#e-lista").innerHTML = `<div class="empty">Nenhum encerramento com esse filtro.</div>`; return; }
-    const porEmp = new Map(); for (const g of lista) { if (!porEmp.has(g.empresa)) porEmp.set(g.empresa, []); porEmp.get(g.empresa).push(g); }
-    $("#e-lista").innerHTML = [...porEmp].map(([emp, gs]) => `<section class="enc-emp"><h2>${esc(emp)} <span class="mute">${gs.length}</span></h2><div class="mg-enc-grade">${gs.map(card).join("")}</div></section>`).join("");
-  };
-  // ----- visualizador: o encerramento em tamanho grande, com as versões, os dados e a edição
-  const pintaViewer = (reaproveitar) => {
-    const md = document.querySelector(".enc-viewer"); if (!md || !aberto) return;
-    const g = (enc?.grupos || []).find((x) => x.id === aberto.gid); if (!g) { md.remove(); aberto = null; return; }
+    const g = (enc.grupos || []).find((x) => x.id === aberto.gid); if (!g) { md.remove(); return; }
     const v = versaoDe(g, aberto.i);
-    if (reaproveitar && md.dataset.previa === String(!!v.previa) && !aberto.editando) return;
-    md.dataset.previa = String(!!v.previa);
     const pasta = (enc.pastas || []).find((p) => v.caminho.toLowerCase().startsWith(p.caminho.toLowerCase()));
     md.innerHTML = `<div class="in enc-v-in">
       <div class="enc-v-media ${v.alpha ? "alfa" : ""}">${v.previa ? `<video src="${esc(v.previa)}" controls autoplay loop playsinline></video>` : `<span class="mg-enc-prep">preparando a prévia…</span>`}</div>
@@ -6608,67 +6583,34 @@ async function renderEncerramentos(empresaInicial) {
           <dt>Tamanho</dt><dd>${esc(encTamanho(v.tamanho))} · ${esc(v.codec)}</dd></dl>
         <div class="mute" style="word-break:break-all;font-size:11px;margin:8px 0 12px">${esc(v.caminho)}</div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" data-ab>${ic("pasta")} Mostrar no Explorador</button>
-          ${v.avulso ? `<button class="ghost" data-ed>${ic("editar")} Editar nome e empresa</button><button class="ghost" data-rm>Tirar do banco</button>` : ""}</div>
-        ${v.avulso ? "" : `<p class="hint" style="margin:10px 0 0">${pasta ? `Vem da pasta cadastrada <code>${esc(pasta.caminho)}</code>.` : "Vem de uma pasta cadastrada."} Para mudar o nome ou a empresa, renomeie o arquivo ou mova para outra subpasta no Explorador (ou defina a empresa da pasta em <b>Pastas do banco</b>): a lista atualiza sozinha.</p>`}
-        ${aberto.editando && v.avulso ? `<div class="refform" style="margin-top:12px"><label>Empresa<input data-ee list="enc-emps3" value="${esc(g.empresa)}" /><datalist id="enc-emps3">${(enc.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+          ${v.avulso ? `<button class="ghost" data-ed>${ic("editar")} Editar nome e marca</button><button class="ghost" data-rm>Tirar da marca</button>` : ""}</div>
+        ${v.avulso ? "" : `<p class="hint" style="margin:10px 0 0">${pasta ? `Vem da pasta <code>${esc(pasta.caminho)}</code>.` : "Vem de uma pasta cadastrada."} Para mudar o nome ou a marca, renomeie o arquivo ou mova para outra subpasta no Explorador (ou mude a empresa da pasta em <b>Pastas…</b>): a lista atualiza sozinha.</p>`}
+        ${aberto.editando && v.avulso ? `<div class="refform" style="margin-top:12px"><label>Marca<input data-ee list="enc-emps3" value="${esc(g.empresa === "Sem empresa" ? "" : g.empresa)}" /><datalist id="enc-emps3">${(enc.marcas || enc.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
           <label>Nome<input data-en value="${esc(g.titulo)}" /></label><div class="row" style="justify-content:flex-end;gap:8px"><button class="ghost" data-ec>Cancelar</button><button class="primary" data-es>Salvar</button></div></div>` : ""}
       </div><button class="ghost ico enc-v-x" data-x title="Fechar">${ic("x")}</button></div>`;
   };
-  const abrirViewer = (gid) => {
-    const g = (enc?.grupos || []).find((x) => x.id === gid); if (!g) return;
-    aberto = { gid, i: 0, editando: false };
-    const md = document.createElement("div"); md.className = "modal enc-viewer"; document.body.appendChild(md);
-    md.onclick = async (ev) => {
-      const t = ev.target, gr = (enc?.grupos || []).find((x) => x.id === aberto?.gid), v = gr && versaoDe(gr, aberto.i);
-      if (t === md || t.closest("[data-x]")) { md.remove(); aberto = null; return; }
-      if (!gr) return;
-      const ver = t.closest("[data-ev]"); if (ver) { aberto.i = +ver.dataset.ev; aberto.editando = false; pintaViewer(); return; }
-      try {
-        if (t.closest("[data-ab]")) { await api("/api/encerramentos/abrir", { method: "POST", body: { caminho: v.caminho } }); return; }
-        if (t.closest("[data-ed]")) { aberto.editando = true; pintaViewer(); return; }
-        if (t.closest("[data-ec]")) { aberto.editando = false; pintaViewer(); return; }
-        if (t.closest("[data-es]")) {
-          const empresa = md.querySelector("[data-ee]").value.trim(), nome = md.querySelector("[data-en]").value.trim();
-          for (const x of gr.versoes.filter((q) => q.avulso)) await api("/api/encerramentos/avulso", { method: "POST", body: { caminho: x.caminho, empresa, nome } });
-          aberto.editando = false; toast("Salvo"); md.remove(); aberto = null; await carregar(true); return;
-        }
-        if (t.closest("[data-rm]")) {
-          if (!confirm(`Tirar "${gr.titulo}" do banco? O arquivo continua no computador, só deixa de aparecer aqui.`)) return;
-          for (const x of gr.versoes.filter((q) => q.avulso)) await api("/api/encerramentos/avulso?caminho=" + encodeURIComponent(x.caminho), { method: "DELETE" });
-          md.remove(); aberto = null; toast("Tirado do banco"); await carregar(true);
-        }
-      } catch (er) { toast(er.message); }
-    };
-    pintaViewer();
-  };
-  // ----- eventos
-  $("#e-q").oninput = (e) => { fBusca = e.target.value; pinta(); };
-  $("#e-emp").onchange = (e) => { fEmp = e.target.value; pinta(); };
-  $("#e-fmt").onchange = (e) => { fFmt = e.target.value; pinta(); };
-  $("#e-atualizar").onclick = () => carregar(true);
-  $("#e-pastas").onclick = () => bancoEncPastas(enc, (n) => { enc = n; pinta(); }, () => carregar(true));
-  $("#e-add").onclick = async () => { const lista = await escolherCaminhos("video", "Escolher os encerramentos"); if (lista.length) bancoEncAdicionar(lista, enc, (n) => { enc = n; pinta(); carregar(); }); };
-  $("#e-aviso").onclick = async (e) => {
+  md.onclick = async (ev) => {
+    const t = ev.target, gr = (enc.grupos || []).find((x) => x.id === aberto.gid), v = gr && versaoDe(gr, aberto.i);
+    if (t === md || t.closest("[data-x]")) { md.remove(); return; }
+    if (!gr) return;
+    const ver = t.closest("[data-ev]"); if (ver) { aberto.i = +ver.dataset.ev; aberto.editando = false; pinta(); return; }
     try {
-      const vi = e.target.closest("[data-vinc]"), ti = e.target.closest("[data-tirar]");
-      if (vi) { const p = await escolherCaminho("video", "Onde está o encerramento agora?"); if (!p) return; enc = await api("/api/encerramentos/vincular", { method: "POST", body: { de: vi.dataset.vinc, para: p } }); pinta(); toast("Arquivo vinculado"); carregar(); }
-      if (ti) { enc = await api("/api/encerramentos/avulso?caminho=" + encodeURIComponent(ti.dataset.tirar), { method: "DELETE" }); pinta(); }
+      if (t.closest("[data-ab]")) { await api("/api/encerramentos/abrir", { method: "POST", body: { caminho: v.caminho } }); return; }
+      if (t.closest("[data-ed]")) { aberto.editando = true; pinta(); return; }
+      if (t.closest("[data-ec]")) { aberto.editando = false; pinta(); return; }
+      if (t.closest("[data-es]")) {
+        const empresa = md.querySelector("[data-ee]").value.trim(), nome = md.querySelector("[data-en]").value.trim();
+        for (const x of gr.versoes.filter((q) => q.avulso)) await api("/api/encerramentos/avulso", { method: "POST", body: { caminho: x.caminho, empresa, nome } });
+        toast("Salvo"); md.remove(); aoMudar && aoMudar(); return;
+      }
+      if (t.closest("[data-rm]")) {
+        if (!confirm(`Tirar "${gr.titulo}" da marca? O arquivo continua no computador, só deixa de aparecer aqui e na Montagem.`)) return;
+        for (const x of gr.versoes.filter((q) => q.avulso)) await api("/api/encerramentos/avulso?caminho=" + encodeURIComponent(x.caminho), { method: "DELETE" });
+        md.remove(); toast("Encerramento tirado da marca"); aoMudar && aoMudar();
+      }
     } catch (er) { toast(er.message); }
   };
-  $("#e-lista").onclick = (e) => { const c = e.target.closest("[data-eg]"); if (c) abrirViewer(c.dataset.eg); };
-  // passar o mouse reproduz seguindo o cursor, como nas miniaturas dos cards de vídeo
-  $("#e-lista").onpointermove = (ev) => {
-    const th = ev.target.closest?.(".mg-enc-v"), v = th?.querySelector("video"); if (!v || !v.duration) return;
-    const r = th.getBoundingClientRect(), x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-    if (!v._scrub) { v._scrub = true; v.addEventListener("seeked", () => { if (v._want != null && Math.abs(v.currentTime - v._want) > 0.05) v.currentTime = v._want; }); }
-    v._want = x * v.duration; if (!v.seeking) v.currentTime = v._want;
-    th.classList.add("scrubbing"); const bar = th.querySelector(".scrub i"); if (bar) bar.style.width = x * 100 + "%";
-  };
-  $("#e-lista").onpointerout = (ev) => {
-    const th = ev.target.closest?.(".mg-enc-v"); if (!th || th.contains(ev.relatedTarget)) return;
-    th.classList.remove("scrubbing"); const v = th.querySelector("video"), r = +th.dataset.rest || 0.1; if (v && v.duration) { v._want = r; if (!v.seeking) v.currentTime = r; }
-  };
-  carregar();
+  pinta();
 }
 async function renderAudio(force) {
   app.innerHTML = `
@@ -6944,6 +6886,11 @@ async function renderBanco(rota) {
   const NOVA_DIAS = 7, datas = idx.datas || {}, recentes = {};
   for (const [c, t] of Object.entries(datas)) if (Date.now() - t <= NOVA_DIAS * 864e5) recentes[c] = t;
   const ordenar = (l) => [...l.filter((i) => datas[i.code]).sort((a, b) => datas[b.code] - datas[a.code]), ...l.filter((i) => !datas[i.code])];
+  // RECADASTRO (01/12/2026): ficha refeita pelo método de escaneamento esperando a aprovação do editor (recadastro.js do EditClau);
+  // aparece no topo da aba da categoria da ficha, como as referências que aguardam cadastro
+  const recads = (idx.recadastros || []).filter((r) => ["aguardando", "ajuste"].includes(r.status) && BY[r.codigo] && (BY[r.codigo].motor || "video") === motor);
+  const recadDe = (k) => recads.filter((r) => BY[r.codigo].cat === k && (!bv.query || bv.query.split(/\s+/).every((w) => (r.codigo + " " + BY[r.codigo].name + " " + (r.resumo || "")).toLowerCase().includes(w))));
+  const recadDaFicha = (code) => recads.find((r) => r.codigo === code);
   const CAT_DO_NOVO = { legenda: "legendas", layout: "layouts", transicao: "transicoes", efeito: "efeitos", paleta: "paletas", estilo: "estilos-m" };
   const casaBusca = (d) => !bv.query || bv.query.split(/\s+/).every((w) => [d.nome, d.descricao, d.tom, d.cores, LABEL_NOVO[d.categoria]].join(" ").toLowerCase().includes(w));
   const pendDe = (k) => pend.filter((d) => CAT_DO_NOVO[d.categoria] === k && casaBusca(d));
@@ -6965,7 +6912,7 @@ async function renderBanco(rota) {
   app.innerHTML = `
     <div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
       <div><h1>Banco visual</h1>
-        <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span></div>
+        <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span>${recads.length ? `<span class="bv-recad-n"><b>${recads.length}</b> recadastro${recads.length === 1 ? "" : "s"} para aprovar</span>` : ""}</div>
       </div>
       <div class="row">
         ${idx.menu ? `<a href="${esc(idx.menu)}" target="_blank"><button title="Abrir o menu visual no claude.ai">${rot("abrir", "Menu visual")}</button></a>` : ""}
@@ -6994,10 +6941,16 @@ async function renderBanco(rota) {
   const clipInfo = (code) => { const c = idx.clips?.[code]; if (!c) return null; return typeof c === "number" ? { ext: "mp4", v: c } : c; };
   const clipUrl = (code) => { const c = clipInfo(code); return c ? `/api/banco/previews/clips/${code}.${c.ext}?v=${c.v}` : null; };
   const clipExt = (code) => clipInfo(code)?.ext;
+  // prévia REAL (previews/real/<código>.mp4): o resultado feito numa filmagem real; a de clips fica como referência para revisão
+  const realUrl = (code) => idx.reais?.[code] ? `/api/banco/previews/real/${code}.mp4?v=${idx.reais[code]}` : null;
+  const statusBadge = (code) => realUrl(code) ? `<span class="chip bv-st-real" title="Tem prévia real: o resultado feito numa filmagem real e aprovado">Real</span>`
+    : idx.medidas?.[code] ? `<span class="chip bv-st-medida" title="Medida quadro a quadro (${esc(idx.medidas[code])}), ainda sem prova numa filmagem real">Medida · sem teste</span>` : "";
   const clipAttr = (url) => url ? ` data-clip="${esc(url)}"` : "";
   // thumb: paleta mostra as cores; refs com folha de contato de vídeo (R*) ou kit (KD*) tenta a folha; clip .mp4 vira <video>; clip .png vira <img>; fallback.
   const temFolhaDeContato = (ref) => idx.previews?.includes(ref + ".jpg");
   const thumb = (i) => {
+    const ru = realUrl(i.code);
+    if (ru) return `<div class="bv-thumb" data-clip="${esc(ru)}"><video src="${ru}#t=1.5" muted preload="metadata" loading="lazy"></video></div>`;
     const ext = clipExt(i.code), url = clipUrl(i.code);
     // Estilo de Motion: a prévia é o vídeo do trecho, não a paleta (o estilo tem cores E clipe; o clipe manda)
     if (i.motor === "motion" && ext === "mp4" && url) return `<div class="bv-thumb" data-clip="${esc(url)}"><video src="${url}#t=1.5" muted preload="metadata" loading="lazy"></video></div>`;
@@ -7010,7 +6963,7 @@ async function renderBanco(rota) {
   };
   const card = (i) => `<article class="bv-card ${sel.has(i.code) ? "lote-sel" : ""}" data-code="${esc(i.code)}"><button type="button" class="lote-chk" data-sel="${esc(i.code)}" title="Selecionar (Shift + clique: um intervalo)" aria-label="Selecionar ${esc(i.code)}"></button>${thumb(i)}
     <div class="bv-body">
-      <div class="bv-top"><span class="code">${i.code}</span>${recentes[i.code] ? `<span class="chip novo-tag" title="Cadastrada em ${new Date(recentes[i.code]).toLocaleDateString("pt-BR")}: a etiqueta fica ${NOVA_DIAS} dias">Nova</span>` : ""}${kitBadge(i.kit)}${cutBadge(i.cut)}${i.cat === "efeitos" && !i.kit ? `<span class="chip">HyperFrames</span>` : ""}</div>
+      <div class="bv-top"><span class="code">${i.code}</span>${statusBadge(i.code)}${recentes[i.code] ? `<span class="chip novo-tag" title="Cadastrada em ${new Date(recentes[i.code]).toLocaleDateString("pt-BR")}: a etiqueta fica ${NOVA_DIAS} dias">Nova</span>` : ""}${kitBadge(i.kit)}${cutBadge(i.cut)}${i.cat === "efeitos" && !i.kit ? `<span class="chip">HyperFrames</span>` : ""}</div>
       <h3>${esc(i.name)}</h3><p class="tom">${esc(i.tom || i.fontes || "")}</p>
       ${i.refs?.length ? `<div class="bv-refs">${i.refs.map((r) => `<button class="ref" data-ref="${r}">${r}</button>`).join("")}</div>` : ""}
       <div class="bv-acts"><button data-item="${i.code}" title="Ver ficha">${rot("olho", "Ficha")}</button></div>
@@ -7037,6 +6990,13 @@ async function renderBanco(rota) {
       <div class="bv-top"><span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂</span>` : ""}</div>
       <h3>${esc(d.nome || "Referência sem nome (a IA dá o nome)")}</h3><p class="tom">${esc(LABEL_NOVO[d.categoria] || d.categoria || "Sem categoria")}${d.tom ? " · " + esc(d.tom) : ""}</p>
       <div class="bv-acts"><button data-novo="${d.id}" title="Ver detalhes">${rot("olho", "Detalhes")}</button></div>
+    </div></article>`; };
+  const recadCard = (r) => { const i = BY[r.codigo], v = "/api/banco/" + r.arquivos.real + "?v=" + encodeURIComponent(r.enviado || "");
+    return `<article class="bv-card bv-recad"><div class="bv-thumb" data-clip="${esc(v)}"><video src="${v}#t=1.2" muted preload="metadata" loading="lazy"></video></div>
+    <div class="bv-body">
+      <div class="bv-top"><span class="code">${esc(r.codigo)}</span><span class="chip ${r.status === "ajuste" ? "aberta" : "pendente"}">${r.status === "ajuste" ? "Ajuste pedido" : "Recadastro · aguardando aprovação"}</span>${(r.versao || 1) > 1 ? `<span class="chip">v${r.versao}</span>` : ""}</div>
+      <h3>${esc(i.name)}</h3><p class="tom">Ficha refeita medindo a referência quadro a quadro, com prova numa filmagem real</p>
+      <div class="bv-acts"><button data-recad="${esc(r.id)}" title="Ver o resultado ao lado da referência e aprovar">${rot("olho", "Avaliar")}</button></div>
     </div></article>`; };
   const section = (title, file, cards) => `<div class="bv-head"><h2>${esc(title)}</h2><span class="file">${esc(file)}</span></div>` + (cards.length ? `<div class="bv-grid">${cards.join("")}</div>` : `<p class="empty">Nada encontrado com esse filtro.</p>`);
   const novosSection = () => `<div class="bv-head"><h2>Referências novas</h2><span class="file">banco-visual/novos/novos.json</span><span style="flex:1"></span><button class="primary" id="b-cad" ${pend.length ? "" : "disabled"}>Pedir o cadastro</button></div>`
@@ -7067,7 +7027,7 @@ async function renderBanco(rota) {
         h += section(c.label, c.file, codes.map((r) => refCard(r))); continue;
       }
       if (c.key === "novos") continue; // sem aba própria: as que aguardam vão no topo de cada categoria
-      h += section(c.label, c.file, [...pendDe(c.key).map(novoCard), ...ordenar(itemsNoMotor.filter((i) => i.cat === c.key && match(i))).map(card)]);
+      h += section(c.label, c.file, [...recadDe(c.key).map(recadCard), ...pendDe(c.key).map(novoCard), ...ordenar(itemsNoMotor.filter((i) => i.cat === c.key && match(i))).map(card)]);
     }
     // Motion: referências completas de Vídeo que o editor espelhou aqui (continuam em Vídeo › Referências)
     if (motor === "motion" && (tab === "tudo" || tab === "estilos-m")) {
@@ -7090,16 +7050,68 @@ async function renderBanco(rota) {
     return m;
   };
   const meta = (rows) => `<dl class="bv-meta">${rows.filter((r) => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  // prévias do detalhe (01/12/2026): com prévia real, as duas lado a lado (resultado × referência original) e "tocar juntos";
+  // sem ela, só a da referência e o aviso "medida, ainda não testada" quando a ficha já tem medidas
+  const capRef = (i) => i.refs?.length ? `Referência original · trecho de ${esc(i.refs.join(", "))}` : "Demonstração do efeito (silhueta no lugar da pessoa)";
+  const linkMedidas = (code) => idx.medidas?.[code] ? `<a class="bv-med" href="/api/banco/${esc(idx.medidas[code])}" target="_blank" rel="noopener" title="Tabelas quadro a quadro da referência">Ver medidas (${esc(idx.medidas[code].replace("medidas/", ""))})</a>` : "";
+  function previasDaFicha(code, i) {
+    const ru = realUrl(code), cu = clipUrl(code);
+    if (ru) return `<div class="bv-duo"><figure class="bv-clip"><video data-duo src="${ru}" autoplay muted loop playsinline></video><figcaption>Resultado · feito numa filmagem real</figcaption></figure>`
+      + (cu ? `<figure class="bv-clip"><video data-duo src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "")
+      + `</div><div class="bv-duo-acts">${cu ? `<button type="button" data-duo-sync title="As duas prévias do começo, juntas">Tocar juntos do início</button>` : ""}${linkMedidas(code)}</div>`;
+    return (cu ? `<figure class="bv-clip"><video src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "")
+      + (idx.medidas?.[code] ? `<div class="bv-duo-acts"><span class="chip bv-st-medida">Medida · ainda não testada numa filmagem real</span>${linkMedidas(code)}</div>` : "");
+  }
+  function openRecad(id) {
+    const r = (idx.recadastros || []).find((x) => x.id === id), i = r && BY[r.codigo]; if (!r || !i) return;
+    const u = (p) => "/api/banco/" + p + "?v=" + encodeURIComponent(r.enviado || "");
+    const cu = clipUrl(r.codigo);
+    const m = dialog(`<span class="code">${esc(r.codigo)}</span><span class="chip ${r.status === "ajuste" ? "aberta" : "pendente"}">${r.status === "ajuste" ? "Ajuste pedido" : "Recadastro · aguardando aprovação"}</span><span class="chip">versão ${r.versao || 1}</span>`, i.name,
+      meta([["Ficha", esc(r.codigo + " · " + (B.CATS.find((c) => c.key === i.cat)?.label || i.cat))], ["Filmagem da prova", esc(r.filmagem)], ["Enviado", fmtDate(Date.parse(r.enviado || r.criado))], ["Teste", r.teste && `<code style="word-break:break-all">${esc(r.teste)}</code>`]])
+      + (r.arquivos.comparar ? `<figure class="bv-clip"><video src="${u(r.arquivos.comparar)}" autoplay muted loop playsinline controls></video><figcaption>Referência original × resultado, sincronizados quadro a quadro</figcaption></figure>` : "")
+      + `<div class="bv-duo"><figure class="bv-clip"><video data-duo src="${u(r.arquivos.real)}" autoplay muted loop playsinline></video><figcaption>Prévia real candidata (vai para o card ao aprovar)</figcaption></figure>`
+      + (cu ? `<figure class="bv-clip"><video data-duo src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "") + `</div>`
+      + `<div class="bv-duo-acts">${cu ? `<button type="button" data-duo-sync>Tocar juntos do início</button>` : ""}${r.medidas ? `<a class="bv-med" href="/api/banco/${esc(r.medidas)}" target="_blank" rel="noopener">Ver medidas (${esc(r.medidas.replace("medidas/", ""))})</a>` : ""}${r.arquivos.tira ? `<a class="bv-med" href="${u(r.arquivos.tira)}" target="_blank" rel="noopener">Ver tira quadro a quadro</a>` : ""}</div>`
+      + (r.resumo ? `<div class="md bv-recad-resumo">${md(r.resumo)}</div>` : "")
+      + ((r.notas || []).length ? `<details class="bv-analise"><summary>Notas anteriores (${r.notas.length})</summary><ul>${r.notas.map((n) => `<li><b>v${n.versao || 1}</b> · ${fmtDate(Date.parse(n.em))}${n.recusa ? " · recusa" : ""}: ${esc(n.texto)}</li>`).join("")}</ul></details>` : "")
+      + `<div class="bv-recad-acts" id="rc-acts">${r.status === "ajuste" ? `<p class="hint" style="margin:0 0 8px">Você pediu ajuste: a IA refaz e reenvia uma versão nova para aprovar.</p>` : ""}
+          <div class="row"><button class="primary" data-rc="aprovar" title="Publica a prévia real no card e marca a ficha como testada">Aprovar e publicar</button><button data-rc="ajuste">Pedir ajuste…</button><button class="ghost" data-rc="recusar">Recusar</button></div>
+          <div id="rc-nota" hidden style="margin-top:10px"><textarea id="rc-txt" rows="4" style="width:100%" placeholder="O que ajustar? Ex.: a entrada do VEZ está rápida demais; o manuscrito ficou pequeno…"></textarea>
+            <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="ghost" data-rc="cancelar">Cancelar</button><button class="primary" data-rc="enviar-ajuste">Enviar ajuste</button></div></div></div>`);
+    m.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-duo-sync]")) { m.querySelectorAll("video[data-duo]").forEach((v) => { v.currentTime = 0; v.play().catch(() => {}); }); return; }
+      const b = e.target.closest("[data-rc]"); if (!b) return;
+      const acao = b.dataset.rc;
+      if (acao === "ajuste") { $("#rc-nota", m).hidden = false; $("#rc-txt", m).focus(); return; }
+      if (acao === "cancelar") { $("#rc-nota", m).hidden = true; return; }
+      if (acao === "recusar" && !confirm(`Recusar o recadastro da ${r.codigo}? A ficha continua como está hoje.`)) return;
+      const rota2 = acao === "enviar-ajuste" ? "ajuste" : acao, texto = acao === "enviar-ajuste" ? $("#rc-txt", m).value.trim() : "";
+      if (rota2 === "ajuste" && !texto) return toast("Escreva o que ajustar");
+      b.disabled = true;
+      try {
+        await api(`/api/banco/recadastros/${r.id}/${rota2}`, { method: "POST", body: { texto } });
+        m.remove();
+        if (rota2 === "aprovar") toast(`${r.codigo} aprovada: a prévia real já está no card`);
+        else if (rota2 === "recusar") toast(`Recadastro da ${r.codigo} recusado`);
+        else copyModal("Pedir o ajuste ao Claude", "Cole esta mensagem no Claude Code. Ele mede de novo o ponto apontado na referência, refaz a prova e reenvia uma versão nova para você aprovar aqui.",
+          `EditClau: ajustar o recadastro da ficha ${r.codigo} (${i.name}) do banco visual, versão ${r.versao || 1}. Nota do editor: ${texto}\nSiga regras/escanear-referencia.md (Fase 8: meça de novo na referência o ponto apontado antes de corrigir), refaça a prova no teste${r.teste ? " (" + r.teste + ")" : ""} e reenvie com recadastro.js enviar --codigo ${r.codigo}.`);
+        renderBanco(rota);
+      } catch (er) { b.disabled = false; toast(er.message); }
+    });
+  }
   function openItem(code) {
     const i = BY[code]; if (!i) return;
     const m = dialog(`<span class="code">${i.code}</span>${kitBadge(i.kit)}<span class="chip">${esc(B.CATS.find((c) => c.key === i.cat)?.label || i.cat)}</span>${cutBadge(i.cut)}`, i.name,
       meta([[i.cat === "efeitos" ? "Ideia" : "Tom / uso", esc(i.tom)], ["Tipo", i.tipo && esc({ "motion+locucao": "Motion e locução", "motion+takes": "Motion e takes gravados", misto: "Misto (motion, locução e takes)" }[i.tipo] || i.tipo)], ["Referências", (i.refs || []).join(", ")], ["Fonte", esc(i.src)], ["Cores", i.cores && rich(i.cores)], ["Fontes", esc(i.fontes)], ["Arquivo", `<code>${esc(B.CATS.find((c) => c.key === i.cat)?.file)}</code>`]])
       + (i.colors ? `<div class="bv-bigsw">${i.colors.map((c) => `<div><span style="background:${esc(c)}"></span>${esc(c)}</div>`).join("")}</div>` : "")
-      + (clipUrl(code) ? `<figure class="bv-clip"><video src="${clipUrl(code)}" autoplay muted loop playsinline></video><figcaption>${i.refs?.length ? `Trecho de ${esc(i.refs.join(", "))}` : "Demonstração do efeito (silhueta no lugar da pessoa)"}</figcaption></figure>` : "")
+      + (recadDaFicha(code) ? `<div class="bv-recad-aviso"><span class="chip pendente">Recadastro aguardando sua aprovação</span><span>Esta ficha foi refeita pelo método de escaneamento.</span><button class="primary" data-recad="${esc(recadDaFicha(code).id)}">Avaliar</button></div>` : "")
+      + previasDaFicha(code, i)
       + (i.video ? `<figure class="bv-sheet"><video src="/api/banco/${i.video}" controls preload="metadata"></video><figcaption>Vídeo de referência do estilo (a Montagem segue este vídeo todo)</figcaption></figure>` : "")
       + (i.bullets ? `<ul class="bv-bullets">${i.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>` : "")
       + `<div class="bv-acts"><button data-editar title="Mudar o texto da ficha e o card">${rot("editar", "Editar")}</button><button data-ajuste title="Escrever o que mudar e pedir à IA">${rot("claude", "Pedir o ajuste")}</button><button data-previa title="Escolher o vídeo e o trecho que toca no card">${rot("filme", "Prévia")}</button><button data-mover title="Levar a ficha para outra aba (ex.: de Vídeo para Motion)">${rot("seta", "Mover de aba")}</button><button data-copiar title="Criar uma cópia em outra aba, com código novo">${rot("copiar", "Copiar para outra aba")}</button><button data-copy1 title="Copiar o pedido só desta ficha">${rot("copiar", "Pedido")}</button>${origemDe(code) ? `<button data-origem title="A referência que gerou esta ficha (dá para desfazer o cadastro por lá)">${rot("olho", "Referência de origem")}</button>` : ""}<button data-excluir class="perigo" title="Tirar a ficha do banco (fica cópia em backups/)">${rot("lixo", "Excluir")}</button></div>` + sheets(i.refs || []));
     m.addEventListener("click", (e) => {
+      if (e.target.closest("[data-recad]")) { m.remove(); return openRecad(e.target.closest("[data-recad]").dataset.recad); }
+      if (e.target.closest("[data-duo-sync]")) { m.querySelectorAll("video[data-duo]").forEach((v) => { v.currentTime = 0; v.play().catch(() => {}); }); return; }
       if (e.target.closest("[data-previa]")) { m.remove(); editarPrevia(code, i); }
       if (e.target.closest("[data-copiar]")) { m.remove(); loteAcao("copiar", [code]); }
       if (e.target.closest("[data-excluir]")) { m.remove(); loteAcao("excluir", [code]); }
@@ -7449,7 +7461,8 @@ async function renderBanco(rota) {
       api("/api/banco/espelho", { method: "POST", body: { code, motion: ligar } }).then(() => { toast(ligar ? `${code} agora também aparece em Motion` : `${code} saiu da aba Motion (continua em Vídeo › Referências)`); bancoData = null; renderBanco(rota); }).catch((er) => toast(er.message));
       return;
     }
-    const b = e.target.closest("[data-item],[data-ref],[data-novo],[data-add],#b-cad"); if (!b) return;
+    const b = e.target.closest("[data-item],[data-ref],[data-novo],[data-recad],[data-add],#b-cad"); if (!b) return;
+    if (b.dataset.recad) return openRecad(b.dataset.recad);
     if (b.dataset.item) openItem(b.dataset.item);
     else if (b.dataset.ref) openRef(b.dataset.ref);
     else if (b.dataset.novo) openNovo(b.dataset.novo);

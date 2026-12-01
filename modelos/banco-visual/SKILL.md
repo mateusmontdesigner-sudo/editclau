@@ -68,6 +68,8 @@ Para pedir uma arte "no estilo de" um kit, basta citar o código ("aplicar KD01"
 
 Previews: `previews/<ref>.jpg` (folha de contato de cada referência). Prévias em vídeo por ficha: `previews/clips/<código>.mp4` (3–5 s, 480 px, sem som), que o EditClau toca ao passar o mouse no card (feitas com `scripts/clipe-previa.sh`).
 
+**Prévia real** (`previews/real/<código>.mp4`, `scripts/previa-real.sh`): o resultado feito pelo EditClau numa filmagem real e aprovado pelo editor. O card toca a real quando existe, senão a da referência; o detalhe mostra as duas lado a lado. Toda ficha nova ou refeita segue o método de escaneamento do EditClau (`regras/escanear-referencia.md`): medidas quadro a quadro em `medidas/<ref>.md`, prova numa filmagem real e as duas prévias.
+
 ## Regras que valem para tudo
 
 - Todo vídeo segue o checklist de qualidade da skill `editor-base`; quando uma ficha traz números próprios, a ficha manda.

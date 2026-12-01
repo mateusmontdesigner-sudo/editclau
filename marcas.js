@@ -2,11 +2,13 @@
 // Cada marca é um kit que o editor monta ESCOLHENDO os arquivos (clicando em "Adicionar" ou arrastando para a seção); nada é
 // escaneado. Arquivo escolhido pelo seletor do Windows é só apontado (o original fica onde está). Arquivo arrastado do Explorer
 // chega sem caminho (o navegador não informa), então é copiado para .marcas-arquivos/ (pasta escondida, fora do pacote).
-// Os encerramentos continuam no banco de encerramentos: a seção Encerramentos do kit lê os da empresa com o mesmo nome.
+// Encerramentos: guardados em banco-encerramentos.json (a etapa Fechamento da Montagem escolhe deles); desde 01/12/2026 não
+// têm tela própria, ficam na seção Encerramentos do kit (os da empresa com o mesmo nome da marca).
 // Dados em banco-marcas.json (de cada PC, não viaja no pacote).
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto"), { execFile } = require("child_process");
 
+const { previa: previaArq, EXT_PREVIA } = require("./previa-arquivo"); // miniatura de AI, EPS, PDF, PSD e TIFF (01/12/2026)
 const SECOES = { logos: "Logos", icones: "Ícones e elementos", outros: "Outros arquivos" };
 const EXT_IMG = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i;
 const EXT_SECAO = {
@@ -42,23 +44,25 @@ module.exports = function criar(ctx) {
   const infoArq = (it, mid) => {
     let st = null; try { st = fs.statSync(it.caminho); } catch {}
     const ext = path.extname(it.caminho).slice(1).toLowerCase();
-    return { id: it.id, secao: it.secao, nome: it.nome, arquivo: path.basename(it.caminho), caminho: it.caminho, copia: !!it.copia, ext, existe: !!st, tamanho: st ? st.size : 0, imagem: EXT_IMG.test(it.caminho), url: st ? `/api/marcas/${mid}/arquivo/${it.id}?v=${Math.round(st.mtimeMs)}` : null };
+    return { id: it.id, secao: it.secao, nome: it.nome, arquivo: path.basename(it.caminho), caminho: it.caminho, copia: !!it.copia, ext, existe: !!st, tamanho: st ? st.size : 0, imagem: EXT_IMG.test(it.caminho), url: st ? `/api/marcas/${mid}/arquivo/${it.id}?v=${Math.round(st.mtimeMs)}` : null, previa: st && EXT_PREVIA.test(it.caminho) ? `/api/marcas/${mid}/previa/${it.id}?v=${Math.round(st.mtimeMs)}` : null };
   };
   const fonteInfo = (f, mid) => { let ok = false; if (f.caminho) try { ok = fs.statSync(f.caminho).isFile(); } catch {} return { ...f, existe: f.caminho ? ok : null, url: f.caminho && ok ? `/api/marcas/${mid}/fonte/${f.id}` : null }; };
 
   async function encerramentosDe(m, enc) {
-    return (enc.grupos || []).filter((g) => norm(g.empresa) === norm(m.nome)).map((g) => ({ id: g.id, titulo: g.titulo, versoes: g.versoes.map((v) => ({ nome: v.nome, formato: v.formato, alpha: v.alpha, duracao: v.duracao, previa: v.previa })) }));
+    return (enc.grupos || []).filter((g) => norm(g.empresa) === norm(m.nome)).map((g) => ({ id: g.id, titulo: g.titulo, empresa: g.empresa, versoes: g.versoes })); // versões completas: o kit mostra o cartão e o visualizador iguais aos da Montagem
   }
   async function resumo(m, enc) {
     garantir(m);
-    const capa = m.itens.find((i) => i.secao === "logos" && EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho)) || m.itens.find((i) => EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho));
+    const capa = m.itens.find((i) => i.secao === "logos" && EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho)) || m.itens.find((i) => EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho))
+      || m.itens.find((i) => i.secao === "logos" && EXT_PREVIA.test(i.caminho) && fs.existsSync(i.caminho)) || m.itens.find((i) => EXT_PREVIA.test(i.caminho) && fs.existsSync(i.caminho));
     const encs = await encerramentosDe(m, enc);
-    return { id: m.id, nome: m.nome, capa: capa ? infoArq(capa, m.id).url : null, cores: m.cores.slice(0, 8).map((c) => c.hex), n: { logos: m.itens.filter((i) => i.secao === "logos").length, icones: m.itens.filter((i) => i.secao === "icones").length, cores: m.cores.length, fontes: m.fontes.length, encerramentos: encs.length, outros: m.itens.filter((i) => i.secao === "outros").length } };
+    return { id: m.id, nome: m.nome, capa: capa ? (EXT_IMG.test(capa.caminho) ? infoArq(capa, m.id).url : infoArq(capa, m.id).previa) : null, cores: m.cores.slice(0, 8).map((c) => c.hex), n: { logos: m.itens.filter((i) => i.secao === "logos").length, icones: m.itens.filter((i) => i.secao === "icones").length, cores: m.cores.length, fontes: m.fontes.length, encerramentos: encs.length, outros: m.itens.filter((i) => i.secao === "outros").length } };
   }
   async function completo(m) {
     garantir(m);
     const enc = await listarEncerramentos();
-    return { id: m.id, nome: m.nome, itens: m.itens.map((i) => infoArq(i, m.id)), cores: m.cores, fontes: m.fontes.map((f) => fonteInfo(f, m.id)), encerramentos: await encerramentosDe(m, enc), secoes: SECOES };
+    return { id: m.id, nome: m.nome, itens: m.itens.map((i) => infoArq(i, m.id)), cores: m.cores, fontes: m.fontes.map((f) => fonteInfo(f, m.id)), encerramentos: await encerramentosDe(m, enc),
+      encFaltando: (enc.faltando || []).filter((f) => norm(f.empresa) === norm(m.nome)), encPastas: (enc.pastas || []).filter((p) => norm(p.empresa) === norm(m.nome)), encPreparando: enc.preparando || 0, secoes: SECOES };
   }
 
   // cores dominantes de uma imagem (para o editor só confirmar): reduz a 48 px, ignora o transparente, agrupa por cor aproximada
@@ -92,7 +96,8 @@ module.exports = function criar(ctx) {
         const d2 = ler(), enc = await listarEncerramentos();
         const lista = []; for (const m of d2.marcas) lista.push(await resumo(m, enc));
         lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
-        send(res, 200, { marcas: lista, empresasEnc: enc.empresas || [] }); return true;
+        const nomes = new Set(d2.marcas.map((m) => norm(m.nome))), semMarca = (enc.grupos || []).filter((g) => !nomes.has(norm(g.empresa))); // "Sem empresa" ou marca excluída
+        send(res, 200, { marcas: lista, empresasEnc: enc.empresas || [], encSemMarca: semMarca }); return true;
       }
       if (!seg[2] && metodo === "POST") {
         const b = await readBody(req), nome = String(b.nome || "").trim().slice(0, 60);
@@ -161,6 +166,11 @@ module.exports = function criar(ctx) {
         const it = m.itens.find((x) => x.id === seg[4]); if (!it || !fs.existsSync(it.caminho)) { send(res, 404, {}); return true; }
         streamFile(req, res, it.caminho); return true;
       }
+      if (seg[3] === "previa" && seg[4] && metodo === "GET") { // miniatura PNG de AI/EPS/PDF/PSD/TIFF (gerada uma vez, guardada no cache)
+        const it = m.itens.find((x) => x.id === seg[4]); if (!it || !fs.existsSync(it.caminho)) { send(res, 404, {}); return true; }
+        const png = await previaArq(it.caminho); if (!png) { send(res, 404, { erro: "sem prévia para este arquivo" }); return true; }
+        streamFile(req, res, png); return true;
+      }
       if (seg[3] === "abrir" && metodo === "POST") {
         const b = await readBody(req), it = m.itens.find((x) => x.id === b.item), f = it ? it.caminho : (m.fontes.find((x) => x.id === b.fonte) || {}).caminho;
         if (!f || !fs.existsSync(f)) { send(res, 404, { erro: "arquivo não encontrado" }); return true; }
@@ -176,8 +186,8 @@ module.exports = function criar(ctx) {
       if (seg[3] === "cores" && seg[4] === "extrair" && metodo === "POST") {
         const b = await readBody(req), it = m.itens.find((x) => x.id === b.item);
         if (!it || !fs.existsSync(it.caminho)) { send(res, 404, { erro: "arquivo não encontrado" }); return true; }
-        const cores = await extrairCores(it.caminho);
-        if (!cores) { send(res, 400, { erro: "não consegui ler as cores desse arquivo (funciona com PNG, JPG e WEBP; SVG, AI e PDF não)" }); return true; }
+        const cores = await extrairCores(EXT_IMG.test(it.caminho) ? it.caminho : (await previaArq(it.caminho)) || it.caminho);
+        if (!cores) { send(res, 400, { erro: "não consegui ler as cores desse arquivo (funciona com PNG, JPG, WEBP e com a prévia de AI, EPS, PDF e PSD; SVG não)" }); return true; }
         send(res, 200, { cores }); return true;
       }
       if (seg[3] === "cores" && seg[4] && metodo === "PATCH") {

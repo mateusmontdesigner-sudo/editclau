@@ -3042,8 +3042,32 @@ function bancoIndex() {
   // vídeo inteiro (cópia leve) de cada referência R… (previews/refs/<R>.mp4)
   const refVideos = {};
   try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "refs"))) { const m = /^(R\d{2})\.mp4$/.exec(f); if (m) refVideos[m[1]] = Math.round(fs.statSync(path.join(BANCO, "previews", "refs", f)).mtimeMs); } } catch {}
+  // prévia REAL por ficha (previews/real/<código>.mp4, 01/12/2026): o resultado feito pelo EditClau numa filmagem real e
+  // aprovado (regras/escanear-referencia.md); fica ao lado da prévia da referência (clips). O card toca a real quando existe.
+  const reais = {};
+  try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "real"))) { const m = /^([A-Z]{1,3}\d{2,3})\.mp4$/.exec(f); if (m) reais[m[1]] = Math.round(fs.statSync(path.join(BANCO, "previews", "real", f)).mtimeMs); } } catch {}
   const novos = readNovos();
-  return { arquivos: [...extra, ...fichas], previews, clips, refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos() };
+  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: lerRecadastros(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos() };
+}
+// RECADASTRO (01/12/2026): ficha refeita pelo método de escaneamento, enviada pelo Claude (recadastro.js) para o editor aprovar no banco.
+// banco-visual/recadastros/recadastros.json + recadastros/<id>/ (real.mp4 = prévia real candidata, lado-a-lado.mp4, tira.jpg).
+// status: aguardando → (ajuste → aguardando)… → aprovado (a real vai para previews/real/<código>.mp4) | recusado.
+const RECAD_DIR = path.join(BANCO, "recadastros"), RECAD_FILE = path.join(RECAD_DIR, "recadastros.json");
+const lerRecadastros = () => readJson(RECAD_FILE, []);
+const gravarRecadastros = (l) => { fs.mkdirSync(RECAD_DIR, { recursive: true }); fs.writeFileSync(RECAD_FILE, JSON.stringify(l, null, 2), "utf8"); };
+// fichas escaneadas pelo método (têm o arquivo de medidas citado no bloco "## <código>"): { código: "medidas/R24.md" }
+function medidasDasFichas() {
+  const out = {};
+  try {
+    for (const f of fs.readdirSync(path.join(BANCO, "fichas")).filter((x) => x.endsWith(".md"))) {
+      const partes = fs.readFileSync(path.join(BANCO, "fichas", f), "utf8").split(/^## (?=[A-Z]{1,3}\d{2,3}\b)/m);
+      for (const p of partes) {
+        const cod = /^([A-Z]{1,3}\d{2,3})\b/.exec(p), med = /medidas\/[\w.-]+\.md/.exec(p);
+        if (cod && med && fs.existsSync(path.join(BANCO, med[0]))) out[cod[1]] = med[0];
+      }
+    }
+  } catch {}
+  return out;
 }
 // recorta o trecho [ini, fim] de um vídeo numa prévia leve (480 px, sem som, no máx. 8 s)
 function cutPreview(src, out, ini, fim) {
@@ -5167,6 +5191,27 @@ const server = http.createServer(async (req, res) => {
 
     if (seg[0] === "api" && seg[1] === "banco") {
       if (!seg[2]) return send(res, 200, bancoIndex());
+      // recadastro: Aprovar (publica a prévia real), Pedir ajuste (guarda a nota; o Claude refaz e reenvia) ou Recusar
+      if (seg[2] === "recadastros" && seg[3] && ["aprovar", "ajuste", "recusar"].includes(seg[4]) && req.method === "POST") {
+        const b = await readBody(req), lista = lerRecadastros(), item = lista.find((x) => x.id === seg[3]);
+        if (!item) return send(res, 404, { erro: "recadastro não encontrado" });
+        if (!["aguardando", "ajuste"].includes(item.status)) return send(res, 409, { erro: "este recadastro já foi " + item.status });
+        const agora = new Date().toISOString();
+        if (seg[4] === "ajuste") {
+          const texto = String(b.texto || "").trim(); if (!texto) return send(res, 400, { erro: "escreva o que ajustar" });
+          (item.notas ||= []).push({ texto, em: agora, versao: item.versao || 1 }); item.status = "ajuste"; item.ajustePedido = agora;
+        } else if (seg[4] === "recusar") { item.status = "recusado"; item.recusado = agora; if (String(b.texto || "").trim()) (item.notas ||= []).push({ texto: String(b.texto).trim(), em: agora, versao: item.versao || 1, recusa: true }); }
+        else {
+          const real = item.arquivos?.real && safeJoin(BANCO, item.arquivos.real);
+          if (!real || !fs.existsSync(real)) return send(res, 409, { erro: "falta a prévia real candidata deste recadastro" });
+          const dir = path.join(BANCO, "previews", "real"), dest = path.join(dir, item.codigo + ".mp4"); fs.mkdirSync(dir, { recursive: true });
+          if (fs.existsSync(dest)) fs.copyFileSync(dest, path.join(path.dirname(real), "real-anterior.mp4")); // a anterior fica guardada no próprio recadastro
+          fs.copyFileSync(real, dest);
+          fs.appendFileSync(path.join(dir, "origem.tsv"), [item.codigo, "recadastro " + item.id + " v" + (item.versao || 1), item.filmagem || "", agora.slice(0, 10)].join("\t") + "\n");
+          item.status = "aprovado"; item.aprovado = agora;
+        }
+        gravarRecadastros(lista); return send(res, 200, item);
+      }
       // espelho no Motion: a referência R… continua onde está e passa a aparecer também na aba Motion
       if (seg[2] === "espelho" && req.method === "POST") {
         const b = await readBody(req), code = String(b.code || "");

@@ -199,7 +199,10 @@ async function renderMontagem(rotaId) {
   const clip = (code) => { const c = idx.clips?.[code]; if (!c) return null; const o = typeof c === "number" ? { ext: "mp4", v: c } : c; return `/api/banco/previews/clips/${code}.${o.ext}?v=${o.v}`; };
   // miniatura em vídeo das fichas: só carrega quando entra na tela (a lista tem centenas de clipes; carregar todos de uma vez travava a abertura da Montagem ~3 s)
   const vThumb = (u) => `<div class="mg-th" data-clip="${esc(u)}"><video data-lazy="${esc(u)}#t=1.2" muted preload="none"></video></div>`;
-  const thumbOpt = (o) => (o.motor === "motion" && clip(o.code)) ? vThumb(clip(o.code)) // estilo de Motion: a prévia é o vídeo, não a paleta
+  // prévia REAL (previews/real/<código>.mp4, 01/12/2026): o resultado feito numa filmagem real vem antes da prévia da referência
+  const real = (code) => idx.reais?.[code] ? `/api/banco/previews/real/${code}.mp4?v=${idx.reais[code]}` : null;
+  const thumbOpt = (o) => real(o.code) ? vThumb(real(o.code))
+    : (o.motor === "motion" && clip(o.code)) ? vThumb(clip(o.code)) // estilo de Motion: a prévia é o vídeo, não a paleta
     : o.colors ? `<div class="mg-th"><div class="bv-sw">${o.colors.map((c) => `<span style="background:${esc(c)}"></span>`).join("")}</div></div>`
     : clip(o.code) ? vThumb(clip(o.code))
     : o.refs?.[0] ? `<div class="mg-th"><img src="/api/banco/previews/${o.refs[0]}.jpg" loading="lazy" alt=""/></div>`
@@ -491,38 +494,66 @@ async function renderMontagem(rotaId) {
     drawEnc();
     if (enc.preparando) encTimer = setTimeout(() => encCarregar(), 2500);
   }
-  function drawEnc() {
-    const box = $("#mg-enc"); if (!box) return;
-    const e = E("fechamento"), sel = e.encerramento, alvo = m.briefing.formato || "", off = e.modo !== "escolher";
-    if (!enc) { box.innerHTML = `<b>Encerramentos prontos</b><p class="hint" style="margin:4px 0 0">Carregando o banco…</p>`; return; }
-    const todos = enc.grupos || [], fmts = [...new Set(todos.flatMap((g) => g.versoes.map((v) => v.formato)))];
-    let lista = todos.filter((g) => (!encEmp || g.empresa === encEmp) && (!encFmt || g.versoes.some((v) => v.formato === encFmt)));
-    if (alvo) lista = [...lista].sort((a, b) => (b.versoes.some((v) => v.formato === alvo) ? 1 : 0) - (a.versoes.some((v) => v.formato === alvo) ? 1 : 0));
-    const card = (g) => {
-      const v = encVersao(g), on = sel && sel.caminho === v.caminho, outra = sel && !on && g.versoes.some((x) => x.caminho === sel.caminho);
-      return `<article class="mg-enc-card ${on ? "on" : ""}" data-g="${esc(g.id)}">
-        <div class="mg-enc-v ${v.alpha ? "alfa" : ""}" data-rest="${Math.round((v.duracao || 0) * 50) / 100}" title="Passe o mouse para ver o encerramento">${v.previa ? `<video src="${esc(v.previa)}#t=${Math.round((v.duracao || 0) * 50) / 100 || 0.1}" muted playsinline preload="metadata"></video><div class="scrub"><i></i></div>` : `<span class="mg-enc-prep">preparando a prévia…</span>`}
+  // cartão de um encerramento (na janela "Das marcas…"): toca seguindo o mouse, troca de formato e Incluir
+  function encCard(g) {
+    const e = E("fechamento"), sel = e.encerramento, alvo = m.briefing.formato || "";
+    const v = encVersao(g), on = sel && sel.caminho === v.caminho, outra = sel && !on && g.versoes.some((x) => x.caminho === sel.caminho);
+    return `<article class="mg-enc-card ${on ? "on" : ""}" data-g="${esc(g.id)}">
+        <div class="mg-enc-v ${v.alpha ? "alfa" : ""}" data-rest="${Math.round((v.duracao || 0) * 50) / 100}" title="Passe o mouse para ver o encerramento">${v.previa ? `<video src="${esc(v.previa)}#t=${Math.round((v.duracao || 0) * 50) / 100 || 0.1}" muted playsinline preload="auto"></video><div class="scrub"><i></i></div>` : `<span class="mg-enc-prep">preparando a prévia…</span>`}
           <span class="mg-enc-info">${esc(encDur(v.duracao))}${v.audio ? " · com som" : ""}</span></div>
-        <div class="mg-enc-t"><div class="bv-top"><span class="chip emp">${esc(g.empresa)}</span>${v.alpha ? `<span class="chip" title="Fundo transparente: entra por cima do último plano">transparente</span>` : ""}${alvo && v.formato !== alvo ? `<span class="chip aviso" title="O vídeo é ${esc(alvo)}; este encerramento é ${esc(v.formato)}">formato ${esc(v.formato)} ≠ ${esc(alvo)}</span>` : ""}</div>
+        <div class="mg-enc-t"><div class="bv-top">${v.alpha ? `<span class="chip" title="Fundo transparente: entra por cima do último plano">transparente</span>` : ""}${alvo && v.formato !== alvo ? `<span class="chip aviso" title="O vídeo é ${esc(alvo)}; este encerramento é ${esc(v.formato)}">formato ${esc(v.formato)} ≠ ${esc(alvo)}</span>` : ""}</div>
           <b class="mg-enc-nome">${esc(g.titulo)}</b>
           <div class="mg-enc-fmts">${g.versoes.map((x, i) => `<button type="button" class="mg-enc-fmt ${x === v ? "on" : ""}" data-encv="${esc(g.id)}|${i}" title="${esc(x.nome)}">${esc(x.formato)}${x.alpha ? " ◐" : ""}${x.nome.match(/\.mov$/i) ? " mov" : ""}</button>`).join("")}</div>
           <button type="button" class="${on ? "" : "primary"} mg-inc" data-encinc="${esc(g.id)}">${on ? rot("ok", "Incluído") : outra ? rot("mais1", "Trocar para esta") : rot("mais1", "Incluir")}</button></div>
       </article>`;
-    };
-    box.innerHTML = `<div class="mg-enc-cab"><div><b>Encerramentos prontos</b><p class="hint" style="margin:2px 0 0">Vídeos de encerramento das empresas, já editados: entram no fim do vídeo do jeito que estão (não é referência de estilo).</p></div>
-        <div class="mg-enc-acoes"><button class="ghost mini" data-encpc>${ic("filme")} Do computador…</button><button class="ghost mini" data-encpastas>${ic("pasta")} Pastas do banco</button></div></div>
-      ${sel ? `<div class="mg-enc-sel ${off ? "off" : ""}"><div><b>${esc(sel.empresa || "")} · ${esc(sel.titulo || sel.nome)}</b> <span class="mute">${esc(sel.formato)} · ${esc(encDur(sel.duracao))}${sel.alpha ? " · fundo transparente" : ""}${sel.audio ? " · com som" : ""}</span> <button class="ghost mini" data-enctirar>Tirar</button>
+  }
+  // A etapa mostra só o escolhido e dois botões (01/12/2026): "Do computador…" (um arquivo) e "Das marcas…" (janela com os
+  // encerramentos de uma marca de cada vez). Os encerramentos são cuidados em Marcas; aqui não há mais lista inteira nem pastas.
+  function drawEnc() {
+    const box = $("#mg-enc"); if (!box) return;
+    const e = E("fechamento"), sel = e.encerramento, alvo = m.briefing.formato || "", off = e.modo !== "escolher";
+    const selV = sel && (enc?.grupos || []).flatMap((g) => g.versoes).find((v) => v.caminho === sel.caminho);
+    box.innerHTML = `<div class="mg-enc-cab"><div><b>Encerramento pronto</b><p class="hint" style="margin:2px 0 0">Vídeo de encerramento da marca, já editado: entra no fim do vídeo do jeito que está (não é referência de estilo).</p></div>
+        <div class="mg-enc-acoes"><button class="ghost" data-encpc>${rot("filme", "Do computador…")}</button><button class="${sel ? "ghost" : "primary"}" data-encmarcas>${rot("marca", sel ? "Trocar (das marcas)…" : "Das marcas…")}</button></div></div>
+      ${sel ? `<div class="mg-enc-sel ${off ? "off" : ""}">${selV?.previa ? `<div class="mg-enc-v mg-enc-selv ${sel.alpha ? "alfa" : ""}" data-rest="${Math.round((sel.duracao || 0) * 50) / 100}" title="Passe o mouse para ver"><video src="${esc(selV.previa)}#t=${Math.round((sel.duracao || 0) * 50) / 100 || 0.1}" muted playsinline preload="auto"></video><div class="scrub"><i></i></div></div>` : ""}
+        <div><b>${esc(sel.empresa || "")} · ${esc(sel.titulo || sel.nome)}</b> <span class="mute">${esc(sel.formato)} · ${esc(encDur(sel.duracao))}${sel.alpha ? " · fundo transparente" : ""}${sel.audio ? " · com som" : ""}</span> <button class="ghost mini" data-enctirar>Tirar</button>
           <div class="mute" style="word-break:break-all;font-size:11px">${esc(sel.caminho)}</div></div>
         <label>Como entra<select data-encentrada><option value="corte" ${sel.entrada !== "transicao" ? "selected" : ""}>Corte seco</option><option value="transicao" ${sel.entrada === "transicao" ? "selected" : ""}>Transição curta</option></select></label>
         <label class="mg-enc-obs">Observação (opcional)<input data-encobs value="${esc(sel.obs || "")}" placeholder="ex.: entra depois do botão, sem trilha por cima" /></label>
         ${off ? `<p class="hint" style="margin:0;grid-column:1/-1">A etapa está em "${e.modo === "pular" ? "Pular" : "IA sugere"}": o encerramento só vale em "Escolher". <button class="ghost mini" data-encvoltar>Usar o encerramento</button></p>` : ""}
-        ${alvo && sel.formato !== alvo ? `<p class="mg-nota" style="grid-column:1/-1">O encerramento é ${esc(sel.formato)} e o vídeo é ${esc(alvo)}: a IA vai avisar em vez de esticar a imagem.</p>` : ""}</div>` : ""}
-      ${todos.length ? `<div class="mg-enc-filtros"><select data-encemp title="Empresa"><option value="">Todas as empresas</option>${(enc.empresas || []).map((x) => `<option ${x === encEmp ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
-        <select data-encfmtf title="Formato"><option value="">Todos os formatos</option>${FMT_ENC.filter((f) => fmts.includes(f)).map((f) => `<option ${f === encFmt ? "selected" : ""}>${f}</option>`).join("")}</select>
-        <span class="hint" style="margin:0">${lista.length} de ${todos.length}${alvo ? ` · o formato do vídeo (${esc(alvo)}) aparece primeiro` : ""}</span></div>
-        <div class="mg-enc-grade">${lista.map(card).join("") || `<p class="hint">Nenhum encerramento com esse filtro.</p>`}</div>`
-        : `<div class="mg-tipoaviso" style="margin:8px 0 0">${enc.erro ? "Não consegui abrir o banco: " + esc(enc.erro) : `O banco ainda está vazio. Em <b>Pastas do banco</b> escolha a pasta onde estão os encerramentos (cada subpasta vira uma empresa: <code>Marca A</code>, <code>Marca B</code>…), ou use <b>Do computador…</b> para um arquivo só.`}</div>`}
-      ${(enc.faltando || []).length ? `<p class="hint" style="margin:8px 0 0">⚠ ${enc.faltando.length} arquivo${enc.faltando.length > 1 ? "s" : ""} do banco não ${enc.faltando.length > 1 ? "foram encontrados" : "foi encontrado"} (movido ou renomeado): abra <b>Pastas do banco</b> para tirar da lista ou adicionar de novo.</p>` : ""}`;
+        ${alvo && sel.formato !== alvo ? `<p class="mg-nota" style="grid-column:1/-1">O encerramento é ${esc(sel.formato)} e o vídeo é ${esc(alvo)}: a IA vai avisar em vez de esticar a imagem.</p>` : ""}</div>`
+      : `<p class="hint" style="margin:8px 0 0">Nenhum encerramento escolhido. Use <b>Das marcas…</b> para ver os encerramentos guardados em cada marca, ou <b>Do computador…</b> para um arquivo solto.</p>`}`;
+  }
+  // janela "Das marcas…": escolhe a marca, vê os encerramentos dela (passando o mouse) e inclui um
+  async function encEscolherModal(e) {
+    if (!enc || enc.erro) await encCarregar(true);
+    const emps = enc?.empresas || [];
+    if (!emps.length) { toast("Nenhuma marca tem encerramento ainda. Adicione em Marcas, na seção Encerramentos da marca."); return; }
+    let emp = (e.encerramento?.empresa && emps.includes(e.encerramento.empresa)) ? e.encerramento.empresa : emps.includes(encEmp) ? encEmp : emps[0];
+    const md = document.createElement("div"); md.className = "modal mg-enc-modal";
+    const pinta = () => {
+      const alvo = m.briefing.formato || "";
+      let lista = (enc.grupos || []).filter((g) => g.empresa === emp);
+      if (alvo) lista = [...lista].sort((a, b) => (b.versoes.some((v) => v.formato === alvo) ? 1 : 0) - (a.versoes.some((v) => v.formato === alvo) ? 1 : 0));
+      md.innerHTML = `<div class="in refform mg-enc-modal-in"><div class="row" style="align-items:center;gap:10px"><h3 style="margin:0">Encerramentos das marcas</h3><span style="flex:1"></span><button class="ghost ico" data-x title="Fechar">${ic("x")}</button></div>
+        <div class="mg-enc-marcas">${emps.map((x) => `<button type="button" class="chip-btn ${x === emp ? "on" : ""}" data-encm="${esc(x)}">${esc(x)} <span class="mute">${(enc.grupos || []).filter((g) => g.empresa === x).length}</span></button>`).join("")}</div>
+        <p class="hint" style="margin:0">Passe o mouse para ver${alvo ? ` · o formato do vídeo (${esc(alvo)}) aparece primeiro` : ""}. Para pôr ou tirar encerramentos de uma marca, use a aba <b>Marcas</b>.</p>
+        <div class="mg-enc-grade">${lista.map(encCard).join("") || `<p class="hint">Esta marca não tem encerramento.</p>`}</div></div>`;
+    };
+    pinta(); document.body.appendChild(md);
+    md.onpointermove = encScrub; md.onpointerout = encScrubFim;
+    md.onclick = (ev) => {
+      const t = ev.target;
+      if (t === md || t.closest("[data-x]")) { md.remove(); return; }
+      const mb = t.closest("[data-encm]"); if (mb) { emp = encEmp = mb.dataset.encm; pinta(); return; }
+      const fv = t.closest("[data-encv]"); if (fv) { const [gid, i] = fv.dataset.encv.split("|"); encVer[gid] = +i; pinta(); return; }
+      const inc = t.closest("[data-encinc]"); if (!inc) return;
+      const g = (enc.grupos || []).find((x) => x.id === inc.dataset.encinc); if (!g) return;
+      const v = encVersao(g);
+      if (e.encerramento?.caminho === v.caminho) { delete e.encerramento; pinta(); }
+      else { e.encerramento = encSelecao(v, g, e.encerramento); e.modo = "escolher"; md.remove(); toast("Encerramento incluído: " + g.titulo); }
+      drawOpcoes("fechamento"); recalc();
+    };
   }
   const FMT_ENC = ["9:16", "4:5", "1:1", "4:3", "16:9"];
   const encSelecao = (v, g, extra) => ({ caminho: v.caminho, nome: v.nome, empresa: g.empresa, titulo: g.titulo, formato: v.formato, w: v.w, h: v.h, duracao: v.duracao, alpha: !!v.alpha, audio: !!v.audio, entrada: extra?.entrada || "corte", obs: extra?.obs || "" });
@@ -547,7 +578,7 @@ async function renderMontagem(rotaId) {
     }
     if (t.closest("[data-enctirar]")) { delete e.encerramento; drawOpcoes("fechamento"); recalc(); return true; }
     if (t.closest("[data-encvoltar]")) { e.modo = "escolher"; drawOpcoes("fechamento"); recalc(); return true; }
-    if (t.closest("[data-encpastas]")) { encPastasModal(); return true; }
+    if (t.closest("[data-encmarcas]")) { await encEscolherModal(e); return true; }
     if (t.closest("[data-encpc]")) { await encDoComputador(e); return true; }
     return false;
   }
@@ -570,23 +601,21 @@ async function renderMontagem(rotaId) {
     const md = document.createElement("div"); md.className = "modal";
     md.innerHTML = `<div class="in refform"><h3 style="margin-top:0">Usar este encerramento</h3>
       <p class="sub"><code style="word-break:break-all">${esc(info.nome)}</code><br/>${esc(info.formato)} · ${esc(encDur(info.duracao))}${info.alpha ? " · fundo transparente" : ""}${info.audio ? " · com som" : " · sem som"}</p>
-      <label>Empresa<input data-ep list="enc-emps" value="${esc(encEmp || "")}" placeholder="ex.: Marca A, Marca B" /><datalist id="enc-emps">${(enc?.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+      <label>Marca<input data-ep list="enc-emps" value="${esc(encEmp || "")}" placeholder="ex.: Marca A, Marca B" /><datalist id="enc-emps">${(enc?.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
       <label>Nome<input data-nm value="${esc(info.titulo || info.nome)}" /></label>
-      <label class="chk"><input type="checkbox" data-guardar checked style="width:auto" /> Guardar no banco de encerramentos (aparece nos próximos vídeos)</label>
+      <label class="chk"><input type="checkbox" data-guardar checked style="width:auto" /> Guardar nos encerramentos da marca (aparece em Marcas e nos próximos vídeos)</label>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Usar neste vídeo</button></div></div>`;
     document.body.appendChild(md);
     md.onclick = async (ev) => {
       if (ev.target === md || ev.target.closest("[data-x]")) { md.remove(); return; }
       if (!ev.target.closest("[data-ok]")) return;
       const empresa = md.querySelector("[data-ep]").value.trim(), nome = md.querySelector("[data-nm]").value.trim() || info.titulo || info.nome;
-      try { if (md.querySelector("[data-guardar]").checked) { enc = await api("/api/encerramentos/avulso", { method: "POST", body: { caminho: info.caminho, empresa, nome } }); toast("Guardado no banco de encerramentos"); } }
+      try { if (md.querySelector("[data-guardar]").checked) { enc = await api("/api/encerramentos/avulso", { method: "POST", body: { caminho: info.caminho, empresa, nome } }); toast("Guardado nos encerramentos da marca"); } }
       catch (er) { toast(er.message); return; }
       e.encerramento = { ...encSelecao(info, { empresa: empresa || "Sem empresa", titulo: nome }, e.encerramento), titulo: nome }; e.modo = "escolher";
       md.remove(); drawOpcoes("fechamento"); recalc();
     };
   }
-  // Pastas do banco: a janela é a mesma da aba Encerramentos (bancoEncPastas, no app.js)
-  const encPastasModal = () => bancoEncPastas(enc, (n) => { enc = n; }, () => { if (etapa === "fechamento") encCarregar(true); });
   function drawOpcoes(k) {
     const s = MG_ETAPAS.find((x) => x.key === k), e = E(k);
     const ops = opcoes(k).map((o) => ({ o, r: relev(o) })).sort((a, b) => b.r - a.r);
