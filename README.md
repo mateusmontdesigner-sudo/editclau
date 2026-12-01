@@ -31,6 +31,7 @@ Precisa do Windows 10 ou 11 e do app do Claude para desktop. Nada pede administr
 
 - Regras de código: `regras/codigo.md` (antivírus, o que é local de cada PC, como reiniciar o servidor).
 - Publicar uma versão: `node publicar.js "o que mudou"`. Ele confere todos os arquivos e não envia se achar nome de editor, usuário do Windows, marca ou e-mail.
+- Programar em outro PC (instalado pelo GitHub): *Atualizar aplicativo* uma vez e depois `node publicar.js --ligar dono/nome`. Daí em diante o PC também publica (o primeiro envio pede o login do GitHub). Rotina: atualizar antes de mexer, mexer, publicar. Mudanças de outro PC vêm sozinhas no envio; se os dois PCs mexeram no mesmo arquivo, o envio para e diz qual.
 - Ferramentas que o EditClau baixa: `ferramentas.json`. Os pacotes próprios (Python com os pacotes, EffectCraft com os modelos) ficam no Release `ferramentas-N` deste repositório.
 
 ## Licenças das ferramentas baixadas
