@@ -28,3 +28,5 @@ pessoal/
 !.claude/
 .claude/*
 !.claude/CLAUDE.md
+
+editclau-versao.json
