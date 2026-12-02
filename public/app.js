@@ -807,7 +807,7 @@ async function renderHub(force) {
   };
   $("#b-mais-novo").onclick = (e) => menuEm(e.currentTarget, [
     ["novo", "Projeto do zero", "Cria a pasta e abre a Montagem (HyperFrames)"],
-    ["video", "Importar vídeo para revisar", "Export do Premiere, DaVinci ou de cliente: revisão por frame em qualquer vídeo"],
+    ["video", "Importar vídeo para revisar", "Export do Premiere, DaVinci ou de cliente: revisão por frame, e o Claude põe animações, legendas e textos por cima"],
     ["zip", "Importar projeto compactado (.zip)", "Ex.: projeto enviado por um colega ou por outro computador"],
   ], (tipo) => tipo === "novo" ? novoProjetoModal() : importarModal(tipo));
   $("#b-pastas").onclick = () => pastasModal(() => renderHub(true));
@@ -2294,7 +2294,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     raiz.addEventListener("click", (e) => { const s = e.target.closest("[data-trecho]"); if (s) { e.stopPropagation(); location.hash = "#/p/" + s.dataset.trecho; return; } if (e.target.closest("[data-trv]")) { e.stopPropagation(); acaoTrecho(e); } });
     tl.querySelector(".tl-corpo").insertBefore(raiz, $("#medidor-grip"));
     edNaRev = montarEdicao(id, { raiz, monitor: leitura ? null : player, barra: tl.querySelector(".tl-barra"), props: $("#ed-props-rev"), leitura,
-      tempo: () => tAtual(), tocando: () => !!video && (!video.paused || !!ctx?.tocando),
+      tempo: () => tAtual(), arquivo: () => videoRel, duracao: () => duration, tocando: () => !!video && (!video.paused || !!ctx?.tocando),
       trechos: () => trechosDe().map((x) => ({ id: x.id, nome: x.nome, ini: x.ini, fim: x.fim, ctx: ctx?.t.id === x.id, previa: !!x.previa })),
       trechoSel: () => ({ ini: trechoSel.ini, fim: trechoSel.fim, ok: trechoSel.ini != null && trechoSel.fim != null, rotulo: (trechoSel.ini != null ? fmtSeg(trechoSel.ini) : "…") + "–" + (trechoSel.fim != null ? fmtSeg(trechoSel.fim) : "…") }),
       seek: (s) => { if (!video) return; if (!video.paused) video.pause(); irVideo(s); draw(); },
@@ -2313,8 +2313,9 @@ async function renderReview(id, params = new URLSearchParams()) {
   function mountVideo(voltarAoFrame = 0) {
     // travada: edição preparada e desligada, ou ainda sem preparo (esboço montado das faixas do HTML, só leitura). Assim todo projeto
     // HyperFrames tem a mesma timeline e os mesmos Controles de efeito; mexer pede o preparo (botão ✎ Preparar timeline)
-    const travada = proj.type === "hyperframes" && !!edEstado && !proj.edicaoAtiva;
-    tirarEdicaoDaRevisao(proj.type === "hyperframes" && (!!proj.edicaoAtiva || travada));
+    // vídeo importado (02/12/2026): a mesma timeline, travada, com o arquivo inteiro e a onda do som (montarEsbocoVideo no edicao.js)
+    const travada = (proj.type === "hyperframes" && !!edEstado && !proj.edicaoAtiva) || proj.type === "video";
+    tirarEdicaoDaRevisao((proj.type === "hyperframes" && !!proj.edicaoAtiva) || travada);
     player.innerHTML = "";
     pararMixer(); faixas = null; carregarFaixas();
     pintarModo();
@@ -3153,6 +3154,16 @@ async function renderReview(id, params = new URLSearchParams()) {
     $("#b-studio").hidden = true;
     $("#b-render").innerHTML = ic("versao"); $("#b-render").title = "Importar nova versão";
     $("#b-render").onclick = (e) => novaVersao(id, e.currentTarget, () => atualizarPrevia());
+    // projeto antigo (só revisão): vira HyperFrames para receber animações, legendas e textos (02/12/2026; importar já cria assim)
+    const bh = document.createElement("button"); bh.className = "primary"; bh.id = "b-virar-hf"; bh.textContent = "Transformar em HyperFrames";
+    bh.title = "Vira um projeto HyperFrames com este vídeo como base, para o Claude pôr animações, legendas e textos por cima. As notas da revisão continuam.";
+    $("#b-render").insertAdjacentElement("beforebegin", bh);
+    bh.onclick = async () => {
+      if (!confirm("Transformar em projeto HyperFrames?\n\nO vídeo vai para assets/video/ como base da composição e o som dele sai para assets/audio/. As notas continuam. Depois disso dá para pedir animações, legendas e textos ao Claude.")) return;
+      bh.disabled = true; bh.textContent = "Transformando…";
+      try { await api(`/api/projects/${id}/virar-hyperframes`, { method: "POST", body: {} }); toast("Agora é um projeto HyperFrames"); route(); }
+      catch (e) { toast("Não deu: " + e.message); bh.disabled = false; bh.textContent = "Transformar em HyperFrames"; }
+    };
   }
 
   // troca o vídeo do reprodutor pela prévia nova, no mesmo frame em que a pessoa estava
@@ -3875,7 +3886,7 @@ async function renderInicio() {
   $("#ini-video").onclick = (e) => menuEm(e.currentTarget, [
     ["pasta", "Começar de uma pasta", "Escolha a pasta que já tem o material do vídeo"],
     ["novo", "Projeto do zero", "Cria a pasta e abre a Montagem (HyperFrames)"],
-    ["video", "Importar vídeo para revisar", "Export do Premiere, DaVinci ou de cliente: revisão por frame"],
+    ["video", "Importar vídeo para revisar", "Export do Premiere, DaVinci ou de cliente: revisão por frame, com animações, legendas e textos por cima"],
     ["zip", "Importar projeto compactado (.zip)", "Projeto enviado por um colega ou por outro computador"],
   ], async (v) => {
     if (v === "pasta") { const p = await escolherCaminho("pasta", "Escolher pasta do projeto"); if (p) comecarProjetoDireto(p); }
@@ -7780,7 +7791,7 @@ async function importarModal(tipo, caminhoInicial) {
   let pastas = [];
   try { pastas = await api("/api/pastas"); } catch (e) { return toast(e.message); }
   const T = {
-    video: ["Importar vídeo para revisar", "Um vídeo de qualquer programa (Premiere, DaVinci, cliente). O EditClau cria uma pasta com ele e você usa a revisão por frame.", "Escolher vídeo…", "Importar e revisar"],
+    video: ["Importar vídeo para revisar", "Um vídeo de qualquer programa (Premiere, DaVinci, cliente). O EditClau cria um projeto HyperFrames com ele como base: você revisa por frame e o Claude põe animações, legendas e textos por cima.", "Escolher vídeo…", "Importar e revisar"],
     zip: ["Importar projeto compactado", "Extrai o .zip numa pasta nova dentro da pasta que você escolher. Nada do que vem dentro é executado.", "Escolher .zip…", "Extrair"],
     pasta: ["Começar projeto", "Escolha a pasta que você já criou com o material do vídeo (brutos, referências). Ela entra como projeto no lugar — nada é copiado nem movido.", "Escolher pasta…", "Começar"],
   }[tipo];

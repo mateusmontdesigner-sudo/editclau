@@ -126,6 +126,7 @@ function montarEdicao(id, opts = {}) {
   // projeto sem preparo: a mesma timeline, montada na hora das faixas que o faixas.js lê do HTML (só leitura, sem camadas nem
   // monitor; o vídeo é o da revisão). Blocos que se sobrepõem na mesma faixa vão para trilhas próprias (Filmagem, Filmagem 2…)
   async function montarEsboco() {
+    if (proj.type === "video") return montarEsbocoVideo();
     let fx; try { fx = await api(`/api/projects/${id}/faixas?file=`); } catch (e) { $e("#ed-estado").textContent = "erro: " + e.message; return; }
     if (!vivo) return;
     const SOM = { voz: "som:voz", trilha: "som:trilha", sfx: "som:sfx", vinheta: "som:vinheta" };
@@ -147,6 +148,27 @@ function montarEdicao(id, opts = {}) {
     ed = { esboco: true, trilhas, clipes, midias: {}, marcadores: [], excluidos: [], fps: proj.fps || 30, duracao: fx.total || fim || 1 };
     pronto({});
   }
+  // vídeo importado (02/12/2026): a mesma timeline da revisão HyperFrames, só leitura, com o arquivo inteiro numa trilha de vídeo e o
+  // som dele numa de áudio, com a forma de onda (picos da rota waveform). opts.arquivo() diz qual versão a revisão está tocando
+  async function montarEsbocoVideo() {
+    const rel = opts.arquivo?.() || proj.videos?.find((v) => v.playable)?.rel || "";
+    const q = encodeURIComponent(rel);
+    const [info, onda] = await Promise.all([api(`/api/projects/${id}/videoinfo?file=${q}`).catch(() => ({})), api(`/api/projects/${id}/waveform?file=${q}&n=1600`).catch(() => ({}))]);
+    if (!vivo) return;
+    const d = info.duration || opts.duracao?.() || 1, nome = rel.split("/").pop() || "Vídeo";
+    ed = { esboco: true, importado: true, fps: Math.round(info.fps || 30) || 30, duracao: d, midias: {}, marcadores: [], excluidos: [],
+      trilhas: [{ id: "v-video", tipo: "video", nome: "Vídeo", faixa: "cortes" }, { id: "a-video", tipo: "audio", nome: "Som do vídeo", faixa: "som:voz" }],
+      clipes: [{ id: "c1", trilha: "v-video", ini: 0, dur: d, in: 0, vel: 1, nome, midia: "", props: {}, kf: {} },
+        { id: "c2", trilha: "a-video", ini: 0, dur: d, in: 0, vel: 1, nome: "Som de " + nome, midia: "", props: {}, kf: {}, onda: caminhoOnda(onda.peaks) }] };
+    pronto({});
+  }
+  // forma de onda espelhada como um SVG esticado na largura do clipe (desenhado uma vez; o zoom só estica)
+  function caminhoOnda(picos) {
+    if (!picos?.length) return "";
+    const n = picos.length; let cima = "", baixo = "";
+    for (let i = 0; i < n; i++) { const a = Math.max(0.02, Math.min(1, picos[i] || 0)) * 48; cima += `L${i} ${(50 - a).toFixed(1)}`; baixo = `L${i} ${(50 + a).toFixed(1)}` + baixo; }
+    return `<svg class="ed-onda" viewBox="0 0 ${n - 1 || 1} 100" preserveAspectRatio="none"><path d="M0 50${cima}${baixo}Z"/></svg>`;
+  }
   function pronto(r) {
     fps = ed.fps || 30; dur = ed.duracao || 1;
     app.querySelector(".ed")?.classList.toggle("ed-esboco", !!ed.esboco);
@@ -154,7 +176,7 @@ function montarEdicao(id, opts = {}) {
     { const vistos = new Set(); let n = Math.max(0, ...ed.clipes.map((c) => +String(c.id).slice(1) || 0)); for (const c of ed.clipes) { if (vistos.has(c.id)) c.id = "c" + ++n; vistos.add(c.id); } } // id repetido (edição antiga) vira id novo
     $e("#ed-mudou").hidden = $e("#ed-atualizar").hidden = !r.htmlMudou;
     $e("#ed-dur").textContent = tc(dur);
-    $e("#ed-estado").textContent = ed.esboco ? "timeline ainda não preparada: só leitura (✎ Preparar timeline, no alto, libera a edição)" : leitura ? "edição desligada: timeline travada (ligue a edição para mexer)" : ed.ativa === false ? "edição desligada (a revisão usa o vídeo da IA)" : "salvo";
+    $e("#ed-estado").textContent = ed.importado ? "vídeo importado: só leitura (a versão nova vem do arquivo)" : ed.esboco ? "timeline ainda não preparada: só leitura (✎ Preparar timeline, no alto, libera a edição)" : leitura ? "edição desligada: timeline travada (ligue a edição para mexer)" : ed.ativa === false ? "edição desligada (a revisão usa o vídeo da IA)" : "salvo";
     if (ed.falhas?.length) toast(`Ficaram fora da timeline (não renderizaram): ${ed.falhas.join(", ")}. Tente "Preparar de novo" no ⋯.`);
     largAnt = area.clientWidth; ajustarPalco(); zoomCaber(); desenhar(); pintarProps();
   }
@@ -360,7 +382,7 @@ function montarEdicao(id, opts = {}) {
       for (const c of ed.clipes.filter((x) => x.trilha === tr.id)) {
         const kfs = Object.values(c.kf || {}).flat().map((k) => k.t).filter((x) => x >= 0 && x <= c.dur);
         h += `<div class="ed-clip${sel.has(c.id) ? " sel" : ""}" data-c="${c.id}" style="left:${xDe(c.ini)}px;width:${Math.max(2, xDe(c.dur))}px" title="${esc(c.nome || "")}\n${tc(c.ini)} → ${tc(c.ini + c.dur)} (${c.dur.toFixed(2)} s)${(c.vel || 1) !== 1 ? `\nvelocidade ${Math.round(c.vel * 100)}%` : ""}">`
-          + `<s class="ed-h ed-hi"></s><b>${esc(c.nome || "")}</b>${(c.vel || 1) !== 1 ? `<em>${Math.round(c.vel * 100)}%</em>` : ""}`
+          + `<s class="ed-h ed-hi"></s>${c.onda || ""}<b>${esc(c.nome || "")}</b>${(c.vel || 1) !== 1 ? `<em>${Math.round(c.vel * 100)}%</em>` : ""}`
           + (c.transIn > 0 ? `<u class="ed-tri" style="width:${xDe(c.transIn)}px"></u>` : "") + (c.transOut > 0 ? `<u class="ed-tro" style="width:${xDe(c.transOut)}px"></u>` : "")
           + [...new Set(kfs)].map((k) => `<i class="ed-kf" style="left:${xDe(k)}px"></i>`).join("") + `<s class="ed-h ed-hf"></s></div>`;
       }
@@ -835,7 +857,7 @@ function montarEdicao(id, opts = {}) {
       box.classList.remove("com-kf");
       box.innerHTML = sel.size > 1 ? `<h3>${sel.size} clipes selecionados</h3><p class="hint">Arraste para mover juntos · Del apaga · Ctrl+D duplica.</p>`
         : `<h3>Controles de efeito</h3><p class="hint">Selecione um clipe na timeline para ver e animar as propriedades dele (posição, escala, rotação, opacidade, recorte, desfoque, velocidade, volume, transições).</p><p class="hint">O cronômetro liga os keyframes: com ele ligado, mudar um valor grava um keyframe no quadro da agulha. ◀ ▶ pulam entre keyframes; ◆ põe ou tira um keyframe ali.</p><p class="hint">Com keyframes, aparece ao lado a faixa de tempo do clipe: arraste os ◆ para mudar o tempo, botão direito para a curva (suavizar, acelerar…), e a setinha abre o gráfico do valor.</p><p class="hint">Arrastar sobre o nome de um valor muda o número; no monitor, arrastar move o clipe selecionado.</p>`
-          + (leitura ? (ed?.esboco ? `<p class="hint"><b>Timeline ainda não preparada:</b> aqui você vê as faixas do projeto. Para mexer (mover, aparar, posição, escala, keyframes), clique em ✎ Preparar timeline no alto.</p>` : `<p class="hint"><b>Edição desligada:</b> a timeline está travada. Ligue a edição (botão ✎ no alto) para mexer.</p>`) : "");
+          + (leitura ? (ed?.importado ? `<p class="hint"><b>Vídeo importado:</b> a timeline mostra o arquivo inteiro e o som dele, só para navegar e marcar notas. Ajustes vêm numa versão nova do arquivo (botão de importar nova versão, no alto).</p>` : ed?.esboco ? `<p class="hint"><b>Timeline ainda não preparada:</b> aqui você vê as faixas do projeto. Para mexer (mover, aparar, posição, escala, keyframes), clique em ✎ Preparar timeline no alto.</p>` : `<p class="hint"><b>Edição desligada:</b> a timeline está travada. Ligue a edição (botão ✎ no alto) para mexer.</p>`) : "");
       return;
     }
     const au = midia(c).tipo === "audio", tr = trilha(c.trilha), grupos = au ? GRUPOS_A : GRUPOS_V, tl = t - c.ini;
@@ -863,7 +885,7 @@ function montarEdicao(id, opts = {}) {
       return h;
     };
     const fixa = (rot, attr, step, v, un) => `<div class="ed-pl"><span class="ed-pl-ic"></span><label>${rot}</label><input type="number" step="${step}" data-t="${attr}" value="${v}"${leitura ? " disabled" : ""}><span class="ed-un">${un}</span><span class="ed-kfnav"></span>${vazio}</div>`;
-    box.innerHTML = `<h3 title="${esc(c.nome || "")}">${esc(c.nome || "Clipe")}</h3><p class="hint">${esc(tr?.nome || "")} · ${tc(c.ini)} → ${tc(c.ini + c.dur)}${leitura ? (ed.esboco ? " · <b>só leitura</b> (prepare a timeline para mexer)" : " · <b>travado</b> (edição desligada)") : ""}</p>
+    box.innerHTML = `<h3 title="${esc(c.nome || "")}">${esc(c.nome || "Clipe")}</h3><p class="hint">${esc(tr?.nome || "")} · ${tc(c.ini)} → ${tc(c.ini + c.dur)}${leitura ? (ed.importado ? " · <b>só leitura</b> (vídeo importado)" : ed.esboco ? " · <b>só leitura</b> (prepare a timeline para mexer)" : " · <b>travado</b> (edição desligada)") : ""}</p>
       ${comKf ? `<div class="ed-pl ed-kfcab"><span class="ed-pl-ic"></span><span></span><span></span><span></span><span class="kf-tcag">${tl < 0 || tl > c.dur ? "" : tc(t)}</span><span class="kf-lane kf-regua" data-lane="*"><b>${tc(c.ini)}</b><b>${tc(c.ini + c.dur)}</b>${ag()}</span></div>` : ""}
       <div class="ed-g"><b>Tempo</b>
         ${fixa("Início", "ini", r3(1 / fps), r3(c.ini), "s")}${fixa("Duração", "dur", r3(1 / fps), r3(c.dur), "s")}${fixa("Velocidade", "vel", 5, Math.round((c.vel || 1) * 100), "%")}
@@ -965,7 +987,7 @@ function montarEdicao(id, opts = {}) {
     try { await api(`/api/projects/${id}/render`, { method: "POST" }); toast("Renderizando a prévia a partir da edição…"); acompanharJob(true); } catch (e) { toast("Não deu: " + e.message); }
   };
   $e("#ed-mais").onclick = (e) => menu(e, ed?.esboco ? [
-    ["Preparar a timeline (libera a edição)", () => document.getElementById("b-edicao")?.click()],
+    ...(ed.importado ? [] : [["Preparar a timeline (libera a edição)", () => document.getElementById("b-edicao")?.click()]]),
     ["Caber o vídeo inteiro na timeline", () => { zoomCaber(); desenhar(); area.scrollLeft = 0; }],
   ] : [
     [ed?.ativa === false ? "Ligar a edição (a prévia passa a sair dela)" : "Desligar a edição (voltar ao vídeo da IA)", async () => {

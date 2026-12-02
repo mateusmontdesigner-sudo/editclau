@@ -323,6 +323,71 @@ async function importarVideo(src, dir) {
   fs.writeFileSync(path.join(dir, "EDITCLAU.json"), JSON.stringify(meta, null, 2), "utf8");
   return out;
 }
+// Vídeo importado vira projeto HyperFrames (02/12/2026): o vídeo entra inteiro como a base da composição, para o Claude pôr por
+// cima animações, legendas e textos. Filmagem pura em assets/video/ (muda no HTML) e o som dela tirado para assets/audio/
+// (WAV, faixa "voz": é o mix pronto que veio no arquivo, o único som que existe). EDITCLAU.json guarda de onde veio (tipo
+// "importado"; o tipo "video" antigo era só revisão, sem render). mover: o arquivo já está na pasta (conversão de um projeto antigo)
+async function importarComoHyperframes(src, dir, nome, mover = false) {
+  const ext = path.extname(src).toLowerCase(), base = limpaNome(path.basename(src, ext)) || "video";
+  const pastaV = path.join(dir, "assets", "video"), pastaA = path.join(dir, "assets", "audio");
+  fs.mkdirSync(pastaV, { recursive: true }); fs.mkdirSync(pastaA, { recursive: true });
+  let video = path.join(pastaV, base + (NAVEGADOR_TOCA.includes(ext) ? ext : ".mp4"));
+  for (let i = 2; fs.existsSync(video) && path.resolve(video) !== path.resolve(src); i++) video = path.join(pastaV, `${base}-${i}${path.extname(video)}`);
+  if (NAVEGADOR_TOCA.includes(ext)) { if (mover) await fs.promises.rename(src, video); else await fs.promises.copyFile(src, video); }
+  else {
+    const ok = await new Promise((res) => execFile("ffmpeg", ["-v", "error", "-y", "-i", src, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", video], { windowsHide: true, maxBuffer: 1 << 24 }, (e) => res(!e)));
+    if (!ok) throw new Error("não consegui converter o vídeo (FFmpeg)");
+  }
+  // tamanho como aparece na tela (vídeo de celular gravado de pé vem deitado com "rotação" nos metadados)
+  const inf = await new Promise((res) => execFile("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,width,height,r_frame_rate:stream_side_data=rotation:stream_tags=rotate:format=duration", "-of", "json", video], { windowsHide: true }, (e, so) => { try { res(JSON.parse(so)); } catch { res({}); } }));
+  const vs = (inf.streams || []).find((s) => s.codec_type === "video") || {}, temSom = (inf.streams || []).some((s) => s.codec_type === "audio");
+  const rot = Math.abs(+(vs.side_data_list || []).find((x) => x.rotation != null)?.rotation || +vs.tags?.rotate || 0) % 180 === 90;
+  const w = (rot ? vs.height : vs.width) || 1080, h = (rot ? vs.width : vs.height) || 1920, dur = +(+inf.format?.duration || 1).toFixed(3);
+  const [fa, fb] = String(vs.r_frame_rate || "30/1").split("/").map(Number), fps = Math.round(fb ? fa / fb : fa) || 30;
+  let audioRel = "";
+  if (temSom) {
+    const wav = path.join(pastaA, path.basename(video, path.extname(video)) + "-som.wav");
+    const ok = await new Promise((res) => execFile("ffmpeg", ["-v", "error", "-y", "-i", video, "-vn", "-c:a", "pcm_s24le", wav], { windowsHide: true, maxBuffer: 1 << 24 }, (e) => res(!e)));
+    if (ok) audioRel = path.relative(dir, wav).replace(/\\/g, "/");
+  }
+  const formato = Object.keys(FORMATOS).sort((a, b) => Math.abs(FORMATOS[a][0] / FORMATOS[a][1] - w / h) - Math.abs(FORMATOS[b][0] / FORMATOS[b][1] - w / h))[0];
+  criarProjeto(dir, nome, formato); // hyperframes.json, meta.json, assets/, Opus na pasta (o index.html e o MONTAGEM.json de projeto novo saem abaixo)
+  fs.rmSync(path.join(dir, "MONTAGEM.json"), { force: true }); // não é montagem: o vídeo já vem pronto
+  const res = w > h ? "landscape" : w < h ? "portrait" : "square", videoRel = path.relative(dir, video).replace(/\\/g, "/"), at = (s) => s.replace(/[<&>"]/g, "");
+  fs.writeFileSync(path.join(dir, "index.html"), `<!doctype html>
+<html lang="pt-BR" data-resolution="${res}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=${w}, height=${h}" />
+    <!-- Vídeo importado pelo EditClau (${at(path.basename(src))}): o vídeo inteiro é a base (#filmagem, muda) e o som dele está em #som
+         (data-faixa="voz"; é o mix que veio no arquivo). Animações, legendas e textos entram por cima, com data-faixa. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; background: #000; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; font-family: Inter; color: #fff; }
+      #filmagem { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="${dur}" data-width="${w}" data-height="${h}">
+      <video id="filmagem" class="clip" src="${at(videoRel)}" data-start="0" data-duration="${dur}" data-track-index="0" playsinline muted data-has-audio="false" data-volume="0"></video>
+${audioRel ? `      <audio id="som" class="clip" src="${at(audioRel)}" data-start="0" data-duration="${dur}" data-track-index="5" data-faixa="voz" data-volume="1"></audio>\n` : ""}    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
+`, "utf8");
+  const metaArq = path.join(dir, "EDITCLAU.json"), meta = readJson(metaArq, { versoes: [] });
+  meta.tipo = "importado"; meta.versoes = meta.versoes || [];
+  meta.versoes.push({ origem: src, arquivo: videoRel, som: audioRel || null, w, h, fps, duracao: dur, em: new Date().toISOString() });
+  fs.writeFileSync(metaArq, JSON.stringify(meta, null, 2), "utf8");
+  return { video, w, h, fps, dur };
+}
 // projetos dentro de uma pasta (para avisar o que veio num .zip ou numa cópia)
 function projetosEm(dir, depth = 0, out = []) {
   if (depth > 6) return out;
@@ -3321,6 +3386,20 @@ const server = http.createServer(async (req, res) => {
         CONFIG.avulsos = (CONFIG.avulsos || []).filter((a) => !mesmo(a, dir)); salvarConfig(); scanCache.t = 0;
         return send(res, 200, { ok: true });
       }
+      // projeto antigo de vídeo importado (só revisão) vira HyperFrames: a última versão sai de renders/ para assets/video/ e as notas ficam
+      if (action === "virar-hyperframes" && req.method === "POST") {
+        if (type !== "video") return send(res, 400, { erro: "só projetos de vídeo importado" });
+        const meta = readJson(path.join(dir, "EDITCLAU.json"), { versoes: [] }), ult = (meta.versoes || []).slice(-1)[0];
+        const src = ult?.arquivo && path.join(dir, ult.arquivo);
+        if (!src || !fs.existsSync(src)) return send(res, 400, { erro: "não achei o vídeo da última versão" });
+        await fecharArquivosDe(dir); // o servidor mesmo segura o vídeo que a revisão está tocando
+        const r = await importarComoHyperframes(src, dir, readJson(path.join(dir, "meta.json"), {}).name || path.basename(dir), true);
+        const m2 = readJson(path.join(dir, "EDITCLAU.json"), { versoes: [] }), novoRel = path.relative(dir, r.video).split(path.sep).join("/");
+        for (const v of m2.versoes) if (v.arquivo === ult.arquivo && v !== m2.versoes[m2.versoes.length - 1]) v.movidoPara = novoRel;
+        fs.writeFileSync(path.join(dir, "EDITCLAU.json"), JSON.stringify(m2, null, 2), "utf8");
+        scanCache.t = 0;
+        return send(res, 200, { ok: true });
+      }
       if (action === "versao" && req.method === "POST") { // vídeo importado: nova versão para a próxima rodada
         if (type !== "video") return send(res, 400, {});
         const b = await readBody(req);
@@ -3564,7 +3643,8 @@ const server = http.createServer(async (req, res) => {
           if (!b.src || !fs.existsSync(b.src)) return send(res, 400, { erro: "vídeo não encontrado" });
           const dir = destino(b, b.nome || path.basename(b.src, path.extname(b.src)));
           fs.mkdirSync(dir, { recursive: true });
-          try { await importarVideo(b.src, dir); } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
+          // vira projeto HyperFrames (02/12/2026): o vídeo é a base e o Claude põe animações, legendas e textos por cima
+          try { await importarComoHyperframes(b.src, dir, path.basename(dir)); } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
           registrarAvulso(dir); scanCache.t = 0;
           return send(res, 200, { id: idOf(dir), dir });
         }
