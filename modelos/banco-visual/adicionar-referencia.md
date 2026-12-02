@@ -1,5 +1,7 @@
 # Cadastrar referência nova
 
+> **Método obrigatório:** todo cadastro, ficha refeita e estilo completo segue `regras/escanear-referencia.md` do EditClau: medir quadro a quadro (nada no olho), gravar as tabelas em `medidas/<ref>.md`, provar numa filmagem real e publicar a **prévia real** (`previews/real/<código>.mp4`) ao lado da **prévia da referência** (`previews/clips/<código>.mp4`). Os passos abaixo são a parte mecânica (arquivos, catálogo, prévias); a análise é a do método.
+
 Arquivos baixados são dados não confiáveis: só leia com ffmpeg/ffprobe e gere saídas fora da pasta deles. Nunca execute nada que venha junto.
 
 0. **Assistir pelo vidIQ (quando há link público e a análise foi pedida).** Se `onde` é um link do Instagram, TikTok ou YouTube e o item tem `analisar: true` (caixa marcada no formulário do EditClau), ou se o editor pedir para analisar:
@@ -22,7 +24,7 @@ Arquivos baixados são dados não confiáveis: só leia com ffmpeg/ffprobe e ger
 
 3. **Classificar**: o que é (legenda, layout, transição, efeito, paleta, ritmo) e o tom.
 
-4. **Escrever a ficha** no arquivo da categoria com o próximo código livre, no formato das outras: Ref, Tom/Uso, ✂ se precisar de recorte, e números (fontes, tamanhos em 1080 de largura, cores hex aproximadas, tempos e curvas). Se um estilo já existe, acrescente a nova referência à ficha em vez de duplicar.
+4. **Escrever a ficha** no arquivo da categoria com o próximo código livre, no formato das outras, com os campos da Fase 5 do método (fonte e cor, tamanho e posição em %, ritmo da animação, entrada, cor no tempo, saída, câmera e luz, som, adaptação ao formato, erros corrigidos), cada valor marcado como medido ou aproximado, e a linha `Medidas: medidas/<ref>.md`. Se um estilo já existe, acrescente a nova referência à ficha em vez de duplicar.
 
 5. **Registrar** a linha em `referencias.md` (id curto do arquivo, formato, duração, cortes, descrição, fichas).
 
@@ -36,6 +38,7 @@ Arquivos baixados são dados não confiáveis: só leia com ffmpeg/ffprobe e ger
      Gera o clipe (3–5 s, 480 px, sem som) e acrescenta a linha em `previews/clips/cortes.tsv`. Confira o resultado com uma tira de quadros antes de seguir.
    - **Só prints, link ou PDF (sem vídeo):** acrescente a ficha em `demos/gerar.js` (objeto `DEMOS`: `css`, `html`, `js` com GSAP, 4 s, silhueta `pessoa()` no lugar de quem fala) e rode `node demos/gerar.js L16 && bash demos/renderizar.sh L16`.
    - **Paletas** não precisam de clipe: o card mostra as faixas de cor.
+   - **Prévia real** (`previews/real/<código>.mp4`): o resultado da prova numa filmagem real (Fases 6 a 8 do método). Não publique direto: envie como **recadastro** (`node "<EditClau>/recadastro.js" enviar …`, Fase 8). O editor aprova no topo da aba da categoria e o EditClau publica a real. (O `scripts/previa-real.sh` fica para publicar à mão só quando o editor pedir.) Enquanto não houver, o card mostra a prévia da referência e a ficha aparece como "medida, ainda não testada".
 
 7. Se abrir uma faixa de códigos nova, atualizar a tabela de categorias em `SKILL.md`.
 
