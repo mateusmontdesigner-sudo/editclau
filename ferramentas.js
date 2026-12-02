@@ -56,6 +56,17 @@ function temPip(item, ferr) {
   const md = path.join(ferr, item.modelosDestino || item.destino + "-modelos");
   return (item.modelos || []).every((m) => fs.existsSync(path.join(md, m)));
 }
+// Python "embutido" (o do EditClau, sem o módulo venv, 02/12/2026): o ambiente vira uma cópia dele em <novo>/Scripts.
+// O ._pth aponta "Lib\site-packages" a partir do python.exe e o pip instala em sys.prefix\Lib\site-packages (a pasta do
+// exe), então os pacotes ficam dentro do ambiente. O pip vem copiado do Python base (nada a baixar).
+function ambienteEmbutido(py, novo) {
+  const base = path.dirname(py), scr = path.join(novo, "Scripts"), sp = path.join(scr, "Lib", "site-packages");
+  fs.rmSync(novo, { recursive: true, force: true }); fs.mkdirSync(sp, { recursive: true });
+  for (const d of fs.readdirSync(base, { withFileTypes: true })) if (d.isFile()) fs.copyFileSync(path.join(base, d.name), path.join(scr, d.name));
+  for (const n of fs.readdirSync(path.join(base, "Lib", "site-packages")).filter((n) => /^pip(-[\d.]+\.dist-info)?$/i.test(n)))
+    fs.cpSync(path.join(base, "Lib", "site-packages", n), path.join(sp, n), { recursive: true });
+  if (!fs.existsSync(path.join(sp, "pip"))) throw new Error("o Python do EditClau está sem o pip; reinstale o item Python");
+}
 async function instalarPip(item, ctx, avisa) {
   const py = [path.join(ctx.ferr, "python", "python.exe"), ctx.python].find((p) => p && fs.existsSync(p));
   if (!py) throw new Error("precisa do Python do EditClau antes (item python)");
@@ -68,7 +79,8 @@ async function instalarPip(item, ctx, avisa) {
   // o venv nasce na pasta .novo e só troca no fim. Os .exe de Scripts guardam o caminho de onde nasceram, por isso
   // quem usa o ambiente chama sempre o python.exe dele (que se acha pelo pyvenv.cfg) e nunca os outros .exe.
   avisa(`${item.nome}: criando o ambiente`, 0.02);
-  await rodarProg(py, ["-m", "venv", novo]);
+  try { await rodarProg(py, ["-m", "venv", novo]); }
+  catch (e) { if (!/No module named venv/i.test(e.message)) throw e; ambienteEmbutido(py, novo); }
   const vpy = path.join(novo, "Scripts", "python.exe");
   let ult = 0;
   const linha = (fase, f0, f1) => (l) => {
