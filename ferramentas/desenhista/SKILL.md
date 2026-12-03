@@ -1,0 +1,37 @@
+---
+name: desenhista
+description: Desenho animado de história do EditClau (vídeo vertical de 60 a 90 s com personagens e cenários desenhados em SVG por código e animados no HyperFrames, grátis e local). Use quando o editor pedir "EditClau Desenho: …", "desenho animado", "animação de história", "Short/Reels de história desenhada", citar um estilo salvo da Desenhista (DS01…) ou pedir para salvar um estilo de desenho aprovado.
+---
+
+# Desenhista — desenho animado de história (ferramenta da equipe do EditClau)
+
+Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/desenhista/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Aparece no EditClau em **Banco visual › Skills**.
+
+## O que faz
+
+Conta uma história real (ou lenda) num desenho animado vertical: o Claude desenha personagens e cenários em SVG, monta câmera, legenda e som no HyperFrames e entrega o projeto para revisar por frame. Sem banco de imagem nem IA de imagem ou vídeo: custo zero.
+
+## Como funciona
+
+O método completo está em `EditClau/regras/desenho-animado.md`: **leia antes de começar**. Em resumo, 5 paradas, sempre esperando o sim do editor:
+
+1. **Perguntas:** história, duração, legenda ou narração, página.
+2. **Roteiro** com fontes conferidas (salvo em `Roteiro/Roteiro.md`).
+3. **Visual:** folha de design (`folha-de-design.html`) com personagens, fundos e paleta. Versões novas viram `folha-de-design-v2.html`, `-v3`…; a anterior nunca é apagada.
+4. **Planos:** 18 a 22 planos (3 a 5 na cena teste de 10 s), começando em close.
+5. **Vídeo** no HyperFrames, conferido pelos quadros (`quadros.js`, `limpeza.js`, `qualidade.js`).
+
+Leia também `editor-base`, `banco-visual`, `hyperframes` e a skill pessoal do editor (as lições de traço dele vencem o padrão).
+
+## Estilos salvos
+
+Os estilos aprovados são do **perfil do editor** e ficam no banco visual: `~/.claude/skills/banco-visual/skills/desenhista/estilos/<CÓDIGO-nome>/`, cada um com:
+
+- `estilo.json`: `codigo` (DS01, DS02…), `nome`, `tom`, `cores` (até 8 hex), `modelo`, `origem` (projeto), `aprovado` (data), `criado` (ISO).
+- `estilo.md`: a receita com números (traço, volume, textura, luz, profundidade, paleta, legenda, movimento) e o que o editor corrigiu até aprovar.
+- `previa.jpg`: a folha aprovada, 1200 px de largura (é a imagem do card).
+- `modelo.html`: a folha de design aprovada, inteira (os `<defs>` são a receita em código).
+
+**Usar um estilo:** se o pedido cita um estilo (nome ou código) ou o editor escolhe um, leia `estilo.md`, abra o `modelo.html` e reaproveite os filtros, gradientes e clipPaths dele na folha de design da história nova. Mantenha a receita, troque elenco, cenário e a paleta do lugar. Antes da parada 3, se houver estilos salvos e o editor não citou nenhum, pergunte junto com as outras perguntas se a história segue um deles.
+
+**Salvar um estilo:** quando o editor aprovar uma folha de design e pedir para salvar (ou aprovar um vídeo num estilo novo), crie a pasta com o próximo código livre, dê um nome curto e descritivo (2 a 3 palavras), copie a folha aprovada para `modelo.html`, gere a `previa.jpg` (Chrome headless `--screenshot` da folha e `ffmpeg -vf scale=1200:-2`) e escreva `estilo.json` e `estilo.md`. Nada de nome de cliente no nome do estilo. Diga ao editor o código e o nome escolhidos.

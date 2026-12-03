@@ -44,16 +44,24 @@ Em montagem, revisão, versão final e faixas exportadas: corte direto do bruto 
 - nas faixas exportadas o corte sai puro; diga na `resposta` da montagem/nota qual trecho leva o efeito e qual (para o editor recriar no Premiere/CapCut).
 Fora de ficha, a regra de cima continua: nada de corrigir ou "melhorar" a cor da filmagem. O filtro da ficha vai num elemento com o `data-start`/`data-duration` do trecho (o clipe do próprio plano ou um contêiner só daquele trecho), nunca no `<video>` que dura o vídeo todo; se o `limpeza.js` acusar mesmo assim, marque o elemento com `data-limpeza="ok: ficha G01, trecho 1,3–2,4 s"`.
 
-## Gravação limpa: nada por cima da filmagem fora do trecho do efeito (15/11/2026)
+## Gravação limpa: nada por cima da filmagem fora do trecho do efeito (15/11/2026, revista em 02/12/2026)
 
-O editor recebe a gravação como ela é e só vê efeito onde pediu. Antes, grão, vinheta e outras "finalizações" ficavam ligadas do primeiro ao último quadro e ele precisava cortar os resquícios no Premiere. Agora vale, em montagem, revisão, trecho e versão final:
+O editor recebe a gravação como ela é e só vê efeito onde pediu. Antes, grão, vinheta e outras "finalizações" ficavam ligadas do primeiro ao último quadro e ele precisava cortar os resquícios no Premiere. Por isso o **padrão** é a gravação limpa, em montagem, revisão, trecho e versão final.
+
+**É um padrão com exceções, não uma regra rígida (02/12/2026).** Textura, grão, vinheta, cor e visual carregado são bem-vindos quando o vídeo pede. A gravação limpa só vale quando ninguém pediu o contrário, e **abre exceção sozinha**, sem perguntar e sem esperar liberação, quando:
+- **o estilo exige:** a ficha do banco visual, o Estilo completo, a referência ou o vídeo avulso escolhidos têm textura, grão, vinheta, cor, HUD etc. como parte do jeito (inclusive o vídeo inteiro);
+- **a demanda pede:** o briefing, o roteiro, a observação ou o pedido do editor falam em textura, grão, look, "mais sujo", "mais cinema", estilo novo, teste de visual;
+- **o editor pede numa nota** ou na conversa, em qualquer momento (vale a partir dali).
+Nesses casos aplique o efeito no tempo que o estilo ou pedido definir (o vídeo inteiro, se for o caso), marque o elemento com `data-limpeza="ok: motivo"` (num elemento, ou no contêiner raiz para valer ao vídeo todo) e diga na `resposta` qual exceção usou e por quê, para o editor refazer no Premiere/CapCut se quiser. `limpeza.js` mostra isso como "liberado", não como erro. Na dúvida se o pedido cobre o efeito, aplique e diga; é melhor que travar o estilo. Fora dessas situações, o padrão limpo continua: não suje a filmagem por conta própria.
+
+Valia assim, no padrão:
 
 - **Fora do trecho de um efeito ou gráfico pedido, o pixel sobre a filmagem é a filmagem.** Sem camada de grão ou ruído, vinheta, escurecimento, véu de cor, gradiente, light leak, poeira, partículas, scanline, glow, desfoque de fundo (`backdrop-filter`), `mix-blend-mode`, sombra interna, moldura, cantoneiras, régua, timecode, "REC" ou metadados nos cantos ligados o vídeo inteiro.
 - **Todo efeito tem tempo.** Vinheta, transição, flash, glitch, escurecimento por trás de um título, grão de uma cena gráfica: cada um é um elemento com `data-start`/`data-duration` do trecho em que aparece (entrada + segura + saída), e some quando o trecho acaba. Nada de deixar a camada no vídeo inteiro com opacidade baixa nem "escondida" pela animação.
 - **Sem cor na gravação:** nada de `data-color-grading` (ajuste de exposição, contraste, temperatura…), `filter` de cor, `data-vfx-chain` ou shader nos `<video>` da filmagem. Única exceção: efeito de cor de ficha, no trecho dela (seção acima).
 - **Sem "cara de IA":** HUD de cantos, cantoneiras de câmera, linhas de régua, códigos e legendas técnicas pequenas não entram, nem no trecho, a não ser que a ficha escolhida ou o editor peçam.
 - **Cena gráfica de tela cheia** (abertura, card, encerramento, tela de motion que cobre a filmagem) pode ter textura, grão e vinheta próprios, porque ali não há gravação por baixo; eles nascem e morrem com a cena.
-- **Conferir sempre:** `node "<EditClau>/limpeza.js" "<pasta>"` antes de entregar a montagem, ao fim de cada rodada (o `quadros.js … depois` já roda e mostra o resultado) e antes da versão final. Item ✗ = corrija antes de dizer que terminou. Um elemento que precisa mesmo ficar (o editor pediu, ou a ficha é o vídeo inteiro em P&B) leva `data-limpeza="ok: motivo"` e o motivo vai na `resposta`.
+- **Conferir sempre:** `node "<EditClau>/limpeza.js" "<pasta>"` antes de entregar a montagem, ao fim de cada rodada (o `quadros.js … depois` já roda e mostra o resultado) e antes da versão final. Item ✗ = corrija antes de dizer que terminou, **ou** reconheça que uma exceção se aplica (estilo, demanda ou pedido do editor) e marque `data-limpeza="ok: motivo"`, com o motivo na `resposta`. Nunca deixe o ✗ pendente nem tire uma textura que o estilo pede só para o conferidor ficar verde.
 
 ## Cópia leve só para revisar; exportação sempre do arquivo sem conversão (27/10/2026)
 

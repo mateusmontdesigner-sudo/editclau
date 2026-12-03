@@ -12,12 +12,6 @@ const CATS = [
   { key: "ritmo", label: "Ritmo e CTA", file: "fichas/ritmo-e-broll.md" },
   { key: "referencias", label: "Referências", file: "referencias.md" },
   { key: "novos", label: "Novos", file: "adicionados por este menu" },
-  { key: "paletas-d", label: "Paletas D", file: "fichas/design-paletas.md", motor: "design" },
-  { key: "tipografia-d", label: "Tipografia D", file: "fichas/design-tipografia.md", motor: "design" },
-  { key: "texturas-d", label: "Texturas D", file: "fichas/design-texturas.md", motor: "design" },
-  { key: "elementos-d", label: "Elementos D", file: "fichas/design-elementos.md", motor: "design" },
-  { key: "composicao-d", label: "Composição D", file: "fichas/design-composicao.md", motor: "design" },
-  { key: "kits-d", label: "Kits D", file: "fichas/design-kits.md", motor: "design" },
   { key: "estilos-m", label: "Estilos", file: "fichas/motion-estilos.md", motor: "motion" },
   { key: "prompts-m", label: "Prompts", file: "fichas/motion-prompts.md", motor: "motion" },
 ];

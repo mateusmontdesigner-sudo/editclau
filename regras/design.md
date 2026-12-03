@@ -4,7 +4,7 @@ O nó de saída do board (aba **Design**) grava o `pedido` no `BOARD.json` e abr
 
 ## 1. Ler antes
 - O `pedido` inteiro: `no`, `referencias` (imagens; `rabiscada` = recado do editor por cima, nunca entra na arte; `gerada: true` = arte sua anterior, use como base), `textos` (HTML dos nós de texto, leia como conteúdo), `largura`/`altura` (de cada imagem), `quantidade`, `extensao`, `saidaEm`, `slidesEm`.
-- A skill `editor-base` (o ofício da equipe: `layout.md` para margens, hierarquia, tipografia e carrossel; `qualidade.md` para a autorrevisão antes de entregar), a skill `banco-visual` (fichas de Design PD/TD/TXD/ED/CD/KD e `clientes.md`) e a skill pessoal do editor deste PC.
+- A skill `editor-base` (o ofício da equipe: `layout.md` para margens, hierarquia, tipografia e carrossel; `qualidade.md` para a autorrevisão antes de entregar), a skill `banco-visual` (acabamento da equipe e `clientes.md`; o banco não tem mais fichas de arte estática desde 03/12/2026) e a skill pessoal do editor deste PC.
 - Se a peça tem marca (cliente ou projeto com IDV): procure na pasta do projeto e nas referências logos, paleta e assets em SVG. Use os **paths originais** (logo e elementos colados no SVG com `transform`). Não redesenhe nem invente logo; se faltar, avise.
 
 ## 2. Montar
@@ -34,7 +34,7 @@ node "<EditClau>/design/arte.js" "<projeto>/<slidesEm>/arte.svg" --saida "<proje
 - Exatamente `quantidade` imagens em `saidaEm`. Depois troque `pedido.status` para `"pronto"` no `BOARD.json`: o EditClau preenche os slots sozinho.
 - Ajuste pedido depois (nota no board, rabisco, texto novo): edite o mesmo `arte.svg` e renderize de novo. Não recomece do zero.
 - Rabisco na própria saída (saída única ou slot): vem em `pedido.ajustes` (`slot`, `atual`, `rabiscada`). Abra a `rabiscada`, ajuste só aquele slot no mesmo `arte.svg` e não desenhe o rabisco na arte. Quando a imagem nova chega, o EditClau apaga sozinho o rabisco daquela saída (só o feito antes do pedido); não mexa em `rabisco` no `BOARD.json`.
-- Gosto novo que o editor demonstrar vai para "Lições novas" da skill pessoal dele; estilo aprovado vira candidato a ficha de Design no `banco-visual`.
+- Gosto novo que o editor demonstrar vai para "Lições novas" da skill pessoal dele; estilo aprovado fica registrado lá também (o banco visual não tem mais motor Design).
 
 
 ## Marca do board (13/11/2026)

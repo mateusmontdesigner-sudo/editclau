@@ -17,15 +17,16 @@ Acervo de estilos do editor deste PC, extraído das referências que ele escolhe
 4. Combinações: no máximo 1 gancho + 1 estilo de legenda + 1 de tipografia de destaque + 2–3 transições por vídeo.
 5. Se o pedido for para um cliente com kit próprio, o kit do cliente manda nas cores e fontes; a ficha manda no comportamento.
 
-## Três motores: Vídeo, Design e Motion
+## Motores: Vídeo e Motion, e a aba Skills
 
-Cada ficha e cada CAT declaram `motor: "video"`, `motor: "design"` ou `motor: "motion"` no `catalogo.js`. Cada motor tem a sua aba, os seus códigos e a sua busca: nada de um motor aparece nos outros.
+Cada ficha e cada CAT declaram `motor: "video"` ou `motor: "motion"` no `catalogo.js`. Cada motor tem a sua aba, os seus códigos e a sua busca: nada de um motor aparece nos outros.
 
 - **Vídeo**: HyperFrames/Remotion, códigos L/C/T/E/P/G. Reels, Shorts, vinhetas, aberturas.
-- **Design** (artes estáticas): arte em código (SVG) renderizada pelo motor do EditClau (`design/arte.js`); método em `regras/design.md` do EditClau. Códigos PD/TD/TXD/ED/CD/KD. Posts, carrosséis, flyers, convites, feed.
 - **Motion** (estilos completos): um vídeo inteiro de referência vira uma **ficha de estilo** (código `MS`, `fichas/motion-estilos.md`) que descreve o jeito dele em todas as camadas. Serve para a Montagem seguir o vídeo todo nesse estilo.
 
-No EditClau, o Banco visual mostra "Vídeo | Design | Motion" e, dentro de cada, as abas das categorias desse motor.
+- **Skills** (aba à parte, 03/12/2026): skills de criação que o EditClau oferece (hoje a **Desenhista**, vídeo de desenho animado contando uma história) e os **estilos salvos** de cada uma, que valem para outras histórias. Os estilos moram em `skills/<skill>/estilos/<id>/` deste banco (`estilo.json`, `estilo.md`, `previa.jpg` e o `modelo.html` aprovado); o método da skill fica na própria skill (pasta `ferramentas/<skill>/` do EditClau, instalada em `~/.claude/skills/<skill>/`).
+
+No EditClau, o Banco visual mostra uma linha superior "Vídeo | Motion | Skills" e, dentro de Vídeo e Motion, as abas das categorias desse motor. O antigo motor Design (artes estáticas, fichas PD/TD/TXD/ED/CD/KD) saiu em 03/12/2026; cópia em `backups/banco-sem-design-20261203/` do EditClau.
 
 ## Categorias — Vídeo
 
@@ -52,19 +53,6 @@ Os arquivos de ficha são criados no primeiro cadastro de cada categoria. Ao abr
 | `fichas/motion-prompts.md` | Prompts de Motion (motion feito pelo Claude em código, com o resumo do prompt e a prévia) | — |
 
 Como cadastrar um estilo: `adicionar-referencia.md`, seção "Estilo completo (Motion)". Como usar na montagem: etapa **Estilo completo** da Montagem do EditClau (`regras/montagem.md`).
-
-## Categorias — Design
-
-| Arquivo | Conteúdo | Códigos |
-| --- | --- | --- |
-| `fichas/design-paletas.md` | Paletas para arte estática (fundo, apoio, papel, destaque, acento) | — |
-| `fichas/design-tipografia.md` | Tratamentos tipográficos | — |
-| `fichas/design-texturas.md` | Fundos e acabamentos | — |
-| `fichas/design-elementos.md` | Elementos decorativos SVG | — |
-| `fichas/design-composicao.md` | Grids e esqueletos de layout | — |
-| `fichas/design-kits.md` | Receitas prontas combinando paleta + textura + composição + tipografia + elementos | — |
-
-Para pedir uma arte "no estilo de" um kit, basta citar o código ("aplicar KD01"). O Claude lê a ficha-kit, carrega as atômicas e aplica os números.
 
 Previews: `previews/<ref>.jpg` (folha de contato de cada referência). Prévias em vídeo por ficha: `previews/clips/<código>.mp4` (3–5 s, 480 px, sem som), que o EditClau toca ao passar o mouse no card (feitas com `scripts/clipe-previa.sh`).
 

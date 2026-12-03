@@ -3112,7 +3112,31 @@ function bancoIndex() {
   const reais = {};
   try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "real"))) { const m = /^([A-Z]{1,3}\d{2,3})\.mp4$/.exec(f); if (m) reais[m[1]] = Math.round(fs.statSync(path.join(BANCO, "previews", "real", f)).mtimeMs); } } catch {}
   const novos = readNovos();
-  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: lerRecadastros(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos() };
+  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: lerRecadastros(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos(), skills: skillsDoBanco() };
+}
+// ABA SKILLS (03/12/2026): skills de criação do programa que aparecem no Banco visual (ferramentas/<skill>/banco.json:
+// titulo, resumo, pedido) com o texto da própria skill e os ESTILOS SALVOS dela, que são do perfil do editor:
+// banco-visual/skills/<skill>/estilos/<id>/estilo.json (+ estilo.md, previa.png, modelo aprovado). Servidos por /api/banco/skills/…
+function skillsDoBanco() {
+  const out = [], raiz = path.join(APP, "ferramentas");
+  let nomes = [];
+  try { nomes = fs.readdirSync(raiz).filter((n) => /^[a-z0-9-]+$/.test(n) && fs.existsSync(path.join(raiz, n, "banco.json"))); } catch { return out; }
+  for (const nome of nomes) {
+    const info = readJson(path.join(raiz, nome, "banco.json"), {});
+    let texto = ""; try { texto = fs.readFileSync(path.join(raiz, nome, "SKILL.md"), "utf8").replace(/^---[\s\S]*?---\s*/, ""); } catch {}
+    const estilos = [], dirE = path.join(BANCO, "skills", nome, "estilos");
+    try {
+      for (const id of fs.readdirSync(dirE)) {
+        const d = path.join(dirE, id), j = readJson(path.join(d, "estilo.json"), null); if (!j) continue;
+        const rel = (f) => (f && fs.existsSync(path.join(d, f)) ? `skills/${nome}/estilos/${id}/${f}` : null);
+        const prev = ["previa.png", "previa.jpg"].find((f) => fs.existsSync(path.join(d, f)));
+        estilos.push({ ...j, id, pasta: d, previa: rel(prev), v: prev ? Math.round(fs.statSync(path.join(d, prev)).mtimeMs) : 0, md: rel("estilo.md"), modelo: rel(j.modelo) });
+      }
+    } catch {}
+    estilos.sort((a, b) => String(b.criado || "").localeCompare(String(a.criado || "")));
+    out.push({ nome, titulo: info.titulo || nome, resumo: info.resumo || "", pedido: info.pedido || "", texto, estilos, pastaEstilos: dirE });
+  }
+  return out;
 }
 // RECADASTRO (01/12/2026): ficha refeita pelo método de escaneamento, enviada pelo Claude (recadastro.js) para o editor aprovar no banco.
 // banco-visual/recadastros/recadastros.json + recadastros/<id>/ (real.mp4 = prévia real candidata, lado-a-lado.mp4, tira.jpg).

@@ -6865,8 +6865,8 @@ const loadCatalogo = () => bancoData ? Promise.resolve(bancoData) : new Promise(
 const bv = { query: "", noCut: false };
 const prevUrl = (r) => `/api/banco/previews/${encodeURIComponent(r)}.jpg`;
 const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
-const motorDoNovo = (d) => (d.categoria === "estilo" ? "motion" : d.categoria === "design" ? "design" : "video");
-const LABEL_NOVO = { estilo: "Estilo completo (Motion): o vídeo todo como referência", design: "Design (arte estática): post, card, banner", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, a IA classifica" };
+const motorDoNovo = (d) => (d.categoria === "estilo" ? "motion" : "video"); // o motor Design saiu em 03/12/2026 (referências antigas "design" caem em Vídeo)
+const LABEL_NOVO = { estilo: "Estilo completo (Motion): o vídeo todo como referência", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, a IA classifica" };
 const cutBadge = (c) => c === true ? `<span class="chip cut">✂ recorte</span>` : c === "recomendado" ? `<span class="chip cut">✂ recomendado</span>` : c === "opcional" ? `<span class="chip">✂ opcional</span>` : "";
 const kitBadge = (k) => k ? `<span class="chip kit" title="Estilo do cliente ${esc(k)}">${esc(k)}</span>` : "";
 
@@ -6885,9 +6885,12 @@ async function renderBanco(rota) {
   // motor atual: salvo em localStorage; se a rota aponta pra uma cat de motor específico, segue a cat.
   const motorDeCat = (k) => (B.CATS.find((c) => c.key === k) || {}).motor;
   let motor = (() => { try { return localStorage.getItem("editclau.banco.motor") || "video"; } catch { return "video"; } })();
+  if (!["video", "motion", "skills"].includes(motor)) motor = "video"; // "design" guardado de antes: o motor saiu em 03/12/2026
   const mdaCat = motorDeCat(tab);
   if (mdaCat) motor = mdaCat; // se o usuário clicou em cat de outro motor, acompanha
+  if (rota === "skills" || rota.startsWith("skills/")) motor = "skills";
   try { localStorage.setItem("editclau.banco.motor", motor); } catch {}
+  if (motor === "skills") return renderBancoSkills(idx, B, pendTodos);
   const motorDe = (i) => i.motor || "video";
   novos = novos.filter((d) => motorDoNovo(d) === motor); pend = novos.filter((n) => n.status !== "cadastrado"); // cada motor vê só as referências dele
   // Em toda aba: primeiro o que aguarda cadastro (com a etiqueta), depois as fichas cadastradas há menos de NOVA_DIAS dias
@@ -6908,7 +6911,7 @@ async function renderBanco(rota) {
   const catsNoMotor = B.CATS.filter((c) => (c.motor || "video") === motor);
   const itemsNoMotor = B.ITEMS.filter((i) => motorDe(i) === motor);
   // "Referências", "Novos", "Arquivos" e "Ritmo" ficam visíveis em qualquer motor (são utilitários do banco)
-  const utilitarios = motor !== "video" ? [] : ["referencias", "ritmo"]; // Design e Motion só com as fichas deles; "Novos" não é mais aba (as que aguardam aparecem no topo de cada aba)
+  const utilitarios = motor !== "video" ? [] : ["referencias", "ritmo"]; // Motion só com as fichas dele; "Novos" não é mais aba (as que aguardam aparecem no topo de cada aba)
   const catsVisiveis = [...catsNoMotor, ...B.CATS.filter((c) => utilitarios.includes(c.key) && !catsNoMotor.includes(c))].filter((c) => c.key !== "novos");
   const tabs = [{ key: "tudo", label: "Tudo" }, ...catsVisiveis, { key: "arquivos", label: "Arquivos .md" }];
   const n = (k) => {
@@ -6932,7 +6935,7 @@ async function renderBanco(rota) {
       </div>
     </div>
     <div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4);padding-bottom:0">
-      ${[["video", "Vídeo"], ["design", "Design"], ["motion", "Motion"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px">${l} <span style="opacity:.5;font-weight:500">${B.ITEMS.filter((i) => (i.motor || "video") === k).length}</span></button>`).join("")}
+      ${linhaMotores(motor, B, idx)}
     </div>
     <div class="bv-bar">
       <div class="bv-tabs">${tabs.map((t) => `<a href="#/banco/${t.key === "tudo" ? "" : t.key}" class="${tab === t.key ? "on" : ""}">${esc(t.label)} <span class="n">${n(t.key)}</span></a>`).join("")}</div>
@@ -7165,12 +7168,12 @@ async function renderBanco(rota) {
   }
   // Mover de aba: a ficha vai para outra categoria (de outro motor, se quiser); o código continua o mesmo
   function moverFicha(code, i) {
-    const NOMES = { video: "Vídeo", design: "Design", motion: "Motion" };
+    const NOMES = { video: "Vídeo", motion: "Motion" };
     const cats = B.CATS.filter((c) => !["referencias", "novos", "ritmo"].includes(c.key) && /^fichas\//.test(c.file || "") && c.key !== i.cat);
     const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
     m.innerHTML = `<div class="in" style="max-width:560px"><h3 style="margin-top:0">Mover a ficha <span class="code">${esc(code)}</span> de aba</h3>
       <p class="sub" style="margin:0 0 10px">${esc(i.name)} · hoje em <b>${esc(NOMES[i.motor || "video"])} › ${esc((B.CATS.find((c) => c.key === i.cat) || {}).label || i.cat)}</b></p>
-      <label>Para<select data-para>${["video", "design", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<optgroup label="${NOMES[mo]}">${l.map((c) => `<option value="${c.key}" ${c.key === "estilos-m" ? "selected" : ""}>${NOMES[mo]} › ${esc(c.label)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>
+      <label>Para<select data-para>${["video", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<optgroup label="${NOMES[mo]}">${l.map((c) => `<option value="${c.key}" ${c.key === "estilos-m" ? "selected" : ""}>${NOMES[mo]} › ${esc(c.label)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>
       <p class="hint">O código <b>${esc(code)}</b> não muda: projetos e receitas que já usam a ficha continuam achando. O texto da ficha vai para o arquivo da aba nova e uma cópia de antes fica em <code>backups/</code>. Para virar um estilo completo de verdade, depois use <b>Pedir o ajuste</b> para ele reescrever no formato de estilo.</p>
       <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Mover</button></div></div>`;
     m.addEventListener("click", async (e) => {
@@ -7301,7 +7304,7 @@ async function renderBanco(rota) {
   }
 
   // ---- seleção em lote: barra embaixo com Mover, Copiar e Excluir (cada ficha passa pela mesma rota da ficha sozinha, com cópia em backups/)
-  const NOMES_MOTOR = { video: "Vídeo", design: "Design", motion: "Motion" };
+  const NOMES_MOTOR = { video: "Vídeo", motion: "Motion" };
   const catsDeFicha = () => B.CATS.filter((c) => !["referencias", "novos", "ritmo"].includes(c.key) && /^fichas\//.test(c.file || ""));
   function pintarSel() {
     document.querySelectorAll("#bmain .bv-card[data-code]").forEach((c) => c.classList.toggle("lote-sel", sel.has(c.dataset.code)));
@@ -7332,7 +7335,7 @@ async function renderBanco(rota) {
     return new Promise((ok) => {
       const cats = catsDeFicha(), m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
       m.innerHTML = `<div class="in" style="max-width:560px"><h3 style="margin-top:0">${titulo}</h3>
-        <label>Para<select data-para>${["video", "design", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<optgroup label="${NOMES_MOTOR[mo]}">${l.map((c) => `<option value="${c.key}" ${c.key === atual ? "disabled" : ""}>${NOMES_MOTOR[mo]} › ${esc(c.label)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>
+        <label>Para<select data-para>${["video", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<optgroup label="${NOMES_MOTOR[mo]}">${l.map((c) => `<option value="${c.key}" ${c.key === atual ? "disabled" : ""}>${NOMES_MOTOR[mo]} › ${esc(c.label)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>
         <p class="hint">${texto}</p>
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>${botao}</button></div></div>`;
       const s = m.querySelector("[data-para]"); if (s.selectedOptions[0]?.disabled) s.selectedIndex = [...s.options].findIndex((o) => !o.disabled);
@@ -7483,8 +7486,8 @@ async function renderBanco(rota) {
   let qt;
   if ($("#bq")) $("#bq").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { bv.query = e.target.value.trim().toLowerCase(); draw(); }, 120); };
   if ($("#bnocut")) $("#bnocut").onchange = (e) => { bv.noCut = e.target.checked; draw(); };
-  document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
-  $("#b-addref").onclick = () => addRefModal(() => { bancoData = null; renderBanco(rota); }, motor === "motion" ? "estilo" : motor === "design" ? "design" : "outro");
+  ligarMotores();
+  $("#b-addref").onclick = () => addRefModal(() => { bancoData = null; renderBanco(rota); }, motor === "motion" ? "estilo" : "outro");
 
   // hover: um só vídeo por vez, criado ao entrar no card e descartado ao sair (nada fica baixando à toa)
   const stopClip = (th) => { th.classList.remove("playing"); th.querySelector("video.hov")?.remove(); };
@@ -7499,6 +7502,66 @@ async function renderBanco(rota) {
   app.addEventListener("pointerover", onOver); app.addEventListener("pointerout", onOut);
   cleanup = () => { app.onclick = null; app.style.paddingBottom = ""; app.removeEventListener("pointerover", onOver); app.removeEventListener("pointerout", onOut); };
   await draw();
+}
+// linha superior do banco: Vídeo | Motion | Skills (o motor Design saiu em 03/12/2026)
+function linhaMotores(motor, B, idx) {
+  const conta = (k) => k === "skills" ? (idx.skills || []).reduce((t, s) => t + s.estilos.length, 0) : B.ITEMS.filter((i) => (i.motor || "video") === k).length;
+  return [["video", "Vídeo"], ["motion", "Motion"], ["skills", "Skills"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px"${k === "skills" ? ' title="Skills de criação e os estilos salvos de cada uma"' : ""}>${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
+}
+const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
+// ABA SKILLS (03/12/2026): cada skill de criação (ferramentas/<skill>/banco.json) com o que ela faz e os ESTILOS SALVOS
+// (banco-visual/skills/<skill>/estilos/<id>/: estilo.json, estilo.md, previa.png e o modelo aprovado). Um estilo salvo
+// serve para outras histórias: o botão copia o pedido já citando o estilo.
+function renderBancoSkills(idx, B, pendTodos) {
+  const skills = idx.skills || [];
+  const pedidoEstilo = (s, e) => `${s.pedido || "EditClau " + s.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
+  const estCard = (s, e) => `<article class="bv-card"><div class="bv-thumb">${e.previa ? `<img src="/api/banco/${e.previa.split("/").map(encodeURIComponent).join("/")}?v=${e.v}" loading="lazy" alt="Prévia do estilo ${esc(e.nome)}"/>` : `<div class="none">sem prévia</div>`}</div>
+    <div class="bv-body">
+      <div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span>${e.aprovado ? `<span class="chip feito" title="Aprovado em ${esc(e.aprovado)}">Aprovado</span>` : ""}${e.origem ? `<span class="chip" title="Projeto onde o estilo nasceu">${esc(e.origem)}</span>` : ""}</div>
+      <h3>${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>
+      ${e.cores?.length ? `<div class="bv-sw" style="height:14px;border-radius:4px;overflow:hidden;margin:6px 0">${e.cores.map((c) => `<span style="background:${esc(c)}"></span>`).join("")}</div>` : ""}
+      <div class="bv-acts"><button data-est="${esc(s.nome)}|${esc(e.id)}" title="Ver a ficha do estilo">${rot("olho", "Ficha")}</button><button data-usar="${esc(s.nome)}|${esc(e.id)}" title="Copia o pedido para uma história nova neste estilo">${rot("copiar", "Usar")}</button></div>
+    </div></article>`;
+  app.innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
+      <div><h1>Banco visual</h1><div class="bv-counts"><span><b>${skills.length}</b> skill${skills.length === 1 ? "" : "s"}</span><span><b>${skills.reduce((t, s) => t + s.estilos.length, 0)}</b> estilos salvos</span></div></div>
+      <div class="row">${pendTodos ? `<button id="b-cad" title="Pede à IA o cadastro de todas as referências que aguardam">${rot("claude", "Pedir cadastro (" + pendTodos + ")")}</button>` : ""}</div>
+    </div>
+    <div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4);padding-bottom:0">${linhaMotores("skills", B, idx)}</div>
+    <div id="bmain">${skills.length ? skills.map((s) => `
+      <section class="bv-skill" style="margin-bottom:28px">
+        <div class="bv-head"><h2>${esc(s.titulo)}</h2><span class="file">skill ${esc(s.nome)}</span><span style="flex:1"></span>
+          <button data-como="${esc(s.nome)}" title="O que a skill faz e como funciona">${rot("olho", "Como funciona")}</button>
+          ${s.pedido ? `<button class="primary" data-pedido="${esc(s.nome)}" title="Copia o pedido para começar uma história nova">${rot("copiar", "Copiar pedido")}</button>` : ""}</div>
+        <p class="sub" style="margin:0 0 12px;max-width:820px">${esc(s.resumo)}</p>
+        <div class="bv-head" style="margin-top:4px"><h2 style="font-size:16px">Estilos salvos</h2><span class="file">banco-visual/skills/${esc(s.nome)}/estilos/</span></div>
+        ${s.estilos.length ? `<div class="bv-grid">${s.estilos.map((e) => estCard(s, e)).join("")}</div>` : `<p class="empty">Nenhum estilo salvo ainda. Quando você aprovar um estilo num projeto, peça ao Claude: "salve este estilo na skill ${esc(s.titulo)}".</p>`}
+      </section>`).join("") : `<div class="empty">Nenhuma skill de criação instalada.</div>`}</div>`;
+  ligarMotores();
+  const acha = (v) => { const [sn, eid] = String(v).split("|"), s = skills.find((x) => x.nome === sn); return { s, e: s?.estilos.find((x) => x.id === eid) }; };
+  const modalMd = async (titulo, sub, txt, extra = "") => {
+    const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
+    m.innerHTML = `<div class="in" style="max-width:860px;max-height:86vh;overflow:auto"><h3 style="margin-top:0">${titulo}</h3>${sub ? `<p class="sub" style="margin:0 0 10px">${sub}</p>` : ""}${extra}<div class="md">${md(txt)}</div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" data-x>Fechar</button></div></div>`;
+    m.addEventListener("click", (ev) => { if (ev.target.closest("[data-x]") || ev.target === m) m.remove(); });
+    return m;
+  };
+  app.onclick = async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.id === "b-cad") return location.hash = "#/banco"; // o pedido de cadastro fica nas abas Vídeo e Motion
+    if (b.dataset.como) { const s = skills.find((x) => x.nome === b.dataset.como); return modalMd(esc(s.titulo), esc(s.resumo), s.texto || "Sem descrição."); }
+    if (b.dataset.pedido) { const s = skills.find((x) => x.nome === b.dataset.pedido); return copyText(s.pedido, "Pedido copiado: cole na conversa do Claude e conte a história"); }
+    if (b.dataset.usar) { const { s, e } = acha(b.dataset.usar); return copyText(pedidoEstilo(s, e), "Pedido com o estilo copiado: cole na conversa do Claude"); }
+    if (b.dataset.est) {
+      const { s, e } = acha(b.dataset.est); let txt = "";
+      try { txt = e.md ? await fetch("/api/banco/" + e.md.split("/").map(encodeURIComponent).join("/")).then((r) => r.text()) : ""; } catch {}
+      const img = e.previa ? `<img src="/api/banco/${e.previa.split("/").map(encodeURIComponent).join("/")}?v=${e.v}" alt="" style="width:100%;max-height:460px;object-fit:contain;background:#111;border-radius:8px;margin-bottom:10px"/>` : "";
+      const acoes = `<div class="row" style="gap:8px;margin-bottom:10px"><button class="primary" data-usar2>${rot("copiar", "Usar numa história nova")}</button>${e.modelo ? `<a href="/api/banco/${e.modelo.split("/").map(encodeURIComponent).join("/")}" target="_blank"><button>${rot("abrir", "Abrir o modelo aprovado")}</button></a>` : ""}</div>`;
+      const m = await modalMd(`<span class="code">${esc(e.codigo || e.id)}</span> ${esc(e.nome)}`, esc(s.titulo) + (e.tom ? " · " + esc(e.tom) : ""), txt || "Sem ficha escrita.", img + acoes);
+      m.querySelector("[data-usar2]").onclick = () => copyText(pedidoEstilo(s, e), "Pedido com o estilo copiado: cole na conversa do Claude");
+    }
+  };
+  cleanup = () => { app.onclick = null; };
 }
 const mdLabel = (f) => ({ "clientes.md": "Clientes (marcas)", "preferencias.md": "Preferências (antigo)", "referencias.md": "Referências (R01…)" }[f] || f.replace("fichas/", "").replace(".md", "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
