@@ -773,6 +773,7 @@ function reiniciarServidor() {
 // Importar (LOCAIS e pessoal/ nunca mudam, cópia do que muda em backups/app-<data>, trava do antivírus, reinício).
 // As seções "EditClau: …" do CLAUDE.md vêm em modelos/claude-equipe.md. A versão aplicada fica em editclau-versao.json.
 const github = require("./github");
+const atualizacaoCore = require("./atualizacao-core");
 const VERSAO_FILE = path.join(APP, "editclau-versao.json");
 const versaoLocal = () => readJson(VERSAO_FILE, null);
 const repoAtual = () => github.repoDe(CONFIG.repositorio || "") || "";
@@ -799,7 +800,16 @@ const npmInstalar = () => new Promise((ok) => {
   const p = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm install --no-audit --no-fund"], { cwd: APP, windowsHide: true, stdio: "ignore" });
   p.on("close", (c) => ok(c === 0)); p.on("error", () => ok(false));
 });
-async function atualizarDoGithub(confirmar) {
+// PC ligado ao GitHub (pasta com .git): o Atualizar trocava os arquivos e deixava o git na versão antiga, e tudo o que
+// veio parecia "mudança daqui" (conflito ao publicar). Só move o histórico (reset --mixed): nenhum arquivo é tocado.
+function alinharGit(sha) {
+  const portatil = path.join(process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local"), "EditClau", "ferramentas", "git", "cmd");
+  const env = fs.existsSync(path.join(portatil, "git.exe")) ? { ...process.env, PATH: portatil + path.delimiter + (process.env.PATH || process.env.Path || "") } : process.env;
+  const git = (...a) => new Promise((ok) => execFile("git", a, { cwd: APP, env, windowsHide: true, timeout: 60000 }, (e) => ok(!e)));
+  return git("fetch", "-q", "origin", "main").then((veio) => veio && git("reset", "-q", "--mixed", sha));
+}
+// manter: arquivos em que a versão daqui fica (já juntada à mão, pelo /atualizar-editclau)
+async function atualizarDoGithub(confirmar, manter = []) {
   const passo = (etapa, pct) => Object.assign(atu, { etapa, pct });
   const mb = (n) => (n / 1048576).toFixed(1);
   try {
@@ -815,10 +825,22 @@ async function atualizarDoGithub(confirmar) {
     passo("Comparando com o programa daqui", 82);
     const arquivos = {};
     for (const rel of listarArquivos(raiz)) if (ehDoPrograma(rel)) arquivos[rel] = fs.readFileSync(path.join(raiz, rel)).toString("base64");
+    // três pontas (aqui, a versão que este PC tem e a nova): sem a base, vale a regra antiga pela data do arquivo
+    let tres = null;
+    if (v.local?.repo === v.repo && v.local.sha) {
+      try {
+        const arv = await github.pegar(`https://api.github.com/repos/${v.repo}/git/trees/${v.local.sha}?recursive=1`);
+        if (!arv.truncated) tres = atualizacaoCore.classificar(APP, arquivos, new Map(arv.tree.filter((i) => i.type === "blob").map((i) => [i.path, i.sha])));
+      } catch {}
+    }
+    const mantidos = tres ? [...tres.soAqui] : [];
+    for (const rel of Array.isArray(manter) ? manter : []) if (rel in arquivos && !mantidos.includes(rel)) mantidos.push(rel);
+    for (const rel of mantidos) delete arquivos[rel];
     const codigo = { alteradoEm: v.data, arquivos }, cmp = compararCodigo(codigo);
     if (cmp.bloqueado) throw new Error(`a versão do GitHub tem um comando que o antivírus barra (${cmp.bloqueado}); nada foi aplicado`);
     // programa daqui com mudanças mais novas que a versão do GitHub (PC onde se programa): só com confirmação
-    if (cmp.maisNovoAqui && !confirmar) return Object.assign(atu, { estado: "confirmar", etapa: "", pct: 0, resultado: { mudam: cmp.mudam, novos: cmp.novos } });
+    const conflitos = tres ? tres.conflitos.filter((rel) => !mantidos.includes(rel)) : cmp.maisNovoAqui ? cmp.mudam : [];
+    if (conflitos.length && !confirmar) return Object.assign(atu, { estado: "confirmar", etapa: "", pct: 0, resultado: { mudam: cmp.mudam, novos: cmp.novos, conflitos, mantidos, base: v.local?.sha || null, sha: v.sha } });
     // ferramentas que faltam neste PC, antes de trocar o programa (o reinício no fim mataria um download no meio)
     let ferr = null;
     if (fs.existsSync(path.join(raiz, "ferramentas.json")) && estadoFerramentas(raiz).some((i) => !i.tem))
@@ -831,8 +853,9 @@ async function atualizarDoGithub(confirmar) {
     if ((r.programa?.arquivos || []).includes("package.json") || !fs.existsSync(path.join(APP, "node_modules"))) { passo("Instalando os pacotes do programa", 94); await npmInstalar(); }
     fs.writeFileSync(VERSAO_FILE, JSON.stringify({ repo: v.repo, sha: v.sha, data: v.data, mensagem: v.mensagem, em: new Date().toISOString() }, null, 2));
     atu.verif = null;
+    if (ligadoGit()) await alinharGit(v.sha);
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
-    Object.assign(atu, { estado: r.reiniciar ? "reiniciando" : "pronto", etapa: "", pct: 100, resultado: { arquivos: r.programa?.arquivos || [], backup: r.programa?.backup || null, regras: regras ? r.claude?.claudeMd || null : null, ferramentas: ferr } });
+    Object.assign(atu, { estado: r.reiniciar ? "reiniciando" : "pronto", etapa: "", pct: 100, resultado: { mantidos, arquivos: r.programa?.arquivos || [], backup: r.programa?.backup || null, regras: regras ? r.claude?.claudeMd || null : null, ferramentas: ferr } });
     if (r.reiniciar) setTimeout(reiniciarServidor, 1500);
   } catch (e) { Object.assign(atu, { estado: "erro", erro: e.message, etapa: "", pct: 0 }); }
 }
@@ -3876,7 +3899,7 @@ const server = http.createServer(async (req, res) => {
           if (atu.estado === "rodando") return send(res, 409, { erro: "já está atualizando" });
           if (pub.estado === "rodando") return send(res, 409, { erro: "espere a publicação terminar" });
           Object.assign(atu, { estado: "rodando", erro: null, resultado: null, etapa: "Começando", pct: 1 });
-          if (b.soFerramentas) baixarSoFerramentas(); else atualizarDoGithub(!!b.confirmar);
+          if (b.soFerramentas) baixarSoFerramentas(); else atualizarDoGithub(!!b.confirmar, b.manter);
           return send(res, 200, { ok: true });
         }
       }

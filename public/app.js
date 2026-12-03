@@ -8310,7 +8310,7 @@ function configModal(done) {
       corpo = `<p class="hint" style="margin:0 0 6px">✔ Pronto. ${r.resultado?.regras && r.resultado.regras !== "igual" ? "As regras do Claude também foram atualizadas. " : ""}${f?.feitas?.length ? "Baixadas: " + esc(f.feitas.join(", ")) + "." : ""}</p>
         ${f?.falhas?.length ? `<p class="cfg-alerta">Não deu para baixar: ${f.falhas.map(esc).join("; ")}. Tente de novo mais tarde, ou use <i>Resolver com o Claude</i> na tela de boas-vindas.</p>` : ""}`;
     }
-    else if (r.estado === "confirmar") corpo = `<p class="cfg-alerta">⚠ Este PC tem mudanças no programa mais novas que a versão do GitHub (${(r.resultado?.mudam || []).length} arquivo(s)). Atualizar troca esses arquivos pelos do GitHub (os daqui ficam numa cópia de segurança).</p>`;
+    else if (r.estado === "confirmar") corpo = `<p class="cfg-alerta">⚠ Conflito: ${(r.resultado?.conflitos || []).length} arquivo(s) mudaram aqui e também no GitHub: ${(r.resultado?.conflitos || []).slice(0, 8).map(esc).join(", ")}${(r.resultado?.conflitos || []).length > 8 ? "…" : ""}. Para juntar as duas versões sem perder nada, rode <b>/atualizar-editclau</b> no Claude. <i>Atualizar mesmo assim</i> usa a versão do GitHub nesses arquivos (os daqui ficam numa cópia de segurança).</p>`;
     if (r.erroVerif) corpo += `<p class="cfg-alerta">Não deu para conferir o GitHub: ${esc(r.erroVerif)}.</p>`;
     const novo = !r.erroVerif && !r.atual;
     const faltam = (r.ferramentas || []).filter((f) => !f.tem), mbFaltam = faltam.reduce((s, f) => s + f.mb, 0);
