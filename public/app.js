@@ -7548,7 +7548,7 @@ function renderBancoSkills(idx, B, pendTodos) {
   };
   app.onclick = async (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
-    if (b.id === "b-cad") return location.hash = "#/banco"; // o pedido de cadastro fica nas abas Vídeo e Motion
+    if (b.id === "b-cad") return copyModal("Pedir cadastro ao Claude", "Cole esta mensagem no Claude Code. Ele estuda cada referência pendente, escreve a ficha no banco visual e marca como cadastrada aqui.", `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}`);
     if (b.dataset.como) { const s = skills.find((x) => x.nome === b.dataset.como); return modalMd(esc(s.titulo), esc(s.resumo), s.texto || "Sem descrição."); }
     if (b.dataset.pedido) { const s = skills.find((x) => x.nome === b.dataset.pedido); return copyText(s.pedido, "Pedido copiado: cole na conversa do Claude e conte a história"); }
     if (b.dataset.usar) { const { s, e } = acha(b.dataset.usar); return copyText(pedidoEstilo(s, e), "Pedido com o estilo copiado: cole na conversa do Claude"); }
