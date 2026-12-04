@@ -336,7 +336,19 @@ async function renderMarcaKit(mid) {
       const eg = t.closest("[data-eg]"); if (eg) return encAbrirViewer(eg.dataset.eg, async () => set(await api(B)));
       const vi = t.closest("[data-vinc]"); if (vi) { const p = await marcaEscolher("video", "Onde está o encerramento agora?"); if (!p[0]) return; await api("/api/encerramentos/vincular", { method: "POST", body: { de: vi.dataset.vinc, para: p[0] } }); set(await api(B)); toast("Arquivo vinculado"); return; }
       const ti = t.closest("[data-tirar]"); if (ti) { await api("/api/encerramentos/avulso?caminho=" + encodeURIComponent(ti.dataset.tirar), { method: "DELETE" }); set(await api(B)); return; }
-      if (t.closest("[data-addenc]")) { const lista = await marcaEscolher("video", "Escolher os encerramentos de " + kit.nome); if (!lista.length) return; for (const c of lista) await api("/api/encerramentos/avulso", { method: "POST", body: { caminho: c, empresa: kit.nome } }); set(await api(B)); toast(`${lista.length} encerramento${lista.length > 1 ? "s" : ""} no kit`); return; }
+      if (t.closest("[data-addenc]")) { const lista = await marcaEscolher("video", "Escolher os encerramentos de " + kit.nome); if (!lista.length) return; const norm = (p) => String(p || "").replace(/\//g, "\\").toLowerCase(), antes = new Set(kit.encerramentos.flatMap((g) => g.versoes.map((v) => norm(v.caminho)))), gruposAntes = new Set(kit.encerramentos.map((g) => g.id));
+          for (const c of lista) await api("/api/encerramentos/avulso", { method: "POST", body: { caminho: c, empresa: kit.nome } }); set(await api(B));
+          // aviso do que aconteceu com cada vídeo (04/12/2026): mesmo nome com outro formato entra como versão de um cartão que já existe
+          const msgs = [], piscar = new Set(), nomeArq = (c) => String(c).split(/[\\/]/).pop();
+          for (const c of lista) {
+            const g = kit.encerramentos.find((x) => x.versoes.some((v) => norm(v.caminho) === norm(c))), v = g && g.versoes.find((y) => norm(y.caminho) === norm(c));
+            if (!g) msgs.push(`"${nomeArq(c)}" não pôde ser lido como vídeo`);
+            else { piscar.add(g.id); msgs.push(antes.has(norm(c)) ? `"${nomeArq(c)}" já estava no kit (cartão "${g.titulo}")` : gruposAntes.has(g.id) ? `"${nomeArq(c)}" entrou como versão ${v.formato} do cartão "${g.titulo}"` : `"${nomeArq(c)}" entrou como cartão novo`); }
+          }
+          toast(msgs.length > 3 ? `${lista.length} vídeos: ${msgs.slice(0, 2).join(" · ")} e mais ${msgs.length - 2}` : msgs.join(" · ")); clearTimeout(toast._t); toast._t = setTimeout(() => $("#toast").classList.remove("on"), 7000); // aviso longo: fica mais tempo
+          const cards = [...piscar].map((id) => app.querySelector(`[data-sec="enc"] [data-eg="${CSS.escape(id)}"]`)).filter(Boolean);
+          if (cards[0]) cards[0].scrollIntoView({ block: "center", behavior: "smooth" }); cards.forEach((el) => { el.classList.add("mk-enc-novo"); setTimeout(() => el.classList.remove("mk-enc-novo"), 2600); });
+          return; }
       if (t.closest("[data-ren]")) return marcaPedir("Renomear a marca", [{ k: "nome", rot: "Nome", valor: kit.nome }], "Os encerramentos desta empresa acompanham o novo nome.", async (v) => set(await api(B, { method: "PATCH", body: { nome: v.nome } })));
       if (t.closest("[data-del]")) { if (confirm(`Excluir a marca "${kit.nome}"? Só o kit some: os arquivos originais e os encerramentos continuam no computador (cópias guardadas de arquivos arrastados são apagadas).`)) { await api(B, { method: "DELETE" }); toast("Marca excluída"); location.hash = "#/marcas"; } return; }
     } catch (er) { toast(er.message); }
