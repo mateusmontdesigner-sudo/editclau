@@ -576,15 +576,36 @@ function exportarProjetoModal({ lado, id, nome }) {
 }
 
 // ================================================================ cards de Vídeo (compartilhados: aba Vídeo e Início)
+// Card sem prévia (04/12/2026): o olhinho no canto de cima à direita do card esconde a miniatura (vídeo, capa ou arte) e deixa
+// o espaço dela vazio; o resto do card fica igual. Vale para os cards de Vídeo, Montagem e Board de Nós (Início e abas); a
+// escolha é deste PC (localStorage) e vale para o mesmo projeto em todas as telas. O clique é pego antes do card (captura)
+const CHAVE_SEM_PREVIA = "cards-sem-previa";
+const semPreviaIds = () => { try { return new Set(JSON.parse(localStorage.getItem(CHAVE_SEM_PREVIA) || "[]")); } catch { return new Set(); } };
+const cardSemPrevia = (id) => semPreviaIds().has(id);
+const dicaOlho = (s) => s ? "Mostrar a prévia deste card" : "Esconder a prévia deste card";
+const olhoCard = (id, cls = "") => { const s = cardSemPrevia(id); return `<button class="card-olho ${cls}${s ? " off" : ""}" data-olho-card="${esc(id)}" title="${dicaOlho(s)}">${ic(s ? "olhooff" : "olho")}</button>`; };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-olho-card]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = b.dataset.olhoCard, ids = semPreviaIds(), s = !ids.has(id);
+  if (s) ids.add(id); else ids.delete(id);
+  try { localStorage.setItem(CHAVE_SEM_PREVIA, JSON.stringify([...ids])); } catch {}
+  document.querySelectorAll(`[data-olho-card="${CSS.escape(id)}"]`).forEach((x) => {
+    const card = x.closest(".card, .d-card"); card?.classList.toggle("sem-previa", s);
+    if (s) card?.querySelectorAll("video").forEach((v) => v.pause());
+    x.classList.toggle("off", s); x.innerHTML = ic(s ? "olhooff" : "olho"); x.title = dicaOlho(s);
+  });
+}, true);
 function criarCardsVideo() {
   // pasta que só tem MONTAGEM.json (ainda sem projeto): card próprio, que leva de volta à Montagem
-  const cardMontagem = (p) => `<article class="card emm${p.cor ? " tem-cor" : ""}${p.vez?.quem === "claude" ? " claude-on" : ""}"${corAttr(p)} data-id="${p.id}" data-vezq="${p.vez?.quem || ""}">
+  const cardMontagem = (p) => `<article class="card emm${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""}${p.vez?.quem === "claude" ? " claude-on" : ""}"${corAttr(p)} data-id="${p.id}" data-vezq="${p.vez?.quem || ""}">
+      ${olhoCard(p.id)}
       ${p.capa && !esperandoClaude(p) ? thumbCapa(p) : thumbSemPrevia(p)}
       ${vezSelo(p)}
       <div class="body"><div class="info">
         <div class="name">${esc(p.name)}</div>
         <div class="meta">${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">⏸ Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
-        <div class="meta">Atualizado ${fmtDate(p.updated || Date.parse(p.montagem?.atualizado))}</div></div>
+        <div class="meta meta-data">Atualizado ${fmtDate(p.updated || Date.parse(p.montagem?.atualizado))}</div></div>
         <div class="acts">${botoesDe(p)}</div>
       </div></article>`;
   // card enxuto: à mostra só a ação principal (e a segunda mais provável); o resto fica no "⋯"
@@ -679,8 +700,8 @@ function criarCardsVideo() {
     // prévia pronta e é a fonte mais recente: o vídeo de sempre; fonte mais nova (ao vivo, MP4 final) ou ainda sem prévia: a capa
     const usaCapa = p.capa && !esperandoClaude(p) && (!v || (p.capa.fonte !== "previa" && p.capa.pronta));
     if (p.capa && !usaCapa && v && !p.capa.pronta && p.capa.fonte !== "previa" && !capaPedida.has(p.id + p.capa.v)) { capaPedida.add(p.id + p.capa.v); fetch(`/api/projects/${p.id}/capa?i=1&v=${encodeURIComponent(p.capa.v)}`).catch(() => {}); } // pede os quadros em segundo plano
-    return `<article class="card${p.cor ? " tem-cor" : ""} vez-${p.vez?.quem || "nenhum"}${p.vez?.quem === "claude" ? " claude-on" : ""}"${corAttr(p)} data-id="${p.id}" data-vezq="${p.vez?.quem || ""}">
-      ${balaoNova(p)}
+    return `<article class="card${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""} vez-${p.vez?.quem || "nenhum"}${p.vez?.quem === "claude" ? " claude-on" : ""}"${corAttr(p)} data-id="${p.id}" data-vezq="${p.vez?.quem || ""}">
+      ${olhoCard(p.id)}${balaoNova(p)}
       ${usaCapa ? thumbCapa(p) : p.capa && !v && !esperandoClaude(p) ? thumbCapa(p) : v ? `<div class="thumb" data-a="rev" title="Abrir para revisar"><video src="${mediaUrl(p.id, v.rel)}&v=${Math.round(v.mtime)}#t=1.2" muted preload="metadata"></video><div class="scrub"><i></i></div><span class="scrub-t"></span><span class="th-tags">${p.previaDesatualizada ? `<span class="desat" title="Algum arquivo do projeto (HTML, composições ou mídia que ele usa) mudou depois desta prévia">Prévia desatualizada</span>` : ""}</span></div>`
         : thumbSemPrevia(p)}
       ${vezSelo(p)}
@@ -688,7 +709,7 @@ function criarCardsVideo() {
         <div class="info">
           <div class="name">${p.cor ? `<i class="cor-pt" style="background:${esc(p.cor)}" title="${esc(corTitulo(p))}"></i>` : ""}${esc(p.name)}</div>
           <div class="meta">${etiqueta(p)}${parouEm(p)}</div>
-          <div class="meta">${tipo}${p.grupo.startsWith("Avulsos") ? ` · <span title="${esc(p.dir)}">avulso</span>` : ""} · atualizado ${fmtDate(p.updated)}</div>
+          <div class="meta meta-data"><span class="md-resto">${tipo}${p.grupo.startsWith("Avulsos") ? ` · <span title="${esc(p.dir)}">avulso</span>` : ""} · </span>atualizado ${fmtDate(p.updated)}</div>
           <div class="job" hidden></div>
         </div>
         <div class="acts">${acoes}</div>
@@ -4053,15 +4074,15 @@ const cardDesign = (p) => {
   let vz = p.vez; if (vz?.conferir && !temNovidade(p)) vz = { quem: "nenhum", motivo: "Arte pronta ✓" }; // já viu o que chegou: não cobra de novo
   const vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}" title="${esc(VEZ_ROT[vz.quem] || "")}"><i class="vez-ic"></i>${{ voce: "<b>Sua vez</b>", claude: "<b>IA</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando</b>", nenhum: "" }[vz.quem] || ""}<span>${esc(vz.motivo || "")}</span></div>` : "";
   const comp = `${p.formato || "1:1"}${p.slots ? ` · ${p.slots} slot(s)` : ""}${p.saidas > 1 ? ` · ${p.saidas} saídas` : ""}`;
-  return `<article class="d-card${p.cor ? " tem-cor" : ""} vez-${vz?.quem || "nenhum"}${vz?.quem === "claude" ? " claude-on" : ""}"${p.cor ? ` style="--pc:${esc(p.cor)}"` : ""} data-id="${p.id}" data-vezq="${vz?.quem || ""}" title="${esc(p.dir)}">
-    ${balaoNova(p)}
+  return `<article class="d-card${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""} vez-${vz?.quem || "nenhum"}${vz?.quem === "claude" ? " claude-on" : ""}"${p.cor ? ` style="--pc:${esc(p.cor)}"` : ""} data-id="${p.id}" data-vezq="${vz?.quem || ""}" title="${esc(p.dir)}">
+    ${olhoCard(p.id)}${balaoNova(p)}
     <div class="d-capa">${capa}<span class="h-tag h-tag-design">${esc(p.formato || "1:1")}</span>${p.capaRotulo ? `<span class="capa-et" title="O que a capa mostra agora">${esc(p.capaRotulo)}</span>` : ""}</div>
     ${vezSeloD}
     <div class="d-info">
       <div class="name">${p.cor ? `<i class="cor-pt" style="background:${esc(p.cor)}" title="${esc(p.marca ? "Cor da marca " + p.marca : "Cor do projeto")}"></i>` : ""}${esc(p.name)}</div>
       <div class="meta">${etapa}</div>
       <div class="meta">${esc(comp)}${p.grupo?.startsWith("Avulsos") ? " · avulso" : ""}</div>
-      <div class="meta">atualizado ${p.atualizado ? fmtDate(p.atualizado) : "—"}</div>
+      <div class="meta meta-data">atualizado ${p.atualizado ? fmtDate(p.atualizado) : "—"}</div>
     </div>
     <div class="d-rodape">
       <button class="d-card-ico" data-dfolder="${p.id}" title="Abrir a pasta do projeto no Explorer">${ic("pasta")}</button>

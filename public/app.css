@@ -2873,3 +2873,20 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 .bv-recad-aviso span:not(.chip) { flex: 1; font-size: 13px; }
 .bv-recad-resumo { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: calc(10px * var(--rk)); background: var(--panel2); }
 .bv-recad-acts { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* card sem prévia (04/12/2026): olhinho no canto de cima à direita. Escondido, só a prévia some (o espaço dela fica vazio, na cor
+   do painel); o resto do card (nome, etiquetas, cor, botões e ordem) fica como sempre. Vídeo, Montagem e Board de Nós; a escolha
+   fica neste PC */
+.card-olho {
+  position: absolute; top: 8px; right: 8px; z-index: 8; width: 28px; height: 28px; padding: 0; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: #fff; border: 1px solid rgba(255,255,255,.25);
+  background: rgba(10, 14, 22, .55); backdrop-filter: blur(4px); box-shadow: 0 1px 4px rgba(0,0,0,.4); opacity: .7; transition: opacity .12s, transform .12s;
+}
+.card-olho svg { width: 15px; height: 15px; }
+.card:hover > .card-olho, .d-card:hover > .card-olho, .card-olho.off { opacity: 1; }
+.card-olho:hover { transform: scale(1.1); border-color: var(--c1); }
+.card > .card-nova, .d-card > .card-nova { right: 44px; }
+.card.sem-previa > .thumb, .d-card.sem-previa > .d-capa { background: var(--panel2) !important; }
+.card.sem-previa > .thumb > *, .d-card.sem-previa > .d-capa > * { visibility: hidden; }
+.card.sem-previa, .d-card.sem-previa { opacity: .4; transition: opacity .15s; }
+.card.sem-previa:hover, .d-card.sem-previa:hover { opacity: .8; }
