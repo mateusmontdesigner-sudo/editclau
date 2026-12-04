@@ -3024,13 +3024,13 @@ async function listarEncerramentos(forcar) {
     const grupos = new Map();
     achados.forEach((a, k) => {
       const inf = infos[k]; if (!inf) return;
-      const titulo = a.nomeFixo ? tituloEnc(a.nomeFixo + ".x") : tituloEnc(path.basename(a.caminho)), chave = a.empresa.toLowerCase() + "|" + titulo.toLowerCase();
+      const titulo = a.nomeFixo ? tituloEnc(a.nomeFixo + ".x") : tituloEnc(path.basename(a.caminho)), chave = a.empresa.toLowerCase() + "|" + titulo.toLowerCase() + "|" + inf.formato; // um cartão por formato (04/12/2026): vertical e horizontal não se juntam
       if (!grupos.has(chave)) grupos.set(chave, { id: require("crypto").createHash("sha1").update(chave).digest("hex").slice(0, 10), empresa: a.empresa, titulo, versoes: [] });
       enfileirarPrevia(inf);
       grupos.get(chave).versoes.push({ ...inf, avulso: !!a.nomeFixo || d.avulsos.some((x) => path.resolve(x.caminho).toLowerCase() === a.caminho.toLowerCase()), previa: fs.existsSync(prevaEncDe(inf)) ? "/api/encerramentos/previa?f=" + encodeURIComponent(inf.caminho) : null });
     });
     const lista = [...grupos.values()].map((g) => ({ ...g, versoes: g.versoes.sort((a, b) => (FMT_ORDEM.indexOf(a.formato) - FMT_ORDEM.indexOf(b.formato)) || (a.alpha - b.alpha) || a.nome.localeCompare(b.nome)) }))
-      .sort((a, b) => a.empresa.localeCompare(b.empresa, "pt") || a.titulo.localeCompare(b.titulo, "pt"));
+      .sort((a, b) => a.empresa.localeCompare(b.empresa, "pt") || a.titulo.localeCompare(b.titulo, "pt") || FMT_ORDEM.indexOf(a.versoes[0].formato) - FMT_ORDEM.indexOf(b.versoes[0].formato));
     const res = { pastas: d.pastas.map((p) => ({ caminho: p.caminho, empresa: p.empresa || "", existe: fs.existsSync(p.caminho) })), grupos: lista, empresas: [...new Set(lista.map((g) => g.empresa))], faltando, preparando: lista.reduce((s, g) => s + g.versoes.filter((x) => !x.previa).length, 0) };
     encScan.t = Date.now(); encScan.v = res;
     return res;
