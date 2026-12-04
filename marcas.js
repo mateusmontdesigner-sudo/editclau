@@ -53,7 +53,8 @@ module.exports = function criar(ctx) {
   }
   async function resumo(m, enc) {
     garantir(m);
-    const capa = m.itens.find((i) => i.secao === "logos" && EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho)) || m.itens.find((i) => EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho))
+    const escolhida = m.capa && m.itens.find((i) => i.id === m.capa && (EXT_IMG.test(i.caminho) || EXT_PREVIA.test(i.caminho)) && fs.existsSync(i.caminho)); // capa escolhida pelo editor (04/12/2026)
+    const capa = escolhida || m.itens.find((i) => i.secao === "logos" && EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho)) || m.itens.find((i) => EXT_IMG.test(i.caminho) && fs.existsSync(i.caminho))
       || m.itens.find((i) => i.secao === "logos" && EXT_PREVIA.test(i.caminho) && fs.existsSync(i.caminho)) || m.itens.find((i) => EXT_PREVIA.test(i.caminho) && fs.existsSync(i.caminho));
     const encs = await encerramentosDe(m, enc);
     return { id: m.id, nome: m.nome, capa: capa ? (EXT_IMG.test(capa.caminho) ? infoArq(capa, m.id).url : infoArq(capa, m.id).previa) : null, cores: m.cores.slice(0, 8).map((c) => c.hex), n: { logos: m.itens.filter((i) => i.secao === "logos").length, icones: m.itens.filter((i) => i.secao === "icones").length, cores: m.cores.length, fontes: m.fontes.length, encerramentos: encs.length, outros: m.itens.filter((i) => i.secao === "outros").length } };
@@ -61,7 +62,7 @@ module.exports = function criar(ctx) {
   async function completo(m) {
     garantir(m);
     const enc = await listarEncerramentos();
-    return { id: m.id, nome: m.nome, itens: m.itens.map((i) => infoArq(i, m.id)), cores: m.cores, fontes: m.fontes.map((f) => fonteInfo(f, m.id)), encerramentos: await encerramentosDe(m, enc),
+    return { id: m.id, nome: m.nome, capa: m.capa || null, itens: m.itens.map((i) => infoArq(i, m.id)), cores: m.cores, fontes: m.fontes.map((f) => fonteInfo(f, m.id)), encerramentos: await encerramentosDe(m, enc),
       encFaltando: (enc.faltando || []).filter((f) => norm(f.empresa) === norm(m.nome)), encPastas: (enc.pastas || []).filter((p) => norm(p.empresa) === norm(m.nome)), encPreparando: enc.preparando || 0, secoes: SECOES };
   }
 
@@ -87,12 +88,13 @@ module.exports = function criar(ctx) {
   const lerCorpoBruto = (req) => new Promise((r, rej) => { const partes = []; let t = 0; req.on("data", (c) => { t += c.length; if (t > LIMITE_COPIA) { rej(new Error("grande")); req.destroy(); return; } partes.push(c); }); req.on("end", () => r(Buffer.concat(partes))); req.on("error", rej); });
 
   // montar a marca a partir de uma pasta (04/12/2026, marcas-pasta.js): cria a marca ou junta numa que já tem esse nome
-  async function criarOuAcharMarca({ nome, itens, cores, fontes, encerramentos }) {
+  async function criarOuAcharMarca({ nome, itens, cores, fontes, encerramentos, capa }) {
     const d = ler(); let m = d.marcas.find((x) => norm(x.nome) === norm(nome)), juntou = !!m;
     if (m) garantir(m); else { m = garantir({ id: id(), nome, criada: new Date().toISOString() }); d.marcas.push(m); }
     for (const it of itens) { const re = EXT_SECAO[it.secao]; if (!re || !re.test(it.caminho) || !fs.existsSync(it.caminho)) continue; if (m.itens.some((x) => x.secao === it.secao && mesmo(x.caminho, it.caminho))) continue; m.itens.push({ id: id(), secao: it.secao, caminho: it.caminho, nome: String(it.nome || path.parse(it.caminho).name).slice(0, 80) }); }
     for (const c of cores) { const hex = hexOk(c.hex); if (hex && !m.cores.some((x) => x.hex === hex)) m.cores.push({ id: id(), hex, nome: String(c.nome || "").slice(0, 40), uso: String(c.uso || "").slice(0, 40) }); }
     for (const f of fontes) { if (m.fontes.some((x) => norm(x.familia) === norm(f.familia) && norm(x.peso) === norm(f.peso))) continue; m.fontes.push({ id: id(), familia: f.familia, peso: f.peso || "", uso: f.uso || "", caminho: f.caminho && EXT_FONTE.test(f.caminho) ? f.caminho : "" }); }
+    if (capa) { const c = m.itens.find((x) => mesmo(x.caminho, capa)); if (c) m.capa = c.id; } // capa escolhida na tela da pasta
     gravar(d);
     if (encerramentos.length) { const e = lerEnc(); for (const v of encerramentos) { if (!fs.existsSync(v.caminho)) continue; e.avulsos = e.avulsos.filter((a) => !mesmo(a.caminho, v.caminho)); e.avulsos.push({ caminho: v.caminho, empresa: nome, nome: String(v.nome || "").slice(0, 80) }); } gravarEnc(e); encReset(); }
     return { id: m.id, juntou };
@@ -165,6 +167,7 @@ module.exports = function criar(ctx) {
         const it = m.itens.find((x) => x.id === seg[4]); if (!it) { send(res, 404, { erro: "arquivo não está no kit" }); return true; }
         const b = await readBody(req); if (b.nome != null) it.nome = String(b.nome).trim().slice(0, 80) || it.nome;
         if (b.secao && EXT_SECAO[b.secao] && EXT_SECAO[b.secao].test(it.caminho)) it.secao = b.secao;
+        if (b.capa === true && (EXT_IMG.test(it.caminho) || EXT_PREVIA.test(it.caminho))) m.capa = it.id; else if (b.capa === false && m.capa === it.id) delete m.capa;
         gravar(d); send(res, 200, await completo(m)); return true;
       }
       if (seg[3] === "itens" && seg[4] && metodo === "DELETE") {

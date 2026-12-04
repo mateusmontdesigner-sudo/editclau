@@ -84,15 +84,15 @@ function marcaNovaEscolha() {
 const MP_SECOES = [["logos", "Logos", "Versões do logotipo"], ["icones", "Ícones e elementos", "Símbolos, grafismos, padronagens, texturas"], ["encerramentos", "Encerramentos", "Vídeos de assinatura ou vinheta da marca"], ["outros", "Outros arquivos", "Manual da marca, paletas, modelos editáveis"], ["duvida", "Em dúvida", "Não deu para saber pelo nome: confira ou peça ao Claude"], ["ignorado", "Deixados de fora", "Fotos, mockups, produtos e peças de campanha"]];
 async function renderMarcaProposta(pid) {
   app.innerHTML = `<div class="empty">Carregando a proposta…</div>`;
-  let P = null, vivo = true, timer = 0, abertos = new Set(["logos", "icones", "encerramentos", "outros", "duvida"]);
+  let P = null, capaI = null, vivo = true, timer = 0, abertos = new Set(["logos", "icones", "encerramentos", "outros", "duvida"]);
   cleanup = () => { vivo = false; clearTimeout(timer); document.querySelectorAll(".mp-fontes-css").forEach((s) => s.remove()); };
   const B = "/api/marcas/proposta/" + pid;
   try { P = await api(B); } catch (er) { app.innerHTML = `<div class="empty">${esc(er.message)}<br/><a href="#/marcas">Voltar às marcas</a></div>`; return; }
   if (!vivo) return;
-  const estado = () => ({ nome: $("#mp-nome")?.value.trim() || P.nome, itens: P.itens.map((x) => ({ i: x.i, secao: x.secao, marcado: x.marcado, nome: x.nome })), fontes: P.fontes, cores: P.cores });
+  const estado = () => ({ nome: $("#mp-nome")?.value.trim() || P.nome, itens: P.itens.map((x) => ({ i: x.i, secao: x.secao, marcado: x.marcado, nome: x.nome })), fontes: P.fontes, cores: P.cores, capa: capaI });
   const conta = (s) => P.itens.filter((x) => x.secao === s && x.marcado).length;
   const tile = (x) => `<div class="mk-tile mp-tile ${x.marcado ? "sel" : ""}" data-it="${x.i}" title="${esc(x.rel)}\n${esc(x.motivo || "")}">
-      <span class="mp-ck">${x.marcado ? "✓" : ""}</span>
+      <span class="mp-ck">${x.marcado ? "✓" : ""}</span>${capaI === x.i ? '<span class="mk-capa-selo">Capa</span>' : ""}
       <div class="mk-img">${x.video ? `<video src="${esc(x.video)}#t=1" muted preload="metadata"></video>` : x.url ? `<img src="${esc(x.url)}" alt="" loading="lazy" />` : x.previa ? `<img src="${esc(x.previa)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('sem-previa');this.remove()" /><span class="mk-ext mk-ext-selo">${esc(x.ext)}</span>` : `<span class="mk-ext">${esc(x.ext || "?")}</span>`}</div>
       <div class="mk-tn"><b>${esc(x.nome)}</b><span class="mute">${esc(x.ext.toUpperCase())} · ${marcaTam(x.tamanho)}</span></div>
       <button class="ghost ico mk-mais" data-mpmais="${x.i}" title="Mover, renomear, ver">${ic("mais")}</button></div>`;
@@ -145,8 +145,10 @@ async function renderMarcaProposta(pid) {
       const ab = t.closest("[data-abre]"); if (ab) { guardarNome(); abertos.has(ab.dataset.abre) ? abertos.delete(ab.dataset.abre) : abertos.add(ab.dataset.abre); return pinta(); }
       const td = t.closest("[data-todos]"), nn = t.closest("[data-nenhum]"); if (td || nn) { guardarNome(); const k = (td || nn).dataset.todos || (td || nn).dataset.nenhum; P.itens.filter((x) => x.secao === k).forEach((x) => (x.marcado = !!td)); return pinta(); }
       const mm = t.closest("[data-mpmais]"); if (mm) { e.stopPropagation(); guardarNome(); const x = P.itens.find((y) => y.i === +mm.dataset.mpmais); const ehVideo = !!x.video;
-        return menuEm(mm, [["ver", "Ver maior"], ["ren", "Renomear"], ...MP_SECOES.filter(([k]) => k !== x.secao && (ehVideo ? ["encerramentos", "ignorado"].includes(k) : k !== "encerramentos")).map(([k, tit]) => ["mv:" + k, k === "ignorado" ? "Deixar de fora" : "Mover para " + tit])], (k) => {
+        return menuEm(mm, [["ver", "Ver maior"], ["ren", "Renomear"], ...(x.url || x.previa ? [capaI === x.i ? ["semcapa", "Deixar de ser a capa"] : ["capa", "Usar como capa"]] : []), ...MP_SECOES.filter(([k]) => k !== x.secao && (ehVideo ? ["encerramentos", "ignorado"].includes(k) : k !== "encerramentos")).map(([k, tit]) => ["mv:" + k, k === "ignorado" ? "Deixar de fora" : "Mover para " + tit])], (k) => {
           if (k === "ver") return x.video ? window.open(x.video) : marcaVer({ ...x, url: x.url || x.previa, previa: x.url ? null : x.previa });
+          if (k === "capa") { capaI = x.i; x.marcado = true; if (["duvida", "ignorado"].includes(x.secao)) x.secao = "logos"; abertos.add(x.secao); toast("Será a capa da marca"); return pinta(); }
+          if (k === "semcapa") { capaI = null; return pinta(); }
           if (k === "ren") return marcaPedir("Renomear", [{ k: "nome", rot: "Nome no kit", valor: x.nome }], "", async (v) => { x.nome = v.nome || x.nome; pinta(); });
           if (k.startsWith("mv:")) { x.secao = k.slice(3); x.marcado = !["duvida", "ignorado"].includes(x.secao); abertos.add(x.secao); pinta(); }
         }); }
@@ -186,7 +188,7 @@ async function renderMarcaKit(mid) {
   if (!vivo) return;
   const B = "/api/marcas/" + mid;
   const set = (k) => { kit = k; pinta(); };
-  const tile = (i) => `<div class="mk-tile ${i.existe ? "" : "falta"}" data-item="${i.id}" title="${esc(i.arquivo)}${i.copia ? " (cópia guardada no EditClau)" : ""}">
+  const tile = (i) => `<div class="mk-tile ${i.existe ? "" : "falta"}" data-item="${i.id}" title="${esc(i.arquivo)}${i.copia ? " (cópia guardada no EditClau)" : ""}">${kit.capa === i.id ? '<span class="mk-capa-selo">Capa</span>' : ""}
     <div class="mk-img">${i.imagem && i.url ? `<img src="${esc(i.url)}" alt="" loading="lazy" />` : i.previa ? `<img src="${esc(i.previa)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('sem-previa');this.remove()" /><span class="mk-ext mk-ext-selo">${esc(i.ext)}</span>` : `<span class="mk-ext">${esc(i.ext || "?")}</span>`}</div>
     <div class="mk-tn"><b>${esc(i.nome)}</b><span class="mute">${i.existe ? `${esc(i.ext.toUpperCase())} · ${marcaTam(i.tamanho)}` : "não encontrado"}</span></div>
     <button class="ghost ico mk-mais" data-mais="${i.id}" title="Opções">${ic("mais")}</button></div>`;
@@ -307,10 +309,11 @@ async function renderMarcaKit(mid) {
   // ----- menu de um arquivo
   const menuItem = (btn, i) => {
     const mv = Object.keys(MARCA_SECOES).filter((k) => k !== i.secao);
-    menuEm(btn, [["abrir", "Mostrar no Explorador"], ["ren", "Renomear"], ...mv.map((k) => ["mv:" + k, "Mover para " + MARCA_SECOES[k][0]]), ...(i.existe ? [] : [["vinc", "Vincular ao arquivo novo…"]]), ["rm", i.copia ? "Tirar do kit (apaga a cópia guardada)" : "Tirar do kit (o arquivo continua no PC)"]], async (k) => {
+    menuEm(btn, [["abrir", "Mostrar no Explorador"], ["ren", "Renomear"], ...((i.imagem && i.url) || i.previa ? [kit.capa === i.id ? ["semcapa", "Deixar de ser a capa"] : ["capa", "Usar como capa"]] : []), ...mv.map((k) => ["mv:" + k, "Mover para " + MARCA_SECOES[k][0]]), ...(i.existe ? [] : [["vinc", "Vincular ao arquivo novo…"]]), ["rm", i.copia ? "Tirar do kit (apaga a cópia guardada)" : "Tirar do kit (o arquivo continua no PC)"]], async (k) => {
       try {
         if (k === "abrir") await api(B + "/abrir", { method: "POST", body: { item: i.id } });
         else if (k === "ren") marcaPedir("Renomear", [{ k: "nome", rot: "Nome", valor: i.nome }], "", async (v) => set(await api(`${B}/itens/${i.id}`, { method: "PATCH", body: { nome: v.nome } })));
+        else if (k === "capa" || k === "semcapa") { set(await api(`${B}/itens/${i.id}`, { method: "PATCH", body: { capa: k === "capa" } })); toast(k === "capa" ? "Capa da marca trocada" : "Capa volta a ser o primeiro logo"); }
         else if (k.startsWith("mv:")) { set(await api(`${B}/itens/${i.id}`, { method: "PATCH", body: { secao: k.slice(3) } })); }
         else if (k === "vinc") { const p = (await marcaEscolher("qualquer", "Onde está o arquivo agora?"))[0]; if (p) set(await api(`${B}/itens/${i.id}/vincular`, { method: "POST", body: { para: p } })); }
         else if (k === "rm") { if (confirm(`Tirar "${i.nome}" do kit?` + (i.copia ? " A cópia guardada no EditClau será apagada." : " O arquivo continua no computador."))) set(await api(`${B}/itens/${i.id}`, { method: "DELETE" })); }

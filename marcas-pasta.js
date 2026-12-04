@@ -269,7 +269,8 @@ module.exports = function criar(ctx) {
       const itens = est.itens.filter((x) => x.marcado && ["logos", "icones", "outros"].includes(x.secao)).map((x) => ({ secao: x.secao, caminho: x.caminho, nome: x.nome }));
       const encerramentos = est.itens.filter((x) => x.marcado && x.secao === "encerramentos").map((x) => ({ caminho: x.caminho, nome: x.nome }));
       const cores = est.cores.filter((x) => x.marcado).map((x) => ({ hex: x.hex, nome: x.nome || "", uso: x.uso || "" }));
-      const r = await criarOuAcharMarca({ nome, itens, cores, fontes, encerramentos });
+      const ic = Number.isInteger(b.capa) ? est.itens.find((x) => x.i === b.capa && x.marcado && ["logos", "icones", "outros"].includes(x.secao)) : null; // capa escolhida na tela
+      const r = await criarOuAcharMarca({ nome, itens, cores, fontes, encerramentos, capa: ic ? ic.caminho : null });
       p.salva = { em: new Date().toISOString(), marca: r.id }; gravarProposta(p);
       return send(res, 200, { marca: r.id, juntou: r.juntou, n: { itens: itens.length, cores: cores.length, fontes: fontes.length, encerramentos: encerramentos.length }, fontes: relatorio });
     }
