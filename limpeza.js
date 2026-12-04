@@ -213,13 +213,17 @@ function main() {
   const arquivos = [["index.html", htmlIdx]];
   const comp = path.join(dir, "compositions");
   if (fs.existsSync(comp)) for (const f of fs.readdirSync(comp)) if (f.endsWith(".html") && !f.startsWith("_")) arquivos.push(["compositions/" + f, fs.readFileSync(path.join(comp, f), "utf8")]);
-  const temVideo = (h) => /<video\b/i.test(h.replace(/<!--[\s\S]*?-->/g, ""));
+  // trilho de animação (04/12/2026): projeto sem bruto (briefing.trilho "animacao" no MONTAGEM.json ou data-trilho="animacao"
+  // no index.html). Os <video> dele são clipes de animação ou de IA, não gravação: vale como motion puro (só os avisos de HUD).
+  let montagem = null; try { montagem = JSON.parse(fs.readFileSync(path.join(dir, "MONTAGEM.json"), "utf8")); } catch {}
+  const animacao = /data-trilho\s*=\s*["']animacao["']/i.test(htmlIdx) || montagem?.briefing?.trilho === "animacao" || (!montagem?.briefing?.trilho && montagem?.briefing?.tipo === "animacao");
+  const temVideo = (h) => !animacao && /<video\b/i.test(h.replace(/<!--[\s\S]*?-->/g, ""));
   const temGravacao = arquivos.some(([, h]) => temVideo(h));
   const probs = arquivos.flatMap(([a, h]) => analisar(a, h, a === "index.html" ? total : duracaoTotal(h), a === "index.html" ? temGravacao : temVideo(h)));
   const erros = probs.filter((p) => p.sev === "erro"), avisos = probs.filter((p) => p.sev === "aviso"), libs = probs.filter((p) => p.sev === "liberado");
   if (comoJson) { console.log(JSON.stringify({ projeto: dir, duracao: total, limpo: !erros.length, erros, avisos, liberados: libs }, null, 1)); }
   else {
-    console.log(`Limpeza da gravação · ${path.basename(dir)} · ${total.toFixed(1)} s${temGravacao ? "" : " · sem gravação (motion puro): só os avisos de HUD valem"}`);
+    console.log(`Limpeza da gravação · ${path.basename(dir)} · ${total.toFixed(1)} s${temGravacao ? "" : animacao ? " · trilho de animação (sem bruto): só os avisos de HUD valem" : " · sem gravação (motion puro): só os avisos de HUD valem"}`);
     if (!probs.length) console.log("OK: nada por cima da gravação fora dos trechos dos efeitos.");
     for (const p of [...erros, ...avisos, ...libs]) console.log(`${p.sev === "erro" ? "✗" : p.sev === "aviso" ? "!" : "·"} ${p.arquivo}:${p.linha} ${p.elemento} — ${p.tipo}: ${p.msg}${p.liberado ? ` [liberado: ${p.liberado}]` : ""}`);
     if (erros.length) console.log(`\n${erros.length} problema(s): corrija antes de entregar (regras/montagem.md › Gravação limpa).`);

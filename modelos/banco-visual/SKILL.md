@@ -17,16 +17,16 @@ Acervo de estilos do editor deste PC, extraído das referências que ele escolhe
 4. Combinações: no máximo 1 gancho + 1 estilo de legenda + 1 de tipografia de destaque + 2–3 transições por vídeo.
 5. Se o pedido for para um cliente com kit próprio, o kit do cliente manda nas cores e fontes; a ficha manda no comportamento.
 
-## Motores: Vídeo e Motion, e a aba Skills
+## Motores: Vídeo e Motion
 
 Cada ficha e cada CAT declaram `motor: "video"` ou `motor: "motion"` no `catalogo.js`. Cada motor tem a sua aba, os seus códigos e a sua busca: nada de um motor aparece nos outros.
 
 - **Vídeo**: HyperFrames/Remotion, códigos L/C/T/E/P/G. Reels, Shorts, vinhetas, aberturas.
 - **Motion** (estilos completos): um vídeo inteiro de referência vira uma **ficha de estilo** (código `MS`, `fichas/motion-estilos.md`) que descreve o jeito dele em todas as camadas. Serve para a Montagem seguir o vídeo todo nesse estilo.
 
-- **Skills** (aba à parte, 03/12/2026): skills de criação que o EditClau oferece (hoje a **Desenhista**, vídeo de desenho animado contando uma história) e os **estilos salvos** de cada uma, que valem para outras histórias. Os estilos moram em `skills/<skill>/estilos/<id>/` deste banco (`estilo.json`, `estilo.md`, `previa.jpg` e o `modelo.html` aprovado); o método da skill fica na própria skill (pasta `ferramentas/<skill>/` do EditClau, instalada em `~/.claude/skills/<skill>/`).
+- **Skills** (saiu do Banco visual em 04/12/2026 e foi para *Configuração › Skills e ferramentas*, junto com o panorama de todas as skills, regras e scripts): skills de criação que o EditClau oferece (hoje a **Desenhista**, vídeo de desenho animado contando uma história) e os **estilos salvos** de cada uma, que valem para outras histórias. Os estilos moram em `skills/<skill>/estilos/<id>/` deste banco (`estilo.json`, `estilo.md`, `previa.jpg` e o `modelo.html` aprovado); o método da skill fica na própria skill (pasta `ferramentas/<skill>/` do EditClau, instalada em `~/.claude/skills/<skill>/`).
 
-No EditClau, o Banco visual mostra uma linha superior "Vídeo | Motion | Skills" e, dentro de Vídeo e Motion, as abas das categorias desse motor. O antigo motor Design (artes estáticas, fichas PD/TD/TXD/ED/CD/KD) saiu em 03/12/2026; cópia em `backups/banco-sem-design-20261203/` do EditClau.
+No EditClau, o Banco visual mostra uma linha superior "Vídeo | Motion" e, dentro de Vídeo e Motion, as abas das categorias desse motor. O antigo motor Design (artes estáticas, fichas PD/TD/TXD/ED/CD/KD) saiu em 03/12/2026; cópia em `backups/banco-sem-design-20261203/` do EditClau.
 
 ## Categorias — Vídeo
 

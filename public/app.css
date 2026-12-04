@@ -2321,8 +2321,8 @@ body.bg-onda::before { background-size: 180px 180px, 0 0; } /* a malha estática
 .lote-sel { outline: 2px solid var(--c1); outline-offset: 2px; }
 .lote-barra {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  max-width: calc(100vw - 32px); padding: 8px 10px; border-radius: 14px; background: var(--panel2, #1a1f2b); border: 1px solid var(--line, #2a3242);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  max-width: calc(100vw - 32px); padding: 8px 10px; border-radius: 14px; background: var(--pop, #161c2a); border: 1px solid color-mix(in srgb, var(--c1) 35%, var(--line, #2a3242)); /* sólida: por cima dos cards não pode ser transparente */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), 0 12px 36px rgba(0, 0, 0, .6);
 }
 .lote-barra[hidden] { display: none; }
 .lote-barra .lote-n { padding: 0 6px; font-size: 13px; white-space: nowrap; }
@@ -2852,6 +2852,7 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 
 /* prévia real × prévia da referência (01/12/2026, regras/escanear-referencia.md) */
 .chip.bv-st-real { color: var(--ok-t); background: color-mix(in srgb, var(--ok) 14%, transparent); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.chip.bv-pessoal { color: var(--ink); background: color-mix(in srgb, #8a5cf6 14%, transparent); border-color: color-mix(in srgb, #8a5cf6 45%, transparent); }
 .chip.bv-st-medida { color: var(--warn-t); background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
 .bv-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: start; }
 .bv-duo .bv-clip { margin: 0; }
@@ -2928,3 +2929,131 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 
 /* marca: cartão de encerramento que acabou de receber um vídeo (04/12/2026) */
 .mg-enc-card.mk-enc-novo { animation: pisca-nota 0.9s ease-out 3; border-radius: var(--r); }
+
+/* Trilho da Montagem (04/12/2026): Com gravação × Animação (sem bruto), no Briefing e no + Novo projeto */
+.mg-trilho, .np-trilho { display: flex; flex-direction: column; gap: 6px; }
+.mg-trs, .np-trilhos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mg-tr { display: flex; flex-direction: column; gap: 3px; text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: calc(10px * var(--rk, 1)); padding: 10px 12px; font: inherit; color: var(--ink); cursor: pointer; }
+.mg-tr span { font-size: 12px; font-weight: 400; color: var(--mute); line-height: 1.35; }
+.mg-tr:hover { border-color: var(--c1); }
+.mg-tr.on { border-color: var(--c1); box-shadow: inset 0 0 0 1px var(--c1); }
+.mg-tr.on b { color: var(--c1); }
+.refform label.np-tr, label.np-tr { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: calc(10px * var(--rk, 1)); padding: 10px 12px; cursor: pointer; color: var(--ink); }
+label.np-tr:has(input:checked) { border-color: var(--c1); box-shadow: inset 0 0 0 1px var(--c1); }
+.np-tr input { margin-top: 3px; accent-color: var(--c1); }
+.np-tr span { display: flex; flex-direction: column; gap: 3px; }
+.np-tr small { font-size: 12px; font-weight: 400; color: var(--mute); line-height: 1.35; }
+.np-trilho.compacto { gap: 4px; margin: 2px 0 4px; } .np-trilho.compacto > b { font-size: 12px; color: var(--mute); }
+.np-trilho.compacto label.np-tr { padding: 7px 10px; align-items: center; font-size: 13px; }
+.np-trilho.compacto .np-tr input { margin-top: 0; }
+.mg-anim > div { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 640px) { .mg-trs, .np-trilhos { grid-template-columns: 1fr; } }
+
+/* Ajustes do estilo (04/12/2026): grupo recolhido na lista de etapas da Montagem */
+.mg-grupo-bt { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; cursor: pointer; text-align: left; font-family: inherit; padding-top: 6px; padding-bottom: 6px; border-radius: calc(8px * var(--rk, 1)); }
+.mg-grupo-bt:hover { color: var(--ink); background: var(--panel2); }
+.mg-grupo-bt .mute { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mg-gseta { display: inline-grid; place-items: center; transition: transform .15s; }
+.mg-gseta svg { width: 12px; height: 12px; }
+.mg-grupo-bt.aberto .mg-gseta { transform: rotate(90deg); }
+.mg-res-aj { padding-left: 12px; border-left: 2px solid var(--line); }
+
+/* estilo sonoro na etapa Áudio da Montagem (04/12/2026) */
+.mg-som { margin: 10px 0; }
+.mg-som select { width: 100%; margin-top: 8px; }
+.mg-som-l { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 12.5px; line-height: 1.45; }
+.mg-som-l li + li { margin-top: 3px; }
+
+/* Banco de áudio › Estilos sonoros (04/12/2026) */
+.es-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.es-card { margin: 0; }
+.es-top { display: flex; gap: 8px; align-items: baseline; }
+.es-code { font-weight: 700; color: var(--c1); font-size: 13px; }
+.es-tom { margin: 4px 0 8px; color: var(--mute); font-size: 13px; }
+.es-card ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.es-card li + li { margin-top: 4px; }
+
+/* ===== Passos e seleção refinados (04/12/2026): anel tingido com ícone de traço no lugar do círculo cheio com "✓";
+   seleção por degradê suave e anel com brilho no lugar da barra azul na borda. Vale para a lista de etapas da Montagem,
+   a navegação da Ajuda, as abas da Configuração, as fases do Andamento e o assistente de boas-vindas. */
+.mg-step, .aj-nav a, .cfg-abas button { transition: background .18s ease, color .18s ease, box-shadow .18s ease; }
+.mg-step .n, .aj-nav a span, .mp-fases b {
+  width: 26px; height: 26px; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 14%, transparent); background: transparent; color: var(--mute);
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;
+}
+.mg-step .n .ic, .mp-fases b .ic, .bv-st .ic { width: 14px; height: 14px; stroke-width: 2.4; }
+.mg-step.ok .n, .mp-fases li.feito b {
+  background: color-mix(in srgb, var(--c1) 14%, transparent); border-color: color-mix(in srgb, var(--c1) 45%, transparent); color: var(--c1);
+}
+.mg-step.claude .n { background: color-mix(in srgb, var(--roxo) 14%, transparent); border-color: color-mix(in srgb, var(--roxo) 45%, transparent); color: var(--roxo-t); }
+.mg-step.pular .n { border-style: dashed; }
+/* etapa atual: degradê que some para a direita + anel com brilho */
+.mg-step.on, .aj-nav a.on, .cfg-abas button.on {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c1) 16%, transparent), color-mix(in srgb, var(--c1) 3%, transparent) 75%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 22%, transparent); color: var(--ink);
+}
+.mg-step.on .n, .aj-nav a.on span, .mp-fases li.on b {
+  border-color: var(--c1); color: var(--ink); background: color-mix(in srgb, var(--c1) 22%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c1) 16%, transparent), 0 0 14px color-mix(in srgb, var(--c1) 35%, transparent);
+}
+.mg-step.on.ok .n { color: var(--c1); }
+.mg-step:not(.on):hover .n { border-color: color-mix(in srgb, var(--c1) 50%, transparent); }
+/* boas-vindas: anel tingido pela cor do estado */
+.bv-st { border: 1.5px solid; background: color-mix(in srgb, var(--tick) 14%, transparent); border-color: color-mix(in srgb, var(--tick) 45%, transparent); color: var(--tick); font-weight: 700; }
+.bv-item.ok .bv-st { background: color-mix(in srgb, var(--ok) 14%, transparent); border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok); }
+.bv-item.erro .bv-st { background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: color-mix(in srgb, var(--warn) 50%, transparent); color: var(--warn); }
+.bv-item.esp .bv-st { background: color-mix(in srgb, var(--c1) 14%, transparent); border-color: color-mix(in srgb, var(--c1) 50%, transparent); color: var(--c1); }
+
+/* capas dos estilos sonoros (04/12/2026): Banco de áudio › Estilos sonoros e a grade da etapa Áudio da Montagem */
+.es-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.es-card > :not(.es-capa) { margin-left: 16px; margin-right: 16px; }
+.es-card .es-top { margin-top: 12px; }
+.es-card ul { margin-bottom: 16px; }
+.es-capa { position: relative; aspect-ratio: 16 / 9; background: var(--panel2) center / cover no-repeat; }
+.es-capa::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--panel) 85%, transparent)); }
+.es-selo { position: absolute; z-index: 1; left: 12px; top: 12px; padding: 3px 9px; border-radius: var(--rp); font-size: 11.5px; font-weight: 700; letter-spacing: .02em;
+  color: #fff; background: rgba(10, 14, 28, .55); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, .18); }
+.mg-som-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin-top: 10px; }
+.mg-som-op { display: flex; flex-direction: column; gap: 2px; padding: 0 0 8px; border: 1px solid var(--line); border-radius: calc(12px * var(--rk)); background: var(--panel2);
+  text-align: left; overflow: hidden; color: var(--ink); cursor: pointer; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.mg-som-op b, .mg-som-op small { padding: 0 9px; }
+.mg-som-op b { font-size: 12.5px; line-height: 1.25; margin-top: 6px; }
+.mg-som-op small { font-size: 11px; color: var(--mute); }
+.mg-som-op:hover { border-color: color-mix(in srgb, var(--c1) 50%, transparent); transform: translateY(-1px); }
+.mg-som-op.on { border-color: var(--c1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c1) 22%, transparent), 0 6px 20px color-mix(in srgb, var(--c1) 18%, transparent); }
+.mg-som-cp { position: relative; aspect-ratio: 16 / 9; background: color-mix(in srgb, var(--c1) 10%, var(--panel)) center / cover no-repeat; display: grid; place-items: center; color: var(--c1); }
+.mg-som-op.auto .mg-som-cp .ic { width: 26px; height: 26px; }
+.mg-som-op:not(.on) .mg-som-cp[style] { filter: saturate(.75) brightness(.85); transition: filter .18s ease; }
+.mg-som-op:hover .mg-som-cp[style] { filter: none; }
+.mg-som-ok { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--c1); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.mg-som-ok .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+/* exemplo audível do estilo sonoro: botão redondo de vidro na capa, com anel de progresso */
+.es-play { position: absolute; z-index: 2; right: 10px; bottom: 10px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  color: #fff; background: rgba(10, 14, 28, .55); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+  transition: transform .15s ease, background .15s ease; --p: 0; }
+.es-play .ic { width: 15px; height: 15px; position: relative; z-index: 1; }
+.es-play:hover, .es-play:focus-visible { transform: scale(1.08); background: color-mix(in srgb, var(--c1) 70%, rgba(10, 14, 28, .6)); outline: none; }
+.es-play .es-prog { position: absolute; inset: -2px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--c1) calc(var(--p) * 360deg), transparent 0); -webkit-mask: radial-gradient(circle, transparent 17px, #000 18px); mask: radial-gradient(circle, transparent 17px, #000 18px); }
+.es-play.tocando { background: color-mix(in srgb, var(--c1) 75%, rgba(10, 14, 28, .6)); }
+.es-top .es-play { position: relative; right: auto; bottom: auto; width: 30px; height: 30px; margin-right: 6px; }
+.mg-som-cp .es-play { right: 6px; bottom: 6px; width: 30px; height: 30px; }
+.mg-som-cp .es-play .ic { width: 12px; height: 12px; }
+.mg-som-cp .es-play .es-prog { -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); }
+.sub .ic { width: 13px; height: 13px; vertical-align: -2px; }
+/* números de seção e de ciclo (Ajuda e tutoriais): o mesmo anel tingido, no lugar do círculo cheio em degradê */
+.aj-sec h2 span, .aj-ciclo li::before, .tt-txt h2 span {
+  background: color-mix(in srgb, var(--c1) 18%, transparent); border: 1.5px solid color-mix(in srgb, var(--c1) 60%, transparent); color: var(--ink); font-weight: 700;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c1) 25%, transparent);
+}
+
+/* Configuração › Skills e ferramentas (04/12/2026) */
+.sk-busca { width: 100%; margin-bottom: 2px; }
+.sk-bloco h3 .n { font-size: 12px; font-weight: 600; opacity: .6; margin-left: 4px; }
+.sk-item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line, #2a3242); }
+.sk-item[hidden], .sk-bloco[hidden] { display: none; }
+.sk-txt { flex: 1; min-width: 0; }
+.sk-txt small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; color: var(--mute, #9aa3b5); font-size: 12.5px; line-height: 1.4; }
+.sk-item:hover .sk-txt small { -webkit-line-clamp: unset; }
+.sk-item > button { flex: none; }

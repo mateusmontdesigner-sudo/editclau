@@ -23,14 +23,15 @@
 ## 3. Quebra de linha
 
 - **Até 2 linhas** por bloco, por padrão (3 se não cobrir nada importante, ou quando o estilo ou o editor pedirem).
-- ≈ 42 caracteres por linha, por padrão; em 16:9, a linha não passa de ~68 % da largura. Título tipográfico de estilo (palavra gigante, kinetic type) segue a ficha.
+- Legenda fica por causa do som desligado e da acessibilidade, mas em vídeo com muito texto na tela prefira destacar as palavras-chave a repetir blocos longos da fala (princípio da redundância, Mayer).
+- ≈ 42 caracteres por linha na **legenda e no texto de vídeo**, por padrão (parágrafo de arte estática segue 45–75 caracteres, skill `designer`); em 16:9, a linha não passa de ~68 % da largura. Título tipográfico de estilo (palavra gigante, kinetic type) segue a ficha.
 - **Nunca deixe palavrinha sozinha** numa linha ("de", "a", "o", "e"); nomes compostos no mesmo bloco ("São Paulo", "Rio Grande do Sul").
 - Quebre por sentido (sujeito | verbo, antes de conjunção), não só por largura. Frase longa vira dois blocos curtos.
 - Linhas equilibradas: evite uma linha longa sobre uma curtíssima.
 
 ## 4. Legibilidade
 
-- **Contraste** do texto com o que está atrás: **≥ 4,5:1** para texto normal e **≥ 3:1** para texto grande (WCAG). Em vídeo o fundo muda: confira no quadro mais claro e no mais escuro do trecho.
+- **Contraste** do texto com o que está atrás: **≥ 4,5:1** para texto normal e **≥ 3:1** para texto grande (WCAG; "grande" no WCAG = ≥ 24 px CSS, ou ≥ 18,66 px em negrito; na arte de 1080 de largura, isso dá ≈ 66 px regular ou ≈ 52 px negrito, e em vídeo 1080 vale a mesma conta). Em vídeo o fundo muda: confira no quadro mais claro e no mais escuro do trecho.
 - Para garantir leitura sobre filmagem, prefira **sombra suave nas próprias letras**. Faixa escura atrás da legenda conta como "algo por cima da gravação" (regra da gravação limpa): só se o editor pedir, e só no trecho.
 - Destaque sobre pele, mãos ou fundo da mesma cor precisa de halo/sombra para não se misturar.
 - Tamanho mínimo em 1080 px de largura: legenda ≈ 48–60 px; texto de apoio e conectivos ≥ 60 px (abaixo disso some no celular).

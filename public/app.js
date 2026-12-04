@@ -226,7 +226,7 @@ function toastAcao(texto, rotulo, fn) {
 }
 const toast = (t) => { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), 2200); };
 // aparência (Configuração): paleta e cantos ficam no navegador; o index.html aplica antes de pintar a página
-const TEMAS = [["original", "Original"], ["escuro", "Escuro"], ["grafite", "Grafite"], ["misto", "Misto"]];
+const TEMAS = [["original", "Original"], ["escuro", "Escuro"], ["grafite", "Grafite"], ["misto", "Misto"], ["vidro", "Vidro"], ["prata", "Prata"]]; // os 2 últimos são do apple.css (04/12/2026; Claro e Areia saíram no mesmo dia)
 const temaAtual = () => { let t = {}; try { t = JSON.parse(localStorage.getItem("editclau.tema") || "{}"); } catch {} return { tema: t.tema || "original" }; };
 const aplicarTema = (novo) => {
   const t = { ...temaAtual(), ...novo }, r = document.documentElement;
@@ -330,7 +330,7 @@ const marcarVista = (projId, lado, chave) => marcarVisto(projId, { [lado]: chave
 // A etapa da Montagem em que o editor parou vem de "mg-etapa:<id>" (gravada pela própria Montagem).
 const lerRecentes = () => { try { const l = JSON.parse(localStorage.getItem("ec-recentes")); return Array.isArray(l) ? l.filter((r) => r?.id) : []; } catch { return []; } };
 function lembrarRecente(id, nome, tela) { try { const l = lerRecentes().filter((r) => r.id !== id); l.unshift({ id, nome, tela, ts: Date.now() }); localStorage.setItem("ec-recentes", JSON.stringify(l.slice(0, 12))); } catch {} }
-const etapaSalva = (id) => { try { const k = localStorage.getItem("mg-etapa:" + id), s = typeof MG_ETAPAS !== "undefined" && MG_ETAPAS.find((e) => e.key === k); return s ? s.label.replace(/ \(à mão\)$/, "") : ""; } catch { return ""; } };
+const etapaSalva = (id) => { try { const k = localStorage.getItem("mg-etapa:" + id), s = typeof MG_ETAPAS !== "undefined" && [...MG_ETAPAS, ...(typeof MG_ETAPAS_ANIM !== "undefined" ? MG_ETAPAS_ANIM : [])].find((e) => e.key === k); return s ? s.label.replace(/ \(à mão\)$/, "") : ""; } catch { return ""; } };
 const rotuloRecente = (r) => r.tela === "p" ? "Revisão" : etapaSalva(r.id) ? "Montagem · " + etapaSalva(r.id) : "Montagem";
 const hashRecente = (r) => "#/" + (r.tela === "p" ? "p/" : "montagem/") + r.id;
 // menu "Recentes" das telas de trabalho: pula para outro projeto, já na tela e etapa em que estava
@@ -447,6 +447,7 @@ function route() {
   medirTopo();
   if (h.startsWith("p/")) { const [pid, q] = h.slice(2).split("?"); return renderReview(pid, new URLSearchParams(q || "")); } // ?ctx=<trecho>: abre no modo "No contexto"
   if (h.startsWith("banco")) return renderBanco(decodeURIComponent(h.slice(6) || ""));
+  if (h.startsWith("audio/estilos")) return renderEstilosSom();
   if (h.startsWith("audio")) return renderAudio();
   if (h.startsWith("marcas")) return renderMarcas(decodeURIComponent(h.slice(7).split("?")[0] || ""));
   if (h.startsWith("encerramentos")) { location.replace("#/marcas"); return; } // o banco de encerramentos virou parte das Marcas (01/12/2026)
@@ -6644,11 +6645,53 @@ async function encAbrirViewer(gid, aoMudar) {
   };
   pinta();
 }
+// abas do Banco de áudio (04/12/2026): Sons (os arquivos das pastas de áudio) | Estilos sonoros (S50–S59, o jeito do som do vídeo)
+function abasAudio(on) {
+  const b = (k, href, l) => `<a href="${href}" class="bv-motor-btn ${on === k ? "on" : ""}" style="padding:12px 28px;border-bottom:3px solid ${on === k ? "var(--marca,#5a3a2a)" : "transparent"};font-weight:${on === k ? "700" : "500"};color:${on === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px;text-decoration:none">${l}</a>`;
+  return `<div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4)">${b("sons", "#/audio", "Sons")}${b("estilos", "#/audio/estilos", "Estilos sonoros")}</div>`;
+}
+// exemplo audível de um estilo sonoro (04/12/2026): um tocador só para a página toda; o botão [data-esplay] toca/pausa e mostra o progresso.
+// Serve aos cartões do Banco de áudio e à grade da etapa Áudio da Montagem (lá ele fica dentro do botão do estilo, por isso o clique é tratado na captura e não escolhe o estilo).
+const esPlayer = { a: null, url: "" };
+function esPlayBtn(url, rotulo) {
+  if (!url) return "";
+  const on = esPlayer.a && esPlayer.url === url && !esPlayer.a.paused; // a tela pode ser redesenhada no meio do exemplo (ex.: escolher o estilo na Montagem)
+  return `<span role="button" tabindex="0" class="es-play ${on ? "tocando" : ""}" data-esplay="${esc(url)}" title="Ouvir o exemplo${rotulo ? " do " + esc(rotulo) : ""}" aria-label="Ouvir o exemplo">${ic(on ? "pause" : "play")}<i class="es-prog"></i></span>`;
+}
+function esPinta() {
+  document.querySelectorAll("[data-esplay]").forEach((b) => {
+    const on = esPlayer.a && b.dataset.esplay === esPlayer.url && !esPlayer.a.paused;
+    b.classList.toggle("tocando", !!on); b.innerHTML = ic(on ? "pause" : "play") + `<i class="es-prog"></i>`;
+    const p = esPlayer.a && b.dataset.esplay === esPlayer.url && esPlayer.a.duration ? esPlayer.a.currentTime / esPlayer.a.duration : 0;
+    b.style.setProperty("--p", p);
+  });
+}
+function esParar() { if (esPlayer.a) { esPlayer.a.pause(); esPlayer.a = null; esPlayer.url = ""; esPinta(); } }
+function esTocar(url) {
+  if (esPlayer.a && esPlayer.url === url) { esPlayer.a.paused ? esPlayer.a.play() : esPlayer.a.pause(); return esPinta(); }
+  esParar();
+  const a = new Audio(url); esPlayer.a = a; esPlayer.url = url;
+  a.ontimeupdate = () => document.querySelectorAll("[data-esplay]").forEach((b) => b.dataset.esplay === url && b.style.setProperty("--p", a.duration ? a.currentTime / a.duration : 0));
+  a.onended = () => { esPlayer.a = null; esPlayer.url = ""; esPinta(); };
+  a.onpause = a.onplay = esPinta;
+  a.play().catch((e) => toast("Não deu para tocar o exemplo: " + e.message));
+}
+document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("[data-esplay]"); if (!b) return; ev.preventDefault(); ev.stopPropagation(); esTocar(b.dataset.esplay); }, true);
+document.addEventListener("keydown", (ev) => { const b = ev.target.closest && ev.target.closest("[data-esplay]"); if (!b || (ev.key !== "Enter" && ev.key !== " ")) return; ev.preventDefault(); ev.stopPropagation(); esTocar(b.dataset.esplay); }, true);
+window.addEventListener("hashchange", esParar);
+async function renderEstilosSom() {
+  app.innerHTML = `<div class="hero"><h1>Banco de áudio</h1></div>${abasAudio("estilos")}<div id="es-lista"><div class="empty">Carregando…</div></div>`;
+  let r; try { r = await api("/api/audio/estilos"); } catch (e) { $("#es-lista").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
+  const tira = (t) => esc(String(t).split(String.fromCharCode(96)).join("")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  $("#es-lista").innerHTML = `<p class="sub" style="margin:0 0 14px;max-width:820px">O jeito do som do vídeo inteiro: quantos efeitos entram, de que tipo, em que volume, que trilha e quanto seguir a batida. Um por vídeo, para o som não virar mistura. Escolha na etapa <b>Áudio</b> da Montagem ou peça numa nota da revisão (ex.: "som no estilo S53"). Para mudar ou criar um estilo, peça à IA: eles ficam no <code>estilos-sonoros.md</code> do EditClau. O ${ic("play")} na capa toca um exemplo curto de cada estilo (trilha e efeitos do banco gratuito; a voz é de locutor de IA, só para mostrar como a trilha abaixa na fala).</p>
+    <div class="es-grid">${(r.estilos || []).map((e) => `<div class="box es-card">${e.capa ? `<div class="es-capa" style="background-image:url('${esc(e.capa)}')"><span class="es-selo">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}</div>` : ""}<div class="es-top">${e.capa ? "" : `<span class="es-code">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}`}<b>${esc(e.name)}</b></div><p class="es-tom">${esc(e.tom)}</p><ul>${e.bullets.map((x) => `<li>${tira(x)}</li>`).join("")}</ul></div>`).join("") || `<div class="empty">Nenhum estilo sonoro encontrado.</div>`}</div>`;
+}
 async function renderAudio(force) {
   app.innerHTML = `
     <div class="hero">
       <h1>Banco de áudio</h1>
     </div>
+    ${abasAudio("sons")}
     <div class="toolbar">
       <input id="aq" type="search" placeholder="Buscar: whoosh, corporativo, batida…" />
       <label class="vscale">Ordenar <select id="asort"><option value="nome">Nome</option><option value="dur">Duração</option><option value="rec">Mais recentes</option><option value="pasta">Pasta</option></select></label>
@@ -6883,7 +6926,7 @@ const loadCatalogo = () => bancoData ? Promise.resolve(bancoData) : new Promise(
   s.onload = () => ok((bancoData = window.BANCO)); s.onerror = () => fail(new Error("não achei catalogo.js no banco visual"));
   document.head.appendChild(s);
 });
-const bv = { query: "", noCut: false };
+const bv = { query: "", noCut: false, soPessoal: false };
 const prevUrl = (r) => `/api/banco/previews/${encodeURIComponent(r)}.jpg`;
 const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 const motorDoNovo = (d) => (d.categoria === "estilo" ? "motion" : "video"); // o motor Design saiu em 03/12/2026 (referências antigas "design" caem em Vídeo)
@@ -6906,12 +6949,11 @@ async function renderBanco(rota) {
   // motor atual: salvo em localStorage; se a rota aponta pra uma cat de motor específico, segue a cat.
   const motorDeCat = (k) => (B.CATS.find((c) => c.key === k) || {}).motor;
   let motor = (() => { try { return localStorage.getItem("editclau.banco.motor") || "video"; } catch { return "video"; } })();
-  if (!["video", "motion", "skills"].includes(motor)) motor = "video"; // "design" guardado de antes: o motor saiu em 03/12/2026
+  if (!["video", "motion"].includes(motor)) motor = "video"; // "skills" saiu em 04/12/2026: foi para Configuração › Skills e ferramentas // "design" guardado de antes: o motor saiu em 03/12/2026
   const mdaCat = motorDeCat(tab);
   if (mdaCat) motor = mdaCat; // se o usuário clicou em cat de outro motor, acompanha
-  if (rota === "skills" || rota.startsWith("skills/")) motor = "skills";
+  if (rota === "skills" || rota.startsWith("skills/")) { rota = ""; motor = "video"; }
   try { localStorage.setItem("editclau.banco.motor", motor); } catch {}
-  if (motor === "skills") return renderBancoSkills(idx, B, pendTodos);
   const motorDe = (i) => i.motor || "video";
   novos = novos.filter((d) => motorDoNovo(d) === motor); pend = novos.filter((n) => n.status !== "cadastrado"); // cada motor vê só as referências dele
   // Em toda aba: primeiro o que aguarda cadastro (com a etiqueta), depois as fichas cadastradas há menos de NOVA_DIAS dias
@@ -6963,14 +7005,18 @@ async function renderBanco(rota) {
       <div class="row bv-filters" ${["arquivos", "ritmo"].includes(tab) ? "hidden" : ""}>
         <input id="bq" type="search" placeholder="Buscar: vermelho, tutorial, R08…" value="${esc(bv.query)}" />
         <label class="bv-check" title="Só fichas que não precisam de recorte"><input type="checkbox" id="bnocut" ${bv.noCut ? "checked" : ""}/> Sem recorte</label>
+        ${motor !== "design" ? `<label class="bv-check" title="Só as fichas do Meu estilo (as pessoais, tiradas de projetos seus)"><input type="checkbox" id="bpessoal" ${bv.soPessoal ? "checked" : ""}/> Só meu estilo</label>` : ""}
       </div>
     </div>
     <div id="bmain"></div>`;
 
   // seleção de várias fichas (11/11/2026): caixinha no canto do card; com algo marcado, clicar no card marca/desmarca e Shift marca o intervalo
   const sel = new Set(); let ultimoSel = null;
+  // Meu estilo (04/12/2026): fichas pessoais do editor (pessoais.json); a ficha não muda, só ganha o selo e o filtro
+  const pessoais = new Set(idx.pessoais || []);
+  const pessoalBadge = (code) => pessoais.has(code) ? `<span class="chip bv-pessoal" title="Meu estilo: ficha pessoal, tirada de projeto seu">Pessoal</span>` : "";
   const hay = (i) => [i.code, i.name, i.tom, i.cores, i.fontes, i.kit, i.tipo, (i.refs || []).join(" "), (i.bullets || []).join(" ")].join(" ").toLowerCase();
-  const match = (i) => !(bv.noCut && (i.cut === true || i.cut === "recomendado")) && (!bv.query || bv.query.split(/\s+/).every((w) => hay(i).includes(w)));
+  const match = (i) => !(bv.soPessoal && !pessoais.has(i.code)) && !(bv.noCut && (i.cut === true || i.cut === "recomendado")) && (!bv.query || bv.query.split(/\s+/).every((w) => hay(i).includes(w)));
   // prévia em vídeo (previews/clips/<código>.mp4): toca ao passar o mouse; sem folha de contato, o 1º quadro vira a miniatura
   // suporte legado: idx.clips[c] pode ser número (versão, mp4) ou objeto {ext,v}
   const clipInfo = (code) => { const c = idx.clips?.[code]; if (!c) return null; return typeof c === "number" ? { ext: "mp4", v: c } : c; };
@@ -6998,7 +7044,7 @@ async function renderBanco(rota) {
   };
   const card = (i) => `<article class="bv-card ${sel.has(i.code) ? "lote-sel" : ""}" data-code="${esc(i.code)}"><button type="button" class="lote-chk" data-sel="${esc(i.code)}" title="Selecionar (Shift + clique: um intervalo)" aria-label="Selecionar ${esc(i.code)}"></button>${thumb(i)}
     <div class="bv-body">
-      <div class="bv-top"><span class="code">${i.code}</span>${statusBadge(i.code)}${recentes[i.code] ? `<span class="chip novo-tag" title="Cadastrada em ${new Date(recentes[i.code]).toLocaleDateString("pt-BR")}: a etiqueta fica ${NOVA_DIAS} dias">Nova</span>` : ""}${kitBadge(i.kit)}${cutBadge(i.cut)}${i.cat === "efeitos" && !i.kit ? `<span class="chip">HyperFrames</span>` : ""}</div>
+      <div class="bv-top"><span class="code">${i.code}</span>${pessoalBadge(i.code)}${statusBadge(i.code)}${recentes[i.code] ? `<span class="chip novo-tag" title="Cadastrada em ${new Date(recentes[i.code]).toLocaleDateString("pt-BR")}: a etiqueta fica ${NOVA_DIAS} dias">Nova</span>` : ""}${kitBadge(i.kit)}${cutBadge(i.cut)}${i.cat === "efeitos" && !i.kit ? `<span class="chip">HyperFrames</span>` : ""}</div>
       <h3>${esc(i.name)}</h3><p class="tom">${esc(i.tom || i.fontes || "")}</p>
       ${i.refs?.length ? `<div class="bv-refs">${i.refs.map((r) => `<button class="ref" data-ref="${r}">${r}</button>`).join("")}</div>` : ""}
       <div class="bv-acts"><button data-item="${i.code}" title="Ver ficha">${rot("olho", "Ficha")}</button></div>
@@ -7143,11 +7189,10 @@ async function renderBanco(rota) {
       + previasDaFicha(code, i)
       + (i.video ? `<figure class="bv-sheet"><video src="/api/banco/${i.video}" controls preload="metadata"></video><figcaption>Vídeo de referência do estilo (a Montagem segue este vídeo todo)</figcaption></figure>` : "")
       + (i.bullets ? `<ul class="bv-bullets">${i.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>` : "")
-      + `<div class="bv-acts"><button data-editar title="Mudar o texto da ficha e o card">${rot("editar", "Editar")}</button><button data-ajuste title="Escrever o que mudar e pedir à IA">${rot("claude", "Pedir o ajuste")}</button><button data-previa title="Escolher o vídeo e o trecho que toca no card">${rot("filme", "Prévia")}</button><button data-mover title="Levar a ficha para outra aba (ex.: de Vídeo para Motion)">${rot("seta", "Mover de aba")}</button><button data-copiar title="Criar uma cópia em outra aba, com código novo">${rot("copiar", "Copiar para outra aba")}</button><button data-copy1 title="Copiar o pedido só desta ficha">${rot("copiar", "Pedido")}</button>${origemDe(code) ? `<button data-origem title="A referência que gerou esta ficha (dá para desfazer o cadastro por lá)">${rot("olho", "Referência de origem")}</button>` : ""}<button data-excluir class="perigo" title="Tirar a ficha do banco (fica cópia em backups/)">${rot("lixo", "Excluir")}</button></div>` + sheets(i.refs || []));
+      + `<div class="bv-acts"><button data-editar title="Mudar o texto da ficha e o card">${rot("editar", "Editar")}</button><button data-ajuste title="Escrever o que mudar e pedir à IA">${rot("claude", "Pedir o ajuste")}</button><button data-mover title="Levar a ficha para outra aba (ex.: de Vídeo para Motion)">${rot("seta", "Mover de aba")}</button><button data-copiar title="Criar uma cópia em outra aba, com código novo">${rot("copiar", "Copiar para outra aba")}</button><button data-copy1 title="Copiar o pedido só desta ficha">${rot("copiar", "Pedido")}</button>${origemDe(code) ? `<button data-origem title="A referência que gerou esta ficha (dá para desfazer o cadastro por lá)">${rot("olho", "Referência de origem")}</button>` : ""}<button data-excluir class="perigo" title="Tirar a ficha do banco (fica cópia em backups/)">${rot("lixo", "Excluir")}</button></div>` + sheets(i.refs || []));
     m.addEventListener("click", (e) => {
       if (e.target.closest("[data-recad]")) { m.remove(); return openRecad(e.target.closest("[data-recad]").dataset.recad); }
       if (e.target.closest("[data-duo-sync]")) { m.querySelectorAll("video[data-duo]").forEach((v) => { v.currentTime = 0; v.play().catch(() => {}); }); return; }
-      if (e.target.closest("[data-previa]")) { m.remove(); editarPrevia(code, i); }
       if (e.target.closest("[data-copiar]")) { m.remove(); loteAcao("copiar", [code]); }
       if (e.target.closest("[data-excluir]")) { m.remove(); loteAcao("excluir", [code]); }
       if (e.target.closest("[data-origem]")) { m.remove(); openNovo(origemDe(code).id); }
@@ -7335,6 +7380,9 @@ async function renderBanco(rota) {
     if (!bar) { bar = document.createElement("div"); bar.id = "bv-lote"; bar.className = "lote-barra"; app.appendChild(bar); }
     bar.innerHTML = `<span class="lote-n"><b>${sel.size}</b> ficha${sel.size > 1 ? "s" : ""}</span><span class="lote-sep"></span>
       <button data-lote="mover" title="Levar para outra aba (o código não muda)">${rot("seta", "Mover para…")}</button>
+      ${motor !== "design" ? ([...sel].every((c) => pessoais.has(c))
+        ? `<button data-lote="equipe" title="Tirar do Meu estilo (a ficha continua igual, só perde o selo Pessoal)">${rot("seta", "Tirar do Meu estilo")}</button>`
+        : `<button data-lote="pessoal" title="Marcar como Meu estilo: fichas pessoais, tiradas de projetos seus (a ficha continua igual e funcionando)">${rot("seta", "Mover para Meu estilo")}</button>`) : ""}
       <button data-lote="copiar" title="Criar cópias em outra aba (cada cópia ganha um código novo)">${rot("copiar", "Copiar para…")}</button>
       <button data-lote="excluir" class="perigo" title="Tirar do banco (fica cópia em backups/)">${rot("lixo", "Excluir")}</button>
       <span class="lote-sep"></span><button data-lote="todas" title="Marcar todas as fichas visíveis">Todas</button><button data-lote="limpar" class="ghost" title="Desmarcar (Esc)">${ic("x")}</button>`;
@@ -7389,6 +7437,15 @@ async function renderBanco(rota) {
   }
   async function loteAcao(acao, codes) {
     if (!codes.length) return;
+    if (acao === "pessoal" || acao === "equipe") {
+      try {
+        const r = await api("/api/banco/pessoal", { method: "POST", body: { codes, pessoal: acao === "pessoal" } });
+        pessoais.clear(); for (const c of r.pessoais || []) pessoais.add(c); idx.pessoais = r.pessoais || [];
+        toast(acao === "pessoal" ? `${codes.length} ficha${codes.length > 1 ? "s" : ""} no Meu estilo` : `${codes.length} ficha${codes.length > 1 ? "s" : ""} saíram do Meu estilo`);
+        sel.clear(); draw();
+      } catch (e) { toast("Não consegui marcar: " + e.message); }
+      return;
+    }
     if (acao === "excluir") {
       const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
       m.innerHTML = `<div class="in" style="max-width:560px"><h3 style="margin-top:0">Excluir ${codes.length} ficha${codes.length > 1 ? "s" : ""}?</h3>
@@ -7507,6 +7564,7 @@ async function renderBanco(rota) {
   let qt;
   if ($("#bq")) $("#bq").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { bv.query = e.target.value.trim().toLowerCase(); draw(); }, 120); };
   if ($("#bnocut")) $("#bnocut").onchange = (e) => { bv.noCut = e.target.checked; draw(); };
+  if ($("#bpessoal")) $("#bpessoal").onchange = (e) => { bv.soPessoal = e.target.checked; draw(); };
   ligarMotores();
   $("#b-addref").onclick = () => addRefModal(() => { bancoData = null; renderBanco(rota); }, motor === "motion" ? "estilo" : "outro");
 
@@ -7527,63 +7585,12 @@ async function renderBanco(rota) {
 // linha superior do banco: Vídeo | Motion | Skills (o motor Design saiu em 03/12/2026)
 function linhaMotores(motor, B, idx) {
   const conta = (k) => k === "skills" ? (idx.skills || []).reduce((t, s) => t + s.estilos.length, 0) : B.ITEMS.filter((i) => (i.motor || "video") === k).length;
-  return [["video", "Vídeo"], ["motion", "Motion"], ["skills", "Skills"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px"${k === "skills" ? ' title="Skills de criação e os estilos salvos de cada uma"' : ""}>${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
+  return [["video", "Vídeo"], ["motion", "Motion"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px"${k === "skills" ? ' title="Skills de criação e os estilos salvos de cada uma"' : ""}>${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
 }
 const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
 // ABA SKILLS (03/12/2026): cada skill de criação (ferramentas/<skill>/banco.json) com o que ela faz e os ESTILOS SALVOS
 // (banco-visual/skills/<skill>/estilos/<id>/: estilo.json, estilo.md, previa.png e o modelo aprovado). Um estilo salvo
 // serve para outras histórias: o botão copia o pedido já citando o estilo.
-function renderBancoSkills(idx, B, pendTodos) {
-  const skills = idx.skills || [];
-  const pedidoEstilo = (s, e) => `${s.pedido || "EditClau " + s.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
-  const estCard = (s, e) => `<article class="bv-card"><div class="bv-thumb">${e.previa ? `<img src="/api/banco/${e.previa.split("/").map(encodeURIComponent).join("/")}?v=${e.v}" loading="lazy" alt="Prévia do estilo ${esc(e.nome)}"/>` : `<div class="none">sem prévia</div>`}</div>
-    <div class="bv-body">
-      <div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span>${e.aprovado ? `<span class="chip feito" title="Aprovado em ${esc(e.aprovado)}">Aprovado</span>` : ""}${e.origem ? `<span class="chip" title="Projeto onde o estilo nasceu">${esc(e.origem)}</span>` : ""}</div>
-      <h3>${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>
-      ${e.cores?.length ? `<div class="bv-sw" style="height:14px;border-radius:4px;overflow:hidden;margin:6px 0">${e.cores.map((c) => `<span style="background:${esc(c)}"></span>`).join("")}</div>` : ""}
-      <div class="bv-acts"><button data-est="${esc(s.nome)}|${esc(e.id)}" title="Ver a ficha do estilo">${rot("olho", "Ficha")}</button><button data-usar="${esc(s.nome)}|${esc(e.id)}" title="Copia o pedido para uma história nova neste estilo">${rot("copiar", "Usar")}</button></div>
-    </div></article>`;
-  app.innerHTML = `
-    <div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
-      <div><h1>Banco visual</h1><div class="bv-counts"><span><b>${skills.length}</b> skill${skills.length === 1 ? "" : "s"}</span><span><b>${skills.reduce((t, s) => t + s.estilos.length, 0)}</b> estilos salvos</span></div></div>
-      <div class="row">${pendTodos ? `<button id="b-cad" title="Pede à IA o cadastro de todas as referências que aguardam">${rot("claude", "Pedir cadastro (" + pendTodos + ")")}</button>` : ""}</div>
-    </div>
-    <div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4);padding-bottom:0">${linhaMotores("skills", B, idx)}</div>
-    <div id="bmain">${skills.length ? skills.map((s) => `
-      <section class="bv-skill" style="margin-bottom:28px">
-        <div class="bv-head"><h2>${esc(s.titulo)}</h2><span class="file">skill ${esc(s.nome)}</span><span style="flex:1"></span>
-          <button data-como="${esc(s.nome)}" title="O que a skill faz e como funciona">${rot("olho", "Como funciona")}</button>
-          ${s.pedido ? `<button class="primary" data-pedido="${esc(s.nome)}" title="Copia o pedido para começar uma história nova">${rot("copiar", "Copiar pedido")}</button>` : ""}</div>
-        <p class="sub" style="margin:0 0 12px;max-width:820px">${esc(s.resumo)}</p>
-        <div class="bv-head" style="margin-top:4px"><h2 style="font-size:16px">Estilos salvos</h2><span class="file">banco-visual/skills/${esc(s.nome)}/estilos/</span></div>
-        ${s.estilos.length ? `<div class="bv-grid">${s.estilos.map((e) => estCard(s, e)).join("")}</div>` : `<p class="empty">Nenhum estilo salvo ainda. Quando você aprovar um estilo num projeto, peça ao Claude: "salve este estilo na skill ${esc(s.titulo)}".</p>`}
-      </section>`).join("") : `<div class="empty">Nenhuma skill de criação instalada.</div>`}</div>`;
-  ligarMotores();
-  const acha = (v) => { const [sn, eid] = String(v).split("|"), s = skills.find((x) => x.nome === sn); return { s, e: s?.estilos.find((x) => x.id === eid) }; };
-  const modalMd = async (titulo, sub, txt, extra = "") => {
-    const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
-    m.innerHTML = `<div class="in" style="max-width:860px;max-height:86vh;overflow:auto"><h3 style="margin-top:0">${titulo}</h3>${sub ? `<p class="sub" style="margin:0 0 10px">${sub}</p>` : ""}${extra}<div class="md">${md(txt)}</div>
-      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" data-x>Fechar</button></div></div>`;
-    m.addEventListener("click", (ev) => { if (ev.target.closest("[data-x]") || ev.target === m) m.remove(); });
-    return m;
-  };
-  app.onclick = async (ev) => {
-    const b = ev.target.closest("button"); if (!b) return;
-    if (b.id === "b-cad") return copyModal("Pedir cadastro ao Claude", "Cole esta mensagem no Claude Code. Ele estuda cada referência pendente, escreve a ficha no banco visual e marca como cadastrada aqui.", `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}`);
-    if (b.dataset.como) { const s = skills.find((x) => x.nome === b.dataset.como); return modalMd(esc(s.titulo), esc(s.resumo), s.texto || "Sem descrição."); }
-    if (b.dataset.pedido) { const s = skills.find((x) => x.nome === b.dataset.pedido); return copyText(s.pedido, "Pedido copiado: cole na conversa do Claude e conte a história"); }
-    if (b.dataset.usar) { const { s, e } = acha(b.dataset.usar); return copyText(pedidoEstilo(s, e), "Pedido com o estilo copiado: cole na conversa do Claude"); }
-    if (b.dataset.est) {
-      const { s, e } = acha(b.dataset.est); let txt = "";
-      try { txt = e.md ? await fetch("/api/banco/" + e.md.split("/").map(encodeURIComponent).join("/")).then((r) => r.text()) : ""; } catch {}
-      const img = e.previa ? `<img src="/api/banco/${e.previa.split("/").map(encodeURIComponent).join("/")}?v=${e.v}" alt="" style="width:100%;max-height:460px;object-fit:contain;background:#111;border-radius:8px;margin-bottom:10px"/>` : "";
-      const acoes = `<div class="row" style="gap:8px;margin-bottom:10px"><button class="primary" data-usar2>${rot("copiar", "Usar numa história nova")}</button>${e.modelo ? `<a href="/api/banco/${e.modelo.split("/").map(encodeURIComponent).join("/")}" target="_blank"><button>${rot("abrir", "Abrir o modelo aprovado")}</button></a>` : ""}</div>`;
-      const m = await modalMd(`<span class="code">${esc(e.codigo || e.id)}</span> ${esc(e.nome)}`, esc(s.titulo) + (e.tom ? " · " + esc(e.tom) : ""), txt || "Sem ficha escrita.", img + acoes);
-      m.querySelector("[data-usar2]").onclick = () => copyText(pedidoEstilo(s, e), "Pedido com o estilo copiado: cole na conversa do Claude");
-    }
-  };
-  cleanup = () => { app.onclick = null; };
-}
 const mdLabel = (f) => ({ "clientes.md": "Clientes (marcas)", "preferencias.md": "Preferências (antigo)", "referencias.md": "Referências (R01…)" }[f] || f.replace("fichas/", "").replace(".md", "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
 async function copyText(txt, ok) {
@@ -7622,6 +7629,7 @@ async function transformarModal(dir) {
   m.innerHTML = `<form class="in refform"><h3 style="margin-top:0">Transformar em projeto</h3>
     <p class="sub" style="margin:0"><b>${esc(dir.split(/[\\/]/).pop())}</b> — o EditClau só acrescenta os arquivos do projeto nesta pasta (nada do que está lá é tocado) e abre a Montagem com o material no briefing.</p>
     <div class="hint" id="tr-mat" style="margin:0">Lendo o material…</div>
+    ${trilhoEscolhaHtml()}
     <label>Formato do vídeo<select name="formato"><option value="9:16">9:16 — vertical</option><option value="16:9">16:9 — horizontal</option><option value="1:1">1:1 — quadrado</option><option value="4:5">4:5 — feed</option></select></label>
     <div class="job" hidden></div>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Transformar e montar</button></div></form>`;
@@ -7631,7 +7639,7 @@ async function transformarModal(dir) {
   m.onclick = (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); };
   f.onsubmit = async (e) => {
     e.preventDefault(); const job = $(".job", f); job.hidden = false; job.textContent = "Criando o projeto…";
-    try { const r = await api("/api/pastas-novas/transformar", { method: "POST", body: { dir, formato: f.formato.value } }); m.remove(); toast("Pasta transformada em projeto"); location.hash = "#/montagem/" + r.id; }
+    try { const r = await api("/api/pastas-novas/transformar", { method: "POST", body: { dir, formato: f.formato.value, trilho: f.trilho.value } }); m.remove(); toast("Pasta transformada em projeto"); location.hash = "#/montagem/" + r.id; }
     catch (er) { job.textContent = "Erro: " + er.message; }
   };
 }
@@ -7705,11 +7713,12 @@ function mudarEtapaBoard(p, depois) {
   };
 }
 // menu suspenso preso a um botão: itens [valor, título, descrição]
-function menuEm(btn, itens, onPick, pos) {
+function menuEm(btn, itens, onPick, pos, montar) {
   document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
   const m = document.createElement("div"); m.className = "cl-menu";
   m.innerHTML = itens.map(([v, t, d, off]) => `<button data-v="${esc(v)}" ${off ? "disabled" : ""}><b>${esc(t)}</b>${d ? `<span>${esc(d)}</span>` : ""}</button>`).join("");
   document.body.appendChild(m);
+  montar?.(m); // ajustes do menu antes de posicionar (ex.: menu de tema com prévia)
   const r = btn.getBoundingClientRect();
   if (pos === "dir") { // ao lado do botão (rodapé da barra lateral): não cobre os outros botões
     m.style.left = Math.min(r.right + 8, innerWidth - m.offsetWidth - 8) + "px";
@@ -7721,6 +7730,7 @@ function menuEm(btn, itens, onPick, pos) {
   const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("pointerdown", close, true); } };
   setTimeout(() => document.addEventListener("pointerdown", close, true));
   m.onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; m.remove(); document.removeEventListener("pointerdown", close, true); onPick(b.dataset.v); };
+  return m;
 }
 
 // lembra a última subpasta escolhida em cada pasta de projetos (para o próximo projeto cair no mesmo lugar)
@@ -7889,7 +7899,7 @@ async function importarModal(tipo, caminhoInicial) {
       <div class="im-col"><label>${tipo === "zip" ? "Extrair em" : "Salvar em"}<input name="pasta" required placeholder="C:\\…\\pasta onde fica o projeto" /></label><button type="button" data-escolher-dest>${ic("pasta")} Escolher pasta…</button>${tipo === "zip" ? `<label class="ck-lado" style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" name="aoLado" style="width:auto" /> Extrair ao lado do zip</label>` : ""}</div>
     </div><span class="dica-caminho">${DICA_CAMINHO}</span>`}
     <div class="hint" id="im-info" style="margin:0"></div>
-    ${simples ? `<div class="im-trans" hidden><label>Formato do vídeo<select name="formato"><option value="9:16">9:16 — vertical</option><option value="16:9">16:9 — horizontal</option><option value="1:1">1:1 — quadrado</option><option value="4:5">4:5 — feed</option></select></label></div>` : `
+    ${simples ? `<div class="im-trans" hidden>${trilhoEscolhaHtml()}<label>Formato do vídeo<select name="formato"><option value="9:16">9:16 — vertical</option><option value="16:9">16:9 — horizontal</option><option value="1:1">1:1 — quadrado</option><option value="4:5">4:5 — feed</option></select></label></div>` : `
     <div class="im-dest">
       <label>Nome${tipo === "video" ? " do projeto de revisão" : " da pasta"}<input name="nome" placeholder="(o nome do arquivo, se deixar vazio)" /></label>
       <div class="hint" id="im-onde" style="margin:0"></div>
@@ -7942,7 +7952,7 @@ async function importarModal(tipo, caminhoInicial) {
     job.textContent = tipo === "video" ? "Importando… (se precisar converter, pode levar alguns minutos)" : tipo === "zip" ? "Extraindo…" : (transformar ? "Começando…" : "Registrando…");
     try {
       const body = simples
-        ? { src: limparCaminho(f.src.value), modo: "lugar", transformar, formato: f.formato?.value }
+        ? { src: limparCaminho(f.src.value), modo: "lugar", transformar, formato: f.formato?.value, trilho: f.trilho?.value }
         : { src: limparCaminho(f.src.value), nome: f.nome.value, pasta: pastaFinal(), formato: f.formato?.value };
       const r = await api("/api/importar/" + tipo, { method: "POST", body });
       if (!simples && !aoLado()) lembrarDestino(body.pasta);
@@ -7992,7 +8002,16 @@ async function comecarProjetoDireto(src) {
 
 function mesmoCaminho(a, b) { return String(a || "").replace(/[\\/]+/g, "/").toLowerCase().replace(/\/$/, "") === String(b || "").replace(/[\\/]+/g, "/").toLowerCase().replace(/\/$/, ""); }
 
-// Mini-caixa de confirmação (sem título, sem explicação): só o nome da pasta, o formato, começar.
+// Escolha do trilho (04/12/2026) ao criar o projeto: Com gravação × Animação (sem bruto). Só aqui: depois não muda.
+// compacto = só os dois botões, sem a explicação (mini-caixa Começar)
+function trilhoEscolhaHtml(compacto) {
+  const op = (v, t, d, on) => `<label class="np-tr"><input type="radio" name="trilho" value="${v}" ${on ? "checked" : ""} /><span><b>${t}</b>${compacto ? "" : `<small>${d}</small>`}</span></label>`;
+  return `<div class="np-trilho ${compacto ? "compacto" : ""}"><b>Tipo de vídeo</b><div class="np-trilhos">
+    ${op("gravacao", "Com gravação", "Tem filmagem (brutos): passa pela Decupagem, corte de fala e silêncios.", true)}
+    ${op("animacao", "Animação (sem bruto)", "Só motion, ilustração ou desenho: pula a Decupagem e começa pelo roteiro, a voz e o visual.")}
+  </div></div>`;
+}
+// Mini-caixa de confirmação (sem título, sem explicação): só o nome da pasta, o trilho, o formato, começar.
 function miniConfirmComecar(src, materialTexto) {
   let formatoPadrao = "9:16"; try { formatoPadrao = localStorage.getItem("editclau.formatoPadrao") || "9:16"; } catch {}
   const nome = src.split(/[\\/]/).filter(Boolean).pop();
@@ -8001,6 +8020,7 @@ function miniConfirmComecar(src, materialTexto) {
     <div class="mc-topo">${ic("pasta")}<b>${esc(nome)}</b></div>
     <div class="mc-caminho" title="${esc(src)}">${esc(src)}</div>
     ${materialTexto ? `<div class="sub mc-material">${esc(materialTexto)}</div>` : ""}
+    ${trilhoEscolhaHtml(true)}
     <div class="mc-acoes">
       <label>Formato
         <select name="formato">
@@ -8027,7 +8047,7 @@ function miniConfirmComecar(src, materialTexto) {
     btn.disabled = true; job.hidden = false; job.textContent = "Começando…";
     try {
       try { localStorage.setItem("editclau.formatoPadrao", f.formato.value); } catch {}
-      const r = await api("/api/importar/pasta", { method: "POST", body: { src, modo: "lugar", transformar: true, formato: f.formato.value } });
+      const r = await api("/api/importar/pasta", { method: "POST", body: { src, modo: "lugar", transformar: true, formato: f.formato.value, trilho: f.trilho.value } });
       sair(); toast("Projeto começado"); location.hash = "#/montagem/" + r.id;
     } catch (er) { job.textContent = "Erro: " + er.message; btn.disabled = false; }
   };
@@ -8052,6 +8072,7 @@ async function novoProjetoModal() {
     <h3 style="margin-top:0">Novo projeto</h3>
     <p class="sub" style="margin:0">Cria a pasta do vídeo e abre a <b>Montagem</b> para você definir ritmo, legendas, transições e o resto. A IA monta o vídeo a partir dela.</p>
     <label>Nome do vídeo<input name="nome" required placeholder="ex.: Campanha de lançamento — vídeo 1" /></label>
+    ${trilhoEscolhaHtml()}
     <div class="im-col"><label>Salvar em<input name="pasta" required placeholder="C:\\…\\pasta onde fica o projeto" /></label><button type="button" data-escolher-dest>${ic("pasta")} Escolher pasta…</button></div>
     <label>Formato<select name="formato"><option value="9:16">9:16 — vertical (Reels, Shorts, Stories)</option><option value="16:9">16:9 — horizontal (YouTube)</option><option value="1:1">1:1 — quadrado</option><option value="4:5">4:5 — feed</option></select></label>
     <div class="hint" id="np-onde" style="margin:0"></div>
@@ -8068,7 +8089,7 @@ async function novoProjetoModal() {
     e.preventDefault();
     const job = $(".job", f); job.hidden = false; job.textContent = "Criando…";
     try {
-      const r = await api("/api/projects/novo", { method: "POST", body: { pasta: limparCaminho(f.pasta.value), nome: f.nome.value, formato: f.formato.value } });
+      const r = await api("/api/projects/novo", { method: "POST", body: { pasta: limparCaminho(f.pasta.value), nome: f.nome.value, formato: f.formato.value, trilho: f.trilho.value } });
       lembrarDestino(limparCaminho(f.pasta.value));
       m.remove(); toast("Projeto criado"); location.hash = "#/montagem/" + r.id;
     } catch (er) { job.textContent = "Erro: " + er.message; }
@@ -8168,6 +8189,54 @@ function atualizacoesModal(r) {
   document.body.appendChild(m);
 }
 
+// Configuração › Skills e ferramentas (04/12/2026): o panorama do que faz o EditClau funcionar, para o editor lembrar o que
+// cada coisa faz. Saiu da aba "Skills" do Banco visual. Tudo vem dos próprios arquivos (/api/skills-ferramentas): SKILL.md,
+// 1ª linha de cada regra e o comentário do topo de cada script. Os estilos salvos da Desenhista aparecem dentro da skill dela.
+async function painelSkills(el) {
+  if (!el || el.dataset.ok) return;
+  let d; try { d = await api("/api/skills-ferramentas"); } catch (e) { el.textContent = "Não consegui ler a lista: " + e.message; return; }
+  el.dataset.ok = "1"; el.className = "";
+  const GR = [
+    ["papel", "Papéis da equipe", "Os papéis que trabalham juntos em cada vídeo. Vêm com o EditClau em todo PC."],
+    ["tarefa", "Skills de tarefa", "Fazem um trabalho específico quando você pede. Também vêm com o EditClau."],
+    ["perfil", "Do seu perfil", "Suas: gosto, lições e banco visual. Ficam só neste PC (e no Meu perfil) e não vão para a equipe."],
+    ["outra", "Outras skills instaladas neste PC", "Instaladas no Claude por fora do EditClau (HyperFrames, Remotion…). O EditClau usa algumas delas."]];
+  const busca = (t) => (t || "").toLowerCase();
+  const linha = (tipo, i, x) => `<div class="sk-item" data-sk="${tipo}|${i}" data-busca="${esc(busca(x.nome + " " + (x.titulo || "") + " " + (x.resumo || "")))}">
+      <div class="sk-txt"><b>${esc(x.titulo && tipo !== "script" ? x.titulo : x.nome)}</b>${tipo === "skill" && x.titulo !== x.nome ? ` <span class="file">${esc(x.nome)}</span>` : ""}${x.estilos?.length ? ` <span class="chip">${x.estilos.length} estilo${x.estilos.length > 1 ? "s" : ""} salvo${x.estilos.length > 1 ? "s" : ""}</span>` : ""}${tipo === "skill" && !x.instalada ? ` <span class="chip pendente" title="Ainda não copiada para o Claude: o servidor instala ao ligar">não instalada</span>` : ""}
+      <small>${esc(x.resumo || "Sem descrição.")}</small></div>
+      ${tipo !== "script" ? `<button type="button" class="ghost" data-sk-ver="${tipo}|${i}">${rot("olho", "Ver")}</button>` : ""}</div>`;
+  const bloco = (titulo, sub, itens) => itens.length ? `<div class="box cfg-box sk-bloco"><h3>${titulo} <span class="n">${itens.length}</span></h3><p class="hint" style="margin:0 0 6px">${sub}</p>${itens.join("")}</div>` : "";
+  const sk = d.skills.map((x, i) => [x, i]);
+  el.innerHTML = `<input type="search" class="sk-busca" placeholder="Buscar: som, legenda, rosto, GitHub…" />`
+    + GR.map(([g, t, sub]) => bloco(t, sub, sk.filter(([x]) => x.grupo === g).map(([x, i]) => linha("skill", i, x)))).join("")
+    + bloco("Regras da equipe", "O passo a passo de cada tarefa, em <code>regras/</code> do EditClau. O Claude lê a regra antes de fazer a tarefa.", d.regras.map((x, i) => linha("regra", i, x)))
+    + bloco("Ferramentas (scripts que o Claude roda)", "Programas da pasta do EditClau que o Claude usa nos vídeos: medir, mapear, recortar, rastrear, renderizar. Grátis e locais.", d.scripts.map((x, i) => [x, i]).filter(([x]) => x.grupo === "ferramenta").map(([x, i]) => linha("script", i, x)))
+    + bloco("Partes internas do programa", "Peças que fazem o EditClau funcionar por dentro (servidor, timeline, atualizar, banco). Você não chama direto.", d.scripts.map((x, i) => [x, i]).filter(([x]) => x.grupo === "interno").map(([x, i]) => linha("script", i, x)));
+  const inp = $(".sk-busca", el);
+  inp.oninput = () => { const q = busca(inp.value).split(/\s+/).filter(Boolean);
+    el.querySelectorAll(".sk-item").forEach((it) => { it.hidden = q.length && !q.every((w) => it.dataset.busca.includes(w)); });
+    el.querySelectorAll(".sk-bloco").forEach((b) => { b.hidden = ![...b.querySelectorAll(".sk-item")].some((it) => !it.hidden); }); };
+  const pedidoEstilo = (x, e) => `${x.pedido || "EditClau " + x.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
+  const url = (r) => "/api/banco/" + r.split("/").map(encodeURIComponent).join("/");
+  el.onclick = (ev) => {
+    const b = ev.target.closest("[data-sk-ver]"); if (!b) return;
+    const [tipo, i] = b.dataset.skVer.split("|"), x = tipo === "skill" ? d.skills[i] : d.regras[i];
+    const est = x.estilos?.length ? `<h3 style="margin:14px 0 6px">Estilos salvos <span class="file">banco-visual/skills/${esc(x.nome)}/estilos/</span></h3><div class="bv-grid">${x.estilos.map((e, k) => `<article class="bv-card"><div class="bv-thumb">${e.previa ? `<img src="${url(e.previa)}?v=${e.v}" loading="lazy" alt=""/>` : `<div class="none">sem prévia</div>`}</div>
+        <div class="bv-body"><div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span>${e.aprovado ? `<span class="chip feito">Aprovado</span>` : ""}</div><h3>${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>
+        <div class="bv-acts">${e.md ? `<a href="${url(e.md)}" target="_blank"><button type="button">${rot("olho", "Ficha")}</button></a>` : ""}<button type="button" data-usar="${k}" title="Copia o pedido para uma história nova neste estilo">${rot("copiar", "Usar")}</button></div></div></article>`).join("")}</div>` : "";
+    const ped = x.pedido ? `<div class="row" style="gap:8px;margin:0 0 10px"><button type="button" class="primary" data-ped>${rot("copiar", "Copiar pedido")}</button><span class="hint">${esc(x.pedido)}</span></div>` : "";
+    const w = document.createElement("div"); w.className = "modal"; document.body.appendChild(w);
+    w.innerHTML = `<div class="in" style="max-width:900px;max-height:86vh;overflow:auto"><h3 style="margin-top:0">${esc(x.titulo || x.nome)}</h3>${x.pasta || tipo === "regra" ? `<p class="file" style="margin:0 0 8px">${esc(tipo === "regra" ? "regras/" + x.nome : x.pasta)}</p>` : ""}
+      ${tipo === "skill" ? `<p class="sub" style="margin:0 0 10px">${esc(x.resumo)}</p>` : ""}${ped}<div class="md">${md(x.texto || "")}</div>${est}
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" data-x>Fechar</button></div></div>`;
+    w.addEventListener("click", (e2) => {
+      if (e2.target.closest("[data-x]") || e2.target === w) return w.remove();
+      if (e2.target.closest("[data-ped]")) return copyText(x.pedido, "Pedido copiado: cole na conversa do Claude");
+      const u = e2.target.closest("[data-usar]"); if (u) copyText(pedidoEstilo(x, x.estilos[u.dataset.usar]), "Pedido com o estilo copiado: cole na conversa do Claude");
+    });
+  };
+}
 // Configuração: exportar um arquivo com pastas, nomes, ocultos, receitas e favoritos de áudio, e importar
 // esse arquivo aqui ou em outro computador (com o EditClau, por aqui; sem ele, o kit usa o arquivo na instalação)
 function configModal(done) {
@@ -8179,7 +8248,7 @@ function configModal(done) {
       <span class="chip ${r.existe ? (r.ja ? "" : "aplicada") : "pendente"}">${!r.existe ? "não existe neste PC: será pulada" : r.ja ? "já está aqui" : "nova"}</span><span></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">nenhuma</p>`;
   // Configuração em abas (01/12/2026): janela maior, abas à esquerda (em cima, na tela estreita). A aba escolhida fica
   // lembrada neste navegador (localStorage cfg-aba).
-  const ABAS_CFG = [["geral", "Geral", "Aparência, editor e motor"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub"], ["perfil", "Perfil e outro PC", "Exportar, instalador e importar"], ["manutencao", "Manutenção", "Cache e desinstalar"]];
+  const ABAS_CFG = [["geral", "Geral", "Aparência, editor e motor"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub"], ["perfil", "Perfil e outro PC", "Exportar, instalador e importar"], ["skills", "Skills e ferramentas", "O que cada coisa faz"], ["manutencao", "Manutenção", "Cache e desinstalar"]];
   m.innerHTML = `<div class="in refform cfg-modal">
     <div class="cfg-topo"><h3 style="margin:0">Configuração</h3><button type="button" class="ghost ico" data-x title="Fechar (Esc)">✕</button></div>
     <div class="cfg-corpo">
@@ -8228,6 +8297,7 @@ function configModal(done) {
       <label class="btn" style="align-self:flex-start">${ic("importar")}<span>Escolher arquivo…</span><input type="file" id="cfg-arq" accept=".json,application/json" hidden /></label>
       <div id="cfg-prev"></div></div>
     </section>
+    <section data-aba="skills" hidden><div id="cfg-skills" class="hint">Carregando a lista…</div></section>
     <section data-aba="manutencao" hidden>
     <div class="box cfg-box"><h3>Cache e temporários</h3>
       <p class="hint" style="margin:0 0 8px" title="Nada aqui mexe em projeto ativo nem nas faixas da Entrega.">Cache, cópias antigas e sobras que só pesam no disco. Marque o que limpar. Projetos ativos e Entregas não entram.</p>
@@ -8249,6 +8319,7 @@ function configModal(done) {
     m.querySelectorAll("[data-aba-btn]").forEach((b) => { const on = b.dataset.abaBtn === id; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     $(".cfg-conteudo", m).scrollTop = 0;
     try { localStorage.setItem("cfg-aba", id); } catch {}
+    if (id === "skills") painelSkills($("#cfg-skills", m));
   };
   m.querySelector(".cfg-abas").onclick = (e) => { const b = e.target.closest("[data-aba-btn]"); if (b) abrirAba(b.dataset.abaBtn); };
   { let ult = "geral"; try { ult = localStorage.getItem("cfg-aba") || "geral"; } catch {} abrirAba(ult); }
@@ -8810,7 +8881,16 @@ function md(src) {
 function ligarRodapeLateral() {
   const tema = $("#lat-tema"); if (!tema) return;
   carregarMotor(); // o motor se troca na Configuração (caixa "Motor do agente")
-  tema.onclick = (e) => { const atual = temaAtual().tema; menuEm(e.currentTarget, TEMAS.map(([v, t]) => [v, (v === atual ? "✓ " : "") + t, ""]), (v) => aplicarTema({ tema: v }), "dir"); };
+  // menu de tema (04/12/2026): estreito, com a amostra de cada tema (a mesma da Configuração) e prévia ao passar o mouse
+  tema.onclick = (e) => {
+    const atual = temaAtual().tema, raiz = document.documentElement;
+    menuEm(e.currentTarget, TEMAS.map(([v, t]) => [v, t, ""]), (v) => aplicarTema({ tema: v }), "dir", (m) => {
+      m.classList.add("tema-menu");
+      m.querySelectorAll("[data-v]").forEach((b) => { b.insertAdjacentHTML("afterbegin", `<i data-t="${b.dataset.v}"></i>`); b.classList.toggle("on", b.dataset.v === atual); });
+      m.addEventListener("pointerover", (ev) => { const b = ev.target.closest("[data-v]"); if (b) raiz.dataset.tema = b.dataset.v; });
+      m.addEventListener("pointerleave", () => { raiz.dataset.tema = temaAtual().tema; });
+    });
+  };
   $("#lat-ajuda").onclick = () => { location.hash = "#/guia"; };
   $("#lat-config").onclick = () => configModal(() => { route(); mostrarUltimaAtualizacao(); });
   $("#lat-atu").onclick = async () => {

@@ -5,7 +5,7 @@ description: Desenho animado de história do EditClau (vídeo vertical de 60 a 9
 
 # Desenhista — desenho animado de história (ferramenta da equipe do EditClau)
 
-Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/desenhista/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Aparece no EditClau em **Banco visual › Skills**.
+Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/desenhista/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Aparece no EditClau em **Configuração › Skills e ferramentas** (com os estilos salvos).
 
 ## O que faz
 

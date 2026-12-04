@@ -28,7 +28,10 @@ Os vídeos variam muito (Reels de marca, institucional, pessoal, aula, cartoon, 
 | Arquivo | Quando ler |
 |---|---|
 | `montagem.md` | cortar fala, ritmo, b-roll, transição, estrutura por formato |
-| `audio.md` | voz, trilha, SFX, loudness, entrega de som |
+| `teoria-edicao.md` | a teoria do papel editor com números e fontes (Murch, Dmytryk, Cutting, Smith; pausas e ritmo de fala em pt-BR; gancho e retenção pelas plataformas; continuidade; checklist de corte). A seção "Conflitos" foi resolvida em 04/12/2026 a favor da teoria e fica como histórico |
+| skills `motion` e `designer` | os outros papéis: animação (curvas, tempos, transições) e arte estática (Board de Nós, capa, card, thumbnail) |
+| skill `sonorizador` | voz, trilha, SFX, loudness, sincronia de som (o papel do som; `audio.md` aqui só resume as proteções) |
+| `mapa.js` (pasta do EditClau) | a linha do tempo comum a todos os papéis: fala por palavra, cortes, entradas na tela, batida e efeitos, com conferência de sincronia |
 | `texto.md` | legenda, títulos, tempo de leitura, quebra de linha, contraste |
 | `layout.md` | áreas seguras, margens, posição, hierarquia, tipografia, arte estática e carrossel |
 | `qualidade.md` | **sempre, antes de entregar**: checklist com números medíveis |

@@ -4,14 +4,14 @@ Regras de corte de fala da equipe (pausa ≤ 0,2 s por padrão, sem "é…", fim
 
 ## 1. Como decidir um corte
 
-Ordem de prioridade (Walter Murch): **emoção > história > ritmo > direção do olhar > plano da tela > espaço 3D**. Se o corte não satisfaz tudo, abra mão do fim da lista primeiro; nunca da emoção nem da história. Em vídeo curto e rápido, a direção do olhar pesa mais que o normal: corte para onde o olho já está.
+Ordem de prioridade (Walter Murch): **emoção > história > ritmo > direção do olhar > plano da tela > espaço 3D**. Se o corte não satisfaz tudo, abra mão do fim da lista primeiro; nunca da emoção nem da história. Logo depois de um corte o olho volta para o centro (Smith 2012; Cutting): no primeiro ~0,5 s do plano novo, o que importa fica perto do centro, e texto de canto entra um pouco depois. Teoria completa em `teoria-edicao.md`.
 
 ## 2. Fala
 
 - **Hesitações saem**: "é…", "hum", vogal arrastada, palavra repetida, "é" antes de conjunção, voz de fundo antes da fala.
 - **Corte no vale**: meça a energia em janelas de ~20 ms e corte no ponto mais baixo entre palavras, sem comer o fim fraco da palavra (s, r, m finais).
 - **A pessoa entra falando**: nunca de boca aberta ou respirando antes da primeira palavra.
-- **Começo do áudio com fade curto** (≈ 0,1–0,2 s) e fim sem corte seco no meio de um som.
+- **Começo do áudio com fade curto** (≈ 0,1–0,2 s) e fim sem corte seco no meio de um som. Isso vale para o começo e o fim do arquivo; nas emendas internas da fala o fade é de milissegundos (microfade de 5–20 ms, como o `fade: 15` da decupagem), para não embolar as sílabas.
 - **Transcrição erra palavras curtas**: confira no áudio antes de cortar ou legendar ("e a"/"é uma", "mas"/"mais").
 - **Jump cut só de propósito** (tirar tempo morto); entre dois planos da mesma pessoa, mude ≥ 30° ou o tamanho do plano, ou cubra com b-roll/zoom, para não parecer erro.
 
@@ -45,5 +45,5 @@ Ordem de prioridade (Walter Murch): **emoção > história > ritmo > direção d
 | **Institucional / depoimento** | Tom vem do briefing; trilha por baixo da fala do começo ao fim, sem disputar com a voz; depoimentos de fontes diferentes no mesmo volume. |
 | **Série** | Mesmo kit visual e som entre episódios; nada de b-roll repetido de um episódio no outro. |
 
-- **Abertura curta**: 5–8 s por padrão; passar de 10 s só quando o formato ou o briefing pedirem (institucional, aula longa, filme de marca).
+- **Abertura curta**: no 9:16 a promessa entra até 3 s e o gancho fecha até 6 s (TikTok, Meta); abertura de 5–8 s vale para 16:9 longo e institucional, e passar de 10 s só quando o formato ou o briefing pedirem (aula longa, filme de marca). A marca entra integrada cedo (2–6 s: produto, logo discreto, fala), nunca como vinheta no quadro 0.
 - **Encerramento: pergunte antes de criar.** Sem pedido, termine no CTA ou na última fala, com saída limpa.

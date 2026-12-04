@@ -174,7 +174,8 @@ const gravarModeloOpus = (dir) => {
   const p = path.join(d, "settings.json");
   if (!fs.existsSync(p)) fs.writeFileSync(p, JSON.stringify({ model: "claude-opus-5-5" }, null, 2), "utf8");
 };
-function criarProjeto(dir, nome, formato) {
+// trilho (04/12/2026): "gravacao" (padrão, vídeo de filmagem) ou "animacao" (sem bruto: pula a Decupagem e segue as etapas de animação)
+function criarProjeto(dir, nome, formato, trilho) {
   const [w, h, res] = FORMATOS[formato] || FORMATOS["9:16"];
   fs.mkdirSync(dir, { recursive: true });
   gravarModeloOpus(dir);
@@ -207,7 +208,7 @@ function criarProjeto(dir, nome, formato) {
 </html>
 `);
   fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
-  novo("MONTAGEM.json", JSON.stringify({ versao: 1, status: "rascunho", briefing: { formato }, etapas: {}, pasta: dir, atualizado: new Date().toISOString() }, null, 2));
+  novo("MONTAGEM.json", JSON.stringify({ versao: 1, status: "rascunho", briefing: trilho === "animacao" ? { formato, trilho, tipo: "animacao", tipoNome: "Animação / motion" } : { formato }, etapas: {}, pasta: dir, atualizado: new Date().toISOString() }, null, 2));
 }
 // ---------------------------------------------------------------- pasta só com material (criada no Explorer)
 const EXT_VIDEO = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mxf", ".mts"]);
@@ -245,9 +246,9 @@ async function resumoMaterial(dir) {
   return { texto: partes.join(" · "), ...tot };
 }
 // acrescenta o esqueleto de projeto numa pasta que já existe (nada do que está lá é tocado) e põe o resumo no briefing
-async function transformarEmProjeto(dir, formato) {
+async function transformarEmProjeto(dir, formato, trilho) {
   const resumo = await resumoMaterial(dir);
-  criarProjeto(dir, path.basename(dir), formato);
+  criarProjeto(dir, path.basename(dir), formato, trilho === "animacao" ? "animacao" : "");
   const f = path.join(dir, "MONTAGEM.json"), m = readJson(f, null);
   if (m && !m.briefing?.material && resumo.texto) { m.briefing = { ...m.briefing, material: resumo.texto }; fs.writeFileSync(f, JSON.stringify(m, null, 2), "utf8"); }
   return resumo;
@@ -3043,6 +3044,19 @@ let audioData = readAudioData(), audioSaveT = null;
 // gravação assíncrona: writeFileSync aqui travava o servidor a cada waveform nova
 const saveAudioData = () => { clearTimeout(audioSaveT); audioSaveT = setTimeout(() => { fs.promises.writeFile(AUDIO_DATA, JSON.stringify(audioData), "utf8").catch(() => {}); }, 1500); };
 const audioRoots = () => (CONFIG.audioRoots || []).map((r) => ({ label: rootLabel(r), path: rootPath(r) }));
+// estilos sonoros (04/12/2026): "## S51 · Nome", "**Ref:** Base · quando usar" e itens "- …" do estilos-sonoros.md
+function lerEstilosSonoros() {
+  let md = ""; try { md = fs.readFileSync(path.join(__dirname, "estilos-sonoros.md"), "utf8").replace(/\r\n/g, "\n"); } catch { return []; }
+  return md.split(/\n## /).slice(1).map((b) => {
+    const [tit, ...rest] = b.split("\n"), [code, ...nome] = tit.split(" · ");
+    const ref = (rest.find((l) => l.startsWith("**Ref:**")) || "").replace(/^\*\*Ref:\*\*\s*(Base\s*·\s*)?/, "");
+    const c = code.trim(); let capa = null; // capa: public/estilos-sonoros/<código>.jpg (fotos gratuitas, créditos no CREDITOS.md da pasta)
+    try { capa = `/static/estilos-sonoros/${c}.jpg?v=${Math.round(fs.statSync(path.join(__dirname, "public", "estilos-sonoros", c + ".jpg")).mtimeMs)}`; } catch {}
+    let audio = null; // exemplo audível: public/estilos-sonoros/<código>.mp3 (trilha + efeitos + voz sintética de exemplo)
+    try { audio = `/static/estilos-sonoros/${c}.mp3?v=${Math.round(fs.statSync(path.join(__dirname, "public", "estilos-sonoros", c + ".mp3")).mtimeMs)}`; } catch {}
+    return { code: c, name: nome.join(" · ").trim(), tom: ref.trim(), capa, audio, bullets: rest.filter((l) => l.startsWith("- ")).map((l) => l.slice(2).trim()) };
+  }).filter((e) => /^S\d+$/.test(e.code));
+}
 let audioScan = { t: 0, list: [] };
 function scanAudio(force) {
   if (!force && Date.now() - audioScan.t < 60000) return audioScan.list;
@@ -3116,6 +3130,11 @@ const BANCO = CONFIG.banco;
 // Só uma lista de códigos num arquivo à parte (espelhos-motion.json, na pasta do banco): o catálogo e as fichas não são tocados.
 const ESPELHOS_FILE = () => path.join(BANCO, "espelhos-motion.json");
 const lerEspelhos = () => { const j = readJson(ESPELHOS_FILE(), {}); return [...new Set((j.refs || []).filter((c) => /^R\d{2}$/.test(c)))].sort(); };
+// Fichas do "Meu estilo" (04/12/2026): o editor marca fichas de Vídeo e Motion (e referências R…) como pessoais. A ficha continua
+// igual e funcionando; só a lista de códigos vai num arquivo à parte (pessoais.json, na pasta do banco). Serve para separar o que é
+// do editor (tirado de projetos pessoais) do que um dia pode ir para a equipe: hoje nada do banco visual sobe para o GitHub.
+const PESSOAIS_FILE = () => path.join(BANCO, "pessoais.json");
+const lerPessoais = () => { const j = readJson(PESSOAIS_FILE(), {}); return [...new Set((j.fichas || []).filter((c) => /^[A-Z]{1,3}\d{2,3}$/.test(c)))].sort(); };
 function bancoIndex() {
   const fichas = [];
   try {
@@ -3135,7 +3154,7 @@ function bancoIndex() {
   const reais = {};
   try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "real"))) { const m = /^([A-Z]{1,3}\d{2,3})\.mp4$/.exec(f); if (m) reais[m[1]] = Math.round(fs.statSync(path.join(BANCO, "previews", "real", f)).mtimeMs); } } catch {}
   const novos = readNovos();
-  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: lerRecadastros(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos(), skills: skillsDoBanco() };
+  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: lerRecadastros(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos(), pessoais: lerPessoais(), skills: skillsDoBanco() };
 }
 // ABA SKILLS (03/12/2026): skills de criação do programa que aparecem no Banco visual (ferramentas/<skill>/banco.json:
 // titulo, resumo, pedido) com o texto da própria skill e os ESTILOS SALVOS dela, que são do perfil do editor:
@@ -3160,6 +3179,44 @@ function skillsDoBanco() {
     out.push({ nome, titulo: info.titulo || nome, resumo: info.resumo || "", pedido: info.pedido || "", texto, estilos, pastaEstilos: dirE });
   }
   return out;
+}
+// Skills e ferramentas (04/12/2026, pedido do editor: "às vezes esqueço o que cada coisa faz"): o panorama que a Configuração
+// mostra, tirado dos próprios arquivos (cabeçalho do SKILL.md, 1ª linha de cada regra, comentário do topo de cada script), então
+// nunca fica velho. Grupos: papéis da equipe, skills de tarefa (pacote), do perfil do editor, outras instaladas no PC, regras e scripts.
+const PAPEIS = ["diretor", "editor-base", "motion", "designer", "sonorizador"];
+const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "edicao-core.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js"]);
+function lerSkillMd(dir) {
+  let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { return null; }
+  const fm = (t.match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || "";
+  const campo = (k) => { const m = fm.match(new RegExp("^" + k + ":\\s*(.*)$", "m")); return m ? m[1].trim().replace(/^["']|["']$/g, "") : ""; };
+  return { titulo: campo("name") || path.basename(dir), resumo: campo("description"), texto: t.replace(/^---[\s\S]*?---\s*/, "") };
+}
+function cabecalhoJs(file) {
+  let linhas = []; try { linhas = fs.readFileSync(file, "utf8").split(/\r?\n/).slice(0, 40); } catch { return ""; }
+  const i = linhas.findIndex((l) => /^\s*\/\//.test(l)); if (i < 0) return "";
+  const out = []; for (const l of linhas.slice(i)) { if (!/^\s*\/\//.test(l)) break; out.push(l.replace(/^\s*\/\/\s?/, "")); }
+  return out.join(" ").replace(/\s+/g, " ").trim();
+}
+function skillsEFerramentas() {
+  const raizEq = path.join(APP, "ferramentas"), raizPc = path.join(HOME, ".claude", "skills");
+  const daEquipe = fs.existsSync(raizEq) ? fs.readdirSync(raizEq).filter((n) => fs.existsSync(path.join(raizEq, n, "SKILL.md"))) : [];
+  const noPc = fs.existsSync(raizPc) ? fs.readdirSync(raizPc).filter((n) => fs.existsSync(path.join(raizPc, n, "SKILL.md"))) : [];
+  const estilosDe = Object.fromEntries(skillsDoBanco().map((x) => [x.nome, x]));
+  const item = (nome, dir, grupo) => { const k = lerSkillMd(dir); if (!k) return null; const b = estilosDe[nome];
+    return { nome, grupo, titulo: (b && b.titulo) || k.titulo, resumo: k.resumo, texto: k.texto, instalada: noPc.includes(nome), pasta: dir, ...(b ? { pedido: b.pedido, estilos: b.estilos, pastaEstilos: b.pastaEstilos } : {}) }; };
+  const skills = [];
+  for (const n of PAPEIS) if (daEquipe.includes(n)) skills.push(item(n, path.join(raizEq, n), "papel"));
+  for (const n of daEquipe) if (!PAPEIS.includes(n)) skills.push(item(n, path.join(raizEq, n), "tarefa"));
+  for (const n of noPc) { if (daEquipe.includes(n)) continue; const pessoal = n === "banco-visual" || n.startsWith("editor-"); skills.push(item(n, path.join(raizPc, n), pessoal ? "perfil" : "outra")); }
+  const regras = [], dirR = path.join(APP, "regras");
+  for (const n of fs.existsSync(dirR) ? fs.readdirSync(dirR).filter((x) => x.endsWith(".md")).sort() : []) {
+    let t = ""; try { t = fs.readFileSync(path.join(dirR, n), "utf8"); } catch {}
+    const linhas = t.split(/\r?\n/), tit = (linhas.find((l) => /^#\s/.test(l)) || n).replace(/^#+\s*/, "");
+    const par = linhas.find((l) => l.trim() && !/^(#|>|\||-{3})/.test(l.trim())) || "";
+    regras.push({ nome: n, titulo: tit, resumo: par.replace(/\*\*/g, "").trim(), texto: t });
+  }
+  const scripts = fs.readdirSync(APP).filter((x) => x.endsWith(".js")).sort().map((n) => ({ nome: n, grupo: SCRIPTS_INTERNOS.has(n) ? "interno" : "ferramenta", resumo: cabecalhoJs(path.join(APP, n)) }));
+  return { skills: skills.filter(Boolean), regras, scripts, pastaEquipe: raizEq, pastaPc: raizPc };
 }
 // RECADASTRO (01/12/2026): ficha refeita pelo método de escaneamento, enviada pelo Claude (recadastro.js) para o editor aprovar no banco.
 // banco-visual/recadastros/recadastros.json + recadastros/<id>/ (real.mp4 = prévia real candidata, lado-a-lado.mp4, tira.jpg).
@@ -3357,7 +3414,7 @@ const server = http.createServer(async (req, res) => {
       try { dir = b.pasta ? destino(b, nome) : path.join(rootPath(root), ...(grupo ? [grupo] : []), nome); } catch (e) { return send(res, e.code || 500, { erro: e.message }); }
       if (!b.pasta && !dentroDasRaizes(dir)) return send(res, 403, { erro: "fora das pastas de projetos" });
       if (fs.existsSync(dir) && fs.readdirSync(dir).length) return send(res, 409, { erro: "já existe uma pasta com esse nome aí" });
-      criarProjeto(dir, nome, b.formato); registrarAvulso(dir);
+      criarProjeto(dir, nome, b.formato, b.trilho === "animacao" ? "animacao" : ""); registrarAvulso(dir);
       scanCache.t = 0;
       return send(res, 200, { id: idOf(dir), dir });
     }
@@ -3722,7 +3779,7 @@ const server = http.createServer(async (req, res) => {
               if (b.modo === "copiar") { dir = destino(b, b.nome || path.basename(src)); await fs.promises.cp(src, dir, { recursive: true, filter: (s) => !/[\\/](node_modules|\.git)([\\/]|$)/i.test(s) }); }
               else { CONFIG.avulsos = [...(CONFIG.avulsos || []), dir]; salvarConfig(); }
             }
-            await transformarEmProjeto(dir, b.formato);
+            await transformarEmProjeto(dir, b.formato, b.trilho);
             scanCache.t = 0; novasCache.t = 0;
             return send(res, 200, { id: idOf(dir), dir });
           }
@@ -3759,13 +3816,14 @@ const server = http.createServer(async (req, res) => {
       }));
       return send(res, 200, [...videos, ...design].sort((a, b) => b.updated - a.updated).slice(0, lim));
     }
+    if (seg[0] === "api" && seg[1] === "skills-ferramentas" && req.method === "GET") return send(res, 200, skillsEFerramentas());
     if (seg[0] === "api" && seg[1] === "pastas-novas") { // pastas criadas no Explorer, só com material
       if (req.method === "GET") return send(res, 200, pastasNovas(u.searchParams.has("atualizar")));
       const b = await readBody(req);
       if (seg[2] === "dispensar" && req.method === "POST") { CONFIG.dispensadas = [...(CONFIG.dispensadas || []), b.dir]; salvarConfig(); novasCache.t = 0; return send(res, 200, { ok: true }); }
       if (seg[2] === "transformar" && req.method === "POST") {
         if (!dentroDasRaizes(b.dir || "") || detectType(b.dir)) return send(res, 400, { erro: "pasta inválida" });
-        await transformarEmProjeto(b.dir, b.formato); scanCache.t = 0; novasCache.t = 0;
+        await transformarEmProjeto(b.dir, b.formato, b.trilho); scanCache.t = 0; novasCache.t = 0;
         return send(res, 200, { id: idOf(path.resolve(b.dir)), dir: b.dir });
       }
       if (seg[2] === "resumo" && req.method === "POST") return send(res, 200, dentroDasRaizes(b.dir || "") ? await resumoMaterial(b.dir) : {});
@@ -5220,6 +5278,8 @@ const server = http.createServer(async (req, res) => {
         const list = scanAudio(u.searchParams.has("atualizar")).map((a) => { const i = audioData.info[a.f]; return { ...a, fav: fav.has(a.f), dur: i && i.mtime === a.mtime ? i.dur : null }; });
         return send(res, 200, { roots: audioRoots(), list, playlists: audioData.playlists || [] });
       }
+      // estilos sonoros (04/12/2026): S50–S59 do estilos-sonoros.md (programa, igual em todo PC), lidos a cada pedido
+      if (seg[2] === "estilos" && req.method === "GET") return send(res, 200, { estilos: lerEstilosSonoros() });
       // playlists (11/11/2026): listas nomeadas de áudios do banco, guardadas no banco-audio.json (de cada PC, como os favoritos)
       if (seg[2] === "playlists" && req.method === "POST") {
         const b = await readBody(req), P = (audioData.playlists ||= []), pl = P.find((x) => x.id === b.id), nome = String(b.nome || "").trim().slice(0, 80);
@@ -5346,6 +5406,14 @@ const server = http.createServer(async (req, res) => {
         const lista = lerEspelhos().filter((c) => c !== code); if (b.motion) lista.push(code);
         lista.sort(); fs.writeFileSync(ESPELHOS_FILE(), JSON.stringify({ refs: lista }, null, 2), "utf8");
         return send(res, 200, { ok: true, espelhos: lista });
+      }
+      // Meu estilo: { codes: ["L05", …], pessoal: true | false } marca ou desmarca várias fichas de uma vez (só a lista; a ficha não muda)
+      if (seg[2] === "pessoal" && req.method === "POST") {
+        const b = await readBody(req), codes = (Array.isArray(b.codes) ? b.codes : [b.code]).map(String).filter((c) => /^[A-Z]{1,3}\d{2,3}$/.test(c));
+        if (!codes.length) return send(res, 400, { erro: "escolha ao menos uma ficha" });
+        const lista = new Set(lerPessoais()); for (const c of codes) { if (b.pessoal === false) lista.delete(c); else lista.add(c); }
+        const pessoais = [...lista].sort(); fs.writeFileSync(PESSOAIS_FILE(), JSON.stringify({ fichas: pessoais }, null, 2), "utf8");
+        return send(res, 200, { ok: true, pessoais });
       }
       // editar uma ficha do banco (texto da ficha no .md e o card do catálogo), com cópia em backups/banco-ficha-…
       if (seg[2] === "ficha" && seg[3] && /^[A-Z]{1,3}\d{2,3}$/.test(seg[3])) {

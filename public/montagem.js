@@ -5,13 +5,13 @@
 
 const MG_ETAPAS = [
   { key: "briefing", label: "Briefing", dica: "Formato, duração, material e roteiro; o resto é opcional." },
-  { key: "estilo", label: "Estilo completo", oculta: true, max: 1, aviso: "um estilo por vídeo", dica: "Opcional. Um vídeo de referência para o vídeo todo: escolha um estilo do banco (Motion) ou use um vídeo avulso. As etapas seguintes seguem o estilo, a não ser que você escolha algo nelas." },
   { key: "cenas", label: "Decupagem", dica: "Opcional. A IA recorta as cenas pelo roteiro e corta os erros e os silêncios dos vídeos que você marcar." },
-  { key: "ritmo", label: "Ritmo de corte", max: 1, dica: "Quanto dura cada plano. Define a energia do vídeo." },
-  { key: "legenda", label: "Legendas", max: 2, aviso: "o banco pede no máximo 1 legenda + 1 tipografia de destaque", dica: "Uma legenda para a fala e, se quiser, uma tipografia de destaque." },
-  { key: "transicoes", label: "Transições", max: 3, aviso: "o banco pede 2–3 transições por vídeo", dica: "2 ou 3 transições, repetidas com intenção." },
-  { key: "layouts", label: "Layouts e efeitos", dica: "Cenas, cards, telas divididas e efeitos especiais. ✂ = precisa recortar a pessoa (pesa na máquina)." },
-  { key: "cores", label: "Cores e fontes", max: 1, aviso: "uma paleta por vídeo (uma cor de destaque)", dica: "Uma paleta. Se o cliente tem kit, o kit manda nas cores." },
+  { key: "estilo", label: "Estilo", max: 1, aviso: "um estilo por vídeo", dica: "Um estilo só para o vídeo inteiro: um estilo do banco (Motion ou Vídeo), um vídeo de referência ou deixe a IA escolher. Ritmo, texto, transições, efeitos e cores seguem ele: o vídeo fica coerente. Para mudar só uma parte, abra os Ajustes do estilo." },
+  { key: "ritmo", label: "Ritmo de corte", grupo: "Ajustes do estilo", max: 1, dica: "Quanto dura cada plano. Define a energia do vídeo." },
+  { key: "legenda", label: "Legendas", grupo: "Ajustes do estilo", max: 2, aviso: "o banco pede no máximo 1 legenda + 1 tipografia de destaque", dica: "Uma legenda para a fala e, se quiser, uma tipografia de destaque." },
+  { key: "transicoes", label: "Transições", grupo: "Ajustes do estilo", max: 3, aviso: "o banco pede 2–3 transições por vídeo", dica: "2 ou 3 transições, repetidas com intenção." },
+  { key: "layouts", label: "Layouts e efeitos", grupo: "Ajustes do estilo", dica: "Cenas, cards, telas divididas e efeitos especiais. ✂ = precisa recortar a pessoa (pesa na máquina)." },
+  { key: "cores", label: "Cores e fontes", grupo: "Ajustes do estilo", max: 1, aviso: "uma paleta por vídeo (uma cor de destaque)", dica: "Uma paleta. Se o cliente tem kit, o kit manda nas cores." },
   { key: "audio", label: "Áudio", dica: "Trilha e efeitos sonoros do seu Banco de áudio." },
   { key: "fechamento", label: "Fechamento / CTA", max: 1, dica: "Como o vídeo termina e o que pede para quem assiste." },
   { key: "resumo", label: "Resumo", dica: "Confira tudo e envie. O resto do caminho segue na etapa Andamento, sem trocar de tela." },
@@ -26,6 +26,31 @@ const MG_TIPOS = [
   { key: "institucional", label: "Institucional", desc: "Marca, equipe ou campanha: tom sóbrio e poucas transições.", na: [], dicas: { cores: "Institucional: se o cliente tem kit, o kit manda nas cores e nas fontes." } },
 ];
 const mgTipo = (m) => MG_TIPOS.find((t) => t.key === m.briefing?.tipo) || null;
+// Trilho (04/12/2026): "gravacao" (filmagem, o caminho de sempre) ou "animacao" (sem bruto). Projeto antigo com tipo
+// "animacao" já conta como trilho de animação. O trilho só muda o começo; Andamento, revisão e exportação são iguais.
+const mgTrilho = (m) => m.briefing?.trilho || (m.briefing?.tipo === "animacao" ? "animacao" : "gravacao");
+// etapas do trilho de animação: sem Decupagem; "Voz e visual" no lugar dela; rótulos que falam de animação
+const MG_ETAPAS_ANIM = (() => {
+  const base = Object.fromEntries(MG_ETAPAS.map((s) => [s.key, s]));
+  const muda = (k, o) => ({ ...base[k], ...o });
+  return [
+    muda("briefing", { dica: "Formato, duração e roteiro. Na animação o roteiro manda no vídeo: sem filmagem, é ele que diz o que aparece." }),
+    { key: "anim", label: "Voz e visual", dica: "O que dá o tempo do vídeo (locução ou trilha), de que é feito o visual e as cenas, se você já tiver ideia." },
+    base.estilo,
+    muda("ritmo", { label: "Ritmo e movimento", dica: "Quanto dura cada cena e quanta coisa se mexe nela. Na animação o ritmo vem do motion e da trilha, não de cortes de takes." }),
+    muda("legenda", { label: "Texto na tela", dica: "Legenda da locução (se houver) e a tipografia dos textos animados." }),
+    base.transicoes,
+    muda("layouts", { label: "Cenas e efeitos", dica: "Cards, telas, gráficos e efeitos. Sem filmagem, os itens com ✂ (recorte de pessoa) não se aplicam." }),
+    base.cores, base.audio, base.fechamento, base.resumo, base.mapa,
+  ];
+})();
+const mgEtapas = (m) => mgTrilho(m) === "animacao" ? MG_ETAPAS_ANIM : MG_ETAPAS;
+// opções da etapa "Voz e visual" (m.animacao): [valor, rótulo, dica]
+const MG_ANIM = {
+  subtipo: [["motion", "Motion / explicativo", "Gráficos, ícones e texto cinético, do banco visual e dos blocos do HyperFrames."], ["desenho", "Desenho de história", "Personagens e cenários desenhados em SVG por código (skill desenhista): grátis e local."], ["ia", "Com imagens ou vídeos de IA", "Personagens, cenas ou clipes gerados no board de Design (Magnific, pago: custo antes de gerar)."]],
+  tempo: [["locucao", "Locução gravada", "Você tem o áudio da narração: o vídeo segue os tempos dela."], ["locucao-ia", "Locução por IA", "A IA gera a narração do roteiro e o vídeo segue os tempos dela."], ["trilha", "Só trilha", "Sem voz: o vídeo segue as batidas da música."], ["texto", "Só texto na tela", "Sem voz e com trilha discreta: o tempo é o de leitura."]],
+  visual: [["svg", "Desenho em SVG"], ["icones", "Ícones e formas"], ["texto", "Tipografia animada"], ["graficos", "Gráficos e números"], ["fotos", "Fotos de banco"], ["ia", "Imagens de IA"], ["marca", "Logo e peças da marca"]],
+};
 const mgTempo = (v) => typeof v === "number" ? `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}` : String(v ?? "");
 const MG_MAPA_ST = { pendente: "Plano ainda não proposto", proposto: "Plano aguardando sua aprovação", ajustar: "Ajuste pedido — aguardando a IA", aprovado: "Plano aprovado" };
 const MG_MODOS = { escolher: "Escolher", claude: "IA sugere", pular: "Pular" };
@@ -119,7 +144,8 @@ async function renderMontagem(rotaId) {
   try { lembrarRecente(projeto.id, projeto.name, "montagem"); } catch {}
   try { marcarVisto(projeto.id, { sig: projeto.sig }); } catch {} // abrir conta como visto (limpa o aviso de novidade)
   let etapa = m.status === "enviada" || m.status === "montada" ? "mapa" : "briefing", saveT = 0; // reabriu no meio do caminho: volta direto ao passo atual
-  try { const u = localStorage.getItem("mg-etapa:" + rotaId); if (u && (u === "mapa" ? (m.status === "enviada" || m.status === "montada" || m.mapa?.linhas?.length) : MG_ETAPAS.some((s) => s.key === u && s.key !== "estilo"))) etapa = u; } catch {} // volta à última etapa que o editor estava
+  try { const u = localStorage.getItem("mg-etapa:" + rotaId); if (u && (u === "mapa" ? (m.status === "enviada" || m.status === "montada" || m.mapa?.linhas?.length) : mgEtapas(m).some((s) => s.key === u))) etapa = u; } catch {}
+  const ETP = () => mgEtapas(m); // as etapas do trilho deste projeto (gravação ou animação) // volta à última etapa que o editor estava
   const proj = () => projeto;
   const temPrevia = () => !!projeto.videos?.some((v) => v.playable);
   // Caminho único depois do Resumo: em que passo o projeto está (a etapa Storyboard mostra o passo e o único botão que importa)
@@ -228,32 +254,47 @@ async function renderMontagem(rotaId) {
     if (k === "cenas") return m.decupagem?.pulada ? "pular" : m.pedidoDecupagem?.status === "aguardando" ? "claude" : (m.cenas || []).length || (m.silencios || []).length ? "ok" : "";
     if (k === "silencios") return (m.silencios || []).length ? "ok" : m.decupagem?.pulada ? "pular" : "";
     if (k === "mapa") return m.status === "montada" ? "ok" : m.status === "enviada" ? "claude" : "";
+    if (k === "anim") { const a = m.animacao || {}; return a.subtipo || a.tempo || a.visual?.length || (a.cenas || "").trim() ? "ok" : ""; }
     const e = m.etapas[k];
     return !e ? "" : e.modo === "pular" ? "pular" : e.modo === "claude" ? "claude" : e.itens.length || e.encerramento ? "ok" : "";
   };
   const avisos = () => {
     const out = [];
-    for (const s of MG_ETAPAS) { const e = m.etapas[s.key]; if (s.max && e?.modo === "escolher" && e.itens.length > s.max) out.push(`${s.label}: ${e.itens.length} escolhidas — ${s.aviso}.`); }
+    for (const s of ETP()) { const e = m.etapas[s.key]; if (s.max && e?.modo === "escolher" && e.itens.length > s.max) out.push(`${s.label}: ${e.itens.length} escolhidas — ${s.aviso}.`); }
     const cortes = Object.values(m.etapas).flatMap((e) => e.itens || []).filter((i) => i.cut === true || i.cut === "recomendado");
     if (cortes.length) out.push(`${cortes.map((i) => i.code).join(", ")} precisa${cortes.length > 1 ? "m" : ""} recortar a pessoa (✂): render mais pesado.`);
     return out;
   };
+  // grupo "Ajustes do estilo" (04/12/2026): recolhido por padrão; abre ao entrar numa etapa dele ou quando tem algo escolhido
+  let ajAberto = null; try { ajAberto = localStorage.getItem("mg-ajustes") === "1" ? true : null; } catch {}
+  const usado = (k) => ["ok", "pular", "claude"].includes(status(k));
+  const ajUsados = () => ETP().filter((s) => s.grupo === "Ajustes do estilo" && usado(s.key)).length;
+  const grupoAberto = (g) => g !== "Ajustes do estilo" || ajAberto === true || ETP().some((s) => s.grupo === g && s.key === etapa);
+  const visivel = (s) => (!s.oculta || s.key === etapa) && (!s.grupo || grupoAberto(s.grupo));
   const drawSteps = () => {
-    $("#mg-steps").innerHTML = MG_ETAPAS.map((s, i) => { const st = status(s.key);
-      const na = mgTipo(m)?.na.includes(s.key);
+    const topo = ETP().filter((x) => !x.oculta && !x.grupo);
+    $("#mg-steps").innerHTML = ETP().map((s, i) => { const st = status(s.key);
+      const na = false; // o Tipo de vídeo saiu do Briefing (04/12/2026)
       if (s.oculta && etapa !== s.key) return "";
-      const nVis = MG_ETAPAS.filter((x) => !x.oculta).indexOf(s);
-      const cabGrupo = s.grupo && MG_ETAPAS[i - 1]?.grupo !== s.grupo ? `<div class="mg-grupo">${esc(s.grupo)}${s.grupo === "Decupagem" && m.decupagem?.pulada ? ' <span class="mute">· pulada</span>' : ""}</div>` : "";
-      return `${cabGrupo}<button class="mg-step ${s.grupo ? "em-grupo" : ""} ${etapa === s.key ? "on" : ""} ${st} ${na ? "na" : ""}" ${na ? `title="Normalmente não se aplica a vídeo de ${esc(mgTipo(m).label.toLowerCase())}"` : ""} data-step="${s.key}"><span class="n">${st === "ok" ? "✓" : st === "claude" ? "✦" : st === "pular" ? "–" : nVis < 0 ? "·" : nVis}</span><span>${s.label}</span>${s.key === "silencios" ? ((m.silencios || []).length ? `<span class="c">${m.silencios.length}</span>` : "") : s.key === "voz" ? ((m.voz || []).filter((x) => x.usada).length ? `<span class="c">${m.voz.filter((x) => x.usada).length}</span>` : "") : s.key !== "briefing" && s.key !== "resumo" && m.etapas[s.key]?.itens?.length ? `<span class="c">${m.etapas[s.key].itens.length}</span>` : ""}</button>`; }).join("");
+      const nVis = topo.indexOf(s);
+      const ab = s.grupo && grupoAberto(s.grupo), nAj = ajUsados();
+      const cabGrupo = s.grupo && ETP()[i - 1]?.grupo !== s.grupo ? (s.grupo === "Ajustes do estilo"
+        ? `<button type="button" class="mg-grupo mg-grupo-bt ${ab ? "aberto" : ""}" data-ajustes title="Opcional: troque só uma parte do estilo (ritmo, texto, transições, efeitos ou cores). Fechado, o vídeo segue o estilo inteiro."><span class="mg-gseta">${ic("dir")}</span>${esc(s.grupo)} <span class="mute">${nAj ? `· ${nAj} ajustado${nAj > 1 ? "s" : ""}` : "(opcional)"}</span></button>`
+        : `<div class="mg-grupo">${esc(s.grupo)}${s.grupo === "Decupagem" && m.decupagem?.pulada ? ' <span class="mute">· pulada</span>' : ""}</div>`) : "";
+      if (s.grupo && !ab) return cabGrupo;
+      return `${cabGrupo}<button class="mg-step ${s.grupo ? "em-grupo" : ""} ${etapa === s.key ? "on" : ""} ${st} ${na ? "na" : ""}" ${na ? `title="Normalmente não se aplica a vídeo de ${esc(mgTipo(m).label.toLowerCase())}"` : ""} data-step="${s.key}"><span class="n">${st === "ok" ? ic("ok") : st === "claude" ? ic("faisca") : st === "pular" ? "–" : nVis < 0 ? "·" : nVis}</span><span>${s.label}</span>${s.key === "silencios" ? ((m.silencios || []).length ? `<span class="c">${m.silencios.length}</span>` : "") : s.key === "voz" ? ((m.voz || []).filter((x) => x.usada).length ? `<span class="c">${m.voz.filter((x) => x.usada).length}</span>` : "") : s.key !== "briefing" && s.key !== "resumo" && m.etapas[s.key]?.itens?.length ? `<span class="c">${m.etapas[s.key].itens.length}</span>` : ""}</button>`; }).join("");
   };
   const drawSum = () => {
     const cn = m.cenas || [], linhaCen = `<div class="mg-sl"><b>Decupagem</b><div>${m.decupagem?.pulada ? '<span class="mute">decupagem pulada</span>' : cn.length ? `<span class="mg-pill">${cn.length} cena(s)${(m.decupagem?.origem || "cenas") === "brutos" ? " · usando os brutos" : ""}${Object.values(m.decupagem?.upscale || {}).some((x) => x.ok) ? " · upscale" : ""}</span>` : '<span class="mute">—</span>'}</div></div>`;
     const sl = m.silencios || [], linhaSil = `<div class="mg-sl"><b>Cortar silêncios</b><div>${sl.length ? sl.map((x) => `<span class="mg-pill" title="${esc(x.saida)}: tirou ${x.removido} s">${esc(x.saida.split("/").pop())} −${Math.round(x.removido)} s</span>`).join("") : `<span class="mute">—</span>`}</div></div>`;
     const tp = mgTipo(m), linhaTipo = `<div class="mg-sl"><b>Tipo de vídeo</b><div>${tp ? `<span class="mg-pill">${esc(tp.label)}</span>` : `<span class="mute">—</span>`}</div></div>`;
-    const linhaEst = `<div class="mg-sl"><b>Estilo completo</b><div>${estiloAtivo() ? `<span class="mg-pill">${esc(estiloAtivo())}</span>` : `<span class="mute">—</span>`}</div></div>`;
-    const p = proj(), linhas = linhaTipo + linhaEst + linhaCen + linhaSil + MG_ETAPAS.filter((s) => !["briefing", "resumo", "estilo", "cenas", "silencios", "voz", "mapa"].includes(s.key)).map((s) => {
+    const linhaEst = `<div class="mg-sl"><b>Estilo</b><div>${estiloAtivo() ? `<span class="mg-pill">${esc(estiloAtivo())}</span>` : `<span class="mute">a IA escolhe</span>`}</div></div>`;
+    const anim = mgTrilho(m) === "animacao", linhaTr = `<div class="mg-sl"><b>Trilho</b><div><span class="mg-pill">${anim ? "Animação (sem bruto)" : "Com gravação"}</span></div></div>`;
+    const linhaAj = ETP().some((s) => s.grupo === "Ajustes do estilo") && !ajUsados() ? `<div class="mg-sl"><b>Ajustes do estilo</b><div><span class="mute">nenhum: segue o estilo</span></div></div>` : "";
+    const p = proj(), linhas = linhaTr + (anim ? linhasAnim() + linhaEst : linhaCen + linhaSil + linhaEst) + linhaAj + ETP().filter((s) => !["briefing", "resumo", "estilo", "cenas", "silencios", "voz", "mapa", "anim"].includes(s.key)).filter((s) => !s.grupo || usado(s.key)).map((s) => {
       const e = m.etapas[s.key];
-      const v = !e ? `<span class="mute">—</span>` : e.modo === "pular" ? `<span class="mute">pular</span>` : e.modo === "claude" ? `<span class="mute">o IA sugere</span>` : e.itens.length ? e.itens.map((i) => `<span class="mg-pill" title="${esc(i.name)}">${esc(i.code)}</span>`).join("") : `<span class="mute">—</span>`;
+      let v = !e ? `<span class="mute">—</span>` : e.modo === "pular" ? `<span class="mute">pular</span>` : e.modo === "claude" ? `<span class="mute">o IA sugere</span>` : e.itens.length ? e.itens.map((i) => `<span class="mg-pill" title="${esc(i.name)}">${esc(i.code)}</span>`).join("") : `<span class="mute">—</span>`;
+      if (s.key === "audio" && e?.som && e.modo !== "pular") v = `<span class="mg-pill" title="Estilo sonoro: ${esc(e.som.name)}">${esc(e.som.code)}</span>` + (e.itens.length || e.modo === "claude" ? v : "");
       return `<div class="mg-sl"><b>${s.label}</b><div>${v}</div></div>`;
     }).join("");
     const av = avisos();
@@ -360,16 +401,14 @@ async function renderMontagem(rotaId) {
       <div class="box mg-form">
         ${p.type === "montagem" ? `<div class="hint" style="margin:0">Esta pasta ainda não tem projeto HyperFrames: a IA cria ao montar.</div>` : ""}
         ${m.receita ? `<div class="hint" style="margin:0">Receita <b>${esc(m.receita.nome)}</b> aplicada: as etapas vêm dela, então aqui bastam formato, duração e material.</div>` : ""}
-        <div class="mg-tipo"><b>Tipo de vídeo</b>
-          <div class="mg-presets">${MG_TIPOS.map((t) => `<button type="button" class="mg-chip ${b.tipo === t.key ? "on" : ""}" data-tipo="${t.key}" title="${esc(t.desc)}">${esc(t.label)}</button>`).join("")}</div>
-          <p class="hint" style="margin:4px 0 0">${mgTipo(m) ? esc(mgTipo(m).desc) + (mgTipo(m).na.length ? " Etapas que normalmente não se aplicam ficam apagadas na lista." : "") : "Opcional: escolha para a IA e as etapas se ajustarem ao tipo. Em branco, a IA decide pelo material."}</p></div>
         <div class="dois">
           <label>Formato<select data-b="formato">${["9:16", "16:9", "1:1", "4:5"].map((f) => `<option ${b.formato === f ? "selected" : ""}>${f}</option>`).join("")}</select></label>
           <label>Duração
             <div class="mg-dur"><input data-b="duracao" id="mg-dur" value="${esc(b.duracaoAuto ? "" : b.duracao || "")}" placeholder="${b.duracaoAuto ? "o IA escolhe pelo material e pelo roteiro" : "ex.: 60 s"}" ${b.duracaoAuto ? "disabled" : ""} />
               <button type="button" class="mg-chip ${b.duracaoAuto ? "on" : ""}" data-durauto title="Deixa a IA decidir a duração pelo material e pelo roteiro">✦ IA escolhe</button></div></label>
         </div>
-        <label>Material bruto<textarea data-b="material" placeholder="ex.: depoimentos em Brutos/, logo em assets/, narração em off">${esc(b.material || "")}</textarea></label>
+        ${mgTrilho(m) === "animacao" ? `<label>Material (opcional)<textarea data-b="material" placeholder="ex.: logo e ícones em assets/, locução em Audio/, prints do app">${esc(b.material || "")}</textarea></label>`
+          : `<label>Material bruto<textarea data-b="material" placeholder="ex.: depoimentos em Brutos/, logo em assets/, narração em off">${esc(b.material || "")}</textarea></label>`}
         <div id="mg-thumbs"></div>
         <div class="mg-rot">
           <div class="mg-rot-top"><b>Roteiro</b>
@@ -390,12 +429,10 @@ async function renderMontagem(rotaId) {
           : `<p class="hint" style="margin:0">Tem o roteiro pronto? Clique em ＋ Adicionar roteiro para apontar o arquivo (.docx, .pdf, .txt…) — a IA abre o arquivo na hora de montar. Dá para colar o texto também. Se não tem, descreva o vídeo (objetivo, público, tom) e a IA se guia por isso.</p>`}
         </div>
       </div>
-      ${estiloHtml()}
       ${receitas.length ? `<div class="mg-sec"><h2>Receitas</h2><p class="sub">Combinações salvas: aplicar marca todas as etapas de uma vez (dá para ajustar depois).</p></div>
         <div class="mg-rec">${receitas.map((r) => `<div class="box"><b>${esc(r.nome)}</b><span class="mute">${esc(r.descricao || Object.values(r.etapas).flatMap((e) => (e.itens || []).map((i) => i.code)).join(" · "))}</span><div class="row"><button data-rec="${r.id}">Aplicar</button><button class="ghost" data-recdel="${r.id}" title="Apagar receita">×</button></div></div>`).join("")}</div>` : ""}
-      <div class="mg-nav"><span></span><button class="primary" data-go="cenas">Decupagem ${ic("dir")}</button></div>`;
+      ${navBar("briefing")}`;
     $(".mg-mais", $("#mg-main"))?.addEventListener("toggle", (e) => { maisAberto = e.target.open; });
-    ligarEstilo();
     thumbsMaterial();
     if (!material && dir) api("/api/montagem/material?dir=" + encodeURIComponent(dir)).then((r) => { material = r; thumbsMaterial(); }).catch(() => { material = { itens: [], total: 0 }; thumbsMaterial(); });
   }
@@ -422,7 +459,7 @@ async function renderMontagem(rotaId) {
   }
   // ---- Estilo completo no fim do Briefing (11/11/2026): recolhido; aberto, lista as fichas de Vídeo e de Motion com abas,
   // como o Banco visual, e escolhe uma só (ou um vídeo avulso) como referência do vídeo inteiro. Os dados continuam em etapas.estilo.
-  let estAberto = false, estMotor = "motion", estCat = "tudo", estQ = "", estT = 0;
+  let estMotor = "motion", estCat = "tudo", estQ = "", estT = 0;
   // referências completas (R…) que o editor espelhou na aba Motion do banco: aparecem aqui como estilo completo, sem sair de Vídeo › Referências
   const espelhoOpts = () => (idx.espelhos || []).filter((r) => B.REFS[r]).map((r) => ({ code: r, name: String(B.REFS[r].desc).split(/[:;]/)[0].trim().slice(0, 80), tom: B.REFS[r].desc, refs: [r], motor: "motion", cat: "referencias-m", espelho: true, kit: B.REFS[r].kit || "" }));
   const itensEstilo = () => [...B.ITEMS, ...espelhoOpts()];
@@ -433,11 +470,10 @@ async function renderMontagem(rotaId) {
     const cats = [...B.CATS.filter((c) => (c.motor || "video") === estMotor && doMotor.some((i) => i.cat === c.key)), ...(estMotor === "motion" && doMotor.some((i) => i.cat === "referencias-m") ? [{ key: "referencias-m", label: "Referências completas" }] : [])];
     const ops = doMotor.filter((o) => (estCat === "tudo" || o.cat === estCat) && ws.every((w) => [o.code, o.name, o.tom, o.cores, o.fontes, (o.bullets || []).join(" ")].join(" ").toLowerCase().includes(w)));
     const nMotor = (k) => todos.filter((i) => (i.motor || "video") === k).length;
-    return `<details class="box mg-form mg-estilo" ${estAberto ? "open" : ""}>
-      <summary><span class="mg-est-seta">${ic("dir")}</span><b>Estilo completo</b> <span class="mute">(opcional)</span> ${resumo ? `<span class="mg-pill">${esc(resumo)}</span>` : `<span class="mute">· nenhum: o vídeo é montado por partes</span>`}</summary>
-      <p class="hint" style="margin:0">Uma referência só para o vídeo inteiro: uma ficha do banco (Vídeo ou Motion) ou um vídeo avulso. As etapas seguintes seguem o estilo, a não ser que você escolha algo nelas.</p>
+    return `<div class="box mg-form mg-estilo">
+      ${resumo ? `<p style="margin:0"><b>Estilo do vídeo:</b> <span class="mg-pill">${esc(resumo)}</span></p>` : ""}
       <div class="mg-modo"><div class="seg">${Object.entries(MG_MODOS).map(([v, l]) => `<button type="button" data-emodo="${v}" class="${e.modo === v ? "on" : ""}">${l}</button>`).join("")}</div>
-        <span class="hint" style="margin:0">${e.modo === "claude" ? "O IA escolhe um estilo do banco que combine com o briefing." : e.modo === "pular" ? "Sem estilo completo: o vídeo é montado por partes." : "Escolha uma ficha (uma só) ou um vídeo avulso, mais abaixo."}</span></div>
+        <span class="hint" style="margin:0">${e.modo === "claude" ? "O IA escolhe um estilo do banco que combine com o briefing." : e.modo === "pular" ? "Sem estilo: cada parte é escolhida nos Ajustes do estilo (ou pela IA), e o vídeo pode perder a unidade." : "Escolha um estilo (um só) ou um vídeo avulso, mais abaixo. Sem escolha, a IA escolhe um que combine com o briefing."}</span></div>
       ${it && e.modo === "escolher" ? `<div class="mg-est-esc"><div><span class="code">${esc(it.code)}</span> <b>${esc(it.name)}</b> <button type="button" class="ghost mini" data-estinc="${esc(it.code)}">Tirar</button></div>
         <label class="mg-est-obs">Como seguir este estilo (opcional)<textarea data-estobs rows="3" placeholder="ex.: siga o ritmo e as transições; as cores vêm do kit do cliente">${esc(it.obs || "")}</textarea></label></div>` : ""}
       <div class="mg-est-nav ${e.modo !== "escolher" ? "off" : ""}">
@@ -449,13 +485,16 @@ async function renderMontagem(rotaId) {
         return `<article class="mg-opt ${on ? "on" : ""}">${thumbOpt(o)}<div class="mg-body"><div class="bv-top"><span class="code">${esc(o.code)}</span>${kitBadge(o.kit)}${cutBadge(o.cut)}</div><h3>${esc(o.name)}</h3><p class="tom">${esc(o.tom || o.fontes || "")}</p>${o.bullets?.length ? `<details><summary>Detalhes</summary><ul>${o.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul></details>` : ""}</div>
           <button type="button" class="${on ? "" : "primary"} mg-inc" data-estinc="${esc(o.code)}">${on ? rot("ok", "Escolhido") : rot("mais1", "Usar este")}</button></article>`; }).join("") || `<p class="mute">Nada encontrado nesta aba.</p>`}</div>
       ${estiloAvulsoHtml(e)}
-    </details>`;
+    </div>`;
   }
-  function redrawEstilo() { const d = $(".mg-estilo"); if (d) { estAberto = d.open || estAberto; d.outerHTML = estiloHtml(); } }
+  function redrawEstilo() { const d = $(".mg-estilo"); if (d) d.outerHTML = estiloHtml(); }
+  function drawEstilo() {
+    $("#mg-main").innerHTML = `<div class="mg-sec"><h2>Estilo</h2><p class="sub">${esc(ETP().find((x) => x.key === "estilo").dica)}</p></div>${estiloHtml()}${navBar("estilo")}`;
+    ligarEstilo();
+  }
   function ligarEstilo() {
     const mm = $("#mg-main");
     mm.onchange = null;
-    mm.addEventListener("toggle", (ev) => { if (ev.target.classList?.contains("mg-estilo")) estAberto = ev.target.open; }, true);
     mm.oninput = (ev) => {
       const e = E("estilo"), t = ev.target;
       if (t.matches("[data-estobs]") && e.itens?.[0]) { e.itens[0].obs = t.value; salvar(); }
@@ -480,7 +519,7 @@ async function renderMontagem(rotaId) {
   const estiloAtivo = () => { const e = m.etapas.estilo; if (!e || e.modo === "pular") return null; if (e.modo === "claude") return "o IA escolhe um estilo do banco"; return e.itens?.[0] ? `${e.itens[0].code} · ${e.itens[0].name}` : e.avulso?.arquivo ? "vídeo avulso " + e.avulso.arquivo.split(/[\\/]/).pop() : null; };
   function bannerEstilo() {
     const s = estiloAtivo(); if (!s || !["ritmo", "legenda", "transicoes", "layouts", "cores", "audio", "fechamento"].includes(etapa)) return;
-    $("#mg-main").insertAdjacentHTML("afterbegin", `<div class="mg-tipoaviso"><b>Estilo completo:</b> ${esc(s)}. Esta etapa segue o estilo; se você escolher algo aqui, vale a sua escolha. <button class="ghost mini" data-go="estilo">Ver estilo</button></div>`);
+    $("#mg-main").insertAdjacentHTML("afterbegin", `<div class="mg-tipoaviso"><b>Estilo completo:</b> ${esc(s)}. Esta etapa segue o estilo. Escolher algo aqui troca só esta parte; em branco, fica tudo no estilo. <button class="ghost mini" data-go="estilo">Ver estilo</button></div>`);
   }
   // ---- Fechamento: encerramentos prontos do banco (13/11/2026). Não é estilo para o Claude copiar: o arquivo entra no fim do vídeo como está.
   // A escolha fica em etapas.fechamento.encerramento (caminho, empresa, formato, duração, transparência, entrada, obs).
@@ -617,7 +656,7 @@ async function renderMontagem(rotaId) {
     };
   }
   function drawOpcoes(k) {
-    const s = MG_ETAPAS.find((x) => x.key === k), e = E(k);
+    const s = ETP().find((x) => x.key === k), e = E(k);
     const ops = opcoes(k).map((o) => ({ o, r: relev(o) })).sort((a, b) => b.r - a.r);
     const topo = ops.filter((x) => x.r > 0).slice(0, 3).map((x) => x.o.code);
     const escolhido = (code) => e.itens.find((i) => i.code === code);
@@ -691,6 +730,20 @@ async function renderMontagem(rotaId) {
     return (aNos = nos);
   }
 
+  // estilo sonoro (04/12/2026): um estilo S do Banco de áudio (estilos-sonoros.md, rota /api/audio/estilos) vale para o vídeo inteiro; vazio = segue o estilo do vídeo
+  let somLista = null; const somFichas = () => somLista || [];
+  function somBloco(e) {
+    const lista = somFichas(); if (!lista.length) return "";
+    const at = lista.find((i) => i.code === e.som?.code);
+    return `<div class="box mg-som">
+      <div class="mg-tr-h"><b>Estilo sonoro</b><span class="sl-i" tabindex="0" role="img" aria-label="Ajuda: estilo sonoro" data-tip="O jeito do som do vídeo inteiro: quantos efeitos entram, de que tipo, em que volume e como a trilha conversa com os cortes. Um por vídeo, para o som não virar mistura. Deixe em branco e o som segue o estilo do vídeo.">i</span></div>
+      <div class="mg-som-grade" role="radiogroup" aria-label="Estilo sonoro">
+        <button type="button" role="radio" aria-checked="${!at}" class="mg-som-op auto ${at ? "" : "on"}" data-somest="" title="O som segue o estilo do vídeo; a IA escolhe pelo briefing"><span class="mg-som-cp">${ic("faisca")}</span><b>Segue o estilo</b><small>a IA escolhe</small></button>
+        ${lista.map((i) => `<button type="button" role="radio" aria-checked="${at?.code === i.code}" class="mg-som-op ${at?.code === i.code ? "on" : ""}" data-somest="${esc(i.code)}" title="${esc(i.tom || "")}"><span class="mg-som-cp" ${i.capa ? `style="background-image:url('${esc(i.capa)}')"` : ""}>${at?.code === i.code ? `<i class="mg-som-ok">${ic("ok")}</i>` : ""}${typeof esPlayBtn === "function" ? esPlayBtn(i.audio, i.code) : ""}</span><b>${esc(i.name)}</b><small>${esc(i.code)}</small></button>`).join("")}
+      </div>
+      ${at ?`<ul class="mg-som-l">${(at.bullets || []).slice(0, 3).map((b) => `<li>${esc(b.split(String.fromCharCode(96)).join(""))}</li>`).join("")}</ul>` : `<p class="hint" style="margin:6px 0 0">Com trilha de batida marcada, a IA mede a batida e põe cortes, transições e revelações no tempo da música.</p>`}
+    </div>`;
+  }
   const trUrl = (f) => `/api/montagem/trilha?dir=${encodeURIComponent(dir)}&f=${encodeURIComponent(f)}`;
   // campo "Trilha do vídeo": músicas do computador (uma ou mais); com várias, o Claude escolhe pelo tom do briefing ou usa todas
   function trilhasBloco(e) {
@@ -707,6 +760,7 @@ async function renderMontagem(rotaId) {
   async function drawAudio() {
     const e = E("audio");
     if (!audios) { $("#mg-main").innerHTML = `<div class="empty">Carregando o banco de áudio…</div>`; try { const r = await api("/api/audio"); audios = r.list; mgPls = r.playlists || []; } catch { audios = []; } }
+    if (!somLista) { try { somLista = (await api("/api/audio/estilos")).estilos || []; } catch { somLista = []; } }
     const sy = $("#mg-afiltros")?.scrollTop || 0, sl = $("#mg-alist")?.scrollTop || 0;
     const ws = aq.split(/\s+/).filter(Boolean);
     if (aPl && !mgPls.some((p) => p.id === aPl)) aPl = "";
@@ -733,6 +787,7 @@ async function renderMontagem(rotaId) {
       <div class="mg-sec"><h2>Áudio</h2><p class="sub">Trilha e efeitos sonoros do Banco de áudio. ▶ ouve; ★ favoritos aparecem primeiro. Marque para que serve cada som: a IA põe cada um no momento certo.</p>
         <details class="mg-usos"><summary>Para que serve cada uso</summary><dl>${AUD_USOS.map(([g, l]) => `<dt>${esc(g)}</dt>` + l.map(([v, t]) => `<dd><b>${esc(v)}</b>: ${esc(t)}</dd>`).join("")).join("")}</dl></details></div>
       ${modoBar("audio")}
+      ${e.modo !== "pular" ? somBloco(e) : ""}
       ${trilhasBloco(e)}
       ${e.itens.length ? `<div class="mg-escolhidos">${e.itens.map((i) => `<div class="mg-aud on"><button class="a-play" data-play="${esc(i.f)}" title="Ouvir">${ic("play")}</button><div class="a-info" title="${esc(i.externa ? i.f : "")}"><b>${esc(i.name)}</b><span>${esc(i.uso || "")}${i.externa ? " · do computador" : ""}${i.escolhida ? " · ✓ escolhida pela IA" + (i.motivo ? ": " + esc(i.motivo) : "") : ""}</span></div>
         <label class="mg-dir" title="A IA pesquisa na web a origem e a licença desta faixa antes de montar e avisa se há restrição (é triagem, não parecer jurídico)"><input type="checkbox" data-direitos="${esc(i.f)}" ${i.direitos ? "checked" : ""} /> conferir direitos</label>
@@ -754,9 +809,11 @@ async function renderMontagem(rotaId) {
       if (ev.target.matches("[data-mgpl]")) { aPl = ev.target.dataset.mgpl; drawAudio(); return; }
       const pa = ev.target.dataset.mgpasta; if (pa) { aPastas = ev.target.checked ? [...new Set([...aPastas, pa])] : aPastas.filter((k) => k !== pa); drawAudio(); return; }
       if (ev.target.name === "trilhaEsc") { e.trilhaEscolha = ev.target.value; salvar(); drawAudio(); return; }
+
       const d = ev.target.dataset.direitos; if (d) { const it = esc2(d); if (it) { it.direitos = ev.target.checked; if (!it.direitos) delete it.direitosResultado; salvar(); drawSum(); } } };
     $("#mg-main").oninput = (ev) => { if (ev.target.id === "mg-eobs") { e.obs = ev.target.value; salvar(); } };
     $("#mg-main").onclick = async (ev) => {
+      const so = ev.target.closest("[data-somest]"); if (so) { const it = somFichas().find((i) => i.code === so.dataset.somest); if (it) e.som = { code: it.code, name: it.name }; else delete e.som; salvar(); drawSum(); drawAudio(); return; }
       const to = ev.target.closest("[data-mgtopen]"); if (to) { aTOpen[to.dataset.mgtopen] = !aTOpen[to.dataset.mgtopen]; drawAudio(); return; }
       if (ev.target.closest("[data-mgfopen]")) { aPOpen = !aPOpen; drawAudio(); return; }
       if (ev.target.closest("[data-mgfclear]")) { aFav = false; aPl = ""; aPastas = []; drawAudio(); return; }
@@ -797,29 +854,66 @@ async function renderMontagem(rotaId) {
   const modoBar = (k) => { const e = E(k); return `<div class="mg-modo"><div class="seg">${Object.entries(MG_MODOS).map(([v, l]) => `<button data-modo="${v}" class="${e.modo === v ? "on" : ""}">${l}</button>`).join("")}</div>
     <span class="hint" style="margin:0">${k === "estilo" ? (e.modo === "claude" ? "O IA escolhe um estilo do banco (Motion) que combine com o briefing." : e.modo === "pular" ? "Sem estilo completo: o vídeo é montado por partes." : "Escolha um estilo (um só) ou um vídeo avulso, mais abaixo.") : e.modo === "claude" ? "O IA escolhe nesta etapa, seguindo o briefing e as regras do banco." : e.modo === "pular" ? "Esta etapa não entra no vídeo." : "Inclua uma ou mais opções; anote como usar cada uma."}</span></div>
     <label class="mg-eobs">Observações desta etapa<input id="mg-eobs" value="${esc(e.obs || "")}" placeholder="opcional: ex.: transições só entre blocos de depoimento" /></label>`; };
-  const navBar = (k) => { const L = MG_ETAPAS.filter((s) => !s.oculta || s.key === k || MG_ETAPAS.find((x) => x.key === k)?.oculta), i = L.findIndex((s) => s.key === k), ant = L[i - 1], prox = L[i + 1];
+  // ---- trilho de animação: etapa "Voz e visual" (m.animacao), resumo e linhas do painel lateral
+  const A = () => (m.animacao ||= {});
+  const rotA = (grupo, v) => (MG_ANIM[grupo].find((x) => x[0] === v) || [])[1] || "";
+  const textoAnim = () => { const a = m.animacao || {}; return [["Tipo de animação", rotA("subtipo", a.subtipo)], ["O tempo vem de", rotA("tempo", a.tempo) + (a.locucaoArquivo ? " · " + a.locucaoArquivo.split(/[\\/]/).pop() : "")], ["Visual", (a.visual || []).map((v) => rotA("visual", v)).join(", ")], ["Personagens e elementos", a.elementos], ["Cenas", a.cenas]].filter((x) => x[1]); };
+  const linhasAnim = () => `<div class="mg-sl"><b>Voz e visual</b><div>${textoAnim().length ? textoAnim().slice(0, 3).map(([, v]) => `<span class="mg-pill">${esc(v.length > 28 ? v.slice(0, 27) + "…" : v)}</span>`).join("") : '<span class="mute">—</span>'}</div></div>`;
+  const resumoAnim = () => `<h3>Voz e visual <button class="ghost mini ico" data-go="anim" title="Editar">${ic("editar")}</button></h3>
+        ${textoAnim().length ? `<dl class="bv-meta">${textoAnim().map(([k, v]) => `<dt>${k}</dt><dd style="white-space:pre-line">${esc(v)}</dd>`).join("")}</dl>` : `<p class="mute">Nada escolhido: a IA decide pelo roteiro.</p>`}`;
+  function drawAnim() {
+    const a = A(), chips = (g, multi) => MG_ANIM[g].map(([v, l, d]) => `<button type="button" class="mg-chip ${(multi ? (a[g] || []).includes(v) : a[g] === v) ? "on" : ""}" data-an="${g}" data-av="${v}" ${d ? `title="${esc(d)}"` : ""}>${esc(l)}</button>`).join("");
+    const dica = (g) => { const x = MG_ANIM[g].find((o) => o[0] === a[g]); return x?.[2] ? `<p class="hint" style="margin:4px 0 0">${esc(x[2])}</p>` : ""; };
+    $("#mg-main").innerHTML = `
+      <div class="mg-sec"><h2>Voz e visual</h2><p class="sub">${esc(MG_ETAPAS_ANIM.find((x) => x.key === "anim").dica)} O que ficar em branco, a IA decide pelo roteiro.</p></div>
+      <div class="box mg-form mg-anim">
+        <div><b>Tipo de animação</b><div class="mg-presets">${chips("subtipo")}</div>${dica("subtipo")}
+          ${a.subtipo === "desenho" ? `<p class="hint" style="margin:6px 0 0">A IA segue a skill <b>desenhista</b> (regras/desenho-animado.md), com as paradas dela para o seu "sim": visual, planos e vídeo.</p>` : a.subtipo === "ia" ? `<p class="hint" style="margin:6px 0 0">As imagens e clipes de IA saem de um board de Design (nós Personagem, Imagem IA e Vídeo IA). Cada geração é paga: a IA mostra o custo e o saldo antes de gerar.</p>` : ""}</div>
+        <div><b>O que dá o tempo do vídeo</b><div class="mg-presets">${chips("tempo")}</div>${dica("tempo")}
+          ${a.tempo === "locucao" ? `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${a.locucaoArquivo ? `<code style="word-break:break-all">${esc(a.locucaoArquivo)}</code><button type="button" class="ghost mini" data-anloc>Trocar</button><button type="button" class="ghost mini" data-anloctirar>Tirar</button>` : `<button type="button" class="ghost" data-anloc>${ic("pasta")} Escolher o áudio da locução</button>`}</div>` : ""}</div>
+        <div><b>De que é feito o visual</b> <span class="mute">(pode marcar vários)</span><div class="mg-presets">${chips("visual", true)}</div></div>
+        <label>Personagens e elementos (opcional)<textarea data-anx="elementos" placeholder="ex.: mascote da marca, um celular, gráfico de barras subindo, mapa do Brasil">${esc(a.elementos || "")}</textarea></label>
+        <label>Cenas (opcional)<textarea data-anx="cenas" rows="5" placeholder="Se já tiver ideia, uma cena por linha: o que aparece e o que se mexe. ex.: 1. logo monta peça por peça · 2. número 87% cresce na tela">${esc(a.cenas || "")}</textarea></label>
+      </div>
+      ${navBar("anim")}`;
+    $("#mg-main").oninput = (ev) => { const k = ev.target.dataset.anx; if (k) { A()[k] = ev.target.value; drawSum(); salvar(); } };
+    $("#mg-main").onclick = async (ev) => {
+      const c = ev.target.closest("[data-an]");
+      if (c) { const g = c.dataset.an, v = c.dataset.av;
+        if (g === "visual") { const l = (a.visual ||= []), i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); } else a[g] = a[g] === v ? "" : v;
+        recalc(); drawAnim(); drawSteps(); return; }
+      if (ev.target.closest("[data-anloc]")) { const p = await escolherCaminho("audio", "Escolher o áudio da locução"); if (p) { a.locucaoArquivo = p; recalc(); drawAnim(); } return; }
+      if (ev.target.closest("[data-anloctirar]")) { delete a.locucaoArquivo; recalc(); drawAnim(); return; }
+    };
+  }
+  const navBar = (k) => { const L = ETP().filter((s) => visivel(s) || s.key === k), i = L.findIndex((s) => s.key === k), ant = L[i - 1], prox = L[i + 1];
     return `<div class="mg-nav">${ant ? `<button data-go="${ant.key}">${ic("esq")} ${ant.label}</button>` : "<span></span>"}${prox ? `<button class="primary" data-go="${prox.key}">${prox.label} ${ic("dir")}</button>` : ""}</div>`; };
 
   // ---- resumo e pedido
   const pedido = () => pedidoMontagem(proj()?.name || dir.split(/[\\/]/).pop(), dir);
   function drawResumo() {
     const b = m.briefing, av = avisos();
-    const bl = [["Tipo de vídeo", mgTipo(m)?.label], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o IA escolhe" : b.duracao], ["Material bruto", b.material], ["Arquivo do roteiro", b.roteiroArquivo], ["Roteiro", b.roteiro], ["Observações", b.obs]].filter((x) => x[1]);
+    const anim = mgTrilho(m) === "animacao";
+    const bl = [["Trilho", anim ? "Animação (sem bruto)" : "Com gravação"], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o IA escolhe" : b.duracao], [anim ? "Material" : "Material bruto", b.material], ["Arquivo do roteiro", b.roteiroArquivo], ["Roteiro", b.roteiro], ["Observações", b.obs]].filter((x) => x[1]);
+    const blocoGrav = `<h3>Decupagem <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
+        ${m.decupagem?.pulada ? `<p class="mute">Decupagem pulada: a IA monta direto dos brutos.</p>` : (m.cenas || []).length ? `<ul>${m.cenas.map((c) => `<li><b>${esc(c.nome)}</b> <span class="mute">(de ${esc(String(c.origem).split("/").pop())}: ${c.ini.toFixed(2)}–${c.fim.toFixed(2)} s)${c.motivo ? " · " + esc(c.motivo) : ""}</span></li>`).join("")}</ul>${(m.decupagem?.origem || "cenas") === "brutos" ? `<p class="mute">Origem escolhida: os brutos inteiros.</p>` : ""}` : `<p class="mute">Nenhuma.</p>`}
+        <h3>Cortar silêncios <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
+        ${(m.silencios || []).length ? `<ul>${m.silencios.map((x) => `<li><b>${esc(x.saida.split("/").pop())}</b> <span class="mute">(de ${esc(x.origem.split("/").pop())}: tirou ${x.removido} s em ${x.cortes} cortes)</span></li>`).join("")}</ul>` : `<p class="mute">Nenhum corte de silêncio aplicado: a IA monta com os takes inteiros.</p>`}`;
     $("#mg-main").innerHTML = `
       <div class="mg-sec"><h2>Resumo</h2><p class="sub">Confira, ajuste o que quiser e mande para a IA. Tudo fica salvo em <code>MONTAGEM.json</code> na pasta do projeto.</p></div>
       <div class="box mg-res">
         <h3>Briefing <button class="ghost mini ico" data-go="briefing" title="Editar">${ic("editar")}</button></h3>
         ${bl.length ? `<dl class="bv-meta">${bl.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="mute">Vazio — a IA vai perguntar o que faltar.</p>`}
-        <h3>Decupagem <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
-        ${m.decupagem?.pulada ? `<p class="mute">Decupagem pulada: a IA monta direto dos brutos.</p>` : (m.cenas || []).length ? `<ul>${m.cenas.map((c) => `<li><b>${esc(c.nome)}</b> <span class="mute">(de ${esc(String(c.origem).split("/").pop())}: ${c.ini.toFixed(2)}–${c.fim.toFixed(2)} s)${c.motivo ? " · " + esc(c.motivo) : ""}</span></li>`).join("")}</ul>${(m.decupagem?.origem || "cenas") === "brutos" ? `<p class="mute">Origem escolhida: os brutos inteiros.</p>` : ""}` : `<p class="mute">Nenhuma.</p>`}
-        <h3>Cortar silêncios <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
-        ${(m.silencios || []).length ? `<ul>${m.silencios.map((x) => `<li><b>${esc(x.saida.split("/").pop())}</b> <span class="mute">(de ${esc(x.origem.split("/").pop())}: tirou ${x.removido} s em ${x.cortes} cortes)</span></li>`).join("")}</ul>` : `<p class="mute">Nenhum corte de silêncio aplicado: a IA monta com os takes inteiros.</p>`}
-        <h3>Estilo completo <button class="ghost mini ico" data-go="estilo" title="Editar">${ic("editar")}</button></h3>
-        ${estiloAtivo() ? `<p><b>${esc(estiloAtivo())}</b>${m.etapas.estilo?.avulso?.obs || m.etapas.estilo?.itens?.[0]?.obs ? ` <span class="mute">· ${esc(m.etapas.estilo.avulso?.obs || m.etapas.estilo.itens[0].obs)}</span>` : ""}</p><p class="mute">As etapas sem escolha seguem o estilo.</p>` : `<p class="mute">Nenhum: o vídeo é montado por partes.</p>`}
-        ${MG_ETAPAS.filter((s) => !["briefing", "resumo", "estilo", "cenas", "silencios", "voz", "mapa"].includes(s.key)).map((s) => { const e = m.etapas[s.key];
-          return `<h3>${s.label}<button class="ghost mini ico" data-go="${s.key}" title="Editar">${ic("editar")}</button></h3>
+        ${anim ? resumoAnim() : blocoGrav}
+        <h3>Estilo <button class="ghost mini ico" data-go="estilo" title="Editar">${ic("editar")}</button></h3>
+        ${estiloAtivo() ? `<p><b>${esc(estiloAtivo())}</b>${m.etapas.estilo?.avulso?.obs || m.etapas.estilo?.itens?.[0]?.obs ? ` <span class="mute">· ${esc(m.etapas.estilo.avulso?.obs || m.etapas.estilo.itens[0].obs)}</span>` : ""}</p><p class="mute">As etapas sem escolha seguem o estilo.</p>` : `<p class="mute">A IA escolhe um estilo do banco que combine com o briefing e segue ele no vídeo todo.</p>`}
+        <h3>Ajustes do estilo</h3>
+        ${ajUsados() ? `<p class="mute">Trocam só estas partes; o resto segue o estilo.</p>` : `<p class="mute">Nenhum: o vídeo segue o estilo inteiro.</p>`}
+        ${ETP().filter((s) => !["briefing", "resumo", "estilo", "cenas", "silencios", "voz", "mapa", "anim"].includes(s.key) && (!s.grupo || usado(s.key))).map((s) => { const e = m.etapas[s.key];
+          return `<h3 ${s.grupo ? 'class="mg-res-aj"' : ""}>${s.label}<button class="ghost mini ico" data-go="${s.key}" title="Editar">${ic("editar")}</button></h3>
           ${s.key === "fechamento" && e?.encerramento && e.modo === "escolher" ? `<p><b>Encerramento pronto:</b> ${esc(e.encerramento.empresa || "")} · ${esc(e.encerramento.titulo || e.encerramento.nome)} <span class="mute">(${esc(e.encerramento.formato)} · ${esc(encDur(e.encerramento.duracao))}${e.encerramento.alpha ? " · fundo transparente" : ""} · ${e.encerramento.entrada === "transicao" ? "entra com transição curta" : "entra em corte seco"})</span></p>` : ""}
           ${!e || (e.modo === "escolher" && !e.itens.length && !e.encerramento) ? `<p class="mute">Nada escolhido — a IA decide.</p>` : e.modo === "pular" ? `<p class="mute">Pular.</p>` : e.modo === "claude" ? `<p class="mute">O IA sugere.</p>` : `<ul>${e.itens.map((i) => `<li><b>${esc(i.code === "AUD" ? "♪" : i.code)}</b> ${esc(i.name)}${i.uso ? ` <span class="mute">(${esc(i.uso)})</span>` : ""}${i.direitos ? ` <span class="chip" title="${esc(i.direitosResultado?.regra || "A IA confere a licença ao montar")}">${i.direitosResultado ? esc({ livre: "✅ uso livre", condicao: "⚠️ livre com condição", "nao-achei": "❓ origem não achada", restrita: "❌ restrita" }[i.direitosResultado.selo] || i.direitosResultado.selo) : "🔎 conferir direitos"}</span>` : ""}${i.obs ? ` — <i>${esc(i.obs)}</i>` : ""}</li>`).join("")}</ul>`}
+          ${s.key === "audio" && e?.som && e.modo !== "pular" ? `<p><b>Estilo sonoro:</b> ${esc(e.som.code)} · ${esc(e.som.name)} <span class="mute">(o vídeo inteiro)</span></p>` : ""}
           ${s.key === "audio" && e && e.modo !== "pular" && e.itens.filter((i) => i.externa).length > 1 ? `<p class="mg-nota">${e.trilhaEscolha === "todas" ? "Usar todas as trilhas, cada uma no uso marcado." : "O IA escolhe uma das trilhas pelo tom do briefing."}</p>` : ""}
           ${e?.obs ? `<p class="mg-nota">${esc(e.obs)}</p>` : ""}`; }).join("")}
       </div>
@@ -1084,7 +1178,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   function drawMapa() {
     // sem plano de cenas (08/11/2026): a etapa só mostra o passo atual (montagem, quadros, prévia) e a ação que importa
     $("#mg-main").innerHTML = `
-      <div class="mg-sec"><h2>Andamento</h2><p class="sub">${esc(MG_ETAPAS.find((x) => x.key === "mapa").dica)}</p></div>
+      <div class="mg-sec"><h2>Andamento</h2><p class="sub">${esc(ETP().find((x) => x.key === "mapa").dica)}</p></div>
       ${painelFase()}
       ${navBar("mapa")}`;
     if (!mapaFresco) { // a IA grava o mapa direto no arquivo: confere a versão do disco ao abrir a etapa
@@ -1102,7 +1196,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
       montando: ["⏳ O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
       revisao: ["Vídeo montado. A revisão abre ao vivo, sem esperar render.", `<button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`],
     }[fase];
-    return `<ol class="mp-fases">${PASSOS.map((p, i) => `<li class="${i < idx ? "feito" : i === idx ? "on" : ""}"><b>${i < idx ? "✓" : i + 1}</b>${p}</li>`).join("")}</ol>
+    return `<ol class="mp-fases">${PASSOS.map((p, i) => `<li class="${i < idx ? "feito" : i === idx ? "on" : ""}"><b>${i < idx ? ic("ok") : i + 1}</b>${p}</li>`).join("")}</ol>
       <div class="box mp-acao ${fase === "montando" ? "esperando" : ""}"><p>${A[0]}</p><div class="row">${A[1]}</div></div>`;
   }
   function mapaClick(ev) {
@@ -1113,24 +1207,21 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     return false;
   }
 
-  // aviso do tipo de vídeo no topo de cada etapa (não muda nada sozinho; só orienta)
-  function bannerTipo() {
-    const tp = mgTipo(m), txt = tp?.dicas?.[etapa]; if (!txt) return;
-    const na = tp.na.includes(etapa);
-    $("#mg-main").insertAdjacentHTML("afterbegin", `<div class="mg-tipoaviso ${na ? "na" : ""}"><b>${esc(tp.label)}:</b> ${esc(txt)}${na && etapa !== "silencios" ? ` <button class="ghost mini" data-modo="pular">Pular esta etapa</button>` : ""}</div>`);
-  }
 
   function draw() {
     try { localStorage.setItem("mg-etapa:" + rotaId, etapa); } catch {} // lembra a última etapa deste projeto
     mgAudio.pause(); clearInterval(cnT);
     if (etapa !== "cenas") document.removeEventListener("keydown", cnKey);
+    if ($("#mg-main")) $("#mg-main").onclick = $("#mg-main").oninput = null; // cada etapa liga os seus; não herda os da anterior
     if (etapa === "briefing") drawBriefing();
     else if (etapa === "cenas") drawCenas();
     else if (etapa === "resumo") drawResumo();
     else if (etapa === "audio") drawAudio();
     else if (etapa === "mapa") drawMapa();
+    else if (etapa === "anim") drawAnim();
+    else if (etapa === "estilo") drawEstilo();
     else drawOpcoes(etapa);
-    if (etapa !== "briefing" && etapa !== "resumo") { bannerTipo(); bannerEstilo(); }
+    if (etapa !== "briefing" && etapa !== "resumo") { bannerEstilo(); }
     drawSteps(); drawSum();
     $("#mg-main").scrollTop = 0; window.scrollTo(0, 0);
   }
@@ -1149,12 +1240,11 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     const pr = ev.target.closest("[data-preset]");
     if (pr) { const k = pr.dataset.preset, v = pr.dataset.val, l = lista(m.briefing[k]), i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); m.briefing[k] = l.join(", "); const inp = $(`[data-b="${k}"]`); if (inp) inp.value = m.briefing[k]; pr.classList.toggle("on", i < 0); recalc(); return; }
     if (ev.target.closest("[data-matmais]")) { materialMais = !materialMais; thumbsMaterial(); return; }
-    const tp = ev.target.closest("[data-tipo]");
-    if (tp) { const k = tp.dataset.tipo; if (m.briefing.tipo === k) { delete m.briefing.tipo; delete m.briefing.tipoNome; } else { m.briefing.tipo = k; m.briefing.tipoNome = MG_TIPOS.find((t) => t.key === k).label; } recalc(); drawBriefing(); return; }
+    if (ev.target.closest("[data-ajustes]")) { const abre = !grupoAberto("Ajustes do estilo"); ajAberto = abre ? true : null; try { localStorage.setItem("mg-ajustes", abre ? "1" : "0"); } catch {}
+      if (!abre && ETP().find((s) => s.key === etapa)?.grupo) { etapa = "estilo"; draw(); } else drawSteps(); return; }
     if (etapa === "mapa" && mapaClick(ev)) return;
     const go = ev.target.closest("[data-go]") || ev.target.closest("[data-step]");
     if (go) { const k = go.dataset.go || go.dataset.step;
-      if (k === "estilo") { etapa = "briefing"; estAberto = true; draw(); setTimeout(() => $(".mg-estilo")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); return; } // o estilo mora no fim do Briefing
       etapa = k; draw(); return; }
 
     const mo = ev.target.closest("[data-modo]"); if (mo) { E(etapa).modo = mo.dataset.modo; draw(); recalc(); return; }
@@ -1222,7 +1312,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
 }
 
 // gravado junto na MONTAGEM.json, para o Claude saber o que fazer mesmo sem a skill carregada
-const MG_INSTRUCOES = "Montagem feita no EditClau. Estilo completo: se etapas.estilo tiver um item (uma ficha do banco visual escolhida como referência do vídeo inteiro: código MS = estilo completo do motor Motion, leia a ficha em fichas/motion-estilos.md e assista o vídeo dela, campo video no catalogo.js; código R + número = referência completa de Vídeo espelhada no Motion: leia a linha dela em REFS do catalogo.js (e em referencias.md), assista o vídeo inteiro (campo id/arquivo, ou novos/ref_….mp4) e as fichas citadas em fichas, e siga o jeito do vídeo todo como um estilo completo; outro código (L/C/T/E/P/G…) = ficha de Vídeo: leia a ficha no arquivo da categoria, assista a prévia/referência dela e estenda o jeito dela a todas as camadas do vídeo) ou etapas.estilo.avulso.arquivo (um vídeo qualquer do PC: assista e extraia o estilo você mesmo), o vídeo TODO segue esse estilo (paleta, tipografia, movimento, ritmo, transições, legendas, layouts, áudio, estrutura), respeitando o obs; etapas.estilo.modo 'claude' = escolha você um estilo do banco (de preferência do motor Motion) que combine com o briefing. As outras etapas sem itens (ou em modo 'claude') seguem o estilo; etapa com itens escolhidos SUBSTITUI o estilo naquela parte; 'pular' = não usar. Copie o jeito, nunca o conteúdo (textos, logos, imagens) do vídeo de referência. Detalhes em regras/montagem.md (Estilo completo). Material: se decupagem.origem for 'material', a filmagem é o arquivo de 'material' (assets/material/, veio de outro programa, pode já ter textos e elementos: não os cubra nem repita; siga materialObs e regras/decupagem.md). Decupagem: se houver 'cenas' e decupagem.origem não for 'brutos', monte a partir das cenas (assets/cenas/, cada uma com origem/ini/fim/entrada; a cena pode começar 'entrada' s antes do ponto marcado) e não do bruto inteiro; se a cena tiver clipe sem silêncios em 'silencios' (origem = arquivo da cena), use o clipe; decupagem.pulada = monte dos brutos; detalhes em regras/montagem.md (Decupagem). Leia também a skill editor-base (o ofício da equipe: montagem, áudio, texto, layout; ao terminar, a autorrevisão de qualidade.md) e a skill pessoal do editor deste PC (ver CLAUDE.md, \"Editor deste PC\"). Briefing: se 'duracaoAuto' for true, a duração é sua: decida pelo material bruto e pelo roteiro; se houver 'roteiroArquivo', o roteiro está nesse arquivo do PC do editor (.docx, .pdf, .txt…): ABRA e leia esse caminho antes de montar e siga-o; se não conseguir ler o formato, diga isso ao editor e peça o texto, não invente o roteiro. Se houver 'roteiro' (texto colado), siga-o também — com os dois, o texto colado complementa o arquivo. Com roteiro, use objetivo/público/tom/obs só como apoio; sem roteiro nenhum, guie-se por objetivo, público e tom. Leia o briefing e, etapa por etapa: modo 'escolher' = use as fichas listadas (códigos do banco visual em ~/.claude/skills/banco-visual: L/C/T/E/P; RTn = linha n da tabela de ritmo; CTAn = linha n da tabela de fechamento; AUD = arquivo de áudio em 'f') respeitando os números da ficha e a observação 'obs'; modo 'claude' = escolha você pelas regras do banco e conte o que escolheu; modo 'pular' = não use. Áudio com 'direitos': true = o editor pediu que você confira o uso: antes de montar, pesquise na web a origem da faixa (nome do arquivo, o número de ID no fim do nome, site provável como Pixabay) e leia a licença; grave no próprio item 'direitosResultado': { selo: 'livre' | 'condicao' | 'nao-achei' | 'restrita', fonte: URL da página, regra: licença em uma frase }. É triagem, não parecer jurídico: não afirme 'livre' sem achar a página da faixa ou do pacote; nome genérico/sem ID = 'nao-achei'. Não bloqueie a prévia: no fim, avise o editor das faixas 'condicao', 'nao-achei' e 'restrita'. Etapa sem nada escolhido = decida você. Se a pasta ainda não tem projeto, crie um HyperFrames no formato do briefing. Silêncios: se o campo 'silencios' tiver itens, o editor já tirou as pausas do bruto pelo EditClau. Use o clipe limpo ('saida', em assets/cortes/) como corte de filmagem e NÃO corte pausas de novo; o mapa dos tempos está em 'mapa' e a transcrição já remapeada para o clipe limpo em 'transcricao' (use-a nas legendas). O ritmo da etapa 'ritmo' (duração por plano, B-roll, punch-in) vale sobre o clipe limpo, já sem pausas: conte os planos e o tempo por plano a partir dele, e não corte pausa para 'chegar' no ritmo. Palavras com emCorte:true caem num corte: confira o áudio nessa emenda (o fim da palavra pode ter sido comido) e trate como corte se mudou. Se o item tiver 'previa', já existe a cópia leve em assets/previa/ (mesmo nome do puro, H.264 30 fps, SDR, keyframe a cada 1 s): use-a no HTML da prévia e troque para o puro de assets/cortes/ só no render final; não gere outra. Voz limpa: se o campo 'voz' tiver itens com usada:true, o editor limpou a voz (projeto antigo, quando o EditClau ainda limpava voz). Para cada um, 'origem' é o clipe do corte e 'saida' (em assets/audio/, WAV, mesmo tempo do clipe) é a voz limpa: use-a como <audio data-faixa=\"voz\"> no mesmo tempo do clipe e ponha o <video> desse corte sem som (muted), para a voz não tocar em dobro; não aplique outra limpeza nem normalização sobre ela. O áudio original continua no puro de assets/cortes/. Sem itens em 'voz', use o áudio do corte como está. Cor: não converta nem trate a cor da filmagem em nenhuma etapa (sem HLG→SDR/tone mapping, LUT, grade, correção ou filtro de cor, nem nos vídeos de assets/): corte direto do bruto mantendo o espaço de cor original; cor e upscale ficam com o editor, inclusive nas faixas exportadas. Faixas: monte pensando na exportação em faixas separadas. Marque com data-faixa cada grupo visual (textos, graficos, fundos, efeitos, recortes; transições e overlays são efeitos) e cada som (voz, trilha, sfx); cada som é um <audio> próprio, nunca um mix pronto; cada corte de filmagem é um <video> próprio, vindo de um arquivo puro em assets/ (desfoque, zoom e escurecimento no HTML). Tipo de vídeo: 'briefing.tipo' (falado, animacao, tutorial, produto, institucional; vazio = decida pelo material) orienta a montagem: animacao não tem fala nem recorte de pessoa (sem cortar silêncio, sem layouts com ✂, ritmo pelo motion e pela trilha); tutorial = narração + gravação de tela (sem recortes, destaque cliques e zooms); falado = regra de corte de fala; produto = planos curtos e texto na tela; institucional = tom sóbrio, poucas transições, kit do cliente manda. Detalhe em regras/montagem.md (pasta do EditClau). Encerramento pronto: se etapas.fechamento.modo for 'escolher' e houver etapas.fechamento.encerramento ({ caminho, empresa, formato, w, h, duracao, alpha, audio, entrada, obs }), esse é um vídeo de encerramento já editado do banco de encerramentos: ele entra no FIM do vídeo do jeito que está (não é referência de estilo: não recrie, não refaça texto nem logo, não mexa na cor). Não o copie para dentro de outra edição: leia regras/montagem.md (Encerramento pronto) para copiar o arquivo, a prévia leve, a transparência (alpha: entra por cima do último plano), a entrada ('corte' ou 'transicao') e o formato diferente do vídeo. Os itens CTAn da mesma etapa, se houver, continuam valendo junto. SEM STORYBOARD: não há plano de cenas nem quadros para aprovar (se existir 'mapa' antigo neste arquivo, ignore): monte direto. Ao terminar, grave status: \"montada\" e montada: <ISO> neste arquivo. Não renderize a prévia nem rode o previa.js: o EditClau toca o projeto ao vivo e a revisão abre sozinha.";
+const MG_INSTRUCOES = "Montagem feita no EditClau. Estilo completo: se etapas.estilo tiver um item (uma ficha do banco visual escolhida como referência do vídeo inteiro: código MS = estilo completo do motor Motion, leia a ficha em fichas/motion-estilos.md e assista o vídeo dela, campo video no catalogo.js; código R + número = referência completa de Vídeo espelhada no Motion: leia a linha dela em REFS do catalogo.js (e em referencias.md), assista o vídeo inteiro (campo id/arquivo, ou novos/ref_….mp4) e as fichas citadas em fichas, e siga o jeito do vídeo todo como um estilo completo; outro código (L/C/T/E/P/G…) = ficha de Vídeo: leia a ficha no arquivo da categoria, assista a prévia/referência dela e estenda o jeito dela a todas as camadas do vídeo) ou etapas.estilo.avulso.arquivo (um vídeo qualquer do PC: assista e extraia o estilo você mesmo), o vídeo TODO segue esse estilo (paleta, tipografia, movimento, ritmo, transições, legendas, layouts, áudio, estrutura), respeitando o obs; etapas.estilo.modo 'claude' = escolha você um estilo do banco (de preferência do motor Motion) que combine com o briefing. As outras etapas sem itens (ou em modo 'claude') seguem o estilo; etapa com itens escolhidos SUBSTITUI o estilo naquela parte; 'pular' = não usar. Copie o jeito, nunca o conteúdo (textos, logos, imagens) do vídeo de referência. Detalhes em regras/montagem.md (Estilo completo). Material: se decupagem.origem for 'material', a filmagem é o arquivo de 'material' (assets/material/, veio de outro programa, pode já ter textos e elementos: não os cubra nem repita; siga materialObs e regras/decupagem.md). Decupagem: se houver 'cenas' e decupagem.origem não for 'brutos', monte a partir das cenas (assets/cenas/, cada uma com origem/ini/fim/entrada; a cena pode começar 'entrada' s antes do ponto marcado) e não do bruto inteiro; se a cena tiver clipe sem silêncios em 'silencios' (origem = arquivo da cena), use o clipe; decupagem.pulada = monte dos brutos; detalhes em regras/montagem.md (Decupagem). Leia também a skill editor-base (o ofício da equipe: montagem, áudio, texto, layout; ao terminar, a autorrevisão de qualidade.md) e a skill pessoal do editor deste PC (ver CLAUDE.md, \"Editor deste PC\"). Briefing: se 'duracaoAuto' for true, a duração é sua: decida pelo material bruto e pelo roteiro; se houver 'roteiroArquivo', o roteiro está nesse arquivo do PC do editor (.docx, .pdf, .txt…): ABRA e leia esse caminho antes de montar e siga-o; se não conseguir ler o formato, diga isso ao editor e peça o texto, não invente o roteiro. Se houver 'roteiro' (texto colado), siga-o também — com os dois, o texto colado complementa o arquivo. Com roteiro, use objetivo/público/tom/obs só como apoio; sem roteiro nenhum, guie-se por objetivo, público e tom. Leia o briefing e, etapa por etapa: modo 'escolher' = use as fichas listadas (códigos do banco visual em ~/.claude/skills/banco-visual: L/C/T/E/P; RTn = linha n da tabela de ritmo; CTAn = linha n da tabela de fechamento; AUD = arquivo de áudio em 'f') respeitando os números da ficha e a observação 'obs'; modo 'claude' = escolha você pelas regras do banco e conte o que escolheu; modo 'pular' = não use. Áudio com 'direitos': true = o editor pediu que você confira o uso: antes de montar, pesquise na web a origem da faixa (nome do arquivo, o número de ID no fim do nome, site provável como Pixabay) e leia a licença; grave no próprio item 'direitosResultado': { selo: 'livre' | 'condicao' | 'nao-achei' | 'restrita', fonte: URL da página, regra: licença em uma frase }. É triagem, não parecer jurídico: não afirme 'livre' sem achar a página da faixa ou do pacote; nome genérico/sem ID = 'nao-achei'. Não bloqueie a prévia: no fim, avise o editor das faixas 'condicao', 'nao-achei' e 'restrita'. Etapa sem nada escolhido = decida você. Se a pasta ainda não tem projeto, crie um HyperFrames no formato do briefing. Silêncios: se o campo 'silencios' tiver itens, o editor já tirou as pausas do bruto pelo EditClau. Use o clipe limpo ('saida', em assets/cortes/) como corte de filmagem e NÃO corte pausas de novo; o mapa dos tempos está em 'mapa' e a transcrição já remapeada para o clipe limpo em 'transcricao' (use-a nas legendas). O ritmo da etapa 'ritmo' (duração por plano, B-roll, punch-in) vale sobre o clipe limpo, já sem pausas: conte os planos e o tempo por plano a partir dele, e não corte pausa para 'chegar' no ritmo. Palavras com emCorte:true caem num corte: confira o áudio nessa emenda (o fim da palavra pode ter sido comido) e trate como corte se mudou. Se o item tiver 'previa', já existe a cópia leve em assets/previa/ (mesmo nome do puro, H.264 30 fps, SDR, keyframe a cada 1 s): use-a no HTML da prévia e troque para o puro de assets/cortes/ só no render final; não gere outra. Voz limpa: se o campo 'voz' tiver itens com usada:true, o editor limpou a voz (projeto antigo, quando o EditClau ainda limpava voz). Para cada um, 'origem' é o clipe do corte e 'saida' (em assets/audio/, WAV, mesmo tempo do clipe) é a voz limpa: use-a como <audio data-faixa=\"voz\"> no mesmo tempo do clipe e ponha o <video> desse corte sem som (muted), para a voz não tocar em dobro; não aplique outra limpeza nem normalização sobre ela. O áudio original continua no puro de assets/cortes/. Sem itens em 'voz', use o áudio do corte como está. Cor: não converta nem trate a cor da filmagem em nenhuma etapa (sem HLG→SDR/tone mapping, LUT, grade, correção ou filtro de cor, nem nos vídeos de assets/): corte direto do bruto mantendo o espaço de cor original; cor e upscale ficam com o editor, inclusive nas faixas exportadas. Faixas: monte pensando na exportação em faixas separadas. Marque com data-faixa cada grupo visual (textos, graficos, fundos, efeitos, recortes; transições e overlays são efeitos) e cada som (voz, trilha, sfx); cada som é um <audio> próprio, nunca um mix pronto; cada corte de filmagem é um <video> próprio, vindo de um arquivo puro em assets/ (desfoque, zoom e escurecimento no HTML). Tipo de vídeo: 'briefing.tipo' (falado, animacao, tutorial, produto, institucional; vazio = decida pelo material) orienta a montagem: animacao não tem fala nem recorte de pessoa (sem cortar silêncio, sem layouts com ✂, ritmo pelo motion e pela trilha); tutorial = narração + gravação de tela (sem recortes, destaque cliques e zooms); falado = regra de corte de fala; produto = planos curtos e texto na tela; institucional = tom sóbrio, poucas transições, kit do cliente manda. Detalhe em regras/montagem.md (pasta do EditClau). Encerramento pronto: se etapas.fechamento.modo for 'escolher' e houver etapas.fechamento.encerramento ({ caminho, empresa, formato, w, h, duracao, alpha, audio, entrada, obs }), esse é um vídeo de encerramento já editado do banco de encerramentos: ele entra no FIM do vídeo do jeito que está (não é referência de estilo: não recrie, não refaça texto nem logo, não mexa na cor). Não o copie para dentro de outra edição: leia regras/montagem.md (Encerramento pronto) para copiar o arquivo, a prévia leve, a transparência (alpha: entra por cima do último plano), a entrada ('corte' ou 'transicao') e o formato diferente do vídeo. Os itens CTAn da mesma etapa, se houver, continuam valendo junto. UM ESTILO SÓ (04/12/2026): o Estilo (etapas.estilo) é a etapa principal e manda no vídeo inteiro; ritmo, legenda, transicoes, layouts e cores ficam no grupo Ajustes do estilo. Item escolhido num ajuste troca só aquela parte (exceção pontual, não um segundo estilo): adapte-o ao estilo para o vídeo continuar coerente. Estilo vazio (sem itens nem avulso) = escolha você UM estilo do banco (de preferência Motion) que combine com o briefing e a marca, siga-o no vídeo todo e diga qual escolheu; nunca monte juntando fichas de estilos diferentes sem um estilo que as una. TRILHO: briefing.trilho = 'animacao' (ou tipo animacao sem trilho) é um vídeo SEM BRUTO: não há Decupagem nem filmagem; a etapa Voz e visual fica em animacao (subtipo: motion, desenho ou ia; tempo: locucao com locucaoArquivo, locucao-ia, trilha ou texto; visual: lista; elementos; cenas = ideia de cenas do editor, siga a ordem). O roteiro manda; a locução ou a trilha dão os tempos. subtipo desenho = siga regras/desenho-animado.md (skill desenhista, com as paradas dela); subtipo ia = imagens/clipes do board de Design, com regras/ia.md, regras/ia-video.md e regras/saldo-magnific.md (custo antes de gerar). Marque a raiz do index.html com data-trilho=\"animacao\" (o limpeza.js e o qualidade.js pulam as medidas de gravação). Detalhe em regras/montagem.md (Trilho de animação). SEM STORYBOARD: não há plano de cenas nem quadros para aprovar (se existir 'mapa' antigo neste arquivo, ignore): monte direto. Ao terminar, grave status: \"montada\" e montada: <ISO> neste arquivo. Não renderize a prévia nem rode o previa.js: o EditClau toca o projeto ao vivo e a revisão abre sozinha. SOM (04/12/2026): etapas.audio.som = {code, name} é o estilo sonoro do vídeo inteiro, um estilo S do Banco de áudio (estilos-sonoros.md na pasta do EditClau): siga a densidade de efeitos, as famílias de som, os níveis e a trilha que ela pede; é ajuste do Estilo (troca só o som). Sem som escolhido, o som segue o estilo do vídeo (a parte de áudio da ficha MS) ou escolha um estilo S pelo briefing e diga qual. Um estilo sonoro só por vídeo. TRILHA NO TEMPO: com a trilha no index.html (data-faixa=\"trilha\"), rode node \"<pasta do EditClau>/batidas.js\" \"<pasta do projeto>\" e use renders/editclau/batidas/<trilha>.json (o campo noVideo já está no relógio do vídeo): troca de cena, transição e entrada de título caem numa batida (±2 quadros), as mudanças grandes no começo de compasso, a revelação ou o CTA na virada \"sobe\"; o vídeo termina no fim de um compasso. A fala manda: nunca corte palavra nem estique pausa para acertar a batida. Confiança baixa (sem batida marcada): corte pelas frases da música. Andamento ambíguo: diga ao editor qual usou. Detalhe em regras/montagem.md, Trilha no tempo.";
 
 // carrega os <video data-lazy> só perto da área visível (rootMargin) e depois de pronto deixa de observar
 (() => {

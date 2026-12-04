@@ -22,7 +22,7 @@ Item que falhar: corrija antes de entregar. Depois desta lista, rode também o c
 - [ ] **Leitura:** legenda ≤ ~17 caracteres/s; nenhum bloco abaixo de 2 s (o normal é 2–3 s) nem acima de 7 s; ≥ 2 quadros entre blocos.
 - [ ] **Linhas:** até 2 por bloco e ≤ ~42 caracteres por linha (padrão; o estilo pode mudar); nenhuma palavrinha sozinha.
 - [ ] **Margens:** nada a menos de 100 px das bordas laterais; em 9:16 para rede social, texto importante entre y ≈ 250 e y ≈ 1580.
-- [ ] **Contraste:** texto ≥ 4,5:1 (grande ≥ 3:1) no quadro mais claro e no mais escuro do trecho.
+- [ ] **Contraste:** texto ≥ 4,5:1 (≥ 3:1 só a partir de ≈ 66 px regular ou ≈ 52 px negrito na base 1080) no quadro mais claro e no mais escuro do trecho.
 - [ ] **Gravação limpa:** `limpeza.js` sem item ✗ (regra completa em `regras/montagem.md`).
 
 ## Visual (conferir nos quadros)

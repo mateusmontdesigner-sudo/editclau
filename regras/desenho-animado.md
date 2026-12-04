@@ -1,6 +1,6 @@
 # Regras da equipe: desenho animado de história (pedido "EditClau Desenho: …")
 
-Um desenho animado vertical de 60 a 90 s que conta uma história real (ou lenda) com personagens e cenários **desenhados em SVG por código**, câmera, legenda e som feitos no próprio HyperFrames. Sem banco de imagem e sem gerador de imagem ou vídeo: custo zero, 100% local. Quando o editor pedir "desenho animado", "animação de história", "Short/Reels de história" ou "EditClau Desenho: …", siga isto. É a skill **`desenhista`** (`ferramentas/desenhista/`, aparece em *Banco visual › Skills*). Leia antes a skill `desenhista`, a `hyperframes` e a `banco-visual`.
+Um desenho animado vertical de 60 a 90 s que conta uma história real (ou lenda) com personagens e cenários **desenhados em SVG por código**, câmera, legenda e som feitos no próprio HyperFrames. Sem banco de imagem e sem gerador de imagem ou vídeo: custo zero, 100% local. Quando o editor pedir "desenho animado", "animação de história", "Short/Reels de história" ou "EditClau Desenho: …", siga isto. É a skill **`desenhista`** (`ferramentas/desenhista/`, aparece em *Configuração › Skills e ferramentas*, com os estilos salvos). Leia antes a skill `desenhista`, a `hyperframes` e a `banco-visual`.
 
 ## Uso e estilo
 

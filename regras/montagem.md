@@ -26,6 +26,43 @@ Cada item `AUD` do `MONTAGEM.json` tem `uso`: é o que o editor marcou para o so
 
 Um mesmo som pode servir a vários momentos do mesmo tipo (um whoosh de `entrada de texto` vale para todo título); varie entre os sons marcados com o mesmo uso para não repetir sempre o mesmo. Sem nenhum som para um momento, não invente: siga a regra de SFX do `acabamento.md`.
 
+## Mapa do vídeo e sonorizador (04/12/2026)
+
+Todo o som do vídeo (voz, trilha, efeitos, níveis) é trabalho do papel **sonorizador**: leia a skill `sonorizador` antes de pôr ou mexer em qualquer som. Ele trabalha em cima do **mapa do vídeo**, a linha do tempo comum a todos os papéis:
+
+```bash
+node "C:/…/EditClau/mapa.js" "<pasta do projeto>"              # grava renders/editclau/mapa/mapa.json e mapa.md
+node "C:/…/EditClau/mapa.js" "<pasta do projeto>" --sem-fala   # sem transcrever (mais rápido)
+```
+
+O mapa junta, no relógio do vídeo: a fala palavra por palavra e as pausas (faster-whisper local, guardada até o arquivo de voz mudar), os cortes (emendas e trocas de plano medidas), cada elemento que entra na tela (pelas mesmas faixas da timeline), a batida da trilha (`batidas.js`) e os efeitos já colocados. Por cima, confere a sincronia: entrada na tela sem som, efeito sem evento por perto (±0,35 s), densidade de efeitos por 10 s e cortes a até 2 quadros de uma batida. Rode antes de sonorizar e de novo depois, e cite os números. Limite: a entrada é o `data-start` do elemento; o pico da animação dentro do GSAP ainda não é lido (confira pelos quadros).
+
+## Estilo sonoro (04/12/2026)
+
+O som de um vídeo segue **um estilo sonoro só**, como a paleta: um estilo **S** do Banco de áudio (aba *Estilos sonoros*; arquivo `estilos-sonoros.md` na pasta do EditClau: S50 Discreto corporativo, S51 Reels dinâmico, S52 Tech e interface, S53 Cinematográfico, S54 Tutorial calmo, S55 Varejo e promoção, S56 Documental narrado, S57 Cartoon, S58 Minimal só trilha, S59 Podcast e corte de live). O estilo diz a densidade de efeitos, as famílias de som, os níveis contra a voz e a trilha; os números de base (sincronia, −14 LUFS, faixas separadas) continuam no `acabamento.md` seção 7 e no `audio.md` da skill `sonorizador`.
+
+- **Onde se escolhe:** na etapa Áudio da Montagem (*Estilo sonoro*, grava `etapas.audio.som = { code, name }`) ou numa nota da revisão (o editor escreve, por exemplo, "som no estilo S53": vale para o vídeo inteiro). Não é etapa própria: ajuste de som na revisão é nota como qualquer outra. Não fica no banco visual (som não é visual): fica no Banco de áudio.
+- **Quem manda:** o estilo sonoro escolhido é ajuste do Estilo (troca só o som). Sem escolha, o som segue a parte de áudio do estilo do vídeo (ficha MS); sem isso, escolha um estilo S pelo briefing e diga na resposta qual seguiu.
+- **Família que falta no Banco de áudio:** avise o editor (qual família e para que momento) em vez de trocar por outra que muda o estilo.
+
+## Trilha no tempo (04/12/2026)
+
+Corte, transição e revelação que caem na batida da música são o que mais separa uma sonorização profissional de uma amadora. O `batidas.js` mede isso de graça e local (Node + ffmpeg, menos de 1 s por trilha):
+
+```bash
+node "C:/…/EditClau/batidas.js" "<pasta do projeto>"           # trilhas do index.html (data-faixa="trilha"); sem nenhuma, as do MONTAGEM.json
+node "C:/…/EditClau/batidas.js" "<arquivo de áudio>" --json     # um arquivo só
+node "C:/…/EditClau/batidas.js" "<pasta>" --bpm 99.4            # força o andamento quando o resumo disser "ambíguo"
+```
+
+Grava `renders/editclau/batidas/<trilha>.json` com `bpm`, `confianca` (alta, media, baixa), `batidas` e `compassos` (o "1" de cada compasso de 4) em segundos do arquivo, `viradas` (`sobe`/`cai`: compasso com ≥ 4 dB a mais ou a menos que os 2 anteriores, como entrada de refrão, drop ou respiro) e `noVideo` (os mesmos tempos já no relógio do vídeo, com `data-start` e `data-media-start` da tag). Rode de novo sempre que mudar o começo da trilha no vídeo.
+
+- **Como usar:** troca de cena, transição e entrada de título numa batida (±2 quadros); mudança grande de bloco no começo de compasso; revelação, título principal ou CTA na virada `sobe`; o vídeo termina no fim de um compasso (encurte a trilha cortando de "1" a "1", fade só nos últimos 0,5–1 s). Para acertar a trilha com o vídeo, pode adiantar ou atrasar a entrada dela (`data-media-start`).
+- **A fala manda:** com voz, a batida só ajusta o que já cabe (corte que cai a até ~3 quadros de uma batida vai para ela); nunca corte palavra, estique pausa ou mude a Decupagem para acertar a batida. Sem voz (vinheta, motion, S58), a batida conduz tudo.
+- **Confiança baixa** (ambiente, piano livre, sem percussão): corte pelas frases da música, não pela batida. **Andamento ambíguo** (o resumo mostra o outro andamento possível): escolha o que casa com o ritmo de corte do vídeo e diga ao editor qual usou, para ele conferir de ouvido.
+- O estilo sonoro diz o quanto seguir a batida: S58 e S51 seguem sempre; S50, S52 e S55 nas trocas de bloco; S54, S56 e S59 quase nunca.
+- Precisão medida: 23 de 24 trilhas do banco deram o mesmo andamento do librosa (referência em Python); batidas a menos de 10 ms do golpe em cliques de teste. Quem confere o resultado de ouvido é o editor.
+
 ## Montar já separado para "Exportar faixas" (26/10/2026)
 
 O editor mexe em tudo no Premiere/CapCut. Em todo projeto HyperFrames:
@@ -74,7 +111,7 @@ Para a prévia ficar rápida, a montagem e a revisão podem usar cópias leves c
 
 Em todo vídeo com fala:
 
-- remova todo silêncio maior que 0,2 s (sobra no máximo 0,2 s em cada pausa). É o padrão para Reels e vídeo rápido; depoimento, institucional, documentário ou pedido do editor podem deixar a fala respirar mais (diga na `resposta` o tamanho usado);
+- remova todo silêncio maior que 0,2 s (sobra no máximo 0,2 s em cada pausa). É o padrão para Reels e vídeo rápido; em depoimento, institucional, aula e documentário o padrão é em dois níveis, 0,15–0,25 s dentro da ideia e 0,3–0,5 s na troca de ideia (`regras/decupagem.md`, passo 4); o estilo ou o editor mudam (diga na `resposta` o tamanho usado). Nunca corte "silêncio" entre sílabas da mesma palavra (fechamento de p, t, k, b, d, g);
 - remova o "é…" de hesitação (vício de linguagem); o "é" que é verbo da frase fica;
 - o áudio começa exatamente na primeira palavra (fade curto, ≈15 ms), sem resto da palavra anterior;
 - nada de tela preta, nem 1 quadro, a não ser que seja necessário: confira com `ffmpeg … -vf blackdetect` depois do render (em HyperFrames, deixe o plano de baixo durar 1 quadro a mais que o seguinte);
@@ -112,7 +149,7 @@ O storyboard (quadros a 1 fps para aprovar) foi **removido** do EditClau: não r
 
 ## Tipo de vídeo na Montagem (04/11/2026)
 
-**Tipo de vídeo** (`briefing.tipo` no `MONTAGEM.json`; campo opcional no Briefing): `falado`, `animacao`, `tutorial`, `produto` ou `institucional`. Vazio = decida pelo material.
+**Tipo de vídeo** (`briefing.tipo` no `MONTAGEM.json`). **Desde 04/12/2026 a escolha saiu do Briefing** (pedido do editor: pouca influência); só projetos antigos ainda trazem o campo, e o trilho de animação grava `animacao`. Quando houver: `falado`, `animacao`, `tutorial`, `produto` ou `institucional`. Vazio = decida pelo material.
 
 - `animacao`: sem fala nem pessoa filmada. Não corte silêncio, não use layouts com ✂ (recorte); o ritmo vem do motion e da trilha, não de cortes de takes. Todas as regras de faixas (`data-faixa`), áudio separado e SFX audível continuam.
 - `tutorial`: narração + gravação de tela. A regra de corte de fala vale na voz; sem recortes de pessoa; destaque cliques, zooms e textos guia.
@@ -120,6 +157,18 @@ O storyboard (quadros a 1 fps para aprovar) foi **removido** do EditClau: não r
 - `produto`: planos curtos do produto, b-roll e texto na tela; silêncio só se houver fala.
 - `institucional`: tom sóbrio, poucas transições; se o cliente tem kit, o kit manda em cores e fontes.
 - O tipo orienta, não substitui o que o editor escolheu nas etapas: escolha explícita do editor vence.
+
+## Trilho de animação (04/12/2026)
+
+O projeto escolhe o **trilho** ao nascer e **não muda depois** (*Tipo de vídeo* no + Novo projeto, na mini-caixa *Começar* de uma pasta, em Transformar em projeto e no Importar pasta): **Com gravação** (o caminho de sempre) ou **Animação (sem bruto)**. Fica em `briefing.trilho` (`"animacao"`; vazio = gravação). Projeto antigo com `briefing.tipo: "animacao"` e sem trilho conta como animação. Na animação, `tipo` também é gravado como `animacao` (a regra do item acima continua valendo).
+
+- **Etapas da animação:** Briefing → **Voz e visual** → Ritmo e movimento → Texto na tela → Transições → Cenas e efeitos → Cores e fontes → Áudio → Fechamento → Resumo → Andamento. **Não há Decupagem**: não recorte cenas, não corte silêncio, não procure brutos.
+- **Voz e visual** (`animacao` no `MONTAGEM.json`): `subtipo` (`motion`, `desenho`, `ia`), `tempo` (`locucao` com `locucaoArquivo`, `locucao-ia`, `trilha`, `texto`), `visual` (lista: `svg`, `icones`, `texto`, `graficos`, `fotos`, `ia`, `marca`), `elementos` e `cenas` (ideia de cenas do editor, uma por linha: siga a ordem). Vazio = decida pelo roteiro.
+- **O roteiro manda.** Sem filmagem, é ele que diz o que aparece; a locução ou a trilha dão os tempos (o corte de cena cai na frase ou na batida, nunca no meio de uma palavra). Sem roteiro nenhum, proponha um curto antes de montar.
+- `subtipo: "desenho"` = siga `regras/desenho-animado.md` (skill `desenhista`), com as paradas dela. `subtipo: "ia"` = imagens e clipes gerados no board de Design (`regras/ia.md`, `regras/ia-video.md`, `regras/saldo-magnific.md`: custo e saldo antes de gerar). `motion` = banco visual e blocos do HyperFrames (`hyperframes-registry`).
+- `tempo: "locucao-ia"`: a voz gerada é um `<audio data-faixa="voz">` próprio, como a gravada.
+- **Gravação limpa não se aplica:** marque a raiz do `index.html` com `data-trilho="animacao"`. O `limpeza.js` lê isso (ou o `MONTAGEM.json`) e trata o projeto como motion puro, mesmo com clipes `<video>` de IA (só os avisos de HUD valem). Textura, grão e vinheta são escolha de estilo. Faixas (`data-faixa`), som separado, SFX audível, texto dentro da tela e nada de tela preta continuam valendo.
+- Do **Andamento** em diante é igual à gravação: revisão ao vivo, `quadros.js`, `REVISAO.json`, prévia e exportação (faixa vazia, como a de filmagem, não se exporta).
 
 **Sem plano de cenas (08/11/2026):** o antigo "Mapa de motion" / plano de cenas (`mapa.linhas` para o editor aprovar antes de montar) **saiu do fluxo**. Caminho único: Resumo → **Enviar ao Claude** → etapa **Andamento**, que mostra o passo atual (Montagem, Revisão) e um botão só; confere o `MONTAGEM.json` a cada 3 s. Para o Claude: monte direto (não grave nem espere `mapa`; se existir um `mapa` antigo no arquivo, ignore). Ao terminar, grave `status: "montada"` e `montada: <ISO>`. Não rode o `previa.js` nem renderize: o editor revisa ao vivo e renderiza o MP4 quando for aprovar ou exportar.
 
@@ -141,7 +190,9 @@ Na Montagem, **Decupagem** é uma etapa opcional com duas tarefas: recortar cena
 
 ## Estilo completo (Motion) (10/11/2026)
 
-O **Estilo completo** fica no fim do Briefing (caixa recolhida, opcional, um por vídeo; desde 11/11/2026 não é mais uma etapa à parte). Ela grava em `etapas.estilo`:
+**Um estilo só (04/12/2026, pedido do editor):** o **Estilo** voltou a ser **etapa principal** (depois da Decupagem, ou de Voz e visual na animação) e saiu do Briefing. Ritmo, Legendas/Texto na tela, Transições, Layouts/Cenas e efeitos e Cores e fontes ficam no grupo recolhido **Ajustes do estilo (opcional)**. Regra para montar: o estilo manda no vídeo inteiro; item escolhido num ajuste é **exceção pontual** daquela parte (adapte-o ao estilo, não é um segundo estilo). Estilo vazio = escolha você **um** estilo do banco (de preferência Motion) que combine com o briefing e a marca, siga-o no vídeo todo e diga qual escolheu. Nunca monte juntando fichas de estilos diferentes sem um estilo que as una. Receitas antigas (fichas soltas) entram como ajustes.
+
+O Estilo grava em `etapas.estilo`:
 
 - **um estilo do banco** (`itens[0].code`, código `MS` do motor Motion): leia a ficha em `fichas/motion-estilos.md` da skill `banco-visual` e **assista o vídeo dela** (campo `video` do item no `catalogo.js`, em `novos/`; folha de contato com `scripts/folha-contato.sh` e quadros extras nos momentos-chave);
 - ou **uma referência completa de Vídeo espelhada no Motion** (`itens[0].code` `R` + número, `motor: "motion"`, às vezes `referencia: true`): o editor marcou a referência com "+ Também em Motion" no banco; ela continua em Vídeo › Referências. Leia a linha dela em `REFS` do `catalogo.js` (e `referencias.md`), assista o vídeo inteiro (`id`/`arquivo`, ou `novos/ref_….mp4`; folha de contato em `previews/R….jpg`) e as fichas citadas em `fichas`, e siga o jeito do vídeo todo como um estilo completo;

@@ -20,7 +20,7 @@ O nó de saída do board (aba **Design**) grava o `pedido` no `BOARD.json` e abr
   - Texto branco legível sobre fundo movimentado: escureça o fundo do card, não clareie o texto.
 - Fotos: caminho relativo à pasta do `arte.svg` (`xlink:href="../../assets/foto.png"`) ou embutidas em base64. Recorte de pessoa: rembg ou PNG já recortado das referências.
 - Fontes: `font-family` do Google Fonts carrega sozinho (ex.: Sora). Fontes locais: `--fontes <pasta>` (o nome do arquivo vira a família; o `banco-visual/assets/fonts/` tem algumas).
-- Toda palavra legível ≥ 28 px na base 1080. Uma cor de destaque por peça.
+- Toda palavra que alguém precisa ler ≥ 32 px na base 1080 (≈ 11 pt no celular, o mínimo da Apple; corpo confortável ≈ 47 px); 28 px só para o que ninguém precisa ler (crédito, @ pequeno). Pesos Light/Thin só em tamanho grande. Uma cor de destaque por peça.
 
 ## 3. Renderizar
 ```bash

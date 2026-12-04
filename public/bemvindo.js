@@ -18,7 +18,7 @@ const BV_PASSOS = [
   { id: "opcoes", titulo: "Opcionais" },
   { id: "fim", titulo: "Pronto" },
 ];
-const bvLinha = (estado, titulo, detalhe, acao = "") => `<div class="bv-item ${estado}"><span class="bv-st">${estado === "ok" ? "✓" : estado === "esp" ? "…" : estado === "opc" ? "–" : "!"}</span><div><b>${titulo}</b><span>${detalhe}</span></div>${acao}</div>`;
+const bvLinha = (estado, titulo, detalhe, acao = "") => `<div class="bv-item ${estado}"><span class="bv-st">${estado === "ok" ? ic("ok") : estado === "esp" ? "…" : estado === "opc" ? "–" : ic("aviso")}</span><div><b>${titulo}</b><span>${detalhe}</span></div>${acao}</div>`;
 const bvCap = (s) => String(s || "").replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
 // Magnific (15/11/2026): não é um conector da loja do claude.ai; é um servidor MCP ligado no Claude Code
 // (https://mcp.magnific.com), e só funciona com conta Magnific de plano pago. "Como ligar" explica e pede ao Claude.
