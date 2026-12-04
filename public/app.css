@@ -2890,3 +2890,33 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 .card.sem-previa > .thumb > *, .d-card.sem-previa > .d-capa > * { visibility: hidden; }
 .card.sem-previa, .d-card.sem-previa { opacity: .4; transition: opacity .15s; }
 .card.sem-previa:hover, .d-card.sem-previa:hover { opacity: .8; }
+
+/* Marcas: nova marca pela pasta (04/12/2026) — escolha na Nova marca e a proposta para conferir (marcas-ui.js) */
+.mk-nova { width: min(560px, 94vw); gap: 10px; }
+.mk-op { display: flex; gap: 14px; align-items: flex-start; text-align: left; padding: 14px; border-radius: var(--r); border: 1px solid var(--line); background: var(--panel2); color: inherit; cursor: pointer; }
+.mk-op:hover { border-color: var(--c1); }
+.mk-op > span:last-child { display: flex; flex-direction: column; gap: 4px; }
+.mk-op b { font-size: 14.5px; }
+.mk-op .mute { font-size: 12.5px; line-height: 1.4; }
+.mk-op-ic { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--c1) 18%, transparent); color: var(--c1); }
+.mk-op-ic svg { width: 20px; height: 20px; }
+.mp-topo { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+.mp-nome { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--mute); min-width: 260px; }
+.mp-nome input { font-size: 15px; font-weight: 700; }
+.mp-resumo { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; max-width: 560px; }
+.mp-dica { margin: 0 0 14px; }
+.mp-aviso { margin: 0 0 12px; }
+.mp-aviso.ok { border-color: color-mix(in srgb, var(--ok, #22c55e) 50%, transparent); }
+.mp-sec h2 .mp-abre { padding: 0 6px; min-width: 0; font-size: 13px; }
+.mp-tile { cursor: pointer; }
+.mp-tile:not(.sel) { opacity: .5; }
+.mp-tile.sel { border-color: var(--c1); box-shadow: 0 0 0 1px var(--c1); }
+.mp-tile .mk-img video { width: 100%; height: 100%; object-fit: contain; }
+.mp-ck { position: absolute; top: 6px; left: 6px; z-index: 2; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; border: 2px solid #fffc; background: rgba(10, 14, 22, .55); }
+.sel > .mp-ck { background: var(--c1); border-color: var(--c1); }
+.mp-fonte { position: relative; cursor: pointer; padding-left: 38px; }
+.mp-fonte:not(.sel) { opacity: .5; }
+.mp-fonte .mp-ck { top: 50%; transform: translateY(-50%); left: 9px; }
+.mp-rel { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
+.mp-rel > div { display: flex; flex-direction: column; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.mp-rel .mute { font-size: 12px; }

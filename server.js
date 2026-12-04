@@ -80,7 +80,7 @@ function refsFaltando(dir, refs) {
   return f.length ? { erro: `falta o arquivo de ${f.map((r) => `"${r.titulo || r.no}"`).join(", ")}: vincule de novo no board` } : null;
 }
 // Marcas (13/11/2026): se o board tem uma marca (board.marca = id do kit), o pedido ao Claude leva a identidade dela: cores, fontes, logos e ícones
-const marcasMod = () => (global.__marcas ||= require("./marcas")({ APP, readJson, send, readBody, streamFile, listarEncerramentos, lerEnc, gravarEnc, encReset, mesmo }));
+const marcasMod = () => (global.__marcas ||= require("./marcas")({ APP, readJson, send, readBody, streamFile, listarEncerramentos, lerEnc, gravarEnc, encReset, mesmo, abrirAgente, falhaAgente: (...x) => falhaAgente(...x) }));
 function marcaParaPedido(board) {
   if (!board || !board.marca) return undefined;
   try {

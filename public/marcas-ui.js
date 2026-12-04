@@ -1,4 +1,4 @@
-// Marcas (13/11/2026): kits das empresas — logos, ícones, cores, fontes, encerramentos e outros arquivos.
+// Marcas (13/11/2026; montar pela pasta: 04/12/2026): kits das empresas — logos, ícones, cores, fontes, encerramentos e outros arquivos.
 // Carregado antes do app.js (o route() já desenha a tela ao carregar); usa $, app, api, esc, ic, rot, toast, cleanup e
 // escolherCaminho(s) do app.js só em tempo de chamada. Rotas: /api/marcas… (marcas.js no servidor).
 // Cadastro por escolha: "Adicionar" abre o seletor do Windows (aponta para o original) ou o editor arrasta arquivos para a seção
@@ -23,6 +23,7 @@ const marcaTam = (b) => b > 2 ** 20 ? (b / 2 ** 20).toFixed(1) + " MB" : Math.ma
 const marcaNorm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 async function renderMarcas(mid) {
+  if (mid && mid.startsWith("pasta/")) return renderMarcaProposta(mid.slice(6));
   if (mid) return renderMarcaKit(mid);
   app.innerHTML = `
     <div class="hero"><h1>Marcas</h1><span class="sub">Kit de cada empresa: logos, ícones, cores, fontes e encerramentos</span></div>
@@ -52,7 +53,130 @@ async function renderMarcas(mid) {
     el.innerHTML = `<div class="mk-sec-h"><h2>Encerramentos sem marca <span class="mute">${g.length}</span></h2><span class="mute mk-sub">Abra cada um e use <b>Editar nome e marca</b> para pôr na marca certa</span></div><div class="mg-enc-grade">${g.map(encCardHtml).join("")}</div>`;
   }
   $("#m-q").oninput = (e) => { busca = e.target.value; pinta(); };
-  $("#m-nova").onclick = () => marcaPedir("Nova marca", [{ k: "nome", rot: "Nome da empresa", ph: "ex.: Marca A, Marca B" }], "O nome também liga a marca aos encerramentos que já existem com esse nome de empresa.", async (v) => { const m = await api("/api/marcas", { method: "POST", body: { nome: v.nome } }); location.hash = "#/marcas/" + m.id; });
+  $("#m-nova").onclick = () => marcaNovaEscolha();
+}
+
+// Nova marca (04/12/2026): a partir de uma pasta (o EditClau varre e propõe o kit) ou vazia (escolhe os arquivos à mão)
+function marcaNovaEscolha() {
+  const md = document.createElement("div"); md.className = "modal";
+  md.innerHTML = `<div class="in refform mk-nova"><h3 style="margin:0">Nova marca</h3>
+    <button class="mk-op" data-op="pasta"><span class="mk-op-ic">${ic("pasta")}</span><span><b>Montar a partir de uma pasta</b><span class="mute">Aponte a pasta do marketing (pode ter de tudo misturado). O EditClau separa logos, ícones, cores, fontes e encerramentos; você confere antes de salvar.</span></span></button>
+    <button class="mk-op" data-op="vazia"><span class="mk-op-ic">${ic("mais1")}</span><span><b>Criar vazia</b><span class="mute">Dá o nome e escolhe cada arquivo do kit à mão.</span></span></button>
+    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button></div></div>`;
+  document.body.appendChild(md);
+  md.onclick = async (e) => {
+    if (e.target === md || e.target.closest("[data-x]")) return md.remove();
+    const op = e.target.closest("[data-op]")?.dataset.op; if (!op) return;
+    md.remove();
+    if (op === "vazia") return marcaPedir("Nova marca", [{ k: "nome", rot: "Nome da empresa", ph: "ex.: Marca A, Marca B" }], "O nome também liga a marca aos encerramentos que já existem com esse nome de empresa.", async (v) => { const m = await api("/api/marcas", { method: "POST", body: { nome: v.nome } }); location.hash = "#/marcas/" + m.id; });
+    const raiz = await escolherCaminho("pasta", "Escolher a pasta da marca (pode ser a pasta mãe do marketing)"); if (!raiz) return;
+    const esp = document.createElement("div"); esp.className = "modal";
+    esp.innerHTML = `<div class="in refform"><h3 style="margin:0">Procurando os arquivos da marca…</h3><p class="hint" style="margin:0;word-break:break-all">${esc(raiz)}</p><p class="mute" style="margin:0">Pasta grande pode levar até meio minuto.</p></div>`;
+    document.body.appendChild(esp);
+    try { const p = await api("/api/marcas/varrer", { method: "POST", body: { caminho: raiz } }); location.hash = "#/marcas/pasta/" + p.id; }
+    catch (er) { toast("Não consegui ler a pasta: " + er.message); }
+    finally { esp.remove(); }
+  };
+}
+
+// Proposta do kit tirada de uma pasta: o editor confere (caixinha em cada item), pode pedir ao Claude para classificar o que
+// ficou em dúvida e salva. Rotas: GET/POST /api/marcas/proposta/<id>[/claude|/salvar] (marcas-pasta.js no servidor).
+const MP_SECOES = [["logos", "Logos", "Versões do logotipo"], ["icones", "Ícones e elementos", "Símbolos, grafismos, padronagens, texturas"], ["encerramentos", "Encerramentos", "Vídeos de assinatura ou vinheta da marca"], ["outros", "Outros arquivos", "Manual da marca, paletas, modelos editáveis"], ["duvida", "Em dúvida", "Não deu para saber pelo nome: confira ou peça ao Claude"], ["ignorado", "Deixados de fora", "Fotos, mockups, produtos e peças de campanha"]];
+async function renderMarcaProposta(pid) {
+  app.innerHTML = `<div class="empty">Carregando a proposta…</div>`;
+  let P = null, vivo = true, timer = 0, abertos = new Set(["logos", "icones", "encerramentos", "outros", "duvida"]);
+  cleanup = () => { vivo = false; clearTimeout(timer); document.querySelectorAll(".mp-fontes-css").forEach((s) => s.remove()); };
+  const B = "/api/marcas/proposta/" + pid;
+  try { P = await api(B); } catch (er) { app.innerHTML = `<div class="empty">${esc(er.message)}<br/><a href="#/marcas">Voltar às marcas</a></div>`; return; }
+  if (!vivo) return;
+  const estado = () => ({ nome: $("#mp-nome")?.value.trim() || P.nome, itens: P.itens.map((x) => ({ i: x.i, secao: x.secao, marcado: x.marcado, nome: x.nome })), fontes: P.fontes, cores: P.cores });
+  const conta = (s) => P.itens.filter((x) => x.secao === s && x.marcado).length;
+  const tile = (x) => `<div class="mk-tile mp-tile ${x.marcado ? "sel" : ""}" data-it="${x.i}" title="${esc(x.rel)}\n${esc(x.motivo || "")}">
+      <span class="mp-ck">${x.marcado ? "✓" : ""}</span>
+      <div class="mk-img">${x.video ? `<video src="${esc(x.video)}#t=1" muted preload="metadata"></video>` : x.url ? `<img src="${esc(x.url)}" alt="" loading="lazy" />` : x.previa ? `<img src="${esc(x.previa)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('sem-previa');this.remove()" /><span class="mk-ext mk-ext-selo">${esc(x.ext)}</span>` : `<span class="mk-ext">${esc(x.ext || "?")}</span>`}</div>
+      <div class="mk-tn"><b>${esc(x.nome)}</b><span class="mute">${esc(x.ext.toUpperCase())} · ${marcaTam(x.tamanho)}</span></div>
+      <button class="ghost ico mk-mais" data-mpmais="${x.i}" title="Mover, renomear, ver">${ic("mais")}</button></div>`;
+  const secao = ([k, tit, sub]) => {
+    const l = P.itens.filter((x) => x.secao === k); if (!l.length && k !== "logos") return "";
+    const aberto = abertos.has(k);
+    return `<section class="mk-sec mp-sec" data-mpsec="${k}"><div class="mk-sec-h"><h2><button class="ghost mini mp-abre" data-abre="${k}">${aberto ? "▾" : "▸"}</button>${tit} <span class="mute">${conta(k)} de ${l.length}</span></h2><span class="mute mk-sub">${sub}</span><span style="flex:1"></span>
+      ${l.length ? `<button class="ghost mini" data-todos="${k}">Marcar todos</button><button class="ghost mini" data-nenhum="${k}">Nenhum</button>` : ""}</div>
+      ${aberto ? (l.length ? `<div class="mk-tiles">${l.map(tile).join("")}</div>` : `<div class="mk-vazio">Nenhum logo encontrado pelo nome. Veja "Em dúvida" ou peça ao Claude.</div>`) : ""}</section>`;
+  };
+  const statusFonte = (f) => f.caminho ? (f.instalada ? "arquivo na pasta · instalada no Windows" : "arquivo na pasta · não está instalada no Windows (o kit usa o arquivo)") : f.instalada ? "instalada no Windows" : "sem arquivo: ao salvar, é baixada do Google Fonts se for gratuita";
+  const secCores = () => `<section class="mk-sec"><div class="mk-sec-h"><h2>Cores <span class="mute">${P.cores.filter((c) => c.marcado).length} de ${P.cores.length}</span></h2><span class="mute mk-sub">Tiradas dos logos e das paletas; clique para marcar ou desmarcar (cinzas vêm desmarcados)</span><span style="flex:1"></span><button class="ghost mini" data-mpcor>${rot("mais1", "Adicionar cor")}</button></div>
+    <div class="mk-sug">${P.cores.length ? P.cores.map((c, k) => `<button class="mk-sw grande ${c.marcado ? "sel" : ""}" style="background:${esc(c.hex)}" data-cor="${k}" title="${esc(c.hex.toUpperCase())}${c.nome ? " · " + esc(c.nome) : ""}${c.origem ? "\n" + esc(c.origem) : ""}"></button>`).join("") : `<span class="mute">Nenhuma cor tirada: adicione à mão ou peça ao Claude (ele lê o manual da marca).</span>`}</div></section>`;
+  const secFontes = () => `<section class="mk-sec"><div class="mk-sec-h"><h2>Fontes <span class="mute">${P.fontes.filter((f) => f.marcado).length} de ${P.fontes.length}</span></h2><span class="mute mk-sub">Nome lido de dentro do arquivo da fonte</span><span style="flex:1"></span><button class="ghost mini" data-mpfonte>${rot("mais1", "Adicionar pelo nome")}</button></div>
+    <div class="mk-fontes">${P.fontes.length ? P.fontes.map((f, k) => `<div class="mk-fonte mp-fonte ${f.marcado ? "sel" : ""}" data-fonte="${k}"><span class="mp-ck">${f.marcado ? "✓" : ""}</span><div class="mk-amostra" style="font-family:'mpf-${f.i}', '${esc(f.familia)}', sans-serif">Aa Bb 123</div>
+        <div class="mk-fn"><b>${esc(f.familia)}${f.peso ? " · " + esc(f.peso) : ""}</b><span class="mute">${esc(statusFonte(f))}${f.uso ? " · " + esc(f.uso) : ""}</span></div></div>`).join("") : `<div class="mk-vazio" style="grid-column:1/-1"><span>Nenhum arquivo de fonte na pasta. Se souber o nome (está no manual), use <b>Adicionar pelo nome</b> ou peça ao Claude.</span></div>`}</div></section>`;
+  const pedido = () => {
+    const pd = P.pedido; if (!pd) return "";
+    if (pd.status === "aguardando") return `<div class="mg-tipoaviso mp-aviso"><b>O ${nomeMotor()} está classificando a pasta…</b> Esta tela atualiza sozinha quando ele terminar. <button class="ghost mini" data-cancelar>Cancelar o pedido</button></div>`;
+    if (pd.status === "pronta") return `<div class="mg-tipoaviso mp-aviso ok"><b>O ${nomeMotor()} terminou.</b> ${esc(pd.resumo || "")}</div>`;
+    if (pd.status === "erro") return `<div class="mg-tipoaviso mp-aviso"><b>O ${nomeMotor()} não conseguiu terminar:</b> ${esc(pd.resumo || "")}</div>`;
+    return "";
+  };
+  const pinta = () => {
+    const y = window.scrollY;
+    document.querySelectorAll(".mp-fontes-css").forEach((s) => s.remove());
+    const css = P.fontes.filter((f) => f.url).map((f) => `@font-face{font-family:'mpf-${f.i}';src:url('${f.url}')}`).join("");
+    if (css) { const s = document.createElement("style"); s.className = "mp-fontes-css"; s.textContent = css; document.head.appendChild(s); }
+    const ig = P.ignorados || {}, fora = [ig.videos && `${ig.videos} vídeo${ig.videos > 1 ? "s" : ""}`, ig.audios && `${ig.audios} áudio${ig.audios > 1 ? "s" : ""}`, ig.planilhas && `${ig.planilhas} planilha${ig.planilhas > 1 ? "s" : ""}`, ig.documentos && `${ig.documentos} documento${ig.documentos > 1 ? "s" : ""}`, ig.quadros && `${ig.quadros} quadros de animação`, ig.compactados && `${ig.compactados} compactado${ig.compactados > 1 ? "s" : ""}`, ig.outros && `${ig.outros} outro${ig.outros > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+    const n = P.itens.filter((x) => x.marcado && x.secao !== "duvida" && x.secao !== "ignorado").length + P.cores.filter((c) => c.marcado).length + P.fontes.filter((f) => f.marcado).length;
+    const aguardando = P.pedido?.status === "aguardando";
+    app.innerHTML = `<div class="hero mk-hero"><a class="ghost btn mini" href="#/marcas">${ic("voltar") || "←"} Marcas</a><h1>Nova marca pela pasta</h1></div>
+      <div class="mp-topo"><label class="mp-nome">Nome da marca<input id="mp-nome" value="${esc(P.nome)}" /></label>
+        <div class="mp-resumo mute"><span style="word-break:break-all">${esc(P.raiz)}</span><span>${P.total} arquivo${P.total === 1 ? "" : "s"} vistos${fora ? ` · fora da proposta: ${fora}` : ""}${P.cortado ? " · <b>pasta grande: a busca parou no limite</b>" : ""}${P.sobra ? ` · ${P.sobra} imagens a mais não couberam na lista` : ""}</span></div>
+        <span style="flex:1"></span>
+        <button class="ghost" data-claude ${aguardando ? "disabled" : ""} title="O ${nomeMotor()} olha as imagens em dúvida, confere as classificadas e lê o manual da marca (cores e fontes)">${rot("claude", "Pedir ao " + nomeMotor())}</button>
+        <button class="primary" data-salvar ${aguardando ? "disabled" : ""}>${rot("ok", `Salvar marca (${n})`)}</button></div>
+      ${pedido()}
+      <p class="hint mp-dica">Clique num item para marcar ou desmarcar. Só o que estiver marcado entra no kit; os arquivos continuam onde estão. Use o <b>⋯</b> para mudar de seção ou renomear.</p>
+      ${MP_SECOES.slice(0, 2).map(secao).join("")}${secCores()}${secFontes()}${MP_SECOES.slice(2).map(secao).join("")}`;
+    window.scrollTo(0, y);
+  };
+  pinta();
+  const acompanhar = () => { clearTimeout(timer); if (P.pedido?.status !== "aguardando") return; timer = setTimeout(async () => { if (!vivo) return; try { const novo = await api(B); const terminou = novo.pedido?.status !== "aguardando"; P = novo; if (terminou) { pinta(); toast(`O ${nomeMotor()} terminou de classificar`); } } catch {} acompanhar(); }, 4000); };
+  acompanhar();
+  const guardarNome = () => { const v = $("#mp-nome")?.value.trim(); if (v) P.nome = v; };
+  app.onclick = async (e) => {
+    const t = e.target;
+    try {
+      const ab = t.closest("[data-abre]"); if (ab) { guardarNome(); abertos.has(ab.dataset.abre) ? abertos.delete(ab.dataset.abre) : abertos.add(ab.dataset.abre); return pinta(); }
+      const td = t.closest("[data-todos]"), nn = t.closest("[data-nenhum]"); if (td || nn) { guardarNome(); const k = (td || nn).dataset.todos || (td || nn).dataset.nenhum; P.itens.filter((x) => x.secao === k).forEach((x) => (x.marcado = !!td)); return pinta(); }
+      const mm = t.closest("[data-mpmais]"); if (mm) { e.stopPropagation(); guardarNome(); const x = P.itens.find((y) => y.i === +mm.dataset.mpmais); const ehVideo = !!x.video;
+        return menuEm(mm, [["ver", "Ver maior"], ["ren", "Renomear"], ...MP_SECOES.filter(([k]) => k !== x.secao && (ehVideo ? ["encerramentos", "ignorado"].includes(k) : k !== "encerramentos")).map(([k, tit]) => ["mv:" + k, k === "ignorado" ? "Deixar de fora" : "Mover para " + tit])], (k) => {
+          if (k === "ver") return x.video ? window.open(x.video) : marcaVer({ ...x, url: x.url || x.previa, previa: x.url ? null : x.previa });
+          if (k === "ren") return marcaPedir("Renomear", [{ k: "nome", rot: "Nome no kit", valor: x.nome }], "", async (v) => { x.nome = v.nome || x.nome; pinta(); });
+          if (k.startsWith("mv:")) { x.secao = k.slice(3); x.marcado = !["duvida", "ignorado"].includes(x.secao); abertos.add(x.secao); pinta(); }
+        }); }
+      const ti = t.closest("[data-it]"); if (ti) { guardarNome(); const x = P.itens.find((y) => y.i === +ti.dataset.it); x.marcado = !x.marcado; if (x.marcado && ["duvida", "ignorado"].includes(x.secao)) toast("Marcado, mas ainda em \"" + MP_SECOES.find(([k]) => k === x.secao)[1] + "\": use o ⋯ para pôr na seção certa"); return pinta(); }
+      const co = t.closest("[data-cor]"); if (co) { guardarNome(); const c = P.cores[+co.dataset.cor]; c.marcado = !c.marcado; return pinta(); }
+      if (t.closest("[data-mpcor]")) return marcaPedir("Adicionar cor", [{ k: "hex", rot: "Cor (hex)", valor: "#", ph: "#1A73E8" }, { k: "nome", rot: "Nome", ph: "ex.: Azul principal" }], "", async (v) => { const h = (v.hex.startsWith("#") ? v.hex : "#" + v.hex).toLowerCase(); if (!/^#[0-9a-f]{6}$/.test(h)) throw new Error("use o formato #RRGGBB"); guardarNome(); P.cores.push({ hex: h, nome: v.nome, uso: "", marcado: true, origem: "à mão" }); pinta(); });
+      const fo = t.closest("[data-fonte]"); if (fo) { guardarNome(); const f = P.fontes[+fo.dataset.fonte]; f.marcado = !f.marcado; return pinta(); }
+      if (t.closest("[data-mpfonte]")) return marcaPedir("Adicionar fonte pelo nome", [{ k: "familia", rot: "Nome da fonte", ph: "ex.: Poppins" }, { k: "peso", rot: "Peso / estilo", ph: "ex.: Bold, Regular" }, { k: "uso", rot: "Uso", ph: "ex.: títulos" }], "Sem o arquivo, ao salvar o EditClau procura nas fontes do Windows e, se não achar, baixa do Google Fonts (só as gratuitas).", async (v) => { if (!v.familia) throw new Error("diga o nome da fonte"); guardarNome(); P.fontes.push({ i: 1000 + P.fontes.length, familia: v.familia, peso: v.peso || "Regular", uso: v.uso, marcado: true, caminho: "", instalada: false, origem: "à mão" }); pinta(); });
+      if (t.closest("[data-cancelar]")) { P = await api(B + "/claude", { method: "POST", body: { cancelar: true } }); return pinta(); }
+      if (t.closest("[data-claude]")) {
+        guardarNome();
+        try { P = await api(B + "/claude", { method: "POST", body: { estado: estado() } }); toast(`Abrindo o ${nomeMotor()} com o pedido…`); pinta(); acompanhar(); }
+        catch (er) { if (!avisoSemClaude(er)) toast("Erro: " + er.message); }
+        return;
+      }
+      if (t.closest("[data-salvar]")) {
+        guardarNome(); const est = estado();
+        if (!est.nome) return toast("Dê um nome à marca");
+        const b = t.closest("[data-salvar]"); b.disabled = true; b.innerHTML = rot("ok", "Salvando… (baixando fontes)");
+        let r; try { r = await api(B + "/salvar", { method: "POST", body: est }); } catch (er) { b.disabled = false; pinta(); return toast("Erro: " + er.message); }
+        const md = document.createElement("div"); md.className = "modal";
+        md.innerHTML = `<div class="in refform"><h3 style="margin:0">${r.juntou ? "Marca atualizada" : "Marca criada"}: ${esc(est.nome)}</h3>
+          <p class="sub" style="margin:0">${[`${r.n.itens} arquivo${r.n.itens === 1 ? "" : "s"}`, `${r.n.cores} cor${r.n.cores === 1 ? "" : "es"}`, `${r.n.fontes} fonte${r.n.fontes === 1 ? "" : "s"}`, `${r.n.encerramentos} encerramento${r.n.encerramentos === 1 ? "" : "s"}`].join(" · ")}${r.juntou ? " (somados ao kit que já existia com esse nome; o que já estava lá não se repete)" : ""}</p>
+          ${r.fontes.length ? `<div class="mp-rel">${r.fontes.map((f) => `<div><b>${esc(f.familia)}${f.peso ? " · " + esc(f.peso) : ""}</b><span class="mute">${esc(f.como)}</span></div>`).join("")}</div>` : ""}
+          <div class="row" style="justify-content:flex-end"><button class="primary" data-ir>Abrir o kit</button></div></div>`;
+        document.body.appendChild(md);
+        md.onclick = (ev) => { if (ev.target.closest("[data-ir]") || ev.target === md) { md.remove(); location.hash = "#/marcas/" + r.marca; } };
+      }
+    } catch (er) { toast(er.message); }
+  };
 }
 
 async function renderMarcaKit(mid) {
@@ -163,6 +287,7 @@ async function renderMarcaKit(mid) {
       <label>Peso / estilo<input data-k="peso" value="${esc(f?.peso || "")}" placeholder="ex.: Bold, Regular" /></label>
       <label>Uso<input data-k="uso" value="${esc(f?.uso || "")}" placeholder="ex.: títulos, texto corrido" /></label>
       <div class="row" style="gap:8px;align-items:center"><button class="ghost" data-arq>${rot("pasta", "Escolher o arquivo (.ttf, .otf)")}</button><span class="mute" data-arqn style="word-break:break-all">${caminho ? esc(caminho) : "opcional"}</span></div>
+      ${f?.caminho && f.existe ? `<div class="row" style="gap:8px;align-items:center"><button class="ghost" data-inst title="Abre o arquivo no visualizador de fontes do Windows; lá, clique em Instalar">${rot("baixo", "Instalar no Windows")}</button><span class="mute" style="font-size:11.5px">para usar a fonte no Premiere, After e outros programas</span></div>` : ""}
       <div class="row" style="justify-content:space-between;gap:8px">${f ? `<button class="ghost" data-rm>Tirar do kit</button>` : "<span></span>"}<span class="row" style="gap:8px"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Salvar</button></span></div></div>`;
     document.body.appendChild(md);
     md.onclick = async (e) => {
@@ -170,6 +295,7 @@ async function renderMarcaKit(mid) {
       try {
         if (e.target.closest("[data-arq]")) { const p = (await marcaEscolher("fonte", "Escolher o arquivo da fonte"))[0]; if (p) { caminho = p; md.querySelector("[data-arqn]").textContent = p; const fam = md.querySelector("[data-k=familia]"); if (!fam.value.trim()) fam.value = p.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, ""); } return; }
         if (e.target.closest("[data-rm]")) { set(await api(`${B}/fontes/${f.id}`, { method: "DELETE" })); return md.remove(); }
+        if (e.target.closest("[data-inst]")) { await api(`${B}/fontes/${f.id}/instalar`, { method: "POST" }); return toast("Abrindo a fonte no Windows: clique em Instalar na janela que abriu"); }
         if (e.target.closest("[data-ok]")) {
           const v = Object.fromEntries([...md.querySelectorAll("[data-k]")].map((i) => [i.dataset.k, i.value.trim()])); v.caminho = caminho;
           set(f ? await api(`${B}/fontes/${f.id}`, { method: "PATCH", body: v }) : await api(B + "/fontes", { method: "POST", body: v })); md.remove();

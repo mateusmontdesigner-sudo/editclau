@@ -23,7 +23,7 @@ const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-
 const hexOk = (h) => { const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(h || "").trim()); if (!m) return null; let x = m[1].toLowerCase(); if (x.length === 3) x = x.split("").map((c) => c + c).join(""); return "#" + x; };
 
 module.exports = function criar(ctx) {
-  const { APP, readJson, send, readBody, streamFile, listarEncerramentos, lerEnc, gravarEnc, encReset, mesmo } = ctx;
+  const { APP, readJson, send, readBody, streamFile, listarEncerramentos, lerEnc, gravarEnc, encReset, mesmo, abrirAgente, falhaAgente } = ctx;
   const DADOS = path.join(APP, "banco-marcas.json"), LOJA = path.join(APP, ".marcas-arquivos");
   const ler = () => { const d = readJson(DADOS, {}); return { marcas: Array.isArray(d.marcas) ? d.marcas : [] }; };
   const gravar = (d) => fs.writeFileSync(DADOS, JSON.stringify(d, null, 2), "utf8");
@@ -86,10 +86,25 @@ module.exports = function criar(ctx) {
   const nomeLivre = (pasta, nome) => { const p = path.parse(nome.replace(/[\\/:*?"<>|]+/g, "-")); let n = p.base, i = 1; while (fs.existsSync(path.join(pasta, n))) n = `${p.name} (${++i})${p.ext}`; return n; };
   const lerCorpoBruto = (req) => new Promise((r, rej) => { const partes = []; let t = 0; req.on("data", (c) => { t += c.length; if (t > LIMITE_COPIA) { rej(new Error("grande")); req.destroy(); return; } partes.push(c); }); req.on("end", () => r(Buffer.concat(partes))); req.on("error", rej); });
 
+  // montar a marca a partir de uma pasta (04/12/2026, marcas-pasta.js): cria a marca ou junta numa que já tem esse nome
+  async function criarOuAcharMarca({ nome, itens, cores, fontes, encerramentos }) {
+    const d = ler(); let m = d.marcas.find((x) => norm(x.nome) === norm(nome)), juntou = !!m;
+    if (m) garantir(m); else { m = garantir({ id: id(), nome, criada: new Date().toISOString() }); d.marcas.push(m); }
+    for (const it of itens) { const re = EXT_SECAO[it.secao]; if (!re || !re.test(it.caminho) || !fs.existsSync(it.caminho)) continue; if (m.itens.some((x) => x.secao === it.secao && mesmo(x.caminho, it.caminho))) continue; m.itens.push({ id: id(), secao: it.secao, caminho: it.caminho, nome: String(it.nome || path.parse(it.caminho).name).slice(0, 80) }); }
+    for (const c of cores) { const hex = hexOk(c.hex); if (hex && !m.cores.some((x) => x.hex === hex)) m.cores.push({ id: id(), hex, nome: String(c.nome || "").slice(0, 40), uso: String(c.uso || "").slice(0, 40) }); }
+    for (const f of fontes) { if (m.fontes.some((x) => norm(x.familia) === norm(f.familia) && norm(x.peso) === norm(f.peso))) continue; m.fontes.push({ id: id(), familia: f.familia, peso: f.peso || "", uso: f.uso || "", caminho: f.caminho && EXT_FONTE.test(f.caminho) ? f.caminho : "" }); }
+    gravar(d);
+    if (encerramentos.length) { const e = lerEnc(); for (const v of encerramentos) { if (!fs.existsSync(v.caminho)) continue; e.avulsos = e.avulsos.filter((a) => !mesmo(a.caminho, v.caminho)); e.avulsos.push({ caminho: v.caminho, empresa: nome, nome: String(v.nome || "").slice(0, 80) }); } gravarEnc(e); encReset(); }
+    return { id: m.id, juntou };
+  }
+  let pastaMod = null;
+  const pasta = () => (pastaMod ||= require("./marcas-pasta")({ APP, send, readBody, streamFile, previaArq, EXT_PREVIA, extrairCores, criarOuAcharMarca, abrirAgente, falhaAgente }));
+
   // devolve true se tratou a rota
   async function tratar(req, res, u, seg) {
     if (seg[0] !== "api" || seg[1] !== "marcas") return false;
     try {
+      if (seg[2] === "varrer" || seg[2] === "proposta") { await pasta().tratar(req, res, u, seg); return true; }
       const d = ler(), metodo = req.method;
       if (!seg[2] && metodo === "GET") {
         await migrar();
@@ -214,6 +229,10 @@ module.exports = function criar(ctx) {
         gravar(d); send(res, 200, await completo(m)); return true;
       }
       if (seg[3] === "fontes" && seg[4] && metodo === "DELETE") { m.fontes = m.fontes.filter((x) => x.id !== seg[4]); gravar(d); send(res, 200, await completo(m)); return true; }
+      if (seg[3] === "fontes" && seg[4] && seg[5] === "instalar" && metodo === "POST") { // abre o arquivo no visualizador de fontes do Windows (botão Instalar dele)
+        const f = m.fontes.find((x) => x.id === seg[4]); if (!f || !f.caminho || !fs.existsSync(f.caminho)) { send(res, 404, { erro: "a fonte não tem arquivo" }); return true; }
+        require("child_process").spawn("explorer.exe", [f.caminho], { detached: true }).unref(); send(res, 200, { ok: true }); return true;
+      }
       if (seg[3] === "fonte" && seg[4] && metodo === "GET") { // arquivo da fonte (para @font-face)
         const f = m.fontes.find((x) => x.id === seg[4]); if (!f || !f.caminho || !fs.existsSync(f.caminho)) { send(res, 404, {}); return true; }
         streamFile(req, res, f.caminho); return true;
@@ -221,5 +240,5 @@ module.exports = function criar(ctx) {
       send(res, 404, { erro: "rota não encontrada" }); return true;
     } catch (e) { send(res, 500, { erro: e.message }); return true; }
   }
-  return { tratar, ler, SECOES, EXT_SECAO, EXT_FONTE };
+  return { tratar, ler, SECOES, EXT_SECAO, EXT_FONTE, instaladaNoPC: (f, p) => pasta().instaladaNoPC(f, p) };
 };
