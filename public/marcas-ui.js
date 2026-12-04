@@ -60,7 +60,7 @@ async function renderMarcas(mid) {
 function marcaNovaEscolha() {
   const md = document.createElement("div"); md.className = "modal";
   md.innerHTML = `<div class="in refform mk-nova"><h3 style="margin:0">Nova marca</h3>
-    <button class="mk-op" data-op="pasta"><span class="mk-op-ic">${ic("pasta")}</span><span><b>Montar a partir de uma pasta</b><span class="mute">Aponte a pasta do marketing (pode ter de tudo misturado). O EditClau separa logos, ícones, cores, fontes e encerramentos; você confere antes de salvar.</span></span></button>
+    <button class="mk-op" data-op="pasta"><span class="mk-op-ic">${ic("pasta")}</span><span><b>Montar a partir de uma pasta</b><span class="mute">Aponte a pasta onde estão os arquivos da marca (pode ter de tudo misturado). O EditClau separa logos, ícones, cores, fontes e encerramentos; você confere antes de salvar.</span></span></button>
     <button class="mk-op" data-op="vazia"><span class="mk-op-ic">${ic("mais1")}</span><span><b>Criar vazia</b><span class="mute">Dá o nome e escolhe cada arquivo do kit à mão.</span></span></button>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button></div></div>`;
   document.body.appendChild(md);
