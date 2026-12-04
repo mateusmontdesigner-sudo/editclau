@@ -41,7 +41,7 @@ Na prática: **texto importante entre y ≈ 250 e y ≈ 1580** em vídeo para re
 ## 5. Arte estática e carrossel
 
 - **Integrar em camadas** (fundo, luz, figura em primeiro plano, título encostado na figura) em vez de blocos soltos lado a lado.
-- **Texto longo vira estrutura**: lista numerada, ✓/✗, blocos curtos com rótulo, citação com barra, marca-texto. Nunca parágrafo corrido.
+- **Texto longo vira estrutura**: lista numerada, ✓/✗, blocos curtos com rótulo, citação com barra, marca-texto. Parágrafo corrido só quando o formato pede (citação, texto de leitura, carta).
 - Capa: uma ideia, título forte, sem excesso de texto; no carrossel, um indicador de "continua" (some no último slide).
 - Consistência entre slides: mesma grade, mesmas margens, mesma escala de títulos.
 - Nada cortado pela borda: confira a faixa de baixo de cada imagem exportada.

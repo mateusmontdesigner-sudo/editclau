@@ -1,6 +1,6 @@
 # Montagem: corte, ritmo e estrutura
 
-Regras de corte de fala da equipe (pausa ≤ 0,2 s, sem "é…", fim de palavra inteiro, zero tela preta) estão em `regras/montagem.md` e mandam sobre este arquivo.
+Regras de corte de fala da equipe (pausa ≤ 0,2 s por padrão, sem "é…", fim de palavra inteiro, zero tela preta) estão em `regras/montagem.md` e mandam sobre este arquivo. Os números de ritmo e estrutura abaixo são **padrão**: o estilo, o briefing, o tipo de vídeo ou o editor mudam (ver "Padrão × proteção" no `SKILL.md`).
 
 ## 1. Como decidir um corte
 
@@ -26,7 +26,7 @@ Ordem de prioridade (Walter Murch): **emoção > história > ritmo > direção d
 ## 4. B-roll e imagens de apoio
 
 - **B-roll conversa com a fala** daquele momento; apoio que não conversa sai e a pessoa fica.
-- **Nunca repetir** a mesma imagem ou b-roll no mesmo vídeo, nem entre vídeos da mesma série.
+- **Não repetir** a mesma imagem ou b-roll no mesmo vídeo, nem entre vídeos da mesma série, a não ser de propósito (retomada, vinheta fixa da série, pedido do editor).
 - Sem câmera lenta gratuita; imagem com presença (nada lavado ou pixelado).
 - Quando a fala dá a deixa, **ideia visual literal** ("se complementam" = peças que se encaixam).
 
@@ -34,7 +34,7 @@ Ordem de prioridade (Walter Murch): **emoção > história > ritmo > direção d
 
 - Transição tem **propósito** (mudar de assunto, de lugar, de tempo); corte seco é o padrão entre falas do mesmo assunto.
 - Movimento com motivo (punch-in, zoom com desfoque, whip) e som (whoosh) sincronizado — números em `banco-visual/fichas/acabamento.md`.
-- Nada de borda dura: transições e contagens com difusão/desfoque.
+- Por padrão, nada de borda dura: transições e contagens com difusão/desfoque (corte seco e borda dura entram quando o estilo pede, ex.: gráfico, colagem, retrô).
 
 ## 6. Estrutura por formato
 
@@ -45,5 +45,5 @@ Ordem de prioridade (Walter Murch): **emoção > história > ritmo > direção d
 | **Institucional / depoimento** | Tom vem do briefing; trilha por baixo da fala do começo ao fim, sem disputar com a voz; depoimentos de fontes diferentes no mesmo volume. |
 | **Série** | Mesmo kit visual e som entre episódios; nada de b-roll repetido de um episódio no outro. |
 
-- **Abertura curta**: 5–8 s, nunca mais de 10 s.
+- **Abertura curta**: 5–8 s por padrão; passar de 10 s só quando o formato ou o briefing pedirem (institucional, aula longa, filme de marca).
 - **Encerramento: pergunte antes de criar.** Sem pedido, termine no CTA ou na última fala, com saída limpa.

@@ -20,7 +20,7 @@ Item que falhar: corrija antes de entregar. Depois desta lista, rode também o c
 
 - [ ] **Áudio:** voz/mix a −14 LUFS (rede social) com pico ≤ −1 dBTP; trilha abaixo da voz; SFX audíveis e abaixo da voz.
 - [ ] **Leitura:** legenda ≤ ~17 caracteres/s; nenhum bloco abaixo de 2 s (o normal é 2–3 s) nem acima de 7 s; ≥ 2 quadros entre blocos.
-- [ ] **Linhas:** no máximo 2 por bloco; ≤ ~42 caracteres por linha; nenhuma palavrinha sozinha.
+- [ ] **Linhas:** até 2 por bloco e ≤ ~42 caracteres por linha (padrão; o estilo pode mudar); nenhuma palavrinha sozinha.
 - [ ] **Margens:** nada a menos de 100 px das bordas laterais; em 9:16 para rede social, texto importante entre y ≈ 250 e y ≈ 1580.
 - [ ] **Contraste:** texto ≥ 4,5:1 (grande ≥ 3:1) no quadro mais claro e no mais escuro do trecho.
 - [ ] **Gravação limpa:** `limpeza.js` sem item ✗ (regra completa em `regras/montagem.md`).
@@ -29,9 +29,10 @@ Item que falhar: corrija antes de entregar. Depois desta lista, rode também o c
 
 - [ ] Texto = fala, na hora da fala; nada vazando de pílula, forma ou card; sequências iguais.
 - [ ] Nada em cima do rosto; uma animação por vez; nenhum resto de animação antes de começar.
-- [ ] Hierarquia clara (uma informação principal por tela); no máximo duas fontes.
-- [ ] Ícones lendo como a palavra falada, no mesmo estilo; nenhuma imagem repetida; b-roll conversando com a fala.
-- [ ] Sem preto e branco e sem borda dura. (Curvas, cascata, motion blur, "cara de IA" e som por evento: checklist de `acabamento.md`, seção 9.)
+- [ ] Hierarquia clara (uma informação principal por tela); duas fontes, por padrão.
+- [ ] Ícones lendo como a palavra falada, no mesmo estilo; nenhuma imagem repetida sem propósito; b-roll conversando com a fala.
+- [ ] Sem preto e branco e sem borda dura, a não ser que o estilo peça.
+- [ ] **Padrão mudado?** Todo número de estilo que você mudou (pelo estilo, briefing, tipo de vídeo ou editor) está dito na resposta, com o motivo. (Curvas, cascata, motion blur, "cara de IA" e som por evento: checklist de `acabamento.md`, seção 9.)
 
 ## Corte e estrutura
 

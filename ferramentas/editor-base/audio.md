@@ -30,7 +30,7 @@ Regras da equipe que mandam aqui: entregar voz, trilha e SFX em faixas separadas
 
 Qual som em qual evento, a sincronia e os níveis estão em `banco-visual/fichas/acabamento.md` (seção Som): siga de lá. Aqui ficam só os critérios de escolha:
 
-- Cliques de texto: **só nas palavras-chave**, nunca em todas; bem baixos.
+- Cliques de texto: por padrão **só nas palavras-chave**, não em todas; bem baixos (o estilo pode pedir clique em toda palavra, ex.: máquina de escrever).
 - Tom do som combina com o tema: tecnologia pede som digital/de interface; pop de bolha e chime soam infantis fora de conteúdo infantil.
 
 ## 5. O que você não consegue medir

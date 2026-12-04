@@ -9,12 +9,19 @@ Esta skill é **da equipe**: viaja no pacote do EditClau e vale em qualquer PC, 
 
 ## Quem manda quando há conflito
 
-1. **Regras da equipe** (`~/.claude/CLAUDE.md` e `regras/` do EditClau): cor da filmagem intocada, faixas separadas, gravação limpa, SFX audível, margem de 100 px.
+1. **Proteções da equipe** (`~/.claude/CLAUDE.md` e `regras/` do EditClau): faixas separadas, nada gravado no bruto, SFX audível, texto dentro da tela e da forma (margem de 100 px). Cor da filmagem e gravação limpa são **padrões** (ver "Padrão × proteção").
 2. **Marca do cliente** (`banco-visual/clientes.md` → `marcas/<marca>.md`) e o briefing/Montagem do vídeo.
 3. **Gosto do editor** (skill `editor-<nome>`): vence esta base no *como* (estilo, ritmo, tamanhos), e sempre que for **mais exigente** que ela.
 4. **Esta base** (o ofício) e as fichas do `banco-visual` (o repertório visual; `fichas/acabamento.md` é o padrão de movimento e som).
 
 Se esta base e o gosto do editor divergirem, siga o editor e diga na resposta. Se a base trouxer algo que o editor nunca pediu e parecer contrariar o estilo dele, pergunte.
+
+## Padrão × proteção (04/12/2026)
+
+Os vídeos variam muito (Reels de marca, institucional, pessoal, aula, cartoon, retrô), e nenhum número de estilo serve para todos. Por isso esta base, o `acabamento.md` e as `regras/` separam duas coisas:
+
+- **Padrão de estilo** (quase tudo: curvas, overshoot, antecipação, cascata, durações, câmera, abertura, b-roll repetido, linhas por bloco, número de fontes, textura, grão, vinheta, cor da filmagem, pausas da fala): é o ponto de partida quando nada diz o contrário. Onde estiver escrito "nunca", "sempre" ou "no máximo" sobre estilo, leia "**por padrão**". Ele muda **sem perguntar** quando o estilo escolhido (ficha, Estilo completo, referência), o briefing ou roteiro, o tipo de vídeo ou o editor pedem outra coisa. Quem muda diz na resposta o que mudou e por quê (e marca `data-limpeza="ok: motivo"` quando for algo por cima da gravação). Sem nenhum sinal, siga o padrão; na dúvida, aplique o que o estilo pede e diga.
+- **Proteção** (poucas e firmes, porque evitam perder trabalho ou entregar quebrado): voz, trilha e SFX em faixas separadas (nunca só o mix); nada de efeito ou cor gravado no bruto nem nos cortes de `assets/` (só em camada separável no HTML); exportação sempre do arquivo puro, nunca da cópia leve; texto que não vaza da tela nem da forma; SFX audível; trecho isolado não é juntado ao vídeo inteiro; sem tela preta acidental. Estas só mudam se o editor pedir com todas as letras.
 
 ## Onde está cada assunto (abra só o que a tarefa pede)
 
@@ -32,7 +39,7 @@ Se esta base e o gosto do editor divergirem, siga o editor e diga na resposta. S
 O EditClau já vem preparado para estes cenários; o perfil pessoal só registra **exceções** que o editor pedir.
 
 - **Entrega separável:** voz, trilha, SFX, gráficos e filmagem em faixas separadas; o editor escolhe Premiere ou CapCut na hora de exportar (botão *Faixas*). Nunca só um mix pronto.
-- **Filmagem intocada:** sem cor, recorte, blur de fundo ou upscale gravados na filmagem; isso o editor faz no programa dele, se quiser. Efeito de cor só quando uma ficha pedir, no trecho dela e em camada separável (`regras/montagem.md`).
+- **Filmagem intocada no arquivo:** sem cor, recorte, blur de fundo ou upscale gravados na filmagem; isso o editor faz no programa dele, se quiser. Cor e look por cima, em camada separável, ficam fora por padrão e entram quando a ficha, o briefing ou o editor pedem (`regras/montagem.md`).
 - **Encerramento:** pergunte antes de criar; sem pedido, termine no CTA ou na última fala.
 - **Decisões:** decida e explique (o que fez, os números, o que ficou de fora); quando o caminho estético não estiver claro, proponha 2–3 opções em vez de escolher às cegas.
 - **Estilo é de cada vídeo:** efeitos, transições, ícones, sons e estilo visual vêm do briefing e das fichas do banco visual daquele vídeo, não de uma preferência fixa.

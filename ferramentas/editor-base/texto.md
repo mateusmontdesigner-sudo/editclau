@@ -22,8 +22,8 @@
 
 ## 3. Quebra de linha
 
-- **No máximo 2 linhas** por bloco (3 só se não cobrir nada importante e o editor aceitar).
-- ≈ 42 caracteres por linha no máximo; em 16:9, a linha não passa de ~68 % da largura.
+- **Até 2 linhas** por bloco, por padrão (3 se não cobrir nada importante, ou quando o estilo ou o editor pedirem).
+- ≈ 42 caracteres por linha, por padrão; em 16:9, a linha não passa de ~68 % da largura. Título tipográfico de estilo (palavra gigante, kinetic type) segue a ficha.
 - **Nunca deixe palavrinha sozinha** numa linha ("de", "a", "o", "e"); nomes compostos no mesmo bloco ("São Paulo", "Rio Grande do Sul").
 - Quebre por sentido (sujeito | verbo, antes de conjunção), não só por largura. Frase longa vira dois blocos curtos.
 - Linhas equilibradas: evite uma linha longa sobre uma curtíssima.

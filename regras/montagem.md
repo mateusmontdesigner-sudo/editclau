@@ -2,6 +2,8 @@
 
 Ler antes de montar, cortar ou mexer em filmagem, fala ou som de qualquer vídeo. Valem também na revisão, na versão final e nas faixas exportadas. Caminhos de comando: pasta do EditClau (ver CLAUDE.md global).
 
+**Padrão × proteção (04/12/2026).** O que aqui é de estilo (cor e look por cima da filmagem, gravação limpa, tamanho das pausas da fala) é **padrão**: muda sem perguntar quando o estilo escolhido, o briefing, o tipo de vídeo ou o editor pedem, dizendo na `resposta` o que mudou e por quê. O que é **proteção** continua firme e só muda com pedido explícito do editor: faixas e sons separados (nunca só o mix), nada gravado no bruto nem nos cortes de `assets/`, exportação do arquivo puro, SFX audível, sem tela preta acidental. Detalhe na skill `editor-base`, "Padrão × proteção".
+
 ## Uso de cada som da etapa Áudio (13/11/2026)
 
 Cada item `AUD` do `MONTAGEM.json` tem `uso`: é o que o editor marcou para o som e diz **onde ele entra**. Ponha o som no frame do evento (2–4 frames antes do pico visual, como no `acabamento.md`), sempre como `<audio data-faixa="sfx">` próprio, e a trilha como `data-faixa="trilha"`.
@@ -34,7 +36,7 @@ O editor mexe em tudo no Premiere/CapCut. Em todo projeto HyperFrames:
 - cada som é um `<audio>` próprio com `data-faixa="voz|trilha|sfx"` e o volume em `data-volume` (fades em `data-fade-in/out`); nunca entregue um mix pronto como único áudio.
 - o exportador (`EditClau/exportar.js`, v4) entrega cada corte isolado no seu tempo, uma camada com transparência por faixa e voz/trilha/efeitos sonoros separados; no Premiere cada corte e cada som vira um clipe do XML. No CapCut a filmagem sai também em `1 - Cortes`, com a duração do vídeo, para todas as faixas entrarem em 00:00 alinhadas; os cortes trazem o som do bruto, e o som separado continua sendo a entrega de áudio.
 
-## Cor da filmagem: intocada por padrão; efeito de cor de ficha liberado (26/10/2026, revisto em 14/11/2026)
+## Cor da filmagem: intocada por padrão; efeito de cor de ficha liberado (26/10/2026, revisto em 14/11/2026 e 04/12/2026)
 
 Em montagem, revisão, versão final e faixas exportadas: corte direto do bruto mantendo o espaço de cor original (HLG continua HLG), sem conversão HLG→SDR/tone mapping, LUT, grade, correção ou look geral, inclusive nos vídeos que você gerar em `assets/`. Desfoque e recorte podem; escurecer o fundo, só com camada por cima (não embutido no vídeo). O editor aplica upscale e cor depois. Cortes "puros" para outro editor saem no mesmo codec/espaço de cor, fps e resolução do bruto.
 
@@ -42,7 +44,8 @@ Em montagem, revisão, versão final e faixas exportadas: corte direto do bruto 
 - só no trecho ou plano que a ficha pede, nunca como look do vídeo inteiro (a não ser que a ficha seja justamente isso);
 - em camada separável: filtro no elemento do HTML (`filter: grayscale()`, `saturate()`…) ou camada por cima; nunca gravado no arquivo de `assets/cortes/` nem no bruto;
 - nas faixas exportadas o corte sai puro; diga na `resposta` da montagem/nota qual trecho leva o efeito e qual (para o editor recriar no Premiere/CapCut).
-Fora de ficha, a regra de cima continua: nada de corrigir ou "melhorar" a cor da filmagem. O filtro da ficha vai num elemento com o `data-start`/`data-duration` do trecho (o clipe do próprio plano ou um contêiner só daquele trecho), nunca no `<video>` que dura o vídeo todo; se o `limpeza.js` acusar mesmo assim, marque o elemento com `data-limpeza="ok: ficha G01, trecho 1,3–2,4 s"`.
+**Exceção também por pedido (04/12/2026):** o briefing, o roteiro, a observação da Montagem ou o editor (nota ou conversa) também liberam cor e look por cima da filmagem (P&B, look de filme, grade quente/fria, vídeo pessoal com estilo), no trecho ou no vídeo inteiro, conforme o pedido. As mesmas condições de cima valem: camada separável no HTML, corte puro em `assets/` e nas faixas, e a `resposta` diz o que foi aplicado e onde. Proteção que não muda: a cor nunca é gravada no bruto nem nos cortes.
+Sem ficha nem pedido, a regra de cima continua: nada de corrigir ou "melhorar" a cor da filmagem por conta própria. O filtro da ficha vai num elemento com o `data-start`/`data-duration` do trecho (o clipe do próprio plano ou um contêiner só daquele trecho), nunca no `<video>` que dura o vídeo todo; se o `limpeza.js` acusar mesmo assim, marque o elemento com `data-limpeza="ok: ficha G01, trecho 1,3–2,4 s"`.
 
 ## Gravação limpa: nada por cima da filmagem fora do trecho do efeito (15/11/2026, revista em 02/12/2026)
 
@@ -71,7 +74,7 @@ Para a prévia ficar rápida, a montagem e a revisão podem usar cópias leves c
 
 Em todo vídeo com fala:
 
-- remova todo silêncio maior que 0,2 s (sobra no máximo 0,2 s em cada pausa);
+- remova todo silêncio maior que 0,2 s (sobra no máximo 0,2 s em cada pausa). É o padrão para Reels e vídeo rápido; depoimento, institucional, documentário ou pedido do editor podem deixar a fala respirar mais (diga na `resposta` o tamanho usado);
 - remova o "é…" de hesitação (vício de linguagem); o "é" que é verbo da frase fica;
 - o áudio começa exatamente na primeira palavra (fade curto, ≈15 ms), sem resto da palavra anterior;
 - nada de tela preta, nem 1 quadro, a não ser que seja necessário: confira com `ffmpeg … -vf blackdetect` depois do render (em HyperFrames, deixe o plano de baixo durar 1 quadro a mais que o seguinte);
