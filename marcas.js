@@ -35,7 +35,7 @@ module.exports = function criar(ctx) {
     let enc; try { enc = await listarEncerramentos(); } catch { return; }
     const d = ler(); let mudou = false;
     for (const emp of enc.empresas || []) {
-      if (!emp || emp === "Sem empresa") continue;
+      if (!emp || emp === "Sem marca" || emp === "Sem empresa") continue;
       if (!d.marcas.some((m) => norm(m.nome) === norm(emp))) { d.marcas.push(garantir({ id: id(), nome: emp, criada: new Date().toISOString(), auto: true })); mudou = true; }
     }
     if (mudou) gravar(d);
@@ -113,7 +113,7 @@ module.exports = function criar(ctx) {
         const d2 = ler(), enc = await listarEncerramentos();
         const lista = []; for (const m of d2.marcas) lista.push(await resumo(m, enc));
         lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
-        const nomes = new Set(d2.marcas.map((m) => norm(m.nome))), semMarca = (enc.grupos || []).filter((g) => !nomes.has(norm(g.empresa))); // "Sem empresa" ou marca excluída
+        const nomes = new Set(d2.marcas.map((m) => norm(m.nome))), semMarca = (enc.grupos || []).filter((g) => !nomes.has(norm(g.empresa))); // "Sem marca" ou marca excluída
         send(res, 200, { marcas: lista, empresasEnc: enc.empresas || [], encSemMarca: semMarca }); return true;
       }
       if (!seg[2] && metodo === "POST") {

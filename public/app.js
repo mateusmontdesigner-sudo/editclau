@@ -543,6 +543,19 @@ const saveHub = () => { try { localStorage.setItem("hub", JSON.stringify({ view:
 const emAndamentoP = (p) => !!(p.vez && p.vez.quem !== "nenhum");
 const ORDEM_VEZ = { voce: 0, externo: 1, claude: 2, app: 2, nenhum: 3 };
 const ordenaAndamento = (a, b, campo) => (ORDEM_VEZ[a.vez?.quem] - ORDEM_VEZ[b.vez?.quem]) || ((b[campo] || 0) - (a[campo] || 0));
+// Etapas (05/12/2026): cada uma tem ícone e cor fixos, iguais na janela "Mudar etapa", nos cards e no Board de Nós
+const ETAPA_VIS = {
+  ativo: ["play", "#3b9dff"], pausado: ["pause", "#f0a83a"], entregue: ["ok", "#2fbf71"],
+  rascunho: ["editar", "#9aa4b2"], enviada: ["enviar", "#9b87f5"], montada: ["montagem", "#22c3d6"],
+  aberta: ["marcar", "#3b9dff"], finalizada: ["faisca", "#9b87f5"], aplicada: ["ok", "#22c3d6"],
+  marcar: ["ok", "#2fbf71"], desmarcar: ["desfazer", "#9aa4b2"], manter: ["menos", "#9aa4b2"],
+  auto: ["atualizar", "#9aa4b2"], monte: ["no", "#3b9dff"], gerar: ["faisca", "#22c3d6"], gerando: ["enviar", "#9b87f5"],
+  escolher: ["olho", "#f06ab0"], conferir: ["marcar", "#e8c547"], pronto: ["imagem", "#7bd88f"],
+};
+const etapaIco = (k) => { const [i, c] = ETAPA_VIS[k] || ETAPA_VIS.manter; return `<span class="et-ico" style="--et:${c}">${ic(i)}</span>`; };
+const etapaTag = (k, attr, rotulo, on, off) => `<button type="button" class="et-tag ${on ? "on" : ""}" style="--et:${(ETAPA_VIS[k] || ETAPA_VIS.manter)[1]}" aria-pressed="${!!on}" ${attr} ${off ? "disabled" : ""}>${etapaIco(k)}<b>${rotulo}</b><span class="et-ck">${ic("ok")}</span></button>`;
+// estados parados do card (pausado, entregue, arte pronta) ganham ícone e cor próprios no lugar da bolinha
+const vezMarca = (v) => { const m = v?.motivo || "", k = /^Pausado/.test(m) ? "pausado" : /^(Exportado|Entregue)/.test(m) ? "entregue" : /^Arte pronta/.test(m) ? "pronto" : ""; return k ? { cls: " vez-et vez-" + k, ico: etapaIco(k), texto: m.replace(" ✓", "").replace("Exportado", "Entregue") } : { cls: "", ico: '<i class="vez-ic"></i>', texto: m }; };
 const VEZ_ROT = { voce: "Sua vez", claude: "IA trabalhando", app: "EditClau trabalhando", externo: "Esperando outro programa", nenhum: "Sem pendência" };
 const FILTROS = [
   { key: "vez", label: "De quem é a vez", of: (p) => p.vez?.quem || "nenhum", opts: [["voce", "Sua vez"], ["claude", "IA trabalhando"], ["app", "EditClau trabalhando"], ["externo", "Esperando outro programa"], ["nenhum", "Sem pendência"]] },
@@ -677,7 +690,7 @@ function criarCardsVideo() {
       ${vezSelo(p)}
       <div class="body"><div class="info">
         <div class="name">${esc(p.name)}</div>
-        <div class="meta">${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">⏸ Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
+        <div class="meta">${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">${ic("pause")} Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
         <div class="meta meta-data">Atualizado ${fmtDate(p.updated || Date.parse(p.montagem?.atualizado))}</div></div>
         <div class="acts">${botoesDe(p)}</div>
       </div></article>`;
@@ -733,7 +746,8 @@ function criarCardsVideo() {
     const v = p.vez; if (!v || (v.quem === "nenhum" && !v.motivo)) return "";
     const rot = { voce: "Sua vez", claude: "IA", app: "EditClau", externo: "Aguardando", nenhum: "" }[v.quem] || "";
     const desde = v.desde && v.quem !== "nenhum" ? ` · desde ${fmtDate(v.desde)}` : "";
-    return `<div class="vez vez-${v.quem}" title="${esc(VEZ_ROT[v.quem] || "")}${esc(desde)}"><i class="vez-ic"></i>${rot ? `<b>${rot}</b>` : ""}<span>${esc(v.motivo || "")}</span></div>`;
+    const mk = vezMarca(v);
+    return `<div class="vez vez-${v.quem}${mk.cls}" title="${esc(VEZ_ROT[v.quem] || "")}${esc(desde)}">${mk.ico}${rot ? `<b>${rot}</b>` : ""}<span>${esc(mk.texto)}</span></div>`;
   };
   const corAttr = (p) => (p.cor ? ` style="--pc:${esc(p.cor)}"` : "");
   const corTitulo = (p) => (p.marca ? `Cor da marca ${p.marca}` : "Cor do projeto");
@@ -760,7 +774,7 @@ function criarCardsVideo() {
     else if (r) [cls, txt] = [r.status, `${STATUS[r.status] || r.status} · ${r.notas} nota(s)`];
     else if (mg) [cls, txt] = ["mgc", mg.status === "montada" ? "Montagem ✓" : mg.status === "enviada" ? (temPrevia(p) ? "Montagem enviada à IA" : `Aguardando o ${nomeMotor()}`) : "Montagem: rascunho"];
     else [cls, txt] = ["", "Sem revisão"];
-    const pausa = p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia. É só uma marca; nada no disco muda.">⏸ Pausado</span> ` : "";
+    const pausa = p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia. É só uma marca; nada no disco muda.">${ic("pause")} Pausado</span> ` : "";
     return pausa + `<span class="chip ${cls}" title="${esc(dica || txt)}">${txt}</span>`;
   };
   // "↩ Montagem · Decupagem": onde o editor parou neste projeto; um clique abre direto lá
@@ -978,7 +992,7 @@ async function renderHub(force) {
     let ativos; try { ativos = await api("/api/claude-ativos", { method: "POST", body: { ids: list.map((p) => p.id) } }); } catch { return; }
     marcarClaudeCards($("#grupos"), ativos);
   };
-  verClaude(); const tCl = setInterval(verClaude, tLeve(6000));
+  verClaude(); const tCl = setInterval(verClaude, 6000);
   { const antes = cleanup; cleanup = () => { clearInterval(tCl); antes(); }; }
 
   $("#q").oninput = (e) => { hub.q = e.target.value.trim().toLowerCase(); draw(); };
@@ -1281,7 +1295,7 @@ function openMidiaPicker(id, onAdd) {
   const durAtual = () => pa.duration || atual?.dur || 0;
   const pintarOnda = () => {
     const cv = $("#mpp-wave canvas", m); if (!cv) return;
-    const dpr = dprLeve(), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+    const dpr = (window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
     cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
     if (!picosAtual?.length) { g.fillStyle = "rgba(142,154,198,.35)"; g.fillRect(0, h / 2, w, 1); return; }
     const d = durAtual(), bars = Math.floor(w / 3), a = d && ent != null ? ent / d : null, b = d && sai != null ? sai / d : null;
@@ -1618,7 +1632,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       <aside class="notecol pn" data-pn="nota">
         <div class="box">
           <h3>Nota em <span class="tcsmall" id="tcnote" style="color:var(--c1)">00:00:00:00</span></h3>
-          <textarea id="ntext" placeholder="O que mudar neste frame…"></textarea>
+          <div class="nt-caixa"><textarea id="ntext" placeholder="O que mudar neste frame…"></textarea><span class="nt-sinal" id="nt-sinal" role="status" hidden><i></i><span></span></span><button type="button" id="b-ditar" title="Ditar a nota: clique, fale e clique de novo (Esc cancela). A transcrição é feita neste computador">${rot("mic", "Ditar")}</button></div>
           <div class="nf-atalhos" id="nf-atalhos"></div>
           <div class="nf-row"><div class="nf-chips" id="nfichas"></div><div class="nf-chips" id="nmidias"></div></div>
           <div class="nf-aviso" id="nf-aviso" hidden></div>
@@ -1726,7 +1740,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   // com a edição ativa entra a 5ª janela (Controles de efeito), com arranjo guardado à parte
   var modoEd = false; // var: o arranjo é lido antes de a revisão saber se há edição
   const JANELAS = () => (modoEd ? "efeito,nota,previa,revisao,timeline" : "nota,previa,revisao,timeline");
-  const GUT = 14;
+  const GUT = 8;
   const emPe = () => matchMedia("(max-width: 1100px), (max-aspect-ratio: 1/1)").matches;
   const dockLigado = () => matchMedia("(min-width: 600px)").matches;
   const chaveDock = () => "rv-dock-" + (emPe() ? "empe" : "deitado") + (modoEd ? "-ed" : "");
@@ -2297,7 +2311,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       medidor.nivel[c] = Math.max(db, medidor.nivel[c] - 24 * dt); // cai 24 dB/s
       if (db >= medidor.pico[c] || t - medidor.picoT[c] > 1500) { medidor.pico[c] = Math.max(db, medidor.nivel[c]); medidor.picoT[c] = t; }
     }
-    const dpr = dprLeve(), w = cv.clientWidth, h = cv.clientHeight;
+    const dpr = (window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
     // leve (20/11/2026): parado e sem mudança, não redesenha (antes repintava o canvas 60×/s mesmo com o vídeo pausado)
     const a0 = audioCheck, assin = [Math.round(medidor.nivel[0] * 2), Math.round(medidor.nivel[1] * 2), Math.round(medidor.pico[0] * 2), Math.round(medidor.pico[1] * 2), w, h, dpr, a0?.lufs, a0?.pico, a0?.analisando, a0?.semAudio, a0?.avisos?.length, document.documentElement.dataset.tema].join("|");
     if (assin === medidor.assin) return; medidor.assin = assin;
@@ -2974,7 +2988,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       $(".rv-head")?.classList.toggle("claude-on", !!r.ativo);
       chip.innerHTML = r.ativo ? `<span class="chip mgc esp claude-ed" title="O ${nomeMotor()} está editando este projeto agora${r.titulo ? "\nSessão: " + esc(r.titulo) : ""}">${ic("claude")}<span>${nomeMotor()} editando</span></span>` : "";
     };
-    ver(); acompanharClaude.t = setInterval(ver, tLeve(5000));
+    ver(); acompanharClaude.t = setInterval(ver, 5000);
   }
   acompanharClaude();
   $("#b-fin").onclick = async () => {
@@ -3871,7 +3885,7 @@ function premiereModal() {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in refform">
     <h3 style="margin:0">Painel do Premiere</h3>
-    <p class="hint" style="margin:0">Com ele aberto, o botão <b>Pr</b> de cada áudio põe o som na agulha da sequência aberta, numa trilha livre (e na pasta “EditClau · Áudio” do projeto).</p>
+    <p class="hint" style="margin:0">Com o Premiere conectado, cada áudio ganha o botão <b>Pr</b>, que põe o som na agulha da sequência aberta, numa trilha livre (e na pasta “EditClau · Áudio” do projeto).</p>
     <div class="box cfg-box"><h3>Conexão <span class="chip" id="pr-st">verificando…</span></h3>
       <ol class="aviso-passos" style="margin:4px 0 0">
         <li>O EditClau instala e atualiza o painel sozinho quando liga <span class="chip" id="pr-inst">…</span></li>
@@ -3957,7 +3971,7 @@ async function renderInicio() {
     try { ativosClaude = await api("/api/claude-ativos", { method: "POST", body: { ids } }); } catch { return; }
     marcarClaude();
   };
-  const tClInicio = setInterval(() => { if (!$("#h-lista")) { clearInterval(tClInicio); return; } verClaudeInicio(); }, tLeve(6000));
+  const tClInicio = setInterval(() => { if (!$("#h-lista")) { clearInterval(tClInicio); return; } verClaudeInicio(); }, 6000);
   const carregar = async (force) => {
     try {
       const q = force === true ? "?atualizar=1" : "";
@@ -4145,8 +4159,8 @@ const cardDesign = (p) => {
     : `<span class="chip pendente">sem arte</span>`;
   // mesmo esquema dos cards de Vídeo: cor no topo, etiqueta da etapa na capa e selo de quem tem a vez
   let vz = p.vez; if (vz?.conferir && !temNovidade(p)) vz = { quem: "nenhum", motivo: "Arte pronta ✓" }; // já viu o que chegou: não cobra de novo
-  const vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}" title="${esc(VEZ_ROT[vz.quem] || "")}"><i class="vez-ic"></i>${{ voce: "<b>Sua vez</b>", claude: "<b>IA</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando</b>", nenhum: "" }[vz.quem] || ""}<span>${esc(vz.motivo || "")}</span></div>` : "";
-  const comp = `${p.formato || "1:1"}${p.slots ? ` · ${p.slots} slot(s)` : ""}${p.saidas > 1 ? ` · ${p.saidas} saídas` : ""}`;
+  const mkD = vezMarca(vz), vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}${mkD.cls}" title="${esc(VEZ_ROT[vz.quem] || "")}">${mkD.ico}${{ voce: "<b>Sua vez</b>", claude: "<b>IA</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando</b>", nenhum: "" }[vz.quem] || ""}<span>${esc(mkD.texto)}</span></div>` : "";
+  const comp = `${p.formato || "1:1"}${p.slots ? ` · ${p.slots} slide(s)` : ""}${p.saidas > 1 ? ` · ${p.saidas} saídas` : ""}`;
   return `<article class="d-card${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""} vez-${vz?.quem || "nenhum"}${vz?.quem === "claude" ? " claude-on" : ""}"${p.cor ? ` style="--pc:${esc(p.cor)}"` : ""} data-id="${p.id}" data-vezq="${vz?.quem || ""}" title="${esc(p.dir)}">
     ${olhoCard(p.id)}${balaoNova(p)}
     <div class="d-capa">${capa}<span class="h-tag h-tag-design">${esc(p.formato || "1:1")}</span>${p.capaRotulo ? `<span class="capa-et" title="O que a capa mostra agora">${esc(p.capaRotulo)}</span>` : ""}</div>
@@ -4336,7 +4350,7 @@ async function renderDesignHub(force) {
     marcarClaudeCards($("#d-grupos"), ativos);
   };
   verClaudeDesign();
-  const tClDesign = setInterval(() => { if (!$("#d-grupos")) { clearInterval(tClDesign); return; } verClaudeDesign(); }, tLeve(6000));
+  const tClDesign = setInterval(() => { if (!$("#d-grupos")) { clearInterval(tClDesign); return; } verClaudeDesign(); }, 6000);
 }
 
 // Mini-confirm para "Começar projeto de design" quando a pasta ainda não tem BOARD.json.
@@ -4677,10 +4691,10 @@ async function renderDesignProjeto(id) {
           </div>
         </div>
         <div class="d-side-grupo" data-grupo="saida">
-          <div class="d-side-btn" title="Saída única ou em vários slots">${ic("saidaN")}<span>Saída</span></div>
+          <div class="d-side-btn" title="Saída única ou carrossel">${ic("saidaN")}<span>Saída</span></div>
           <div class="d-side-flyout">
-            <button class="d-side-btn" data-add="saidaUnica" title="Saída de uma imagem só">${ic("saida1")}<span>Saída 1</span></button>
-            <button class="d-side-btn" data-add="saida" title="Saída com vários slots (carrossel)">${ic("saidaN")}<span>Saída N</span></button>
+            <button class="d-side-btn" data-add="saidaUnica" title="Saída de uma imagem só">${ic("saida1")}<span>Saída única</span></button>
+            <button class="d-side-btn" data-add="saida" title="Várias imagens em sequência, uma por slide">${ic("saidaN")}<span>Carrossel</span></button>
           </div>
         </div>
         <div class="d-side-grupo" data-grupo="video">
@@ -5109,9 +5123,9 @@ async function renderDesignProjeto(id) {
       const slots = n.slots || [];
       // Cada slot é uma saída individual: tem entrada e saída próprias (soquetes desenhados no SVG).
       corpo = `${painelCfg(n)}
-        <div class="dn-slots-top"><span class="mute">${slots.length} slot(s) · sequência</span><span style="flex:1"></span>
-          <button class="dn-mini" data-slot-mais="${n.id}" title="Adicionar slot">+</button>
-          <button class="dn-mini" data-slot-menos="${n.id}" title="Remover último slot" ${slots.length <= 1 ? "disabled" : ""}>−</button></div>
+        <div class="dn-slots-top"><span class="mute">${slots.length} slide(s) · sequência</span><span style="flex:1"></span>
+          <button class="dn-mini" data-slot-mais="${n.id}" title="Adicionar slide">+</button>
+          <button class="dn-mini" data-slot-menos="${n.id}" title="Remover último slide" ${slots.length <= 1 ? "disabled" : ""}>−</button></div>
         <div class="dn-slots">${slots.map((s, i) => { const t = slotTam(n);
           return `<div class="dn-slot" style="height:${t.a}px;width:${t.l}px"${s.arquivo ? ` data-ver="${esc(s.arquivo)}" title="Clique para abrir"` : ""}>
             <span class="dn-slot-i">${i + 1}</span>
@@ -5504,8 +5518,8 @@ async function renderDesignProjeto(id) {
       <button data-novo="ia">${ic("faisca")}<span>Imagem IA</span></button>
       <button data-novo="refvideo">${ic("play")}<span>Vídeo</span></button>
       <button data-novo="video">${ic("filme")}<span>Vídeo IA</span></button>
-      <button data-novo="saidaUnica">${ic("saida1")}<span>Saída 1</span></button>
-      <button data-novo="saida">${ic("saidaN")}<span>Saída N</span></button>`;
+      <button data-novo="saidaUnica">${ic("saida1")}<span>Saída única</span></button>
+      <button data-novo="saida">${ic("saidaN")}<span>Carrossel</span></button>`;
     wrap.appendChild(m); menuAberto = m;
     m.onclick = (ev) => {
       const b = ev.target.closest("[data-novo]"); if (!b) return;
@@ -6402,7 +6416,7 @@ async function renderDesignProjeto(id) {
       redesenharSePreciso();
     } finally { vigiando = false; }
   }
-  const pollSaidas = somenteVer ? 0 : setInterval(vigiarSaidas, tLeve(4000));
+  const pollSaidas = somenteVer ? 0 : setInterval(vigiarSaidas, 4000);
   ouvir(document, "visibilitychange", () => { if (!document.hidden) vigiarSaidas(); });
   // ---------------- Gerar por IA: grava o pedido, abre o Claude e acompanha o BOARD.json até as variações chegarem
   let pollIA = 0;
@@ -6604,9 +6618,9 @@ function bancoEncPastas(dados, aoMudar, aoFechar) {
   let d = dados || { pastas: [], faltando: [] };
   const pinta = () => {
     md.innerHTML = `<div class="in refform"><h3 style="margin:0">Pastas do banco de encerramentos</h3>
-      <p class="sub" style="margin:0">Cadastre a pasta onde estão os encerramentos. Por padrão cada <b>subpasta</b> vira uma empresa (<code>Marca A</code>, <code>Marca B</code>…). Se a pasta é de uma empresa só, escreva o nome dela no campo <b>Empresa</b>. O banco só aponta para os arquivos: nada é copiado, e o que você colocar na pasta depois aparece sozinho.</p>
+      <p class="sub" style="margin:0">Cadastre a pasta onde estão os encerramentos. Por padrão cada <b>subpasta</b> vira uma marca (<code>Marca A</code>, <code>Marca B</code>…). Se a pasta é de uma marca só, escreva o nome dela no campo <b>Marca</b>. O banco só aponta para os arquivos: nada é copiado, e o que você colocar na pasta depois aparece sozinho.</p>
       ${(d.pastas || []).length ? `<ul class="mg-enc-pastas">${d.pastas.map((p, i) => `<li><code style="word-break:break-all">${esc(p.caminho)}</code>${p.existe ? "" : ` <span class="chip aviso">não encontrada</span>`}
-        <div class="row" style="margin-top:6px;gap:8px;align-items:center"><label style="flex:1;margin:0">Empresa<input data-pemp="${i}" value="${esc(p.empresa || "")}" placeholder="vazio = cada subpasta é uma empresa" /></label><button class="ghost mini" data-pdel="${i}">Tirar</button></div></li>`).join("")}</ul>` : `<p class="mute" style="margin:0">Nenhuma pasta cadastrada.</p>`}
+        <div class="row" style="margin-top:6px;gap:8px;align-items:center"><label style="flex:1;margin:0">Marca<input data-pemp="${i}" value="${esc(p.empresa || "")}" placeholder="vazio = cada subpasta é uma marca" /></label><button class="ghost mini" data-pdel="${i}">Tirar</button></div></li>`).join("")}</ul>` : `<p class="mute" style="margin:0">Nenhuma pasta cadastrada.</p>`}
       ${(d.faltando || []).length ? `<p class="hint" style="margin:0">Arquivos avulsos que não foram encontrados: use "Vincular…" na aba Encerramentos ou tire da lista.</p>` : ""}
       <div class="row" style="justify-content:space-between"><button data-padd>${ic("pasta")} Adicionar pasta…</button><button class="ghost" data-x>Fechar</button></div></div>`;
   };
@@ -6621,7 +6635,7 @@ function bancoEncPastas(dados, aoMudar, aoFechar) {
   };
   md.onchange = async (ev) => {
     const i = ev.target.dataset?.pemp; if (i == null) return;
-    try { muda(await api("/api/encerramentos/pasta", { method: "POST", body: { caminho: d.pastas[+i].caminho, empresa: ev.target.value.trim() } })); toast("Empresa da pasta salva"); } catch (er) { toast(er.message); }
+    try { muda(await api("/api/encerramentos/pasta", { method: "POST", body: { caminho: d.pastas[+i].caminho, empresa: ev.target.value.trim() } })); toast("Marca da pasta salva"); } catch (er) { toast(er.message); }
   };
 }
 // adiciona arquivos soltos ao banco, todos na mesma empresa
@@ -6629,8 +6643,8 @@ function bancoEncAdicionar(caminhos, dados, aoMudar) {
   const md = document.createElement("div"); md.className = "modal";
   md.innerHTML = `<div class="in refform"><h3 style="margin:0">Adicionar ao banco de encerramentos</h3>
     <ul class="mg-enc-pastas">${caminhos.map((c) => `<li><code style="word-break:break-all">${esc(c)}</code></li>`).join("")}</ul>
-    <label>Empresa<input data-ep list="enc-emps2" placeholder="ex.: Marca A, Marca B" /><datalist id="enc-emps2">${((dados && dados.empresas) || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
-    <p class="hint" style="margin:0">O nome de cada encerramento vem do nome do arquivo. Arquivos com o mesmo nome e formatos diferentes (9x16, 16x9…) ficam no mesmo cartão. Depois dá para mudar o nome e a empresa.</p>
+    <label>Marca<input data-ep list="enc-emps2" placeholder="ex.: Marca A, Marca B" /><datalist id="enc-emps2">${((dados && dados.empresas) || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+    <p class="hint" style="margin:0">O nome de cada encerramento vem do nome do arquivo. Arquivos com o mesmo nome e formatos diferentes (9x16, 16x9…) ficam no mesmo cartão. Depois dá para mudar o nome e a marca.</p>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Adicionar</button></div></div>`;
   document.body.appendChild(md);
   md.onclick = async (ev) => {
@@ -6689,8 +6703,8 @@ async function encAbrirViewer(gid, aoMudar) {
         <div class="mute" style="word-break:break-all;font-size:11px;margin:8px 0 12px">${esc(v.caminho)}</div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" data-ab>${ic("pasta")} Mostrar no Explorador</button>
           ${v.avulso ? `<button class="ghost" data-ed>${ic("editar")} Editar nome e marca</button><button class="ghost" data-rm>Tirar da marca</button>` : ""}</div>
-        ${v.avulso ? "" : `<p class="hint" style="margin:10px 0 0">${pasta ? `Vem da pasta <code>${esc(pasta.caminho)}</code>.` : "Vem de uma pasta cadastrada."} Para mudar o nome ou a marca, renomeie o arquivo ou mova para outra subpasta no Explorador (ou mude a empresa da pasta em <b>Pastas…</b>): a lista atualiza sozinha.</p>`}
-        ${aberto.editando && v.avulso ? `<div class="refform" style="margin-top:12px"><label>Marca<input data-ee list="enc-emps3" value="${esc(g.empresa === "Sem empresa" ? "" : g.empresa)}" /><datalist id="enc-emps3">${(enc.marcas || enc.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+        ${v.avulso ? "" : `<p class="hint" style="margin:10px 0 0">${pasta ? `Vem da pasta <code>${esc(pasta.caminho)}</code>.` : "Vem de uma pasta cadastrada."} Para mudar o nome ou a marca, renomeie o arquivo ou mova para outra subpasta no Explorador (ou mude a marca da pasta em <b>Pastas…</b>): a lista atualiza sozinha.</p>`}
+        ${aberto.editando && v.avulso ? `<div class="refform" style="margin-top:12px"><label>Marca<input data-ee list="enc-emps3" value="${esc(g.empresa === "Sem marca" ? "" : g.empresa)}" /><datalist id="enc-emps3">${(enc.marcas || enc.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
           <label>Nome<input data-en value="${esc(g.titulo)}" /></label><div class="row" style="justify-content:flex-end;gap:8px"><button class="ghost" data-ec>Cancelar</button><button class="primary" data-es>Salvar</button></div></div>` : ""}
       </div><button class="ghost ico enc-v-x" data-x title="Fechar">${ic("x")}</button></div>`;
   };
@@ -6789,8 +6803,8 @@ async function renderAudio(force) {
   const recarregar = () => { cleanup(); cleanup = () => {}; renderAudio(true); };
   $("#a-pastas").onclick = () => audioPastasModal(recarregar);
   $("#a-premiere").onclick = () => premiereModal();
-  // luz do botão Premiere: verde quando o painel do EditClau está aberto no Premiere
-  const luzPr = () => api("/api/premiere/estado").then((r) => $("#a-premiere")?.classList.toggle("on", !!r.painel)).catch(() => {});
+  // luz do botão Premiere (verde com o Premiere conectado); o botão Pr de cada áudio só aparece nesse caso
+  const luzPr = () => api("/api/premiere/estado").then((r) => { $("#a-premiere")?.classList.toggle("on", !!r.painel); $("#alist")?.classList.toggle("pr-on", !!r.painel); }).catch(() => {});
   luzPr(); const tPr = setInterval(luzPr, 3000);
   let data;
   try { data = await api("/api/audio" + (force ? "?atualizar=1" : "")); } catch (e) { $("#alist").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
@@ -6882,7 +6896,7 @@ async function renderAudio(force) {
   const peaksOf = new Map(); let queue = [], running = 0;
   const paintWave = (r) => {
     const a = byF.get(r.dataset.f), pk = peaksOf.get(a.f), cv = $("canvas", r); if (!cv) return;
-    const dpr = dprLeve(), w = cv.clientWidth, h = cv.clientHeight;
+    const dpr = (window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
     cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
     if (!pk?.length) { g.fillStyle = "rgba(142,154,198,.35)"; g.fillRect(0, h / 2, w, 1); return; }
     g.fillStyle = corTema(r.classList.contains("cur") ? "--onda2" : "--onda-a");
@@ -7722,32 +7736,33 @@ function mudarEtapa(p, depois) {
   const previa = p.videos.find((v) => v.playable), agora = () => new Date().toISOString();
   const lerRev = async () => { const r = await api(`/api/projects/${p.id}/review`); r.rodadas = r.rodadas || []; return r; };
   const gravarRev = (r) => api(`/api/projects/${p.id}/review`, { method: "PUT", body: r });
-  const linhas = [];
-  // "Pausado": projeto começado que fica para continuar outro dia. Sempre disponível, mesmo sem montagem/revisão ainda.
-  linhas.push(["Projeto", [["pr:ativo", "Em andamento"], ["pr:pausado", "⏸ Pausado"]], p.pausado ? "pr:pausado" : "pr:ativo"]);
-  if (p.montagem) linhas.push(["Montagem", [["mg:rascunho", "Rascunho"], ["mg:enviada", "Enviada à IA"], ["mg:montada", "Montada ✓"]], "mg:" + p.montagem.status]);
+  const linhas = [], entregue = !!p.exportacao?.mp4;
+  // "Pausado": começado, para continuar outro dia. "Entregue": pronto (mesmo feito fora do EditClau).
+  linhas.push(["Projeto", [["pr:ativo", "Em andamento"], ["pr:pausado", "Pausado"], ["pr:entregue", "Entregue"]], p.pausado ? "pr:pausado" : entregue ? "pr:entregue" : "pr:ativo"]);
+  if (p.montagem) linhas.push(["Montagem", [["mg:rascunho", "Rascunho"], ["mg:enviada", "Enviada à IA"], ["mg:montada", "Montada"]], "mg:" + p.montagem.status]);
   if (p.review) linhas.push(["Revisão (última rodada)", [["rv:aberta", "Em revisão"], ["rv:finalizada", "Pronta para a IA"], ["rv:aplicada", "Aplicada pela IA"]], "rv:" + p.review.status]);
-  if (previa) linhas.push(["Entrega", p.exportacao?.mp4 ? [["en:desmarcar", "Desmarcar entrega"]] : [["en:marcar", "Marcar como entregue (feito fora do EditClau)"]], ""]);
-  const temEstagios = !!(p.montagem || p.review || previa);
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in"><h3 style="margin-top:0">Mudar etapa · ${esc(p.name)}</h3>
-    <p class="sub">Só muda o estado mostrado aqui: não faz o trabalho nem avisa a IA. As notas da revisão continuam como estão, e a mudança fica marcada como manual. <b>Pausado</b> é só uma marca para você: o projeto que você começou mas vai continuar outro dia.</p>
-    ${linhas.map(([t, ops, atual]) => `<div class="etapa-l"><b>${t}</b><div class="seg">${ops.map(([v, l]) => `<button data-v="${v}" class="${v === atual ? "on" : ""}">${l}</button>`).join("")}</div></div>`).join("")}
-    ${temEstagios ? "" : `<p class="mute" style="margin-bottom:0">Este projeto ainda não tem montagem, revisão nem prévia para ajustar — só a marca de Pausado.</p>`}
-    ${previa || !temEstagios ? "" : `<p class="mute" style="margin-bottom:0">A entrega aparece depois da primeira prévia.</p>`}
+  m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0">Mudar etapa · ${esc(p.name)}</h3>
+    <p class="sub">Só muda o estado mostrado: não faz o trabalho nem avisa a IA. A mudança fica marcada como manual. <b>Pausado</b> é para continuar outro dia; <b>Entregue</b> é o vídeo pronto, mesmo que feito fora do EditClau.</p>
+    ${linhas.map(([t, ops, atual]) => `<div class="etapa-l"><b>${t}</b><div class="et-tags">${ops.map(([v, l]) => etapaTag(v.split(":")[1], `data-v="${v}"`, l, v === atual)).join("")}</div></div>`).join("")}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Fechar</button></div></div>`;
   document.body.appendChild(m);
   m.onclick = async (e) => {
     if (e.target === m || e.target.closest("[data-x]")) return m.remove();
     const b = e.target.closest("[data-v]"); if (!b || b.classList.contains("on")) return;
     const [tipo, val] = b.dataset.v.split(":");
-    if (tipo === "en" && val === "desmarcar" && !confirm("Desmarcar a entrega?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return;
+    // entregue: grava (ou tira) o registro de entrega na revisão; sair de "Entregue" desmarca
+    const marcarEntrega = async (sim) => { const r = (await api(`/api/projects/${p.id}/review`)) || {}; r.rodadas = r.rodadas || []; if (sim) { const ex = expDe(r); r.exportacao = { mp4: { em: agora(), arquivo: "", manual: true }, faixas: ex.faixas }; } else if (r.exportacao) delete r.exportacao.mp4; if (r.aprovacao) delete r.aprovacao.exportado; await gravarRev(r); };
+    const desmarca = tipo === "pr" && val === "ativo" && !!p.exportacao?.mp4;
+    if (desmarca && !confirm("Voltar para Em andamento e desmarcar a entrega?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return;
     try {
       if (tipo === "pr") {
         const pausado = val === "pausado";
-        await api(`/api/projects/${p.id}/pausa`, { method: "POST", body: { pausado } });
+        if (val === "entregue") await marcarEntrega(true);
+        if (desmarca) await marcarEntrega(false);
+        if (pausado !== !!p.pausado) await api(`/api/projects/${p.id}/pausa`, { method: "POST", body: { pausado } });
         p.pausado = pausado;
-        m.remove(); toast(pausado ? "Projeto marcado como pausado" : "Projeto retomado"); depois(); return;
+        m.remove(); toast(pausado ? "Projeto marcado como pausado" : val === "entregue" ? "Projeto marcado como entregue" : "Projeto em andamento"); depois(); return;
       }
       if (tipo === "mg") {
         const mg = await api("/api/montagem?dir=" + encodeURIComponent(p.dir));
@@ -7756,10 +7771,6 @@ function mudarEtapa(p, depois) {
       } else {
         const r = await lerRev();
         if (tipo === "rv") { const rd = r.rodadas[r.rodadas.length - 1]; rd.status = val; rd[val] = rd[val] || agora(); rd.manual = { em: agora(), status: val }; }
-        if (tipo === "en") {
-          if (val === "marcar") { const ex = expDe(r); r.exportacao = { mp4: { em: agora(), arquivo: "", manual: true }, faixas: ex.faixas }; if (r.aprovacao) delete r.aprovacao.exportado; }
-          else { if (r.exportacao) delete r.exportacao.mp4; if (r.aprovacao) delete r.aprovacao.exportado; }
-        }
         await gravarRev(r);
       }
       m.remove(); toast("Etapa alterada à mão"); depois();
@@ -7770,11 +7781,11 @@ function mudarEtapa(p, depois) {
 // Mudar etapa do board à mão: só muda o que o card mostra (de quem é a vez); não faz o trabalho nem avisa o Claude.
 // Vale até o Claude receber um pedido novo; "Automática" volta a deduzir do que o board tem.
 function mudarEtapaBoard(p, depois) {
-  const ETAPAS = [["auto", "Automática", "O EditClau deduz pelo que o board tem"], ["monte", "Montando o board", "Sua vez: referências, textos, prompts"], ["gerar", "Pronto para gerar", "Sua vez: pedir a arte ou as imagens"], ["gerando", "Gerando com a IA", "A vez é da IA"], ["escolher", "Escolher a variação", "Sua vez: ver as variações e escolher"], ["conferir", "Conferir a arte", "Sua vez: revisar o que chegou"], ["pronto", "Arte pronta", "Nada pendente"], ["pausado", "Pausado", "Continuar outro dia"]];
+  const ETAPAS = [["auto", "Automática", "O EditClau deduz pelo que o board tem"], ["monte", "Montando o board", "Sua vez: referências, textos, prompts"], ["gerar", "Pronto para gerar", "Sua vez: pedir a arte ou as imagens"], ["gerando", "Gerando com a IA", "A vez é da IA"], ["escolher", "Escolher a variação", "Sua vez: ver as variações e escolher"], ["conferir", "Conferir a arte", "Sua vez: revisar o que chegou"], ["pronto", "Arte pronta", "Nada pendente"], ["entregue", "Entregue", "Arte publicada ou enviada"], ["pausado", "Pausado", "Continuar outro dia"]];
   const atual = p?.vez?.manual || "auto", m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in refform" style="max-width:520px"><h3 style="margin:0">Mudar etapa · ${esc(p?.name || "board")}</h3>
     <p class="hint" style="margin:0">Só muda o que o card mostra: não faz o trabalho nem avisa a IA. Vale até a IA receber um pedido novo neste board.</p>
-    <div class="etapa-bd">${ETAPAS.map(([v, t, d]) => `<button class="etapa-op ${v === atual ? "on" : ""}" data-v="${v}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
+    <div class="etapa-bd">${ETAPAS.map(([v, t, d]) => `<button class="etapa-op ${v === atual ? "on" : ""}" data-v="${v}" style="--et:${ETAPA_VIS[v][1]}">${etapaIco(v)}<div><b>${t}</b><span>${d}</span></div><i class="et-ck">${ic("ok")}</i></button>`).join("")}</div>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div></div>`;
   document.body.appendChild(m);
   m.onclick = async (e) => {
@@ -8182,20 +8193,20 @@ function contarNovidades(r) {
   if (!visto) return (r.historico?.length ? 1 : 0) + (r.locais?.length ? 1 : 0); // primeira vez: só sinaliza
   return [...(r.historico || []), ...(r.locais || [])].filter((x) => Date.parse(x.em) > visto).length;
 }
-// mod do Claude (barra de sessão): se o programa traz o mod e ele não está instalado (ou está velho) neste PC, oferece instalar
+// faixa de consumo do Claude: quem já a tem ligada com versão velha recebe o aviso (ligar é em Configuração)
 async function avisarMod() {
   if (/^#\/bem-vindo/.test(location.hash)) return; // durante a instalação o assistente já oferece o mod
   try { if ((await api("/api/instalacao")).pendente) return; } catch {}
   let r; try { r = await api("/api/config/mod"); } catch { return; }
-  if (!r.disponivel || !r.precisa || document.querySelector(".aviso-mod")) return;
-  const chave = "editclau.mod.dispensado", estado = r.instalado ? "atualizar" : "novo";
+  if (!r.disponivel || !r.configurado || r.atualizado || document.querySelector(".aviso-mod")) return;
+  const chave = "editclau.mod.dispensado", estado = "atualizar-0.3";
   try { if (localStorage.getItem(chave) === estado) return; } catch {}
   const el = document.createElement("div"); el.className = "toast-acao aviso-mod";
-  el.innerHTML = `<span>${r.instalado ? "Há uma versão nova do mod da barra de sessão do Claude." : "Este PC ainda não tem o mod da barra de sessão do Claude (progresso e consumo)."}</span><button data-a="i">${r.instalado ? "Atualizar mod" : "Instalar mod"}</button><button data-a="n" class="ghost">Agora não</button>`;
+  el.innerHTML = `<span>Há uma versão nova da faixa de consumo do Claude.</span><button data-a="i">Atualizar</button><button data-a="n" class="ghost">Agora não</button>`;
   el.querySelector("[data-a=n]").onclick = () => { try { localStorage.setItem(chave, estado); } catch {} el.remove(); };
   el.querySelector("[data-a=i]").onclick = async (ev) => {
     ev.target.disabled = true;
-    try { await api("/api/config/mod", { method: "POST", body: {} }); el.remove(); toast("Mod instalado. Vale em toda conversa nova do Claude."); }
+    try { await api("/api/config/mod", { method: "POST", body: {} }); el.remove(); toast("Faixa atualizada. Feche e abra o app do Claude."); }
     catch (e) { ev.target.disabled = false; toast("Não instalou: " + (e.message || e)); }
   };
   document.body.appendChild(el);
@@ -8261,46 +8272,67 @@ function atualizacoesModal(r) {
   document.body.appendChild(m);
 }
 
-// Configuração › Skills e ferramentas (04/12/2026): o panorama do que faz o EditClau funcionar, para o editor lembrar o que
+// Guia e ajuda › Como funciona (nasceu na Configuração em 04/12/2026): o panorama do que faz o EditClau funcionar, para o editor lembrar o que
 // cada coisa faz. Saiu da aba "Skills" do Banco visual. Tudo vem dos próprios arquivos (/api/skills-ferramentas): SKILL.md,
 // 1ª linha de cada regra e o comentário do topo de cada script. Os estilos salvos da Desenhista aparecem dentro da skill dela.
 async function painelSkills(el) {
   if (!el || el.dataset.ok) return;
   let d; try { d = await api("/api/skills-ferramentas"); } catch (e) { el.textContent = "Não consegui ler a lista: " + e.message; return; }
-  el.dataset.ok = "1"; el.className = "";
-  const GR = [
-    ["papel", "Papéis da equipe", "Os papéis que trabalham juntos em cada vídeo. Vêm com o EditClau em todo PC."],
-    ["tarefa", "Skills de tarefa", "Fazem um trabalho específico quando você pede. Também vêm com o EditClau."],
-    ["perfil", "Do seu perfil", "Suas: gosto, lições e banco visual. Ficam só neste PC (e no Meu perfil) e não vão para a equipe."],
-    ["outra", "Outras skills instaladas neste PC", "Instaladas no Claude por fora do EditClau (HyperFrames, Remotion…). O EditClau usa algumas delas."]];
+  el.dataset.ok = "1"; el.className = "aj-como";
+  // o caminho até o vídeo pronto (05/12/2026): cada papel, skill e ferramenta no passo em que trabalha.
+  // Item: [nome, frase, tipo, origem, texto]. Texto do cartão: a skill, a regra ou o topo do script
+  const TIPOS = { papel: "Papel", skill: "Skill", plugin: "Plugin", ferr: "Ferramenta", prog: "Programa", regra: "Regra", seu: "Seu" };
+  const seuGosto = d.skills.find((x) => x.grupo === "perfil" && x.nome.startsWith("editor-"));
+  const PASSOS = [
+    ["planejar", "1. Planejar", "A visão do vídeo.", [["Diretor", "Formato, estilo, câmera e ritmo", "papel", "diretor"], ["Banco visual", "Seus estilos de edição", "seu", "banco-visual"], ["Seu gosto", "O que você prefere e sempre corrige", "seu", seuGosto?.nome || ""]]],
+    ["preparar", "2. Preparar o material", "Do bruto ao que vai para a montagem.", [["Assistir vídeo", "Assiste referências de um link", "skill", "assistir-video"], ["Transcrição", "A fala em texto, com os tempos", "ferr", "assistir-video"], ["Decupagem", "Recorta cenas, tira erros e silêncios", "regra", "decupagem.md"]]],
+    ["montar", "3. Montar", "O vídeo ganha forma.", [["Editor", "Corte, áudio, texto e qualidade", "papel", "editor-base"], ["HyperFrames", "Monta e renderiza o vídeo", "plugin", "hyperframes"], ["FFmpeg", "Cortes, conversões e áudio", "prog", "", "Corta, converte e mede vídeo e áudio. Roda neste PC."]]],
+    ["imagem", "4. Imagem e movimento", "Animação, arte e efeitos na filmagem.", [["Motion designer", "Animação, curvas e transições", "papel", "motion"], ["Designer", "Capas, telas e artes", "papel", "designer"], ["Desenhista", "Desenho animado de história", "skill", "desenhista"], ["Recorte", "Separa a pessoa do fundo", "ferr", "recorte.js"], ["Rastreio", "Prende elementos ao movimento", "ferr", "rastreio.js"], ["Rosto", "Segue o rosto", "ferr", "rosto.js"], ["Estabilizar", "Tira o tremido da filmagem", "ferr", "estabilizar.js"], ["Câmera lenta", "Câmera lenta suave", "ferr", "camera-lenta.js"], ["Câmera 3D", "Arte presa à cena", "ferr", "camera3d.js"]]],
+    ["som", "5. Som", "Voz, trilha e ritmo.", [["Sonorizador", "Voz, trilha, efeitos e níveis", "papel", "sonorizador"], ["Mapa do vídeo", "Fala, cortes, batida e efeitos no tempo", "ferr", "mapa.js"], ["Batidas", "Mede o ritmo da trilha", "ferr", "batidas.js"], ["Separar voz", "Tira música e ruído da fala", "ferr", "separar-voz.js"]]],
+    ["conferir", "6. Conferir", "Antes de entregar.", [["Quadros antes e depois", "Mostra o que a nota mudou", "ferr", "quadros.js"], ["Qualidade", "Mede texto, margens, contraste e áudio", "ferr", "qualidade.js"], ["Gravação limpa", "Nada por cima da filmagem sem querer", "ferr", "limpeza.js"]]],
+    ["entregar", "7. Entregar", "O vídeo pronto.", [["Prévia", "O MP4 para revisar e aprovar", "ferr", "previa.js"], ["Exportar", "MP4 final e faixas para Premiere e CapCut", "ferr", "exportar.js"]]]];
+  const itens = [];
   const busca = (t) => (t || "").toLowerCase();
-  const linha = (tipo, i, x) => `<div class="sk-item" data-sk="${tipo}|${i}" data-busca="${esc(busca(x.nome + " " + (x.titulo || "") + " " + (x.resumo || "")))}">
-      <div class="sk-txt"><b>${esc(x.titulo && tipo !== "script" ? x.titulo : x.nome)}</b>${tipo === "skill" && x.titulo !== x.nome ? ` <span class="file">${esc(x.nome)}</span>` : ""}${x.estilos?.length ? ` <span class="chip">${x.estilos.length} estilo${x.estilos.length > 1 ? "s" : ""} salvo${x.estilos.length > 1 ? "s" : ""}</span>` : ""}${tipo === "skill" && !x.instalada ? ` <span class="chip pendente" title="Ainda não copiada para o Claude: o servidor instala ao ligar">não instalada</span>` : ""}
-      <small>${esc(x.resumo || "Sem descrição.")}</small></div>
-      ${tipo !== "script" ? `<button type="button" class="ghost" data-sk-ver="${tipo}|${i}">${rot("olho", "Ver")}</button>` : ""}</div>`;
-  const bloco = (titulo, sub, itens) => itens.length ? `<div class="box cfg-box sk-bloco"><h3>${titulo} <span class="n">${itens.length}</span></h3><p class="hint" style="margin:0 0 6px">${sub}</p>${itens.join("")}</div>` : "";
-  const sk = d.skills.map((x, i) => [x, i]);
-  el.innerHTML = `<input type="search" class="sk-busca" placeholder="Buscar: som, legenda, rosto, GitHub…" />`
-    + GR.map(([g, t, sub]) => bloco(t, sub, sk.filter(([x]) => x.grupo === g).map(([x, i]) => linha("skill", i, x)))).join("")
-    + bloco("Regras da equipe", "O passo a passo de cada tarefa, em <code>regras/</code> do EditClau. O Claude lê a regra antes de fazer a tarefa.", d.regras.map((x, i) => linha("regra", i, x)))
-    + bloco("Ferramentas (scripts que o Claude roda)", "Programas da pasta do EditClau que o Claude usa nos vídeos: medir, mapear, recortar, rastrear, renderizar. Grátis e locais.", d.scripts.map((x, i) => [x, i]).filter(([x]) => x.grupo === "ferramenta").map(([x, i]) => linha("script", i, x)))
-    + bloco("Partes internas do programa", "Peças que fazem o EditClau funcionar por dentro (servidor, timeline, atualizar, banco). Você não chama direto.", d.scripts.map((x, i) => [x, i]).filter(([x]) => x.grupo === "interno").map(([x, i]) => linha("script", i, x)));
+  const cartao = ([nome, frase, tipo, origem, texto]) => {
+    const js = origem.endsWith(".js"), md = origem.endsWith(".md");
+    const s = js ? d.scripts.find((x) => x.nome === origem) : md ? d.regras.find((x) => x.nome === origem) : d.skills.find((x) => x.nome === origem);
+    const t = texto || (s && (js ? s.resumo : s.texto));
+    if (!t) return ""; // não está neste PC: o cartão não aparece
+    const skill = !js && !md && tipo !== "ferr" ? s : null;
+    const n = itens.push({ ...(skill || {}), titulo: nome, resumo: skill?.resumo || "", texto: t, pasta: js ? origem : md ? "regras/" + origem : s?.pasta || "" }) - 1;
+    return `<button type="button" class="sk-card" data-sk-ver="${n}" data-busca="${esc(busca([nome, frase, TIPOS[tipo], origem, skill?.resumo].join(" ")))}"><span class="sk-nome"><b>${esc(nome)}</b>${(tipo === "seu" || tipo === "papel" ? ["skill", tipo] : [tipo]).map((t) => `<span class="sk-tipo ${t}">${TIPOS[t]}</span>`).join("")}</span><small>${esc(frase)}</small>
+      ${skill?.estilos?.length ? `<span class="chip">${skill.estilos.length} estilo${skill.estilos.length > 1 ? "s" : ""}</span>` : ""}</button>`;
+  };
+  let fechados = []; try { fechados = JSON.parse(localStorage.getItem("editclau.sk-fechados") || "[]"); } catch {}
+  el.innerHTML = `<input type="search" class="sk-busca" placeholder="Buscar: som, legenda, desenho, rosto…" />` + PASSOS.map(([g, titulo, sub, lista]) => {
+    const cartoes = lista.map(cartao).filter(Boolean);
+    return cartoes.length ? `<details class="sk-bloco" data-g="${g}"${fechados.includes(g) ? "" : " open"}><summary class="sk-cab"><h3>${titulo}</h3><span class="n">${cartoes.length}</span><span class="hint">${sub}</span></summary><div class="sk-grade">${cartoes.join("")}</div></details>` : "";
+  }).join("");
   const inp = $(".sk-busca", el);
-  inp.oninput = () => { const q = busca(inp.value).split(/\s+/).filter(Boolean);
-    el.querySelectorAll(".sk-item").forEach((it) => { it.hidden = q.length && !q.every((w) => it.dataset.busca.includes(w)); });
-    el.querySelectorAll(".sk-bloco").forEach((b) => { b.hidden = ![...b.querySelectorAll(".sk-item")].some((it) => !it.hidden); }); };
+  let buscando = false;
+  inp.oninput = () => { const q = busca(inp.value).split(/\\s+/).filter(Boolean);
+    buscando = true;
+    el.querySelectorAll(".sk-card").forEach((it) => { it.hidden = q.length && !q.every((w) => it.dataset.busca.includes(w)); });
+    el.querySelectorAll(".sk-bloco").forEach((b) => { b.hidden = ![...b.querySelectorAll(".sk-card")].some((it) => !it.hidden); b.open = q.length ? true : !fechados.includes(b.dataset.g); });
+    setTimeout(() => { buscando = q.length > 0; }, 50); };
+  // recolher e abrir fica lembrado; durante a busca os grupos abrem sozinhos
+  el.querySelectorAll("details.sk-bloco").forEach((b) => b.addEventListener("toggle", () => {
+    if (buscando) return;
+    const f = [...el.querySelectorAll("details.sk-bloco:not([open])")].map((x) => x.dataset.g);
+    fechados = f; try { localStorage.setItem("editclau.sk-fechados", JSON.stringify(f)); } catch {}
+  }));
   const pedidoEstilo = (x, e) => `${x.pedido || "EditClau " + x.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
   const url = (r) => "/api/banco/" + r.split("/").map(encodeURIComponent).join("/");
   el.onclick = (ev) => {
     const b = ev.target.closest("[data-sk-ver]"); if (!b) return;
-    const [tipo, i] = b.dataset.skVer.split("|"), x = tipo === "skill" ? d.skills[i] : d.regras[i];
+    const x = itens[b.dataset.skVer];
     const est = x.estilos?.length ? `<h3 style="margin:14px 0 6px">Estilos salvos <span class="file">banco-visual/skills/${esc(x.nome)}/estilos/</span></h3><div class="bv-grid">${x.estilos.map((e, k) => `<article class="bv-card"><div class="bv-thumb">${e.previa ? `<img src="${url(e.previa)}?v=${e.v}" loading="lazy" alt=""/>` : `<div class="none">sem prévia</div>`}</div>
         <div class="bv-body"><div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span>${e.aprovado ? `<span class="chip feito">Aprovado</span>` : ""}</div><h3>${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>
         <div class="bv-acts">${e.md ? `<a href="${url(e.md)}" target="_blank"><button type="button">${rot("olho", "Ficha")}</button></a>` : ""}<button type="button" data-usar="${k}" title="Copia o pedido para uma história nova neste estilo">${rot("copiar", "Usar")}</button></div></div></article>`).join("")}</div>` : "";
     const ped = x.pedido ? `<div class="row" style="gap:8px;margin:0 0 10px"><button type="button" class="primary" data-ped>${rot("copiar", "Copiar pedido")}</button><span class="hint">${esc(x.pedido)}</span></div>` : "";
     const w = document.createElement("div"); w.className = "modal"; document.body.appendChild(w);
-    w.innerHTML = `<div class="in" style="max-width:900px;max-height:86vh;overflow:auto"><h3 style="margin-top:0">${esc(x.titulo || x.nome)}</h3>${x.pasta || tipo === "regra" ? `<p class="file" style="margin:0 0 8px">${esc(tipo === "regra" ? "regras/" + x.nome : x.pasta)}</p>` : ""}
-      ${tipo === "skill" ? `<p class="sub" style="margin:0 0 10px">${esc(x.resumo)}</p>` : ""}${ped}<div class="md">${md(x.texto || "")}</div>${est}
+    w.innerHTML = `<div class="in" style="max-width:900px;max-height:86vh;overflow:auto"><h3 style="margin-top:0">${esc(x.titulo || x.nome)}</h3>${x.pasta ? `<p class="file" style="margin:0 0 8px">${esc(x.pasta)}</p>` : ""}
+      ${x.resumo ? `<p class="sub" style="margin:0 0 10px">${esc(x.resumo)}</p>` : ""}${ped}<div class="md">${md(x.texto || "")}</div>${est}
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" data-x>Fechar</button></div></div>`;
     w.addEventListener("click", (e2) => {
       if (e2.target.closest("[data-x]") || e2.target === w) return w.remove();
@@ -8318,27 +8350,16 @@ function configModal(done) {
   document.addEventListener("keydown", tecla);
   // Configuração em abas (01/12/2026): janela maior, abas à esquerda (em cima, na tela estreita). A aba escolhida fica
   // lembrada neste navegador (localStorage cfg-aba).
-  const ABAS_CFG = [["geral", "Geral", "Aparência, editor e motor"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub"], ["perfil", "Perfil e outro PC", "Exportar, instalador e importar"], ["skills", "Skills e ferramentas", "O que cada coisa faz"], ["manutencao", "Manutenção", "Cache e desinstalar"]];
+  const ABAS_CFG = [["geral", "Geral", "Aparência, editor e motor", "config"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub", "atualizar"], ["perfil", "Perfil", "Perfil e outro PC: exportar, instalador e importar", "pessoa"], ["mods", "Mods do chat", "Faixa acima do chat", "chat"], ["manutencao", "Manutenção", "Cache e desinstalar", "chave"]];
   m.innerHTML = `<div class="in refform cfg-modal">
     <div class="cfg-topo"><h3 style="margin:0">Configuração</h3><button type="button" class="ghost ico" data-x title="Fechar (Esc)">✕</button></div>
     <div class="cfg-corpo">
-    <nav class="cfg-abas" role="tablist">${ABAS_CFG.map(([id, t, s]) => `<button type="button" role="tab" data-aba-btn="${id}"><b>${t}</b><small>${s}</small></button>`).join("")}</nav>
+    <nav class="cfg-abas" role="tablist">${ABAS_CFG.map(([id, t, s, icone]) => `<button type="button" role="tab" data-aba-btn="${id}" title="${s}" aria-label="${t}">${ic(icone)}<b>${t}</b></button>`).join("")}</nav>
     <div class="cfg-conteudo">
     <section data-aba="geral">
     <div class="box cfg-box"><h3>Aparência</h3>
       <div class="tema-op" id="cfg-tema">${TEMAS.map(([v, l]) => `<button type="button" data-tema="${v}"><i data-t="${v}"></i>${l}</button>`).join("")}</div>
-      <div class="sw-card"><label class="sw-linha" title="Liga sozinho em PC de até 8 GB de memória; aqui você força ligado ou desligado neste PC.">
-        <span class="sw-txt"><b>Modo leve</b><small>Deixa o EditClau mais fluido em PC fraco. Vale só neste navegador.</small></span>
-        <input type="checkbox" id="cfg-leve" class="sw" role="switch" aria-label="Modo leve" /></label>
-      <details class="sw-det"><summary>O que o modo leve muda</summary><ul>
-        <li><b>Tela:</b> sem fundo animado, desfoque, brilho pulsando, transições e efeito ao passar o mouse.</li>
-        <li><b>Listas:</b> só desenha os cards que aparecem na tela.</li>
-        <li><b>Timeline e medidor:</b> desenhados em resolução 1× (sem esticar para a tela).</li>
-        <li><b>Vigias:</b> a checagem de “IA editando” e das saídas anda 2,5× mais devagar.</li>
-        <li><b>Ao vivo:</b> para de tocar quando a janela fica escondida.</li>
-        <li><b>Vídeo:</b> a Prévia rápida toca cópias de 540 px.</li>
-        <li><b>Render da prévia (servidor):</b> no máximo 2 Chromes, prioridade baixa e um render por vez.</li>
-        <li><b>Servidor:</b> lista de projetos reanalisada a cada 2 min em vez de 30 s.</li></ul></details></div></div>
+      </div>
     <div class="box cfg-box"><h3>Editor deste PC</h3>
       <p class="hint" style="margin:0 0 8px" title="O que é pessoal fica na skill editor-<nome> e na seção &quot;Editor deste PC&quot; do CLAUDE.md. Editor novo: a skill nasce vazia e aprende com as revisões.">Tudo o que o EditClau aprende (gosto, lições, banco visual, marcas) fica no perfil deste editor.</p>
       <div class="dois" style="grid-template-columns:1fr auto"><label>Nome<input id="cfg-editor" placeholder="ex.: Ana" /></label><button type="button" id="cfg-editor-salvar">Salvar</button></div>
@@ -8348,6 +8369,12 @@ function configModal(done) {
       <div data-motor-cfg>${htmlMotorCfg()}</div></div>
     ${modoJanela() === "sem-barra" ? "" : `<div class="box cfg-box"><h3>Aplicativo</h3>
       <div data-app-estado></div></div>`}
+    </section>
+    <section data-aba="mods" hidden>
+    <div class="box cfg-box" data-faixa hidden><h3>Faixa acima do chat</h3>
+      <div class="sw-card"><label class="sw-linha" title="Também desliga a barra de progresso, se houver neste PC. Só mexe no settings.json do Claude, com cópia de segurança.">
+        <span class="sw-txt"><b>Faixa de consumo · só no Claude Code</b><small>Acima do chat: o nome da sessão, o contexto e os limites de 5h e 7d. Vale depois de fechar e abrir o app do Claude.</small></span>
+        <input type="checkbox" id="cfg-faixa" class="sw" role="switch" aria-label="Faixa de consumo do Claude" /></label></div></div>
     </section>
     <section data-aba="atualizar" hidden>
     <div class="box cfg-box"><h3>Atualizar aplicativo</h3>
@@ -8367,7 +8394,6 @@ function configModal(done) {
       <label class="btn" style="align-self:flex-start">${ic("importar")}<span>Escolher arquivo…</span><input type="file" id="cfg-arq" accept=".json,application/json" hidden /></label>
       <div id="cfg-prev"></div></div>
     </section>
-    <section data-aba="skills" hidden><div id="cfg-skills" class="hint">Carregando a lista…</div></section>
     <section data-aba="manutencao" hidden>
     <div class="box cfg-box"><h3>Cache e temporários</h3>
       <p class="hint" style="margin:0 0 8px" title="Nada aqui mexe em projeto ativo nem nas faixas da Entrega.">Cache, cópias antigas e sobras que só pesam no disco. Marque o que limpar. Projetos ativos e Entregas não entram.</p>
@@ -8389,10 +8415,9 @@ function configModal(done) {
     m.querySelectorAll("[data-aba-btn]").forEach((b) => { const on = b.dataset.abaBtn === id; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     $(".cfg-conteudo", m).scrollTop = 0;
     try { localStorage.setItem("cfg-aba", id); } catch {}
-    if (id === "skills") painelSkills($("#cfg-skills", m));
   };
   m.querySelector(".cfg-abas").onclick = (e) => { const b = e.target.closest("[data-aba-btn]"); if (b) abrirAba(b.dataset.abaBtn); };
-  { let ult = "geral"; try { ult = localStorage.getItem("cfg-aba") || "geral"; } catch {} abrirAba(ult); }
+  { let ult = "geral"; try { ult = localStorage.getItem("cfg-aba") || "geral"; } catch {} abrirAba(ABAS_CFG.some(([id]) => id === ult) ? ult : "geral"); }
   const job = $(".job", m);
   // cache e temporários: cada item com o tamanho e uma caixa; os que voltam sozinhos vêm marcados, a lixeira (sem volta) não
   const limpa = { itens: [] };
@@ -8434,7 +8459,15 @@ function configModal(done) {
   // aparência: paleta e cantos (só neste navegador)
   const marcaTema = () => { const t = temaAtual(); m.querySelectorAll("#cfg-tema [data-tema]").forEach((b) => b.classList.toggle("on", b.dataset.tema === t.tema)); };
   m.querySelector("#cfg-tema").onclick = (e) => { const b = e.target.closest("[data-tema]"); if (b) { aplicarTema({ tema: b.dataset.tema }); marcaTema(); } };
-  { const cl = m.querySelector("#cfg-leve"); cl.checked = modoLeve(); cl.onchange = () => definirLeve(cl.checked); }
+  { const cx = m.querySelector("[data-faixa]"), sw = m.querySelector("#cfg-faixa");
+    api("/api/config/mod").then((r) => { cx.hidden = !r.disponivel; sw.checked = !!r.configurado; }).catch(() => {});
+    sw.onchange = async () => {
+      const ligar = sw.checked; sw.disabled = true;
+      try { await api("/api/config/mod", ligar ? { method: "POST", body: {} } : { method: "DELETE" }); toast(`Faixa ${ligar ? "ligada" : "desligada"}. Feche e abra o app do Claude.`); }
+      catch (e) { sw.checked = !ligar; toast("Não deu: " + (e.message || e)); }
+      sw.disabled = false;
+    };
+  }
   marcaTema();
   // atualizar pelo GitHub: confere a versão, mostra o que vem e aplica (o servidor reinicia sozinho se o programa mudar)
   const gh = $("#cfg-gh", m);
@@ -8822,7 +8855,7 @@ function addRefModal(done, catPadrao = "outro") {
   let picos = null, ondaId = 0, ondaMsg = ""; // picos null = carregando; [] = sem áudio (ou grande demais, ver ondaMsg)
   const desenharOnda = () => {
     const w = onda.clientWidth, h = onda.clientHeight; if (!w || !h) return;
-    const dpr = dprLeve(); onda.width = Math.round(w * dpr); onda.height = Math.round(h * dpr);
+    const dpr = (window.devicePixelRatio || 1); onda.width = Math.round(w * dpr); onda.height = Math.round(h * dpr);
     const g = onda.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
     if (!picos?.length) {
       g.fillStyle = "rgba(142,154,198,.35)"; g.fillRect(0, h / 2, w, 1);
@@ -8990,16 +9023,12 @@ function ligarRodapeLateral() {
 
 // ---------------------------------------------------------------- fundo animado: textura de pontos em onda, discreta
 // Só nas listagens (Início, Vídeo, Design). Desliga em Configuração → Aparência, com "reduzir movimento" do sistema (fica parada) e com a aba escondida.
-const modoLeve = () => document.documentElement.classList.contains("leve");
-// modo leve: vigias e relógios andam 2,5× mais devagar; canvas (onda, medidor, régua) em resolução 1× em vez da da tela
-const tLeve = (ms) => (modoLeve() ? Math.round(ms * 2.5) : ms);
-const dprLeve = () => (modoLeve() ? 1 : window.devicePixelRatio || 1);
 const fundoLigado = () => { try { return localStorage.getItem("editclau.fundo") !== "off"; } catch { return true; } };
 const fundoAnimado = (() => {
   const cv = document.getElementById("fundo-onda"); if (!cv) return { atualizar() {} };
-  const g = cv.getContext("2d"), PASSO = 32, mq = matchMedia("(prefers-reduced-motion: reduce)"), reduzidoSis = () => mq.matches && (() => { try { return localStorage.getItem("editclau.leve") !== "off"; } catch { return true; } })(); // quem desliga o modo leve de propósito quer o movimento, mesmo com "efeitos de animação" desligados no Windows
+  const g = cv.getContext("2d"), PASSO = 32, mq = matchMedia("(prefers-reduced-motion: reduce)"), reduzidoSis = () => mq.matches && (() => { try { return localStorage.getItem("editclau.leve") !== "off"; } catch { return true; } })(); // editclau.leve=off é escolha antiga de quem quis o movimento mesmo com "efeitos de animação" desligados no Windows
   let w = 0, h = 0, dpr = 1, cor = [18, 185, 242], raf = 0, ultimo = 0;
-  const ativo = () => document.body.classList.contains("bg-onda") && fundoLigado() && !modoLeve() && !document.hidden;
+  const ativo = () => document.body.classList.contains("bg-onda") && fundoLigado() && !document.hidden;
   const medir = () => {
     dpr = Math.min(window.devicePixelRatio || 1, 2); w = innerWidth; h = innerHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + "px"; cv.style.height = h + "px";
@@ -9026,9 +9055,6 @@ const fundoAnimado = (() => {
   return { atualizar };
 })();
 const definirFundo = (on) => { try { localStorage.setItem("editclau.fundo", on ? "on" : "off"); } catch {} fundoAnimado.atualizar(); };
-// modo leve: classe .leve no <html> (posta já no index.html antes de pintar); a escolha fica em cada PC
-// o cookie ec_leve avisa o servidor: na Prévia rápida, os vídeos saem de cópias de 540 px (vale na próxima carga do vídeo)
-const definirLeve = (on) => { try { localStorage.setItem("editclau.leve", on ? "on" : "off"); if (!on) localStorage.removeItem("editclau.fundo"); } catch {} document.cookie = `ec_leve=${on ? 1 : 0}; path=/; max-age=31536000; SameSite=Lax`; document.documentElement.classList.toggle("leve", on); fundoAnimado.atualizar(); };
 ligarRodapeLateral();
 
 route(); // por último: as constantes do banco precisam existir antes

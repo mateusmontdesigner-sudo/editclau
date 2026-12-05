@@ -26,11 +26,41 @@ async function renderMarcas(mid) {
   if (mid && mid.startsWith("pasta/")) return renderMarcaProposta(mid.slice(6));
   if (mid) return renderMarcaKit(mid);
   app.innerHTML = `
-    <div class="hero"><h1>Marcas</h1><span class="sub">Kit de cada empresa: logos, ícones, cores, fontes e encerramentos</span></div>
+    <div class="hero"><h1>Marcas</h1><span class="sub">Kits de identidade (de empresa, canal, projeto ou um estilo seu): logos, ícones, cores, fontes e encerramentos</span></div>
     <div class="toolbar"><input id="m-q" type="search" placeholder="Buscar marca…" /><span class="hint" id="m-count" style="margin:0"></span><span style="flex:1"></span>
       <button class="primary" id="m-nova">${rot("mais1", "Nova marca")}</button></div>
     <div id="m-lista"><div class="empty">Carregando as marcas…</div></div>`;
-  let dados = null, busca = "", vivo = true; cleanup = () => { vivo = false; };
+  let dados = null, busca = "", vivo = true, ultimo = null;
+  // seleção de várias marcas para excluir (05/12/2026): mesma caixinha e barra dos cards de projeto
+  const sel = new Set();
+  const barra = document.createElement("div"); barra.className = "lote-barra"; barra.hidden = true; document.body.appendChild(barra);
+  const marcadas = () => (dados?.marcas || []).filter((m) => sel.has(String(m.id)));
+  const pintaSel = () => {
+    const n = marcadas().length;
+    $("#m-lista")?.classList.toggle("lote-on", n > 0);
+    document.querySelectorAll("#m-lista .mk-card").forEach((c) => { const on = sel.has(c.dataset.id); c.classList.toggle("lote-sel", on); c.querySelector(".lote-chk")?.setAttribute("aria-checked", on); });
+    barra.hidden = !n;
+    barra.innerHTML = n ? `<span class="lote-n"><b>${n}</b> selecionada${n === 1 ? "" : "s"}</span><button class="ghost" data-l="todas">Todas</button><span class="lote-sep"></span><button class="perigo" data-l="excluir">${rot("lixo", "Excluir")}</button><span class="lote-sep"></span><button class="ghost ico" data-l="limpar" title="Desmarcar tudo (Esc)">${ic("x")}</button>` : "";
+  };
+  const onKey = (e) => { if (e.key === "Escape" && sel.size && !document.querySelector(".modal")) { sel.clear(); pintaSel(); } };
+  const sair = () => { vivo = false; barra.remove(); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", sair); };
+  document.addEventListener("keydown", onKey); window.addEventListener("hashchange", sair); cleanup = sair;
+  barra.onclick = async (e) => {
+    const k = e.target.closest("[data-l]")?.dataset.l; if (!k) return;
+    if (k === "limpar") { sel.clear(); return pintaSel(); }
+    if (k === "todas") { document.querySelectorAll("#m-lista .mk-card").forEach((c) => sel.add(c.dataset.id)); return pintaSel(); }
+    const l = marcadas();
+    if (!confirm(`Excluir ${l.length === 1 ? "a marca" : l.length + " marcas"}?
+
+${l.map((m) => "• " + m.nome).join("\n")}
+
+Só os kits somem: os arquivos originais e os encerramentos continuam no computador (cópias guardadas de arquivos arrastados são apagadas). Não dá para desfazer.`)) return;
+    const erros = [];
+    for (const m of l) { try { await api("/api/marcas/" + m.id, { method: "DELETE" }); sel.delete(String(m.id)); } catch (er) { erros.push(m.nome + ": " + er.message); } }
+    try { dados = await api("/api/marcas"); } catch {}
+    if (!vivo) return; pinta();
+    toast(erros.length ? "Não consegui excluir " + erros.join("; ") : l.length === 1 ? "Marca excluída" : l.length + " marcas excluídas");
+  };
   const pinta = () => {
     const todas = dados?.marcas || [], l = todas.filter((m) => !busca || marcaNorm(m.nome).includes(marcaNorm(busca)));
     $("#m-count").textContent = todas.length ? `${l.length} de ${todas.length}` : "";
@@ -38,12 +68,23 @@ async function renderMarcas(mid) {
     if (!todas.length) { $("#m-lista").innerHTML = `<div class="empty">Nenhuma marca ainda.<br/>Crie a primeira em <b>Nova marca</b> e escolha os arquivos do kit: logos, ícones, cores e fontes.</div>`; return; }
     if (!l.length) { $("#m-lista").innerHTML = `<div class="empty">Nenhuma marca com esse nome.</div>`; return; }
     semMarca();
-    $("#m-lista").innerHTML = `<div class="mk-grade">${l.map((m) => `<a class="mk-card" href="#/marcas/${m.id}">
+    $("#m-lista").innerHTML = `<div class="mk-grade">${l.map((m) => `<a class="mk-card" href="#/marcas/${m.id}" data-id="${m.id}"><span class="lote-chk" role="checkbox" title="Selecionar (Shift: intervalo)"></span>
       <div class="mk-capa">${m.capa ? `<img src="${esc(m.capa)}" alt="" loading="lazy" />` : `<span class="mk-mono">${esc((m.nome.match(/[A-Za-zÀ-ú0-9]/) || ["?"])[0].toUpperCase())}</span>`}</div>
       <div class="mk-info"><b>${esc(m.nome)}</b>
         <div class="mk-pontos">${m.cores.length ? m.cores.map((c) => `<i style="background:${esc(c)}"></i>`).join("") : `<span class="mute">sem cores</span>`}</div>
         <div class="mute mk-n">${[m.n.logos && `${m.n.logos} logo${m.n.logos > 1 ? "s" : ""}`, m.n.icones && `${m.n.icones} ícone${m.n.icones > 1 ? "s" : ""}`, m.n.cores && `${m.n.cores} cor${m.n.cores > 1 ? "es" : ""}`, m.n.fontes && `${m.n.fontes} fonte${m.n.fontes > 1 ? "s" : ""}`, m.n.encerramentos && `${m.n.encerramentos} encerramento${m.n.encerramentos > 1 ? "s" : ""}`, m.n.outros && `${m.n.outros} outro${m.n.outros > 1 ? "s" : ""}`].filter(Boolean).join(" · ") || "kit vazio"}</div></div></a>`).join("")}</div>`;
+    pintaSel();
   };
+  // caixinha sempre marca; com algo marcado (ou Ctrl+clique), o card marca em vez de abrir
+  $("#m-lista").addEventListener("click", (e) => {
+    const c = e.target.closest(".mk-card"); if (!c) return;
+    if (!e.target.closest(".lote-chk") && !sel.size && !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const cards = [...document.querySelectorAll("#m-lista .mk-card")], a = cards.findIndex((x) => x.dataset.id === ultimo), b = cards.indexOf(c);
+    if (e.shiftKey && a >= 0) cards.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => sel.add(x.dataset.id));
+    else if (sel.has(c.dataset.id)) sel.delete(c.dataset.id); else sel.add(c.dataset.id);
+    ultimo = c.dataset.id; pintaSel();
+  });
   try { dados = await api("/api/marcas"); } catch (er) { dados = { marcas: [], erro: er.message }; }
   if (!vivo) return; pinta(); semMarca();
   // encerramentos sem marca (guardados na Montagem sem empresa, ou de marca excluída): abrir e escolher a marca no visualizador
@@ -68,7 +109,7 @@ function marcaNovaEscolha() {
     if (e.target === md || e.target.closest("[data-x]")) return md.remove();
     const op = e.target.closest("[data-op]")?.dataset.op; if (!op) return;
     md.remove();
-    if (op === "vazia") return marcaPedir("Nova marca", [{ k: "nome", rot: "Nome da empresa", ph: "ex.: Marca A, Marca B" }], "O nome também liga a marca aos encerramentos que já existem com esse nome de empresa.", async (v) => { const m = await api("/api/marcas", { method: "POST", body: { nome: v.nome } }); location.hash = "#/marcas/" + m.id; });
+    if (op === "vazia") return marcaPedir("Nova marca", [{ k: "nome", rot: "Nome do kit", ph: "ex.: Marca A, Marca B" }], "O nome também liga a marca aos encerramentos que já existem com esse nome de marca.", async (v) => { const m = await api("/api/marcas", { method: "POST", body: { nome: v.nome } }); location.hash = "#/marcas/" + m.id; });
     const raiz = await escolherCaminho("pasta", "Escolher a pasta da marca (pode ser a pasta mãe do marketing)"); if (!raiz) return;
     const esp = document.createElement("div"); esp.className = "modal";
     esp.innerHTML = `<div class="in refform"><h3 style="margin:0">Procurando os arquivos da marca…</h3><p class="hint" style="margin:0;word-break:break-all">${esc(raiz)}</p><p class="mute" style="margin:0">Pasta grande pode levar até meio minuto.</p></div>`;
@@ -213,7 +254,7 @@ async function renderMarcaKit(mid) {
   const secaoEnc = () => `<section class="mk-sec" data-sec="enc"><div class="mk-sec-h"><h2>Encerramentos <span class="mute">${kit.encerramentos.length}</span></h2><span class="mute mk-sub">Passe o mouse para ver · a Montagem escolhe destes na etapa Fechamento</span><span style="flex:1"></span>
       <button class="ghost" data-addenc>${rot("mais1", "Adicionar…")}</button></div>
     ${(kit.encFaltando || []).map((f) => `<div class="mg-tipoaviso"><b>${esc(f.nome)}</b> não foi encontrado. Último caminho: <code style="word-break:break-all">${esc(f.caminho)}</code> <button class="ghost mini" data-vinc="${esc(f.caminho)}">Vincular…</button> <button class="ghost mini" data-tirar="${esc(f.caminho)}">Tirar da lista</button></div>`).join("")}
-    <div class="mk-drop" data-drop="enc">${kit.encerramentos.length ? `<div class="mg-enc-grade">${kit.encerramentos.map(encCardHtml).join("")}</div>` : `<div class="mk-vazio">${ic("midia")}<span>Nenhum encerramento desta empresa. Clique em <b>Adicionar…</b> e escolha os vídeos.</span></div>`}</div></section>`;
+    <div class="mk-drop" data-drop="enc">${kit.encerramentos.length ? `<div class="mg-enc-grade">${kit.encerramentos.map(encCardHtml).join("")}</div>` : `<div class="mk-vazio">${ic("midia")}<span>Nenhum encerramento desta marca. Clique em <b>Adicionar…</b> e escolha os vídeos.</span></div>`}</div></section>`;
   const pinta = () => {
     // fontes com arquivo: @font-face só para esta tela
     document.querySelectorAll(".mk-fontes-css").forEach((s) => s.remove());
@@ -349,7 +390,7 @@ async function renderMarcaKit(mid) {
           const cards = [...piscar].map((id) => app.querySelector(`[data-sec="enc"] [data-eg="${CSS.escape(id)}"]`)).filter(Boolean);
           if (cards[0]) cards[0].scrollIntoView({ block: "center", behavior: "smooth" }); cards.forEach((el) => { el.classList.add("mk-enc-novo"); setTimeout(() => el.classList.remove("mk-enc-novo"), 2600); });
           return; }
-      if (t.closest("[data-ren]")) return marcaPedir("Renomear a marca", [{ k: "nome", rot: "Nome", valor: kit.nome }], "Os encerramentos desta empresa acompanham o novo nome.", async (v) => set(await api(B, { method: "PATCH", body: { nome: v.nome } })));
+      if (t.closest("[data-ren]")) return marcaPedir("Renomear a marca", [{ k: "nome", rot: "Nome", valor: kit.nome }], "Os encerramentos desta marca acompanham o novo nome.", async (v) => set(await api(B, { method: "PATCH", body: { nome: v.nome } })));
       if (t.closest("[data-del]")) { if (confirm(`Excluir a marca "${kit.nome}"? Só o kit some: os arquivos originais e os encerramentos continuam no computador (cópias guardadas de arquivos arrastados são apagadas).`)) { await api(B, { method: "DELETE" }); toast("Marca excluída"); location.hash = "#/marcas"; } return; }
     } catch (er) { toast(er.message); }
   };

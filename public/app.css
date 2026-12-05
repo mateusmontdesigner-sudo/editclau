@@ -587,9 +587,9 @@ body.fit.foco [data-pn=previa] { padding: 6px; }
 body.fit.foco main { height: 100vh; }
 /* caixa da nota: Banco e Mídia na linha do Marcar; as fichas e mídias escolhidas aparecem acima só quando há */
 .nf-row:not(:has(.nf-chips > *)) { display: none; }
-.nf-acoes { display: flex; gap: 6px; align-items: stretch; flex: none; }
-.nf-acoes #b-banco, .nf-acoes #b-midia { padding: 6px 10px; font-size: 13px; font-weight: 600; flex: none; }
-.notecol .nf-acoes #b-add { flex: 1; min-width: 0; align-self: stretch; }
+.nf-acoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; flex: none; }
+.nf-acoes #b-banco, .nf-acoes #b-midia { padding: 6px 10px; font-size: 13px; font-weight: 600; flex: 1 0 auto; border-radius: var(--rp); }
+.notecol .nf-acoes #b-add { flex: 1 0 auto; min-width: 190px; align-self: stretch; white-space: nowrap; }
 /* medidor de picos à direita da timeline (largura ajustável pela alça .medidor-grip) */
 .pn-tl .tl-corpo { grid-template-columns: 148px minmax(0, 1fr) var(--medidor-w, 46px); position: relative; }
 .medidor-grip { position: absolute; top: 0; bottom: 0; width: 8px; right: var(--medidor-w, 46px); margin-right: -4px; z-index: 4; cursor: col-resize; touch-action: none; }
@@ -1248,6 +1248,7 @@ nav a svg.ic { margin-right: 6px; opacity: .85; }
 #a-premiere { position: relative; }
 #a-premiere .pr-luz { display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--mute); opacity: .6; vertical-align: 1px; }
 #a-premiere.on .pr-luz { background: var(--ok); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+#alist:not(.pr-on) .a-acts button.premiere { display: none; }
 .a-acts button.premiere { padding-left: 8px; padding-right: 9px; font-weight: 700; color: #b9a6ff; }
 .a-acts button.premiere:hover { color: #fff; border-color: #9b87f5; }
 /* etiqueta "Claude editando" (sessão do Claude ativa no projeto) */
@@ -2592,6 +2593,8 @@ i.pst-seta { cursor: default; }
 .mk-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .mk-card { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; color: inherit; text-decoration: none; transition: .2s; }
 .mk-card:hover { border-color: var(--line-h); transform: translateY(-2px); }
+.mk-card { position: relative; }
+.mk-card:hover > .lote-chk, .lote-on .mk-card > .lote-chk { opacity: 1; }
 .mk-capa, .mk-img { display: grid; place-items: center; background: conic-gradient(#8883 25%, #0000 0 50%, #8883 0 75%, #0000 0) 0 0 / 16px 16px; }
 .mk-capa { aspect-ratio: 16 / 10; padding: 14px; }
 .mk-capa img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -2777,20 +2780,6 @@ i.pst-seta { cursor: default; }
 /* nome relevante de cada material trazido (Montagem → Decupagem → Trazer material) */
 .cn-mats input.cn-rot { width: 230px; max-width: 100%; padding: 2px 8px; font-size: 12px; margin: 0 4px; }
 
-/* ---- modo leve (20/11/2026): PC mais fraco (8 GB, placa de entrada). Classe .leve no <html>, ligada no index.html
-   (sozinha em até 8 GB e 8 núcleos) ou em Configuração → Aparência. Tira o que repinta a tela o tempo todo:
-   desfoque atrás dos painéis (refeito a cada quadro) e brilhos pulsando em box-shadow; o destaque fica parado. */
-:root.leve *, :root.leve *::before, :root.leve *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-:root.leve #fundo-onda { display: none !important; }
-:root.leve .card.claude-on, :root.leve .d-card.claude-on, :root.leve .h-card.claude-on, :root.leve .mp-acao.esperando,
-:root.leve .dn-wrap.claude-ed-no .dn, :root.leve .rv-head.claude-on::after, :root.leve .chip.mgc.esp, :root.leve .vez-voce .vez-ic,
-:root.leve .sb-rod .rod-nova-dot, :root.leve .th-claude, :root.leve .dn-claude-chip, :root.leve .tt-hl, :root.leve .mg-pulsa { animation: none !important; }
-:root.leve .card.claude-on, :root.leve .d-card.claude-on, :root.leve .h-card.claude-on, :root.leve .mp-acao.esperando, :root.leve .dn-wrap.claude-ed-no .dn { border-color: var(--roxo); box-shadow: 0 0 0 2px color-mix(in srgb, var(--roxo) 60%, transparent); }
-:root.leve .rv-head.claude-on::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--roxo) 60%, transparent); }
-:root.leve .card:hover { transform: none; }
-/* modo leve (21/11/2026): sem transições nem rolagem suave; cards fora da tela nem são desenhados */
-:root.leve *, :root.leve *::before, :root.leve *::after { transition: none !important; scroll-behavior: auto !important; }
-:root.leve .card, :root.leve .d-card, :root.leve .h-card { content-visibility: auto; contain-intrinsic-size: auto 340px; }
 /* interruptor (Configuração → Aparência), dentro de um card que muda de cor quando ligado */
 .sw-card { margin-top: 12px; padding: 12px 14px; border-radius: calc(12px * var(--rk)); background: var(--panel2); border: 1px solid var(--line); transition: border-color .15s, background .15s; }
 .sw-card:has(.sw:checked) { border-color: color-mix(in srgb, var(--ok) 55%, transparent); background: color-mix(in srgb, var(--ok) 9%, var(--panel2)); }
@@ -2808,10 +2797,9 @@ i.pst-seta { cursor: default; }
 .mp-row { cursor: pointer; }
 .tl-corpo:focus { outline: none; } .tl-corpo:focus-visible { outline: 1px solid color-mix(in srgb, var(--c1) 45%, transparent); outline-offset: -1px; }
 
-/* cards (Vídeo, Design, Início): o que fica por trás é desfocado; vale para todos os temas (21/11/2026). No modo leve o card vira sólido. */
+/* cards (Vídeo, Design, Início): o que fica por trás é desfocado; vale para todos os temas (21/11/2026). */
 :root { --blur-card: blur(22px) saturate(1.15); }
 .card, .d-card, .h-card { background: color-mix(in srgb, var(--panel3) 88%, transparent); backdrop-filter: var(--blur-card); -webkit-backdrop-filter: var(--blur-card); }
-:root.leve .card, :root.leve .d-card, :root.leve .h-card { background: var(--panel3); }
 
 /* botões e campos com a mesma altura em todos os temas (21/11/2026): o Original usa a fonte Poppins, de entrelinha maior, e
    ficava ~5 px mais alto que os temas com Inter. */
@@ -2827,23 +2815,22 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 /* Configuração em abas (01/12/2026): janela maior, abas à esquerda; na tela estreita as abas vão para cima */
 .modal .in.cfg-modal { width: min(980px, 94vw); height: min(720px, 90vh); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
 .cfg-topo { display: flex; align-items: center; justify-content: space-between; }
-.cfg-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px 1fr; gap: 16px; }
-.cfg-abas { display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--line); padding-right: 12px; }
-.cfg-abas button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 12px; border-radius: calc(10px * var(--rk)); background: transparent; border: 1px solid transparent; color: var(--ink); cursor: pointer; }
-.cfg-abas button small { font-size: 11.5px; color: var(--mute); font-weight: 400; }
-.cfg-abas button:hover { background: var(--panel2); }
-.cfg-abas button.on { background: var(--panel2); border-color: var(--line); box-shadow: inset 3px 0 0 var(--c1); }
-.cfg-abas button.tem::after { content: ""; position: absolute; top: 11px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); }
+/* abas no topo, como as de um navegador (05/12/2026): ícone e nome; a descrição fica na dica */
+.cfg-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 14px; }
+.cfg-abas { display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.cfg-abas button { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 7px; white-space: nowrap; padding: 9px 14px; border-radius: calc(10px * var(--rk)) calc(10px * var(--rk)) 0 0; background: transparent; border: 1px solid transparent; border-bottom: 0; color: var(--mute); cursor: pointer; }
+.cfg-abas button svg { width: 16px; height: 16px; flex: none; }
+.cfg-abas button b { font-size: 13px; font-weight: 600; }
+.cfg-abas button:hover { background: var(--panel2); color: var(--ink); }
+.cfg-abas button.tem::after { content: ""; position: absolute; top: 5px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); }
 .cfg-conteudo { min-height: 0; overflow: auto; padding-right: 4px; }
 .cfg-conteudo > section { display: flex; flex-direction: column; gap: 12px; }
 .cfg-conteudo > section[hidden] { display: none; }
 @media (max-width: 720px) {
-  .cfg-corpo { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 10px; }
-  .cfg-abas { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; }
-  .cfg-abas button { flex: 0 0 auto; }
-  .cfg-abas button small { display: none; }
-  .cfg-abas button.on { box-shadow: inset 0 -3px 0 var(--c1); }
+  .cfg-abas button { padding: 9px 11px; }
+  .cfg-abas button:not(.on) b { display: none; }
 }
+.cfg-abas button.on { background: var(--panel2); border-color: var(--line); box-shadow: inset 0 2px 0 var(--c1); color: var(--ink); }
 /* mantém os campos do .refform (rótulos, entradas, .dois); a rolagem é só da coluna de conteúdo */
 .modal .in.refform.cfg-modal { max-height: none; overflow: hidden; }
 .refform.cfg-modal > .cfg-corpo { flex-shrink: 1; }
@@ -2993,7 +2980,7 @@ label.np-tr:has(input:checked) { border-color: var(--c1); box-shadow: inset 0 0 
 .mg-step.claude .n { background: color-mix(in srgb, var(--roxo) 14%, transparent); border-color: color-mix(in srgb, var(--roxo) 45%, transparent); color: var(--roxo-t); }
 .mg-step.pular .n { border-style: dashed; }
 /* etapa atual: degradê que some para a direita + anel com brilho */
-.mg-step.on, .aj-nav a.on, .cfg-abas button.on {
+.mg-step.on, .aj-nav a.on {
   background: linear-gradient(90deg, color-mix(in srgb, var(--c1) 16%, transparent), color-mix(in srgb, var(--c1) 3%, transparent) 75%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 22%, transparent); color: var(--ink);
 }
@@ -3054,13 +3041,6 @@ label.np-tr:has(input:checked) { border-color: var(--c1); box-shadow: inset 0 0 
 
 /* Configuração › Skills e ferramentas (04/12/2026) */
 .sk-busca { width: 100%; margin-bottom: 2px; }
-.sk-bloco h3 .n { font-size: 12px; font-weight: 600; opacity: .6; margin-left: 4px; }
-.sk-item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line, #2a3242); }
-.sk-item[hidden], .sk-bloco[hidden] { display: none; }
-.sk-txt { flex: 1; min-width: 0; }
-.sk-txt small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; color: var(--mute, #9aa3b5); font-size: 12.5px; line-height: 1.4; }
-.sk-item:hover .sk-txt small { -webkit-line-clamp: unset; }
-.sk-item > button { flex: none; }
 
 /* importar o perfil: carregando e aplicando (Configuração) */
 .cfg-prog { display: grid; gap: 6px; margin: 12px 0; }
@@ -3077,3 +3057,115 @@ label.np-tr:has(input:checked) { border-color: var(--c1); box-shadow: inset 0 0 
 .aviso-versao div { display: flex; justify-content: flex-end; gap: 8px; }
 #lat-config.tem-versao { position: relative; }
 #lat-config.tem-versao::after { content: ""; position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); }
+/* Configuração → Skills (05/12/2026): três grupos de cartões, sem expandir ao passar o mouse */
+.sk-bloco { display: block; }
+.sk-bloco[hidden], .sk-card[hidden] { display: none; }
+.sk-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); cursor: pointer; list-style: none; }
+.sk-cab::-webkit-details-marker { display: none; }
+.sk-cab::before { content: "›"; width: 10px; font-size: 18px; line-height: 1; color: var(--mute); transition: transform .15s; }
+.sk-bloco[open] > .sk-cab::before { transform: rotate(90deg); }
+.sk-cab h3 { margin: 0; }
+.sk-cab .n { font-size: 12px; font-weight: 600; color: var(--mute); }
+.sk-bloco > .sk-grade { margin-top: 8px; }
+.sk-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.sk-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; min-height: 76px; padding: 11px 13px; text-align: left; border-radius: calc(12px * var(--rk)); background: var(--panel2); border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
+.sk-card:hover { border-color: var(--c1); }
+.sk-card b { font-size: 13.5px; }
+.sk-card small { font-size: 12px; line-height: 1.35; color: var(--mute); font-weight: 400; }
+/* etiqueta ao lado do nome */
+.sk-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sk-tipo { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--mute); }
+.sk-tipo.papel { color: var(--c1); border-color: color-mix(in srgb, var(--c1) 45%, transparent); }
+.sk-tipo.skill { color: var(--roxo); border-color: color-mix(in srgb, var(--roxo) 45%, transparent); }
+.sk-tipo.plugin { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.sk-tipo.seu { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+/* Guia e ajuda em abas (05/12/2026) */
+.aj-abas { margin-bottom: 14px; flex-wrap: wrap; row-gap: 2px; overflow: visible; }
+.aj-abas + .aj-main, .aj-main { max-width: 1000px; }
+.aj-main[hidden] { display: none; }
+.aj-como { display: flex; flex-direction: column; gap: 12px; }
+.aj-main .tt-indice { margin: 0; }
+/* Guia e ajuda visual (05/12/2026): cartões com ícone, fluxo e saiba mais */
+.aj-sec h3.aj-sub { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; }
+.aj-sub .ic { width: 18px; height: 18px; color: var(--c1); }
+.aj-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 10px 0; }
+.aj-cards.tres { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.aj-card { display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border: 1px solid var(--line); border-radius: calc(12px * var(--rk)); background: var(--panel2); }
+.aj-card b, .aj-fluxo b { font-size: 14px; }
+.aj-card p, .aj-fluxo p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--mute); }
+.aj-ico { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: calc(10px * var(--rk)); background: color-mix(in srgb, var(--c1) 16%, transparent); color: var(--c1); }
+.aj-ico .ic { width: 18px; height: 18px; }
+.aj-sec ol.aj-fluxo { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; }
+.aj-sec .aj-fluxo li { margin: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 13px 8px; border: 1px solid var(--line); border-radius: calc(12px * var(--rk)); background: var(--panel2); }
+.aj-fluxo .aj-ico { margin-bottom: 7px; border-radius: 50%; }
+.aj-mais { margin: 8px 0; border: 1px solid var(--line); border-radius: calc(10px * var(--rk)); }
+.aj-mais summary { cursor: pointer; padding: 10px 13px; font-weight: 600; font-size: 13.5px; }
+.aj-mais > div { padding: 0 13px 8px; font-size: 13.5px; }
+.aj-teclas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.aj-teclas > div { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: calc(10px * var(--rk)); font-size: 12.5px; color: var(--mute); }
+.aj-teclas span { min-width: 92px; color: var(--ink); }
+.aj-peso { display: grid; gap: 7px; margin: 10px 0; }
+.aj-peso > div { display: grid; grid-template-columns: 190px 1fr 70px; align-items: center; gap: 10px; font-size: 12.5px; }
+.aj-peso i { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--c1) var(--p), var(--panel2) var(--p)); }
+.aj-peso em { color: var(--mute); font-style: normal; }
+
+/* etapas com ícone e cor (05/12/2026): janela Mudar etapa (vídeo, lote e Board) e selos dos cards */
+.et-janela { max-width: 620px; }
+.et-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.et-ico { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; color: var(--et); background: color-mix(in srgb, var(--et) 18%, transparent); }
+.et-ico svg { width: 13px; height: 13px; }
+.etapa-l .et-tag b { font-size: 13px; letter-spacing: 0; text-transform: none; color: inherit; font-weight: 600; }
+.et-tag { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: inherit; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.et-tag:hover:not(:disabled) { border-color: var(--et); }
+.et-tag:disabled { opacity: .4; cursor: default; }
+.et-tag.on, .etapa-op.on { border-color: var(--et); background: color-mix(in srgb, var(--et) 15%, var(--panel2)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--et) 18%, transparent); }
+.et-ck { display: none; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--et); color: #fff; }
+.et-ck svg { width: 11px; height: 11px; stroke-width: 3.2; }
+.et-tag.on .et-ck, .etapa-op.on .et-ck { display: grid; }
+.etapa-bd .etapa-op { flex-direction: row; align-items: center; gap: 10px; }
+.etapa-bd .etapa-op > div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.etapa-bd .etapa-op span.et-ico { color: var(--et); }
+.etapa-bd .etapa-op .et-ck { font-style: normal; }
+.etapa-bd { max-height: 60vh; overflow-y: auto; padding: 4px; }
+.vez-et .et-ico { width: 20px; height: 20px; }
+.vez .et-ico { overflow: visible; }
+.vez-et.vez-pausado { color: #f0a83a; }
+.vez-et.vez-entregue { color: #2fbf71; }
+.vez-et.vez-pronto { color: #4fbf6a; }
+.chip.pausado svg { width: 11px; height: 11px; vertical-align: -1px; }
+
+/* ditado por voz na nota (05/12/2026): botão no canto da caixa de texto, com o sinal de que está ouvindo */
+.nt-caixa { position: relative; display: flex; flex-direction: column; }
+body.fit .nt-caixa { flex: 1; min-height: 70px; }
+.nt-caixa textarea { width: 100%; flex: 1; padding-bottom: 42px; }
+#b-ditar { position: absolute; right: 8px; bottom: 8px; padding: 5px 11px; font-size: 12.5px; font-weight: 600; border-radius: var(--rp); }
+#b-ditar * { pointer-events: none; }
+#b-ditar.gravando { background: #c8374a; border-color: #e5566a; color: #fff; animation: ditando 1.4s ease-in-out infinite; }
+@keyframes ditando { 50% { box-shadow: 0 0 0 4px rgba(229, 86, 106, .3); } }
+.nt-sinal { position: absolute; left: 11px; right: 110px; bottom: 14px; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; pointer-events: none; font-variant-numeric: tabular-nums; }
+.nt-sinal[hidden] { display: none; }
+.nt-sinal i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #e5566a; animation: ditando-ponto 1s ease-in-out infinite; }
+@keyframes ditando-ponto { 50% { opacity: .25; } }
+.nt-caixa[data-ditado="gravando"] textarea { border-color: #e5566a; box-shadow: 0 0 0 3px rgba(229, 86, 106, .25); }
+.nt-caixa[data-ditado="escrevendo"] textarea { border-color: var(--c1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c1) 25%, transparent); }
+.nt-caixa[data-ditado="escrevendo"] .nt-sinal i { background: var(--c1); }
+@media (prefers-reduced-motion: reduce) { #b-ditar.gravando, .nt-sinal i { animation: none; } }
+
+/* divisórias discretas (05/12/2026): vão estreito e o traço só aparece com o mouse em cima ou arrastando */
+body.fit .review.dock-on .dk-row > .dk-gut, .dock-sb .dk-row > .dk-gut { width: 8px; }
+body.fit .review.dock-on .dk-col > .dk-gut, .dock-sb .dk-col > .dk-gut { height: 8px; }
+.dk-gut.vgutter::after { left: 3px; width: 2px; background: transparent; }
+.dk-gut.rgutter::after { top: 3px; height: 2px; background: transparent; }
+.dk-gut.vgutter:hover::after, .dk-gut.vgutter.on::after, .dk-gut.rgutter:hover::after, .dk-gut.rgutter.on::after { background: var(--c1); }
+/* janela de Nota baixa: os atalhos rolam e os botões continuam dentro dela */
+body.fit .review.dock-on .notecol .box { overflow: hidden auto; }
+body.fit .review.dock-on .notecol .box > h3, body.fit .review.dock-on .notecol .nf-acoes { flex: none; }
+body.fit .review.dock-on .notecol .nt-caixa { flex: 1 0 70px; }
+body.fit .review.dock-on .notecol .nf-atalhos { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-h) transparent; }
+
+/* preparar o ditado */
+.dt-prep .in { max-width: 460px; }
+.dt-lista { list-style: none; padding: 0; margin: 10px 0; }
+.dt-lista li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.dt-lista b { white-space: nowrap; }
+.dt-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

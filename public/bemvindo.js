@@ -8,7 +8,7 @@
 // login, conectores) vira passo a passo na tela.
 // Carregado antes do app.js; usa api, $, esc, toast, ic, rot, fmtDate e escolherCaminho do app.js na hora do clique.
 
-const BV = { passo: 0, estado: null, chec: null, modo: "novo", nome: "", perfil: null, lendo: "", erroPerfil: "", projetos: "", audio: "", opcoes: { startup: true, desktop: true, hyperframes: true, mod: true, premiere: true }, resultado: null, timer: 0, checando: false };
+const BV = { passo: 0, estado: null, chec: null, modo: "novo", nome: "", perfil: null, lendo: "", erroPerfil: "", projetos: "", audio: "", opcoes: { ditado: true, startup: true, desktop: true, hyperframes: true, mod: false, premiere: true }, resultado: null, timer: 0, checando: false };
 
 const BV_PASSOS = [
   { id: "inicio", titulo: "Boas-vindas" },
@@ -55,6 +55,23 @@ function bvCaixaBaixar(c) {
   if (!f.length) return BV.erroBaixar ? `<p class="cfg-alerta">${esc(BV.erroBaixar)}</p>` : "";
   return `<div class="bv-resolver"><div><b>O EditClau baixa sozinho: ${f.map((i) => esc(i.t.replace(/\s*\(.*\)$/, ""))).join(", ")}</b><span>Versões portáteis, sem administrador. Pode levar alguns minutos.${BV.erroBaixar ? " Última tentativa: " + esc(BV.erroBaixar) : ""}</span></div>
     <button class="primary" data-bv="baixar">${rot("importar", "Baixar o que falta")}</button></div>`;
+}
+// o ditado baixa em segundo plano; a tela final mostra o andamento
+async function bvDitado() {
+  try { BV.ditado = await api("/api/ditado/instalar", { method: "POST" }); } catch (e) { BV.ditado = { instalacao: { estado: "erro", erro: e.message } }; }
+  while (BV.ditado.instalacao?.estado === "rodando") {
+    bvDesenhar();
+    await new Promise((r) => setTimeout(r, 1500));
+    try { BV.ditado = await api("/api/ditado"); } catch {}
+  }
+  bvDesenhar();
+}
+function bvLinhaDitado() {
+  const i = BV.opcoes.ditado && BV.ditado?.instalacao;
+  if (!i) return "";
+  if (i.estado === "rodando") return bvLinha("esp", "Baixando o ditado por voz", esc(`${i.etapa}… ${i.pct}%`));
+  if (i.estado === "erro") return bvLinha("erro", "Ditado por voz", esc(i.erro) + " Clique em Ditar numa nota para tentar de novo.");
+  return bvLinha("ok", "Ditado por voz pronto", "Botão Ditar nas notas da revisão.");
 }
 async function bvBaixar() {
   BV.erroBaixar = ""; BV.baixando = { etapa: "Começando", pct: 1 }; bvDesenhar();
@@ -187,9 +204,10 @@ function bvCorpo() {
     <h2>Opcionais</h2>
     <p>Já deixamos marcado o recomendado. Desmarque o que não quiser.</p>
     ${op("hyperframes", "Ligar o HyperFrames no Claude", "O Claude precisa dele para editar os vídeos. Na próxima vez que você abrir o app do Claude, ele instala sozinho.")}
+    ${op("ditado", "Ditado por voz nas notas", "Fale em vez de digitar. Baixa uma vez cerca de 1,6 GB (mais 0,9 GB se o PC tiver placa NVIDIA).")}
     ${op("startup", "Ligar o EditClau junto com o Windows", "Ele fica pronto em segundo plano, sem janela.")}
     ${op("desktop", "Atalho EditClau na Área de Trabalho", "Para abrir com dois cliques.")}
-    ${op("mod", "Barra de progresso nas sessões do Claude", "Mostra em que passo o Claude está e o estado do EditClau.")}
+    ${op("mod", "Faixa de consumo do Claude", "Mostra acima do chat o nome da sessão, o contexto e o limite de uso. Dá para ligar depois em Configuração.")}
     ${op("premiere", "Painel do EditClau no Premiere", pr ? "Manda sons e faixas direto para a sequência aberta." : "O Premiere não foi encontrado neste PC. Quando você instalar, o painel entra sozinho.", !pr)}`;
   }
   // fim
@@ -199,7 +217,7 @@ function bvCorpo() {
   const tudo = !falhas.length && !faltam.length;
   return `
     <h2>${tudo ? `Tudo pronto${BV.nome ? ", " + esc(BV.nome.split(/\s+/)[0]) : ""}!` : "Quase tudo pronto"}</h2>
-    <div class="bv-lista">${r.passos.map((x) => bvLinha(x.ok ? "ok" : "erro", esc(x.t), x.ok ? "" : esc(x.erro))).join("")}</div>
+    <div class="bv-lista">${r.passos.map((x) => bvLinha(x.ok ? "ok" : "erro", esc(x.t), x.ok ? "" : esc(x.erro))).join("")}${bvLinhaDitado()}</div>
     ${bvCaixaFalta(c, falhas)}
     ${faltam.length ? `<h3 class="bv-sub">Ainda falta neste PC</h3><div class="bv-lista">${faltam.map((i) => bvLinha(i.esp ? "esp" : "erro", i.t, i.det)).join("")}</div>` : ""}
     <h3 class="bv-sub">Para terminar</h3>
@@ -260,6 +278,7 @@ async function bvProximo() {
     try { BV.resultado = await api("/api/instalacao/concluir", { method: "POST", body: { nome: (perfil ? BV.perfil.editor : BV.nome).trim(), perfil, projetos: BV.projetos, audio: BV.audio || "", opcoes: BV.opcoes } }); }
     catch (e) { BV.resultado = { passos: [{ ok: false, t: "Instalação", erro: e.message }] }; }
     bvDesenhar();
+    if (BV.opcoes.ditado) bvDitado();
     return bvChecar();
   }
   BV.passo = Math.min(BV_PASSOS.length - 1, BV.passo + 1);

@@ -55,10 +55,6 @@ function criarTocadorVivo(id, info) {
     },
     remove() { try { el.pause(); } catch {} el.remove(); },
   };
-  // modo leve: janela escondida = o ao vivo para de tocar (não fica renderizando para ninguém)
-  const aoEsconder = () => { if (document.hidden && !parado && document.documentElement.classList.contains("leve")) vp.pause(); };
-  document.addEventListener("visibilitychange", aoEsconder);
-  const removerOrig = vp.remove; vp.remove = () => { document.removeEventListener("visibilitychange", aoEsconder); removerOrig(); };
   el.addEventListener("ready", () => { vp.readyState = 4; if (pendente != null) { const p = pendente; pendente = null; try { el.currentTime = p; } catch {} } if (!pronto) { pronto = true; disp("loadedmetadata"); disp("canplay"); } });
   el.addEventListener("durationchange", () => disp("durationchange"));
   el.addEventListener("timeupdate", () => disp("timeupdate"));

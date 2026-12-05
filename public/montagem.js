@@ -651,7 +651,7 @@ async function renderMontagem(rotaId) {
       const empresa = md.querySelector("[data-ep]").value.trim(), nome = md.querySelector("[data-nm]").value.trim() || info.titulo || info.nome;
       try { if (md.querySelector("[data-guardar]").checked) { enc = await api("/api/encerramentos/avulso", { method: "POST", body: { caminho: info.caminho, empresa, nome } }); toast("Guardado nos encerramentos da marca"); } }
       catch (er) { toast(er.message); return; }
-      e.encerramento = { ...encSelecao(info, { empresa: empresa || "Sem empresa", titulo: nome }, e.encerramento), titulo: nome }; e.modo = "escolher";
+      e.encerramento = { ...encSelecao(info, { empresa: empresa || "Sem marca", titulo: nome }, e.encerramento), titulo: nome }; e.modo = "escolher";
       md.remove(); drawOpcoes("fechamento"); recalc();
     };
   }

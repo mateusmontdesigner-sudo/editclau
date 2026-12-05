@@ -167,7 +167,7 @@ async function instalar(item, ctx) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-module.exports = { lerManifesto, instalar, hubHF, placaNvidia, temPip };
+module.exports = { lerManifesto, instalar, hubHF, placaNvidia, temPip, rodarProg };
 
 if (require.main === module) {
   const [id, dest] = process.argv.slice(2), it = lerManifesto(__dirname).find((i) => i.id === id);

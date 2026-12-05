@@ -110,20 +110,21 @@ function selecaoLote({ lado, grid, getLista, recarregar }) {
 // que têm aquilo (montagem, revisão, prévia). Mesmo efeito do "Mudar etapa…" de um card (fica marcado como manual).
 function mudarEtapaLote(projetos, depois) {
   const agora = () => new Date().toISOString();
-  const tem = { mg: projetos.filter((p) => p.montagem).length, rv: projetos.filter((p) => p.review).length, en: projetos.filter((p) => p.videos?.some((v) => v.playable)).length };
+  const tem = { pr: projetos.length, mg: projetos.filter((p) => p.montagem).length, rv: projetos.filter((p) => p.review).length, en: projetos.filter((p) => p.videos?.some((v) => v.playable)).length };
   const LINHAS = [
-    ["mg", "Montagem", [["rascunho", "Rascunho"], ["enviada", "Enviada à IA"], ["montada", "Montada ✓"]]],
+    ["pr", "Projeto", [["ativo", "Em andamento"], ["pausado", "Pausado"]]],
+    ["mg", "Montagem", [["rascunho", "Rascunho"], ["enviada", "Enviada à IA"], ["montada", "Montada"]]],
     ["rv", "Revisão (última rodada)", [["aberta", "Em revisão"], ["finalizada", "Pronta para a IA"], ["aplicada", "Aplicada pela IA"]]],
-    ["en", "Entrega", [["marcar", "Marcar como entregue"], ["desmarcar", "Desmarcar entrega"]]],
+    ["en", "Entrega", [["marcar", "Entregue"], ["desmarcar", "Desmarcar entrega"]]],
   ];
-  const escolha = { mg: "", rv: "", en: "" };
+  const escolha = { pr: "", mg: "", rv: "", en: "" };
   const m = document.createElement("div"); m.className = "modal";
   const desenhar = () => {
-    m.innerHTML = `<div class="in"><h3 style="margin-top:0">Mudar etapa · ${projetos.length} projeto(s)</h3>
+    m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0">Mudar etapa · ${projetos.length} projeto(s)</h3>
       <p class="sub">Só muda o estado mostrado aqui: não faz o trabalho nem avisa a IA. Cada linha só vale para os projetos que têm aquilo (entre parênteses), e a mudança fica marcada como manual.</p>
-      ${LINHAS.map(([k, t, ops]) => `<div class="etapa-l"><b>${t} <span class="mute">(${tem[k]})</span></b><div class="seg">
-        <button data-k="${k}" data-v="" class="${escolha[k] === "" ? "on" : ""}">Não mexer</button>
-        ${ops.map(([v, l]) => `<button data-k="${k}" data-v="${v}" class="${escolha[k] === v ? "on" : ""}" ${tem[k] ? "" : "disabled"}>${l}</button>`).join("")}</div></div>`).join("")}
+      ${LINHAS.map(([k, t, ops]) => `<div class="etapa-l"><b>${t} <span class="mute">(${tem[k]})</span></b><div class="et-tags">
+        ${etapaTag("manter", `data-k="${k}" data-v=""`, "Não mexer", escolha[k] === "")}
+        ${ops.map(([v, l]) => etapaTag(v, `data-k="${k}" data-v="${v}"`, l, escolha[k] === v, !tem[k])).join("")}</div></div>`).join("")}
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok ${Object.values(escolha).some(Boolean) ? "" : "disabled"}>Aplicar</button></div></div>`;
   };
   desenhar(); document.body.appendChild(m);
@@ -136,6 +137,7 @@ function mudarEtapaLote(projetos, depois) {
     let ok = 0; const erros = [];
     for (const p of projetos) {
       try {
+        if (escolha.pr && (escolha.pr === "pausado") !== !!p.pausado) await api(`/api/projects/${p.id}/pausa`, { method: "POST", body: { pausado: escolha.pr === "pausado" } });
         if (escolha.mg && p.montagem) {
           const mg = await api("/api/montagem?dir=" + encodeURIComponent(p.dir));
           mg.status = escolha.mg; mg.manual = { em: agora(), status: escolha.mg }; if (escolha.mg === "enviada") mg.enviada = mg.enviada || agora();
@@ -143,7 +145,7 @@ function mudarEtapaLote(projetos, depois) {
         }
         const precisaRev = (escolha.rv && p.review) || (escolha.en && p.videos?.some((v) => v.playable));
         if (precisaRev) {
-          const r = await api(`/api/projects/${p.id}/review`); r.rodadas = r.rodadas || [];
+          const r = (await api(`/api/projects/${p.id}/review`)) || {}; r.rodadas = r.rodadas || [];
           if (escolha.rv && p.review && r.rodadas.length) { const rd = r.rodadas[r.rodadas.length - 1]; rd.status = escolha.rv; rd[escolha.rv] = rd[escolha.rv] || agora(); rd.manual = { em: agora(), status: escolha.rv }; }
           if (escolha.en === "marcar") { const ex = expDe(r); r.exportacao = { mp4: { em: agora(), arquivo: "", manual: true }, faixas: ex.faixas }; if (r.aprovacao) delete r.aprovacao.exportado; }
           if (escolha.en === "desmarcar") { if (r.exportacao) delete r.exportacao.mp4; if (r.aprovacao) delete r.aprovacao.exportado; }

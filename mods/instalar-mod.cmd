@@ -1,5 +1,5 @@
 @echo off
-rem Instala o mod "session-sidebar" (barra lateral de tarefas e consumo) em %USERPROFILE%\.claude\mods
+rem Instala o mod "session-sidebar" (faixa de consumo do Claude) em %USERPROFILE%\.claude\mods
 set "DEST=%USERPROFILE%\.claude\mods\session-sidebar"
 if exist "%DEST%" rmdir /s /q "%DEST%"
 mkdir "%DEST%\.claude-plugin"

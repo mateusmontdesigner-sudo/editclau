@@ -262,14 +262,10 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] .dn-rico-titulo { color: var(--ink) !important; }
 :root[data-tema=prata] .d-soq-rot { fill: color-mix(in srgb, var(--ink) 60%, transparent); }
 
-/* modo leve: sem vidro (o app.css já tira o blur); o fundo fica opaco para ler bem */
-:root.leve .lateral, :root.leve .modal .in, :root.leve .cl-menu, :root.leve #toast { background: var(--panel3); }
 
 /* Vidro: a borda de luz do vidro não pode apagar a faixa com a cor do projeto */
 :root[data-tema=vidro] .grid:not(.list) .card.tem-cor, :root[data-tema=vidro] .d-cards:not(.lista) .d-card.tem-cor { border-top-color: var(--pc); }
 :root[data-tema=vidro] .grid.list .card.tem-cor, :root[data-tema=vidro] .d-cards.lista .d-card.tem-cor { border-left-color: var(--pc); }
-/* Vidro no modo leve (sem desfoque): janelas e menus quase opacos, senão o texto de trás briga com o da frente */
-:root.leve[data-tema=vidro] :is(.lateral, .modal .in, .cl-menu, .cl-sub, .and-menu, .d-menu, .toast-acao, .ed-toast, #toast) { background-color: rgba(22, 22, 24, .97); }
 
 /* Desfoque nos submenus (05/12/2026): um elemento com backdrop-filter dentro de outro não enxerga a página atrás.
    Por isso o desfoque do menu vai numa camada própria (::before), e o submenu volta a desfocar de verdade. */
@@ -278,7 +274,6 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 .cl-menu::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
 /* demais janelinhas flutuantes do Vidro que ficavam transparentes sem desfoque */
 :root[data-tema=vidro] :is(.d-pop, .pl-menu) { background: rgba(22, 22, 24, .56); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
-:root.leve[data-tema=vidro] :is(.d-pop, .pl-menu) { background: rgba(22, 22, 24, .97); }
 /* cabeçalhos fixos da timeline: o conteúdo passa por baixo, então ficam quase opacos */
 :root[data-tema=vidro] :is(.tl-canto, .pn-tl .timeline .ruler, .ed-canto, .ed-tcab, .ed-regua) { background-color: rgba(22, 22, 24, .72); }
 

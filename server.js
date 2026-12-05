@@ -1068,10 +1068,10 @@ async function rotaExportarZip(req, res, u, dir, sub, lado) {
   return send(res, 200, { ok: true, saida, arquivos: itens.length, bytes: job.total });
 }
 
-// ---------------------------------------------------------------- mod do Claude (barra de sessão)
+// ---------------------------------------------------------------- mod do Claude (faixa de consumo)
 // O mod vem na pasta mods/ do programa. Instalar = copiar para ~/.claude/mods e pôr a pasta no CLAUDE_CODE_PLUGIN_DIRS do
-// settings.json do Claude (assim ele carrega em toda sessão nova). Só Node, sem PowerShell. Nunca instala sozinho: o botão
-// "Instalar mod" da tela Projetos chama isto.
+// settings.json do Claude (assim ele carrega em toda sessão nova). Só Node, sem PowerShell. Nunca instala sozinho: quem liga
+// e desliga é a chave em Configuração → Mods do chat.
 const MOD_SRC = path.join(APP, "mods", "session-sidebar");
 const MOD_DEST = path.join(HOME, ".claude", "mods", "session-sidebar");
 const MOD_SETTINGS = path.join(HOME, ".claude", "settings.json");
@@ -1097,6 +1097,19 @@ function instalarMod() {
     if (fs.existsSync(MOD_SETTINGS)) fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-" + new Date().toISOString().slice(0, 10).replace(/-/g, ""));
     s.env = { ...(s.env || {}), CLAUDE_CODE_PLUGIN_DIRS: [...pastasDoMod(s), "~/.claude/mods/session-sidebar"].join(path.delimiter) };
     fs.mkdirSync(path.dirname(MOD_SETTINGS), { recursive: true });
+    fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8");
+  }
+  // a barra de progresso ocupa o mesmo lugar acima do chat: desligada se existir
+  const barras = Object.keys(s.enabledPlugins || {}).filter((k) => k.startsWith("barra-progresso@") && s.enabledPlugins[k]);
+  if (barras.length) { for (const k of barras) s.enabledPlugins[k] = false; fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8"); }
+  return statusMod();
+}
+// desligar só tira a pasta do CLAUDE_CODE_PLUGIN_DIRS; os arquivos ficam em ~/.claude/mods
+function desativarMod() {
+  const s = lerSettingsClaude(), dirs = pastasDoMod(s), resto = dirs.filter((x) => !mesmo(x.replace(/^~/, HOME), MOD_DEST));
+  if (resto.length !== dirs.length) {
+    fs.copyFileSync(MOD_SETTINGS, MOD_SETTINGS + ".bak-" + new Date().toISOString().slice(0, 10).replace(/-/g, ""));
+    s.env = { ...(s.env || {}) }; if (resto.length) s.env.CLAUDE_CODE_PLUGIN_DIRS = resto.join(path.delimiter); else delete s.env.CLAUDE_CODE_PLUGIN_DIRS;
     fs.writeFileSync(MOD_SETTINGS, JSON.stringify(s, null, 2) + "\n", "utf8");
   }
   return statusMod();
@@ -1307,7 +1320,7 @@ async function concluirInstalacao(b) {
   else if (atalhosDesktop().some((f) => fs.existsSync(f))) ok("Atalho EditClau na Área de Trabalho");
   else falha("Atalho na Área de Trabalho", "o atalho não foi criado; dê dois cliques de novo no Instalar EditClau.cmd");
   if (o.premiere && premiereNestePC()) { try { const r = instalarPainelPremiere(true); ok("Painel do Premiere instalado (reabra o Premiere)" + (r.pasta ? "" : "")); } catch (e) { falha("Painel do Premiere", e); } }
-  if (o.mod) { try { instalarMod(); ok("Barra de sessão do Claude instalada"); } catch (e) { falha("Barra de sessão do Claude", e); } }
+  if (o.mod) { try { instalarMod(); ok("Faixa de consumo do Claude ligada"); } catch (e) { falha("Faixa de consumo do Claude", e); } }
   // Git portátil (fora do lugar padrão): o Claude Code acha o Bash por CLAUDE_CODE_GIT_BASH_PATH nas configurações dele
   if (acharGitBash() && dentro(acharGitBash(), FERR)) { try { ligarGitBashNoClaude(); ok("Git Bash portátil ligado no Claude"); } catch (e) { falha("Git Bash portátil no Claude", e); } }
   if (o.hyperframes) { try { const mudou = configurarPluginHyperframes(); ok(mudou ? "HyperFrames ligado no Claude (instala ao abrir o Claude)" : "HyperFrames já estava ligado no Claude"); } catch (e) { falha("HyperFrames no Claude", e); } }
@@ -1482,7 +1495,7 @@ function planoDesinstalar() {
     g("programa", "Programa EditClau", "A pasta do programa: configuração, cópias de segurança, logs, caches e as cópias dos arquivos arrastados para as Marcas.", [APP], { padrao: true, final: true }),
     g("ferramentas", "Ferramentas portáteis", "Node, FFmpeg, Git e Python portáteis do instalador, e as entradas deles no PATH do usuário.", [path.dirname(FERR)], { padrao: true, final: true, aviso: "Se outro programa usa esse Node ou Python, ele deixa de achá-los." }),
     g("atalhos", "Atalhos", "EditClau na Área de Trabalho e “EditClau (servidor)” na Inicialização do Windows.", [ATALHO_STARTUP, ...atalhosDesktop()], { padrao: true }),
-    g("claude", "EditClau no Claude", "As regras do EditClau no CLAUDE.md, a barra de sessão (mod), a skill assistir-video e os ajustes do EditClau no settings.json do Claude.", [MOD_DEST, pastaSkill("assistir-video")], { padrao: true, regras: temEquipe }),
+    g("claude", "EditClau no Claude", "As regras do EditClau no CLAUDE.md, a faixa de consumo (mod), a skill assistir-video e os ajustes do EditClau no settings.json do Claude.", [MOD_DEST, pastaSkill("assistir-video")], { padrao: true, regras: temEquipe }),
     g("premiere", "Painel do Premiere", "O painel EditClau nas extensões da Adobe.", [pastaPainelPremiere()], { padrao: true }),
     g("caches", "Caches de vídeo e transcrição", "O Chrome do HyperFrames, o HyperFrames guardado pelo npx e o modelo de transcrição.", [path.join(HOME, ".cache", "hyperframes", "chrome"), ...npxHyperframes(), path.join(hub, "models--Systran--faster-whisper-small")], { padrao: true, aviso: "Se você usa o HyperFrames fora do EditClau, ele baixa de novo na próxima vez." }),
     g("plugin", "Plugin HyperFrames no Claude", "As skills de vídeo do HyperFrames ligadas no Claude.", [], { padrao: false, ligado: !!s.enabledPlugins?.["hyperframes@hyperframes"], aviso: "Só marque se não usa as skills de vídeo fora do EditClau." }),
@@ -1868,7 +1881,7 @@ function atualizacoes() {
 
 let scanCache = { t: 0, list: [] };
 function scanProjects(force) {
-  if (!force && Date.now() - scanCache.t < (LEVE_SRV ? 120000 : 30000)) return scanCache.list.map((p) => projectInfo(p.dir, p.type));
+  if (!force && Date.now() - scanCache.t < 30000) return scanCache.list.map((p) => projectInfo(p.dir, p.type));
   const out = [];
   const ignore = new Set((CONFIG.ignore || []).map((s) => s.toLowerCase()));
   const walk = (dir, depth) => {
@@ -2315,21 +2328,17 @@ const WORKERS = os.totalmem() > 12 * 2 ** 30 ? String(Math.max(1, Math.min(8, Ma
 // workers do Chrome + GPU + quadros de 16 bits em disco) coincidiram com a queda do servidor em 06/11/2026. Os demais
 // ficam "na fila" (state "rodando", log explica) e começam sozinhos quando o anterior termina.
 const filaJobs = []; let jobsAtivos = 0;
-// Modo leve (cookie ec_leve=1 do último navegador que falou com o servidor): no máximo 2 Chromes, render em prioridade
-// baixa, um job por vez e a lista de projetos reanalisada a cada 2 min.
-let LEVE_SRV = false;
-const workersAgora = () => (LEVE_SRV ? "2" : WORKERS);
 // Prévia em PC com pouca memória (26/11/2026): o automático do HyperFrames (≤ 8 GB) entra no modo econômico e prende o
 // render em 1 Chrome. Medido no i5-11300H de 7,8 GB (VID 6, 92 s): 1 worker 448 s → 2 workers 295 s, mesmo vídeo; a
 // placa de vídeo (--gpu, --browser-gpu) não mudou nada (o Chrome já usa a GPU). Com 2 workers a memória livre cai ~1,5 GB,
-// então só liga se houver folga na hora (fora do modo leve); senão fica o automático.
+// então só liga se houver folga na hora; senão fica o automático.
 function argsWorkers() {
-  const w = workersAgora();
+  const w = WORKERS;
   if (w) return ["--workers", w];
-  if (!LEVE_SRV && os.freemem() >= 1.5 * 2 ** 30) return ["--no-low-memory-mode", "--workers", "2"];
+  if (os.freemem() >= 1.5 * 2 ** 30) return ["--no-low-memory-mode", "--workers", "2"];
   return [];
 }
-const maxJobs = () => (LEVE_SRV ? 1 : Math.max(1, parseInt(CONFIG.rendersSimultaneos, 10) || 1));
+const maxJobs = () => Math.max(1, parseInt(CONFIG.rendersSimultaneos, 10) || 1);
 function proximoDaFila() { while (jobsAtivos < maxJobs() && filaJobs.length) filaJobs.shift()(); }
 function runJob(id, kind, cwd, args, onDone) {
   const job = { kind, state: "rodando", log: "", started: Date.now(), dir: pathOf(id), itens: kind === "exportar" || kind === "preparar" ? [] : undefined };
@@ -2342,7 +2351,7 @@ function runJob(id, kind, cwd, args, onDone) {
     Object.defineProperty(job, "proc", { value: p, enumerable: false, writable: true }); // fora do JSON de /job
     // a prévia roda em prioridade normal (é por ela que se espera); a exportação, longa, fica abaixo do normal antes de o
     // cmd abrir os filhos, para o render das camadas não disputar a CPU com o Premiere aberto
-    if (kind === "exportar" || kind === "preparar" || LEVE_SRV) try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
+    if (kind === "exportar" || kind === "preparar") try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
     let resto = "";
     const add = (d) => { const s = d.toString(); job.log = (job.log + s).slice(-6000); if (job.itens) resto = lerItens(job, resto + s); };
     p.stdout.on("data", add); p.stderr.on("data", add);
@@ -2484,6 +2493,26 @@ function instalarSkillsFerramentas() {
 }
 
 // ---------------------------------------------------------------- http helpers
+let _ditado;
+const ditado = () => (_ditado = _ditado || require("./ditado")({
+  python: () => acharPython()?.exe,
+  termos: () => { const d = readJson(path.join(__dirname, "banco-marcas.json"), {}); return (d.marcas || []).map((m) => m.nome).filter(Boolean); },
+}));
+// preparação do ditado neste PC (o que falta, e a instalação em andamento)
+let ditadoInst = null; // { estado: "rodando" | "ok" | "erro", etapa, pct, erro }
+function estadoDitado() {
+  const py = acharPython(), mod = require("./ditado");
+  return { python: !!py, falta: mod.faltando(py, temNvidia() ? require("./ferramentas").placaNvidia() : null), instalacao: ditadoInst };
+}
+function instalarDitado() {
+  const py = acharPython();
+  if (!py) throw new Error("Falta o Python: instale pelo assistente de boas-vindas");
+  if (ditadoInst?.estado === "rodando") return;
+  const eu = (ditadoInst = { estado: "rodando", etapa: "Começando", pct: 1 });
+  require("./ditado").instalar(py, temNvidia() ? require("./ferramentas").placaNvidia() : null, (etapa, pct) => Object.assign(eu, { etapa, pct }))
+    .then(() => { ditado().desligar(); Object.assign(eu, { estado: "ok", pct: 100 }); })
+    .catch((e) => Object.assign(eu, { estado: "erro", erro: String(e.message || e) }));
+}
 const send = (res, code, body, type = "application/json; charset=utf-8") => {
   res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
@@ -2728,53 +2757,6 @@ function somDaFaixa(dir, file) {
   sonsEmCurso.set(out, pr);
   return pr;
 }
-
-// ---------------------------------------------------------------- Prévia rápida leve (20/11/2026)
-// No modo leve (cookie ec_leve=1, posto pela tela), os vídeos que a composição pede na Prévia rápida saem de cópias de
-// até 540 px (lado menor) em renders/editclau/leve/, feitas uma vez em segundo plano, um ffmpeg por vez, com 2 threads.
-// Na revisão ao vivo o navegador decodifica todos os vídeos da composição ao mesmo tempo (até 14, alguns em 1080p e com
-// transparência): era o que travava nas partes densas num PC de 8 GB. Só a Prévia rápida usa isso; render, quadros e
-// exportação seguem com os arquivos de sempre. Sem mexer na cor (só escala) e com keyframe a cada 1 s (pular fica leve).
-// Para não trocar o arquivo no meio de um vídeo já carregado (pedidos por pedaços), a cópia só passa a valer quando a
-// composição é carregada de novo (instantâneo de prontos tirado a cada pedido do HTML).
-const leveFila = [], leveEmCurso = new Set(), leveProntos = new Map(); let leveRodando = false;
-const VID_LEVE = /\.(mp4|m4v|mov|webm)$/i;
-function alvoLeve(dir, file) {
-  const st = fs.statSync(file), h = require("crypto").createHash("sha1").update(`${file}|${st.mtimeMs}|${st.size}`).digest("hex").slice(0, 16);
-  const pasta = path.join(dir, "renders", "editclau", "leve");
-  return { pasta, mp4: path.join(pasta, h + ".mp4"), webm: path.join(pasta, h + ".webm"), nao: path.join(pasta, h + ".nao") };
-}
-function prontoLeve(dir, file) { try { const a = alvoLeve(dir, file); return fs.existsSync(a.mp4) ? a.mp4 : fs.existsSync(a.webm) ? a.webm : null; } catch { return null; } }
-function pedirLeve(dir, file) {
-  let a; try { a = alvoLeve(dir, file); } catch { return; }
-  if (fs.existsSync(a.mp4) || fs.existsSync(a.webm) || fs.existsSync(a.nao) || leveEmCurso.has(a.nao)) return;
-  leveEmCurso.add(a.nao); leveFila.push({ file, a }); rodarLeve();
-}
-function rodarLeve() {
-  if (leveRodando || !leveFila.length) return;
-  leveRodando = true;
-  const { file, a } = leveFila.shift();
-  const fim = () => { leveEmCurso.delete(a.nao); leveRodando = false; setTimeout(rodarLeve, 200); };
-  execFile("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name,pix_fmt:stream_tags=alpha_mode", "-of", "json", file], { windowsHide: true }, (err, so) => {
-    let s = null; try { s = JSON.parse(so).streams[0]; } catch {}
-    try { fs.mkdirSync(a.pasta, { recursive: true }); } catch {}
-    if (!s || !s.width || Math.min(s.width, s.height) <= 540) { try { fs.writeFileSync(a.nao, ""); } catch {} return fim(); } // já é leve (ou não é vídeo): usa o original
-    const alfa = s.tags?.alpha_mode === "1" || /a/.test(s.pix_fmt || "") && /yuva|rgba|argb|bgra|gbrap/.test(s.pix_fmt || "");
-    const escala = "scale='if(gt(iw,ih),-2,540)':'if(gt(iw,ih),540,-2)'";
-    const out = alfa ? a.webm : a.mp4, tmp = out + ".tmp" + path.extname(out);
-    const entrada = alfa && s.codec_name === "vp9" ? ["-c:v", "libvpx-vp9", "-i", file] : ["-i", file]; // vp9 com transparência: o decodificador padrão perde o alfa
-    const args = ["-v", "error", "-y", ...entrada, "-map", "0:v:0", "-map", "0:a?", "-vf", escala, "-g", "30", "-threads", "2",
-      ...(alfa ? ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "0", "-crf", "34", "-c:a", "libopus", "-b:a", "96k"]
-        : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]), tmp];
-    const p = spawn("ffmpeg", args, { windowsHide: true });
-    p.on("error", () => { try { fs.rmSync(tmp, { force: true }); fs.writeFileSync(a.nao, ""); } catch {} fim(); });
-    p.on("close", (code) => {
-      try { if (code === 0 && fs.existsSync(tmp)) fs.renameSync(tmp, out); else { fs.rmSync(tmp, { force: true }); fs.writeFileSync(a.nao, ""); } } catch {}
-      fim();
-    });
-  });
-}
-const pedidoLeve = (req) => /(?:^|;\s*)ec_leve=1(?:;|$)/.test(req.headers.cookie || "");
 
 // ---------------------------------------------------------------- sessões do Claude
 // Cada sessão do Claude Code (CLI ou app) fica em ~/.claude/projects/<pasta>/<id>.jsonl, com as pastas de trabalho
@@ -3040,7 +3022,7 @@ async function listarEncerramentos(forcar) {
   if (encScan.p) return encScan.p;
   encScan.p = (async () => {
     const d = lerEnc(), achados = [], vistos = new Set(), faltando = [];
-    const novo = (caminho, empresa, nomeFixo) => { const k = path.resolve(caminho).toLowerCase(); if (!vistos.has(k)) { vistos.add(k); achados.push({ caminho: path.resolve(caminho), empresa: empresa || "Sem empresa", nomeFixo }); } };
+    const novo = (caminho, empresa, nomeFixo) => { const k = path.resolve(caminho).toLowerCase(); if (!vistos.has(k)) { vistos.add(k); achados.push({ caminho: path.resolve(caminho), empresa: empresa && empresa !== "Sem empresa" ? empresa : "Sem marca", nomeFixo }); } };
     const andar = (dir, prof, empresa) => {
       let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       for (const e of ents) {
@@ -3050,7 +3032,7 @@ async function listarEncerramentos(forcar) {
       }
     };
     // avulsos primeiro: a empresa e o nome que o editor deu valem mesmo que o arquivo também esteja numa pasta cadastrada
-    for (const a of d.avulsos) { if (fs.existsSync(a.caminho)) novo(a.caminho, a.empresa, a.nome); else faltando.push({ caminho: a.caminho, empresa: a.empresa || "Sem empresa", nome: a.nome || path.basename(a.caminho) }); }
+    for (const a of d.avulsos) { if (fs.existsSync(a.caminho)) novo(a.caminho, a.empresa, a.nome); else faltando.push({ caminho: a.caminho, empresa: a.empresa && a.empresa !== "Sem empresa" ? a.empresa : "Sem marca", nome: a.nome || path.basename(a.caminho) }); }
     for (const p of d.pastas) andar(p.caminho, 0, p.empresa || "");
     const infos = new Array(achados.length); let i = 0;
     await Promise.all(Array.from({ length: 6 }, async () => { while (i < achados.length) { const k = i++; infos[k] = await infoEnc(achados[k].caminho); } }));
@@ -3363,7 +3345,6 @@ function resumoJob(id, j) {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`);
   const seg = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
-  if (seg[0] === "api" && req.headers.cookie) LEVE_SRV = pedidoLeve(req);
   try {
     if (!hostLocal(req.headers.host)) return send(res, 403, { erro: "host não autorizado" });
     // Origin só nas requisições que gravam; o painel do Premiere (/api/premiere) é a exceção (file://)
@@ -3386,21 +3367,10 @@ const server = http.createServer(async (req, res) => {
         const rel = decodeURIComponent(seg.slice(3).join("/")) || "index.html", f = safeJoin(workDir(dirV), rel);
         if (!f || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 404, { erro: "arquivo não encontrado" });
         if (/\.html?$/i.test(f)) {
-          if (rel === "index.html") leveProntos.set(dirV, new Set()); // composição carregada de novo: as cópias leves prontas agora passam a valer
           const html = fs.readFileSync(f, "utf8"), tag = `<script src="/aovivo/${seg[1]}/runtime.js"></script>`;
           const comRuntime = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
           res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
           return res.end(comRuntime);
-        }
-        if (VID_LEVE.test(f) && pedidoLeve(req)) {
-          // instantâneo por carga da composição: o 1º pedido de cada vídeo decide (cópia leve pronta ou original) e os
-          // pedidos seguintes do mesmo vídeo (pedaços) mantêm a escolha até a composição ser carregada de novo
-          let snap = leveProntos.get(dirV); if (!snap) { snap = new Set(); leveProntos.set(dirV, snap); }
-          const chave = f, decidido = snap.has(chave + "|o") ? "o" : snap.has(chave + "|l") ? "l" : null;
-          const leve = decidido === "o" ? null : prontoLeve(workDir(dirV), f);
-          if (!decidido) snap.add(chave + (leve ? "|l" : "|o"));
-          if (leve) return streamFile(req, res, leve);
-          pedirLeve(workDir(dirV), f); // ainda não tem: faz em segundo plano para a próxima carga
         }
         return streamFile(req, res, f);
       }
@@ -3997,9 +3967,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (seg[2] === "cache" && req.method === "GET") return send(res, 200, infoCache());
       if (seg[2] === "cache" && req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, limparCache(b?.itens)); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
-      if (seg[2] === "mod") { // mod do Claude (barra de sessão): GET = situação neste PC, POST = instalar
+      if (seg[2] === "mod") { // faixa de consumo do Claude: GET = situação neste PC, POST = instalar e ligar, DELETE = desligar
         if (req.method === "GET") return send(res, 200, statusMod());
         if (req.method === "POST") { try { return send(res, 200, instalarMod()); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
+        if (req.method === "DELETE") { try { return send(res, 200, desativarMod()); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
       }
       // o Claude anota aqui o que fez, para a mexida aparecer descrita no painel de atualizações
       if (seg[2] === "anotar" && req.method === "POST") {
@@ -4068,7 +4039,7 @@ const server = http.createServer(async (req, res) => {
         if (seg[2] === "avulso" && req.method === "POST") {
           const b = await readBody(req), p = path.resolve(String(b.caminho || "x:"));
           if (!EXT_ENC.test(p) || !fs.existsSync(p)) return send(res, 400, { erro: "vídeo não encontrado" });
-          const d = lerEnc(), reg = { caminho: p, empresa: String(b.empresa || "").trim().slice(0, 60) || "Sem empresa", nome: String(b.nome || "").trim().slice(0, 80) || tituloEnc(path.basename(p)) };
+          const d = lerEnc(), reg = { caminho: p, empresa: String(b.empresa || "").trim().slice(0, 60) || "Sem marca", nome: String(b.nome || "").trim().slice(0, 80) || tituloEnc(path.basename(p)) };
           d.avulsos = d.avulsos.filter((a) => !mesmo(a.caminho, p)); d.avulsos.push(reg); gravarEnc(d); encReset();
           return send(res, 200, await listarEncerramentos(true));
         }
@@ -4489,7 +4460,7 @@ const server = http.createServer(async (req, res) => {
         if (acao === "etapa" && req.method === "POST") {
           const b = await readBody(req), f = path.join(dir, ".etapa-board.json");
           if (!b.etapa || b.etapa === "auto") { try { fs.unlinkSync(f); } catch {} }
-          else if (["monte", "gerar", "gerando", "escolher", "conferir", "pronto", "pausado"].includes(b.etapa)) fs.writeFileSync(f, JSON.stringify({ etapa: b.etapa, em: new Date().toISOString() }), "utf8");
+          else if (["monte", "gerar", "gerando", "escolher", "conferir", "pronto", "entregue", "pausado"].includes(b.etapa)) fs.writeFileSync(f, JSON.stringify({ etapa: b.etapa, em: new Date().toISOString() }), "utf8");
           else return send(res, 400, { erro: "etapa inválida" });
           scanDesignCache.t = 0; return send(res, 200, { ok: true, vez: vezMod().vezBoard(dir, 0) });
         }
@@ -4575,7 +4546,7 @@ const server = http.createServer(async (req, res) => {
               else if (no.tipo === "saidaUnica" && no.arquivo) refs.push({ no: no.id, titulo: no.titulo, arquivo: no.arquivo, gerada: true, rabiscada: (no.rabisco?.length && no.marcacao) || null });
               else if (no.tipo === "saida") {
                 const sid = origem.split("#")[1];
-                for (const s of no.slots || []) if ((!sid || s.id === sid) && s.arquivo) refs.push({ no: `${no.id}#${s.id}`, titulo: `${no.titulo} · slot ${s.id}`, arquivo: s.arquivo, gerada: true, rabiscada: (s.rabisco?.length && s.marcacao) || null });
+                for (const s of no.slots || []) if ((!sid || s.id === sid) && s.arquivo) refs.push({ no: `${no.id}#${s.id}`, titulo: `${no.titulo} · slide ${s.id.replace(/^s/, "")}`, arquivo: s.arquivo, gerada: true, rabiscada: (s.rabisco?.length && s.marcacao) || null });
               }
               visitar(origem, prof + 1);
             }
@@ -5214,6 +5185,17 @@ const server = http.createServer(async (req, res) => {
 
     // Premiere: o Banco de áudio pede "inserir na agulha" e o painel EditClau dentro do Premiere (premiere/) busca
     // a fila daqui a cada segundo, importa o arquivo e coloca na timeline. Só local; o painel vem de file:// (CORS liberado).
+    // ditado das notas (05/12/2026): o navegador manda o áudio gravado e o Whisper local devolve o texto
+    if (seg[0] === "api" && seg[1] === "ditado" && req.method === "GET") return send(res, 200, estadoDitado());
+    if (seg[0] === "api" && seg[1] === "ditado" && req.method === "POST") {
+      try {
+        if (seg[2] === "instalar") { instalarDitado(); return send(res, 200, estadoDitado()); }
+        if (seg[2] === "preparar") { ditado().preparar(); return send(res, 200, { ok: true }); }
+        const partes = []; let total = 0;
+        for await (const d of req) { total += d.length; if (total > 25 * 1024 * 1024) return send(res, 413, { erro: "Gravação longa demais: dite em partes menores" }); partes.push(d); }
+        return send(res, 200, await ditado().transcrever(Buffer.concat(partes)));
+      } catch (e) { return send(res, 500, { erro: String(e.message || e) }); }
+    }
     if (seg[0] === "api" && seg[1] === "premiere") {
       const pr = premiere, cors = (code, body) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" }); res.end(JSON.stringify(body)); };
       const agora = Date.now(), painelAberto = () => agora - pr.visto < 4000;

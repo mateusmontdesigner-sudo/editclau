@@ -1041,7 +1041,7 @@ function montarEdicao(id, opts = {}) {
   const ro = new ResizeObserver(() => {
     ajustarPalco();
     const w = area.clientWidth;
-    if (ed && w !== largAnt) { const rel = pps / Math.max(2, (largAnt - 60) / Math.max(1, dur)); largAnt = w; pps = Math.min(PPS_MAX, Math.max(PPS_MIN(), PPS_MIN() * rel)); desenhar(); }
+    if (ed && w !== largAnt) { const rel = pps / Math.max(2, (largAnt - 24) / Math.max(1, dur)); largAnt = w; pps = Math.min(PPS_MAX, Math.max(PPS_MIN(), PPS_MIN() * rel)); desenhar(); sincZoom(); }
     else desenharRegua();
   });
   ro.observe(tela); ro.observe(area);

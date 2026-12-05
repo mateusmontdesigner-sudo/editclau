@@ -37,6 +37,8 @@ module.exports = function criar({ readJson }) {
     if (last?.status === "finalizada") return { quem: "claude", motivo: `Aplicando a rodada ${R}`, desde: t(last.finalizada || last.criada) };
     if (pedidoExp && !mp4) return { quem: "claude", motivo: "Exportando o MP4 final", desde: t(pedidoExp.em) };
     if (pausado) return { quem: "nenhum", motivo: "Pausado" };
+    // marcado à mão como entregue (Mudar etapa), depois da última rodada
+    if (mp4?.manual && t(mp4.em) >= t(last?.criada)) return { quem: "nenhum", motivo: "Exportado ✓", desde: t(mp4.em) };
     // 2) a vez do editor
     if (last?.status === "aplicada") {
       const fim = t(last.aplicada) || t(rev?.atualizado);
@@ -79,7 +81,7 @@ module.exports = function criar({ readJson }) {
     const man = readJson(path.join(dir, ".etapa-board.json"), null);
     if (man && man.etapa) {
       const novoPedido = ped.some(([, , p]) => p && Math.max(t(p.em), t(p.fim)) > t(man.em));
-      const M = { monte: ["voce", "Monte o board"], gerar: ["voce", "Pronto para gerar"], gerando: ["claude", "Gerando (marcado à mão)"], escolher: ["voce", "Escolher a variação"], conferir: ["voce", "Conferir a arte"], pronto: ["nenhum", "Arte pronta ✓"], pausado: ["nenhum", "Pausado"] }[man.etapa];
+      const M = { monte: ["voce", "Monte o board"], gerar: ["voce", "Pronto para gerar"], gerando: ["claude", "Gerando (marcado à mão)"], escolher: ["voce", "Escolher a variação"], conferir: ["voce", "Conferir a arte"], pronto: ["nenhum", "Arte pronta ✓"], entregue: ["nenhum", "Entregue ✓"], pausado: ["nenhum", "Pausado"] }[man.etapa];
       if (M && !novoPedido) return { quem: M[0], motivo: M[1], desde: t(man.em), ir: "board", manual: man.etapa };
     }
     const sem = nos.filter((n) => ["ia", "personagem", "video"].includes(n.tipo) && (n.resultados || []).length && !n.escolhida);

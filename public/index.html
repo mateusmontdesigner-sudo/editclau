@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>EditClau</title>
   <!-- tema escolhido em Configuração → Aparência, aplicado antes de pintar a página -->
-  <!-- modo leve (20/11/2026): sem fundo animado, sem desfoque e sem brilho pulsando; liga sozinho em PC de até 8 GB e 8 núcleos -->
-  <script>try { const l = localStorage.getItem("editclau.leve"), auto = (navigator.deviceMemory || 8) <= 8 && (navigator.hardwareConcurrency || 8) <= 8; const on = l === "on" || (l == null && auto); if (on) document.documentElement.classList.add("leve"); document.cookie = "ec_leve=" + (on ? "1" : "0") + "; path=/; max-age=31536000; SameSite=Lax"; } catch {}</script>
   <script>try { const t = JSON.parse(localStorage.getItem("editclau.tema") || "{}"); document.documentElement.dataset.tema = ({ claro: "prata", areia: "prata" })[t.tema] || t.tema || "original"; } catch { document.documentElement.dataset.tema = "original"; }</script>
   <link rel="icon" type="image/png" sizes="128x128" href="/static/favicon.png?v=3" />
   <link rel="apple-touch-icon" href="/static/favicon-256.png?v=3" />
@@ -14,11 +12,11 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/app.css?v=214" />
+  <link rel="stylesheet" href="/static/app.css?v=223" />
   <link rel="stylesheet" href="/static/edicao.css?v=15" />
   <!-- estilo Apple (04/12/2026): camada por cima; sem esta linha volta o visual anterior -->
   <link rel="stylesheet" href="/static/apple.css?v=12" />
-  <script src="/static/icons.js?v=14"></script>
+  <script src="/static/icons.js?v=16"></script>
   <script src="/static/aplicativo.js?v=6"></script>
 </head>
 <body>
@@ -55,15 +53,16 @@
   </script>
   <main id="app"></main>
   <div id="toast"></div>
-  <script src="/static/montagem.js?v=71"></script>
-  <script src="/static/edicao.js?v=22"></script>
+  <script src="/static/montagem.js?v=72"></script>
+  <script src="/static/edicao.js?v=23"></script>
   <script src="/static/aovivo.js?v=5"></script>
-  <script src="/static/tutoriais.js?v=8"></script>
-  <script src="/static/ajuda.js?v=32"></script>
-  <script src="/static/bemvindo.js?v=13"></script>
-  <script src="/static/lote.js?v=6"></script>
-  <script src="/static/marcas-ui.js?v=11"></script>
+  <script src="/static/tutoriais.js?v=11"></script>
+  <script src="/static/ajuda.js?v=44"></script>
+  <script src="/static/bemvindo.js?v=14"></script>
+  <script src="/static/lote.js?v=7"></script>
+  <script src="/static/marcas-ui.js?v=13"></script>
   <script src="/static/andamento.js?v=4"></script>
-  <script src="/static/app.js?v=253"></script>
+  <script src="/static/ditado.js?v=3"></script>
+  <script src="/static/app.js?v=262"></script>
 </body>
 </html>
