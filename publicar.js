@@ -23,8 +23,10 @@ const msg = args.filter((a) => !a.startsWith("--")).join(" ").trim();
 // Git portátil do EditClau (PC da empresa) quando o git não está no PATH
 { const g = path.join(process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local"), "EditClau", "ferramentas", "git", "cmd");
   if (fs.existsSync(path.join(g, "git.exe"))) process.env.PATH = g + path.delimiter + (process.env.PATH || ""); }
-const git = (...a) => { const r = spawnSync("git", a, { cwd: APP, encoding: "utf8" }); if (r.error) throw new Error("o Git não está neste PC (Configuração → Atualizar aplicativo baixa o portátil)"); if (r.status !== 0) throw new Error(`git ${a[0]}: ${(r.stderr || r.stdout || "").trim()}`); return r.stdout; };
-const blob = (ref, rel) => { const r = spawnSync("git", ["show", `${ref}:${rel}`], { cwd: APP }); return r.status === 0 ? r.stdout : null; };
+// a diferença de um arquivo grande passa fácil do 1 MB que o Node aceita por padrão
+const GRANDE = 256 * 1048576;
+const git = (...a) => { const r = spawnSync("git", a, { cwd: APP, encoding: "utf8", maxBuffer: GRANDE }); if (r.error) throw new Error(r.error.code === "ENOENT" ? "o Git não está neste PC (Configuração → Atualizar aplicativo baixa o portátil)" : r.error.code === "ENOBUFS" ? `git ${a[0]}: a resposta passou de ${GRANDE / 1048576} MB (confira se algum arquivo mudou inteiro, como o fim de linha)` : `git ${a[0]}: ${r.error.message}`); if (r.status !== 0) throw new Error(`git ${a[0]}: ${(r.stderr || r.stdout || "").trim()}`); return r.stdout; };
+const blob = (ref, rel) => { const r = spawnSync("git", ["show", `${ref}:${rel}`], { cwd: APP, maxBuffer: GRANDE }); return r.status === 0 ? r.stdout : null; };
 const sair = (t) => { console.error("✖ " + t); process.exit(1); };
 // arquivos que começam com "." (.gitignore, .gitattributes, .claude/CLAUDE.md) não vêm na instalação nem no Atualizar:
 // faltando aqui, voltam do git (senão o envio os apagaria do GitHub, e sem o .gitignore subiria a configuração do PC)
