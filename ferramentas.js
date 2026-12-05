@@ -97,7 +97,15 @@ async function instalarPip(item, ctx, avisa) {
   for (const [i, m] of (item.modelos || []).entries()) {
     if (fs.existsSync(path.join(md, m))) continue;
     avisa(`${item.nome}: baixando o modelo ${i + 1} de ${item.modelos.length}`, 0.7 + 0.28 * (i / item.modelos.length));
-    await rodarProg(vpy, ["-c", item.pip.baixarModelo, "--download_model_only", "-m", m, "--model_file_dir", md]);
+    // o baixador não informa andamento: mede o que já chegou na pasta (inclui o .partial)
+    const medir = () => {
+      let b = 0; try { for (const f of fs.readdirSync(md)) b += fs.statSync(path.join(md, f)).size; } catch {}
+      const mb = Math.round(b / 1048576), total = item.modelosMb || 0;
+      avisa(`${item.nome}: baixando o modelo ${i + 1} de ${item.modelos.length} (${mb}${total ? " de ~" + total : ""} MB)`, 0.7 + 0.28 * (total ? Math.min(1, mb / total) : i / item.modelos.length));
+    };
+    const relogio = setInterval(medir, 2000);
+    try { await rodarProg(vpy, ["-c", item.pip.baixarModelo, "--download_model_only", "-m", m, "--model_file_dir", md]); }
+    finally { clearInterval(relogio); }
     if (!fs.existsSync(path.join(md, m))) throw new Error(`o modelo ${m} não baixou`);
   }
   fs.writeFileSync(path.join(novo, "editclau-versao.json"), JSON.stringify({ versao: item.versao, indice: idx ? idx.indice : "cpu", placa: placa?.nome || null, em: new Date().toISOString() }, null, 2));

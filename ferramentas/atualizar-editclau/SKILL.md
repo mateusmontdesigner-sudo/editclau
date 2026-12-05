@@ -11,7 +11,7 @@ A pasta do EditClau é a que o CLAUDE.md global cita (abaixo, `<EditClau>`). Res
 
 ## 1. O que vem
 
-- Servidor ligado? `GET http://localhost:4000/api/config/github?forcar=1` (se não responder, religue como no CLAUDE.md). Anote `local.sha` (base), `sha` (nova), `novidades`, `ferramentas` que faltam.
+- Servidor ligado? `GET http://localhost:4000/api/config/github?forcar=1` (se não responder, religue com `explorer.exe "<EditClau>\Religar EditClau.vbs"`, nunca por `wscript` direto). Anote `local.sha` (base), `sha` (nova), `novidades`, `ferramentas` que faltam.
 - `atual: true` e nenhuma ferramenta faltando: diga que já está na versão mais nova e pare.
 - Sessões do Claude trabalhando no EditClau (`mcp__ccd_session_mgmt__list_sessions`, `isRunning` com `cwd` no EditClau): pare e diga quais são.
 - Render ou exportação rodando: o servidor recusa; avise.

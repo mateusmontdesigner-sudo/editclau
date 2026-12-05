@@ -8379,11 +8379,27 @@ function configModal(done) {
   // atualizar pelo GitHub: confere a versão, mostra o que vem e aplica (o servidor reinicia sozinho se o programa mudar)
   const gh = $("#cfg-gh", m);
   const dataGh = (s) => (s ? fmtDate(Date.parse(s)) : "?");
+  let ghTimer = 0;
   const pintarGh = (r) => {
     if (!document.body.contains(gh)) return;
+    // andamento: barra com porcentagem logo abaixo do botão (o resto da caixa continua na tela)
     if (r.estado === "rodando") {
-      gh.innerHTML = `<div class="gh-barra"><i style="width:${Math.max(2, r.pct || 0)}%"></i></div><p class="hint" style="margin:6px 0 0">${esc(r.etapa || "Atualizando…")}</p>`;
-      return setTimeout(() => api("/api/config/github?estado=1").then(pintarGh).catch(() => setTimeout(() => pintarGh(r), 1500)), 700);
+      if (r.repo && !gh.querySelector("[data-gh-linha]")) pintarGh({ ...r, estado: "parado" }); // reabriu no meio: desenha a caixa antes
+      let box = gh.querySelector(".gh-prog");
+      if (!box) {
+        box = document.createElement("div"); box.className = "gh-prog";
+        box.innerHTML = `<div class="gh-barra"><i></i></div><p class="hint"><b></b> <span></span></p>`;
+        const linha = gh.querySelector("[data-gh-linha]");
+        if (linha) linha.after(box); else gh.replaceChildren(box);
+      }
+      gh.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      const pct = Math.max(1, Math.min(100, Math.round(r.pct || 0)));
+      box.querySelector("i").style.width = pct + "%";
+      box.querySelector("b").textContent = pct + "%";
+      box.querySelector("span").textContent = r.etapa || "Atualizando…";
+      clearTimeout(ghTimer);
+      ghTimer = setTimeout(() => api("/api/config/github?estado=1").then((n) => (["rodando", "reiniciando"].includes(n.estado) ? pintarGh(n) : carregarGh())).catch(() => pintarGh({ ...r, repo: undefined })), 700);
+      return;
     }
     if (r.estado === "reiniciando") { gh.innerHTML = `<p class="hint" style="margin:0">Programa atualizado (${(r.resultado?.arquivos || []).length} arquivo(s)). Reiniciando o EditClau…</p>`; return esperarReinicio(); }
     if (r.semRepo || r.repo === "") {
@@ -8412,7 +8428,7 @@ function configModal(done) {
       ${(r.ferramentas || []).length ? `<p class="hint" style="margin:4px 0 6px">Ferramentas: ${faltam.length ? `faltam <b>${faltam.length}</b> (~${mbFaltam} MB), baixadas junto ao atualizar.` : "todas neste PC."}</p>
         <details class="sw-det"><summary>Ver ferramentas</summary><ul>${r.ferramentas.map((f) => `<li>${f.tem ? "✔" : "✖"} <b>${esc(f.nome)}</b> (~${f.mb} MB): ${esc(f.para || "")}</li>`).join("")}</ul></details>` : ""}
       ${corpo}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+      <div data-gh-linha style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
         ${r.estado === "confirmar" ? `<button type="button" class="btn primary" data-gh-ir="1">${ic("importar")}<span>Atualizar mesmo assim</span></button>`
           : novo ? `<button type="button" class="btn primary" data-gh-ir>${ic("importar")}<span>Atualizar agora${faltam.length ? ` (+ ${faltam.length} ferramenta${faltam.length > 1 ? "s" : ""})` : ""}</span></button>`
           : faltam.length ? `<button type="button" class="btn primary" data-gh-ferr>${ic("importar")}<span>Baixar o que falta (~${mbFaltam} MB)</span></button>` : ""}

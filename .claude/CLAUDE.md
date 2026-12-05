@@ -8,7 +8,7 @@
 
 ## O que é o EditClau
 
-Servidor Node.js local (porta 4000) + SPA em `public/` para revisar vídeos frame a frame. Projetos são pastas HyperFrames (`index.html` com `data-composition-id`); o Remotion saiu do fluxo em 08/11/2026. O servidor roda escondido (sem janela) pelo `EditClau.vbs`; para reiniciá-lo use `Parar EditClau.vbs` + `wscript EditClau.vbs /servidor` — nunca abra `node server.js` numa janela.
+Servidor Node.js local (porta 4000) + SPA em `public/` para revisar vídeos frame a frame. Projetos são pastas HyperFrames (`index.html` com `data-composition-id`); o Remotion saiu do fluxo em 08/11/2026. O servidor roda escondido (sem janela) pelo `EditClau.vbs`; para reiniciá-lo use `Parar EditClau.vbs` + `explorer.exe "<EditClau>\Religar EditClau.vbs"` (por fora do app do Claude) — nunca abra `node server.js` numa janela.
 
 ---
 

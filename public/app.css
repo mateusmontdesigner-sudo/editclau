@@ -2819,6 +2819,8 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 /* atualizar pelo GitHub (Configuração) */
 .gh-barra { height: 6px; border-radius: 3px; background: var(--borda); overflow: hidden; }
 .gh-barra i { display: block; height: 100%; background: var(--c1); transition: width .4s; }
+.gh-prog { margin-top: 8px; }
+.gh-prog .hint { margin: 6px 0 0; }
 
 /* Configuração em abas (01/12/2026): janela maior, abas à esquerda; na tela estreita as abas vão para cima */
 .modal .in.cfg-modal { width: min(980px, 94vw); height: min(720px, 90vh); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }

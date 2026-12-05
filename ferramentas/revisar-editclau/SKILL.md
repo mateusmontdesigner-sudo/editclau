@@ -63,7 +63,7 @@ Confira também o que o `--teste` não cobre: `bash -n` nos `.sh` que mudam e JS
 1. Religue o servidor para carregar o código novo e confira que respondeu:
    ```bash
    wscript "<EditClau>/Parar EditClau.vbs" /silencioso
-   wscript "<EditClau>/EditClau.vbs" /servidor
+   explorer.exe "<EditClau>\Religar EditClau.vbs"   # caminho todo com \ ; sempre pelo explorer (por fora do app)
    ```
    Espere `http://localhost:4000/` responder 200 (até ~30 s). Se não responder, leia `editclau-erros.log` e pare: é bloqueio.
 2. Chame as rotas `GET` que mudaram e veja que respondem 200 com os campos novos. Nunca chame rota que grava, apaga, aprova, exporta, renderiza ou gasta crédito.

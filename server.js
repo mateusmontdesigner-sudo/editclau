@@ -820,10 +820,10 @@ async function atualizarDoGithub(confirmar, manter = []) {
     if (v.semRepo) throw new Error("falta o link do repositório do GitHub");
     const tmp = path.join(os.tmpdir(), "editclau-atualizar");
     const raiz = await github.baixar(v.repo, v.sha, tmp, (fase, a, b) => {
-      if (fase === "baixar") passo(`Baixando (${mb(a)}${b ? " de " + mb(b) : ""} MB)`, 5 + (b ? Math.round((55 * a) / b) : 20));
-      else passo("Abrindo o pacote", 60 + Math.round(20 * (a.total ? a.feito / a.total : 0)));
+      if (fase === "baixar") passo(`Baixando (${mb(a)}${b ? " de " + mb(b) : ""} MB)`, 3 + (b ? Math.round((11 * a) / b) : 5));
+      else passo("Abrindo o pacote", 14 + Math.round(5 * (a.total ? a.feito / a.total : 0)));
     });
-    passo("Comparando com o programa daqui", 82);
+    passo("Comparando com o programa daqui", 20);
     const arquivos = {};
     for (const rel of listarArquivos(raiz)) if (ehDoPrograma(rel)) arquivos[rel] = fs.readFileSync(path.join(raiz, rel)).toString("base64");
     // três pontas (aqui, a versão que este PC tem e a nova): sem a base, vale a regra antiga pela data do arquivo
@@ -845,7 +845,7 @@ async function atualizarDoGithub(confirmar, manter = []) {
     // ferramentas que faltam neste PC, antes de trocar o programa (o reinício no fim mataria um download no meio)
     let ferr = null;
     if (fs.existsSync(path.join(raiz, "ferramentas.json")) && estadoFerramentas(raiz).some((i) => !i.tem))
-      ferr = await baixarFerramentas(raiz, v.repo, (t, p) => passo("Ferramentas " + t, 82 + Math.round(p * 0.05)));
+      ferr = await baixarFerramentas(raiz, v.repo, (t, p) => passo("Ferramentas " + t, 20 + Math.round(p * 0.66)));
     const fr = path.join(raiz, REGRAS_GITHUB), regras = fs.existsSync(fr) ? fs.readFileSync(fr, "utf8") : null;
     passo("Aplicando", 88);
     const d = { tipo: "editclau-config", versao: 3, escopo: "equipe", exportadoEm: v.data, origem: { computador: "GitHub", usuario: v.repo }, codigo, ...(regras ? { claude: { regras, banco: {}, skills: {} } } : {}) };
