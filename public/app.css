@@ -2685,7 +2685,8 @@ i.pst-seta { cursor: default; }
 :root[data-tema=escuro], :root[data-tema=grafite], :root[data-tema=misto] { --cor-janela: var(--bg); }
 
 /* ---- capas por etapa e cor do projeto (17/11/2026) ---- */
-.card.tem-cor { border-top: 4px solid var(--pc); }
+.card.tem-cor:not(.grid.list .card) { border-top: 4px solid var(--pc); }
+.grid.list .card.tem-cor { border-left: 4px solid var(--pc); } /* na lista a cor do projeto fica na lateral (05/12/2026) */
 .cor-pt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex: none; }
 .thumb.capa { background: linear-gradient(160deg, color-mix(in srgb, var(--pc, #5b6b8a) 38%, var(--fundo-v)), var(--fundo-v)); }
 .thumb.capa .capa-img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s; }
@@ -2736,7 +2737,8 @@ i.pst-seta { cursor: default; }
 .and-q.claude, .and-q.app { background: color-mix(in srgb, #8b7fd4 30%, var(--panel2)); }
 
 /* boards de nós: mesmo esquema de cor e de vez dos cards de Vídeo */
-.d-card.tem-cor { border-top: 4px solid var(--pc); }
+.d-card.tem-cor:not(.d-cards.lista .d-card) { border-top: 4px solid var(--pc); }
+.d-cards.lista .d-card.tem-cor { border-left: 4px solid var(--pc); }
 .d-card.vez-voce:not(.claude-on) { box-shadow: 0 0 0 1px color-mix(in srgb, #2fbf71 45%, transparent), var(--shadow); }
 .d-card .capa-et { bottom: 10px; }
 
