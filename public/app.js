@@ -29,6 +29,45 @@ const api = async (p, o = {}) => {
   if (!r.ok) throw Object.assign(new Error(j.erro || r.statusText), { dados: j, status: r.status });
   return j;
 };
+// Importar o perfil (05/12/2026): o arquivo pode ter centenas de MB. Vai cru (sem ler tudo no navegador) por XHR, que
+// informa o andamento do envio; depois do envio o servidor não informa quanto falta, então a barra fica correndo com o tempo.
+function barraImport(el, titulo) {
+  el.innerHTML = `<div class="cfg-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="cfg-prog-t"><b></b><span></span></div><div class="cfg-prog-trilho"><i></i></div></div>`;
+  const cx = el.firstChild, b = cx.querySelector("b"), n = cx.querySelector("span"), i = cx.querySelector("i");
+  let relogio = null;
+  const para = () => { clearInterval(relogio); relogio = null; };
+  const por = (tit, pct) => { para(); b.textContent = tit; i.classList.remove("indef"); i.style.width = pct + "%"; n.textContent = pct + "%"; cx.setAttribute("aria-valuenow", pct); };
+  const correr = (tit) => {
+    para(); b.textContent = tit; i.classList.add("indef"); i.style.width = ""; cx.removeAttribute("aria-valuenow");
+    const ini = Date.now(), tempo = () => { if (!cx.isConnected) return para(); n.textContent = Math.round((Date.now() - ini) / 1000) + " s"; };
+    tempo(); relogio = setInterval(tempo, 1000);
+  };
+  por(titulo, 0);
+  return { por, correr, para };
+}
+// POST /api/config/importar com o arquivo escolhido dentro de "dados"
+async function enviarImport(arq, opcoes, barra, enviando, depois) {
+  const bom = new Uint8Array(await arq.slice(0, 3).arrayBuffer());
+  const cru = bom[0] === 0xef && bom[1] === 0xbb && bom[2] === 0xbf ? arq.slice(3) : arq;
+  const resto = JSON.stringify(opcoes).slice(1, -1);
+  const corpo = new Blob(['{"dados":', cru, resto ? "," + resto : "", "}"]);
+  return new Promise((ok, erro) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/config/importar");
+    x.setRequestHeader("Content-Type", "application/json");
+    x.upload.onprogress = (e) => { if (e.lengthComputable) barra.por(enviando, Math.min(99, Math.round((e.loaded / e.total) * 100))); };
+    x.upload.onload = () => barra.correr(depois);
+    x.onload = () => {
+      barra.para();
+      let j = {}; try { j = JSON.parse(x.responseText); } catch {}
+      if (x.status >= 200 && x.status < 300) ok(j); else erro(new Error(j.erro || x.statusText || "erro " + x.status));
+    };
+    x.onerror = () => { barra.para(); erro(new Error("não consegui ler ou enviar o arquivo; confira se ele ainda está no lugar")); };
+    barra.por(enviando, 0);
+    x.send(corpo);
+  });
+}
+
 // Gerar instalador (15/11/2026): escolhe as ferramentas portáteis que vão no kit (copiadas deste PC, para os PCs da
 // empresa sem administrador e com antivírus), gera em segundo plano com progresso e salva onde o editor escolher.
 async function gerarInstaladorModal(job) {
@@ -8286,14 +8325,14 @@ function configModal(done) {
     <section data-aba="perfil" hidden>
     <div class="box cfg-box"><h3>Exportar daqui</h3>
       <div class="cfg-exp">
-        <div><b>Meu perfil completo</b><span title="O programa e tudo o que é seu: regras, skill pessoal (gosto e lições), banco visual, marcas, receitas, extensões pessoais e a seção &quot;Editor deste PC&quot; (projetos ocultos nunca vão). Caminhos da pasta de usuário vão como ~.">Para os seus PCs. O programa e tudo o que o EditClau aprendeu com você. Sem as pastas deste PC, a não ser que marque abaixo.</span>
+        <div><b>Meu perfil</b><span title="Só o que é seu e não vai no GitHub: skill pessoal (gosto e lições), a seção &quot;Editor deste PC&quot;, banco visual, marcas, receitas e extensões pessoais (projetos ocultos nunca vão). Caminhos da pasta de usuário vão como ~.">Para os seus PCs: seus estilos e o que o EditClau aprendeu com você. O programa e as regras vêm por <i>Atualizações</i> (GitHub).</span>
           <div style="display:flex;gap:6px"><button type="button" class="btn primary" data-exportar="perfil" title="Pergunta onde salvar o arquivo">${ic("exportar")}<span>Meu perfil</span></button><button type="button" class="btn ghost" data-nuvem="perfil" title="Salvar na nuvem: pergunta onde salvar, começando na pasta do Google Drive (se ele estiver instalado), e abre o Drive">${ic("nuvem")}</button></div></div>
         <div><b>Instalador para um PC novo</b><span title="Um .zip com o &quot;Instalar EditClau.cmd&quot;, o programa limpo desta versão (sem nada de nenhum editor) e, se marcar, as ferramentas portáteis deste PC (Node, FFmpeg, Git, Python, Chrome do HyperFrames, modelo de transcrição), que entram sem administrador. No PC novo: descompactar, dois cliques no .cmd (usa o que o PC tem, senão o portátil do kit; copia o programa, cria os atalhos) e o EditClau abre com os passos de boas-vindas. Num PC que já tem o EditClau, atualiza sem mexer em projetos, pastas e perfil.">Para quem vai começar. Descompactar, dois cliques em <i>Instalar EditClau</i> e seguir os passos no navegador.</span>
           <div style="display:flex;gap:6px"><button type="button" class="btn" data-instalador title="Pergunta onde salvar o .zip">${ic("exportar")}<span>Gerar instalador</span></button></div></div>
       </div>
       <label class="chk" style="margin-top:10px" title="Pastas de projetos e de áudio, nomes por pasta e favoritos de áudio. Projetos ocultos nunca vão. Cada PC tem as suas; só marque para levar para um PC com as mesmas pastas."><input type="checkbox" id="cfg-pastas-exp" /> Levar também as pastas e caminhos deste PC (só no perfil; normalmente deixe desmarcado)</label></div>
     <div class="box cfg-box"><h3>Importar de outro computador</h3>
-      <p class="hint" style="margin:0 0 8px" title="PC sem EditClau: deixe o arquivo na pasta EditClau-kit e use o prompt de instalação; ele aplica o arquivo.">Mostra o que muda antes de aplicar; a configuração atual ganha uma cópia de segurança.</p>
+      <p class="hint" style="margin:0 0 8px">Junta com o que há aqui: o que é mais novo neste PC continua e as lições dos dois se somam. O que for trocado ganha cópia de segurança.</p>
       <label class="btn" style="align-self:flex-start">${ic("importar")}<span>Escolher arquivo…</span><input type="file" id="cfg-arq" accept=".json,application/json" hidden /></label>
       <div id="cfg-prev"></div></div>
     </section>
@@ -8352,16 +8391,6 @@ function configModal(done) {
   };
   // programa (código do EditClau): o que muda, aviso se o daqui é mais novo, trava de antivírus
   const lista = (l) => l.slice(0, 6).map((x) => `<code>${esc(x)}</code>`).join(", ") + (l.length > 6 ? ` e mais ${l.length - 6}` : "");
-  const programaHTML = (c) => {
-    if (!c) return `<p class="hint" style="margin:8px 0">Este arquivo não traz o programa (é de uma versão do EditClau anterior a 27/10): só a configuração é aplicada.</p>`;
-    const muda = c.novos.length + c.mudam.length;
-    return `<h4 class="cfg-h">Programa do EditClau</h4>
-      ${c.bloqueado ? `<p class="cfg-alerta">✖ O programa deste arquivo abre o PowerShell ou parecido (<code>${esc(c.bloqueado)}</code>): o antivírus derrubaria o EditClau. O programa não será atualizado; o resto pode ser aplicado.</p>`
-      : !muda ? `<p class="hint" style="margin:0 0 6px">Igual ao daqui: nada a atualizar.</p>`
-      : `<p class="hint" style="margin:0 0 6px">${c.mudam.length ? `${c.mudam.length} arquivo(s) mudam (${lista(c.mudam)})` : ""}${c.mudam.length && c.novos.length ? "; " : ""}${c.novos.length ? `${c.novos.length} novo(s) (${lista(c.novos)})` : ""}. Os daqui ficam numa cópia de segurança e o EditClau reinicia sozinho (uns segundos).${c.soAqui.length ? ` ${c.soAqui.length} arquivo(s) que só existem aqui não são apagados.` : ""}</p>
-        ${c.maisNovoAqui ? `<p class="cfg-alerta">⚠ O programa daqui tem mudanças mais novas que as do arquivo (alterado em ${esc(fmtDate(Date.parse(c.alteradoEm)))} lá). Atualizar desfaria essas mudanças daqui; só marque se tiver certeza.</p>` : ""}
-        <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="cfg-codigo" ${c.maisNovoAqui ? "" : "checked"} /> Atualizar também o programa do EditClau</label>`}`;
-  };
   // depois de trocar o programa: espera o servidor reiniciar e recarrega a página com a versão nova
   const esperarReinicio = async () => {
     await new Promise((ok) => setTimeout(ok, 1500));
@@ -8488,34 +8517,43 @@ function configModal(done) {
     catch (er) { job.hidden = false; job.textContent = "Erro: " + er.message; }
   };
   // a caixa "Levar também as pastas" é lida na hora de exportar (data-exportar)
+  const planoHTML = (r) => {
+    const antigo = r.programaIgnorado ? `<p class="hint" style="margin:8px 0">O programa e as regras da equipe que estão neste arquivo (exportado por uma versão anterior) são ignorados: vêm pelo GitHub, em <i>Atualizações</i>.</p>` : "";
+    const p = r.perfil; if (!p) return antigo;
+    const item = (titulo, l) => l.length ? `<details style="margin:4px 0"><summary><b>${l.length}</b> ${titulo}</summary><p class="hint" style="margin:4px 0 0;max-height:140px;overflow:auto">${l.map((x) => esc(x)).join("<br>")}</p></details>` : "";
+    const rc = p.receitas;
+    const nada = ![p.novos, p.atualizam, p.somam, rc.novas, rc.atualizadas].some((l) => l.length);
+    return `<h4 class="cfg-h">O que muda neste PC</h4>
+      ${nada ? `<p class="hint">Nada: este PC já tem tudo o que o arquivo traz (ou tem coisa mais nova).</p>` : ""}
+      ${item("arquivo(s) novo(s)", p.novos)}${item("com versão mais nova no arquivo (trocam)", p.atualizam)}${item("de lições: as dos dois se somam", p.somam)}
+      ${item("receita(s) nova(s)", rc.novas)}${item("receita(s) atualizada(s)", rc.atualizadas)}
+      ${item("mais novo(s) aqui (continuam como estão)", [...p.ficam, ...rc.ficam.map((n) => "receita " + n)])}${antigo}`;
+  };
   const previa = (r) => {
-    const equipe = r.escopo === "equipe";
-    $("#cfg-prev", m).innerHTML = `<p class="hint" style="margin:10px 0 6px"><span class="chip ${equipe ? "hf" : "aplicada"}">${equipe ? "Programa limpo" : "Perfil de " + esc(r.editorArquivo || "um editor")}</span> de <b>${esc(r.origem?.computador || "outro computador")}</b>${r.origem?.usuario ? " (" + esc(r.origem.usuario) + ")" : ""}, exportado em ${esc(fmtDate(Date.parse(r.exportadoEm)))}.</p>
-      ${equipe ? `<p class="hint" style="margin:0 0 6px">Traz só o programa e as regras gerais. Suas pastas, sua skill pessoal e a seção "Editor deste PC" não mudam.</p>`
-      : r.outroEditor ? `<p class="cfg-alerta">⚠ Este perfil é de <b>${esc(r.editorArquivo)}</b>, e este PC é de <b>${esc(r.editorAqui)}</b>. Só a parte da equipe será aplicada (programa, banco e regras gerais); nada pessoal de ${esc(r.editorArquivo)} entra aqui.</p>`
+    $("#cfg-prev", m).innerHTML = `<p class="hint" style="margin:10px 0 6px"><span class="chip aplicada">${"Perfil de " + esc(r.editorArquivo || "um editor")}</span> de <b>${esc(r.origem?.computador || "outro computador")}</b>${r.origem?.usuario ? " (" + esc(r.origem.usuario) + ")" : ""}, exportado em ${esc(fmtDate(Date.parse(r.exportadoEm)))}.</p>
+      ${r.outroEditor ? `<p class="cfg-alerta">⚠ Este perfil é de <b>${esc(r.editorArquivo)}</b>, e este PC é de <b>${esc(r.editorAqui)}</b>. Nada dele será aplicado aqui.</p>`
       : `${r.trazPastas ? `<h4 class="cfg-h">Pastas de projetos</h4>${raizes(r.roots || [])}
       <h4 class="cfg-h">Pastas de áudio</h4>${raizes(r.audioRoots || [])}
-      <p class="hint" style="margin:8px 0">Também vêm: ${r.nomes} nome(s) de projeto, ${r.receitasNovas} receita(s) nova(s), ${r.favoritosNovos} favorito(s) de áudio novo(s).${!r.editorAqui && r.editorArquivo ? ` Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.` : ""}</p>`
-      : `<p class="hint" style="margin:8px 0">Pastas e caminhos <b>não entram</b>: cada PC tem os seus. Vêm ${r.receitasNovas} receita(s) nova(s).${r.pastasNoArquivo ? ` O arquivo tem ${r.pastasNoArquivo} item(ns) de pastas e nomes de outro PC.` : ""}${!r.editorAqui && r.editorArquivo ? ` Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.` : ""}</p>`}
+      <p class="hint" style="margin:8px 0">Também vêm: ${r.nomes} nome(s) de projeto e ${r.favoritosNovos} favorito(s) de áudio novo(s).${!r.editorAqui && r.editorArquivo ? ` Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.` : ""}</p>`
+      : `<p class="hint" style="margin:8px 0">Pastas e caminhos <b>não entram</b>: cada PC tem os seus. ${r.pastasNoArquivo ? ` O arquivo tem ${r.pastasNoArquivo} item(ns) de pastas e nomes de outro PC.` : ""}${!r.editorAqui && r.editorArquivo ? ` Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.` : ""}</p>`}
       ${r.pastasNoArquivo ? `<label class="chk" style="margin-bottom:8px"><input type="checkbox" id="cfg-pastas" ${r.trazPastas ? "checked" : ""} /> Trazer também as pastas e caminhos do arquivo (só se este PC tiver as mesmas pastas)</label>` : ""}`}
-      ${r.claude ? `<h4 class="cfg-h">Regras do Claude e banco visual</h4>
-      <p class="hint" style="margin:0 0 6px">CLAUDE.md: <b>${esc(r.claude.claudeMd)}</b> · banco visual (${r.claude.banco.total} arquivos): ${r.claude.banco.novos} novo(s), ${r.claude.banco.mudam} mudam${r.claude.banco.soAqui ? `, ${r.claude.banco.soAqui} só existem aqui (ficam ao mesclar, saem ao substituir)` : ""}. Destino do banco: <code>${esc(r.claude.pastaBanco)}</code>.${(r.claude.skills || []).length ? ` Critério de edição: ${r.claude.skills.map((s) => `<b>${esc(s.nome)}</b> (${esc(s.estado)})`).join(", ")}; as lições anotadas aqui são somadas às do arquivo.` : ""}</p>
-      <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="cfg-claude" checked /> Aplicar também as regras do Claude e o banco visual (os daqui ficam numa cópia de segurança)</label>`
-      : `<p class="hint" style="margin:8px 0">Este arquivo é de uma versão antiga do EditClau: não traz regras do Claude nem banco visual.</p>`}
-      ${programaHTML(r.codigo)}
-      ${equipe || r.outroEditor ? `<input type="radio" name="cfg-modo" value="mesclar" checked hidden />` : `<div class="im-modo"><label class="chk"><input type="radio" name="cfg-modo" value="mesclar" checked /> Mesclar (recomendado): acrescenta o que falta e mantém o que já está aqui</label>
-        <label class="chk"><input type="radio" name="cfg-modo" value="substituir" /> Substituir: pastas e listas passam a ser as do arquivo (receitas e favoritos sempre somam)</label></div>`}
-      <div class="row" style="justify-content:flex-end"><button class="primary" id="cfg-aplicar">Aplicar configuração</button></div>`;
+      ${planoHTML(r)}
+      <div id="cfg-andamento"></div>
+      ${r.outroEditor ? "" : `<div class="row" style="justify-content:flex-end"><button class="primary" id="cfg-aplicar">Aplicar perfil</button></div>`}`;
   };
   m.addEventListener("change", async (e) => {
     if (e.target.id === "cfg-pastas" && dados) { // marcar/desmarcar refaz a prévia com ou sem as pastas do arquivo
-      try { previa(await api("/api/config/importar", { method: "POST", body: { dados, pastas: e.target.checked } })); } catch (er) { toast("Erro: " + er.message); }
+      const pastas = e.target.checked, barra = barraImport($("#cfg-prev", m), "Carregando o arquivo…");
+      try { previa(await enviarImport(dados, { pastas }, barra, "Carregando o arquivo…", "Conferindo o que muda…")); }
+      catch (er) { $("#cfg-prev", m).innerHTML = ""; job.hidden = false; job.textContent = "Erro: " + er.message; }
       return;
     }
     if (e.target.id !== "cfg-arq" || !e.target.files[0]) return;
     job.hidden = true;
-    try { dados = JSON.parse(await e.target.files[0].text()); previa(await api("/api/config/importar", { method: "POST", body: { dados } })); }
-    catch (er) { dados = null; $("#cfg-prev", m).innerHTML = ""; job.hidden = false; job.textContent = "Erro: " + (er instanceof SyntaxError ? "o arquivo não é um JSON válido" : er.message); }
+    const arq = e.target.files[0]; e.target.value = ""; // escolher o mesmo arquivo de novo também carrega
+    const barra = barraImport($("#cfg-prev", m), "Carregando o arquivo…"), vez = (dados = arq);
+    try { const r = await enviarImport(arq, {}, barra, "Carregando o arquivo…", "Conferindo o que muda…"); if (dados === vez) previa(r); }
+    catch (er) { barra.para(); if (dados !== vez) return; dados = null; $("#cfg-prev", m).innerHTML = ""; job.hidden = false; job.textContent = "Erro: " + er.message; }
   });
   m.addEventListener("click", async (e) => {
     if (e.target.closest("[data-x]") || e.target === m) return fechar();
@@ -8557,19 +8595,17 @@ function configModal(done) {
     if (vp) { api("/api/abrir-explorer", { method: "POST", body: { dir: vp.dataset.verpasta.replace(/[\\/][^\\/]+$/, "") } }).catch((er) => toast(er.message)); return; }
 
     if (e.target.id === "cfg-aplicar" && dados) {
-      const modo = m.querySelector("[name=cfg-modo]:checked").value;
-      if (modo === "substituir" && !confirm("Substituir as pastas e listas daqui pelas do arquivo? A configuração atual fica numa cópia de segurança.")) return;
       try {
-        const claude = !!m.querySelector("#cfg-claude")?.checked, codigo = !!m.querySelector("#cfg-codigo")?.checked, pastas = !!m.querySelector("#cfg-pastas")?.checked;
+        const pastas = !!m.querySelector("#cfg-pastas")?.checked;
         e.target.disabled = true; e.target.textContent = "Aplicando…";
-        const r = await api("/api/config/importar", { method: "POST", body: { dados, aplicar: true, modo, claude, codigo, pastas } }); mudou = true;
-        $("#cfg-prev", m).innerHTML = `<p class="cfg-ok">✔ Configuração aplicada (${modo === "substituir" ? "substituída" : "mesclada"}).</p>
+        job.hidden = true;
+        const barra = barraImport($("#cfg-andamento", m), "Enviando o perfil…");
+        const r = await enviarImport(dados, { aplicar: true, pastas }, barra, "Enviando o perfil…", "Aplicando o perfil…"); mudou = true;
+        const p = r.perfil || { novos: [], atualizam: [], somam: [], ficam: [] };
+        $("#cfg-prev", m).innerHTML = `<p class="cfg-ok">✔ Perfil aplicado: ${p.novos.length} novo(s), ${p.atualizam.length} atualizado(s), ${p.somam.length} somado(s), ${p.ficam.length} mantido(s) daqui.</p>
           ${r.puladas.length ? `<p class="hint">Pastas puladas porque não existem neste PC: ${r.puladas.map(esc).join(" · ")}. Acrescente-as depois em Pastas de projetos / Banco de áudio, se precisar.</p>` : ""}
-          ${r.backup ? `<p class="hint">Cópia de segurança da configuração anterior: <code>${esc(r.backup)}</code></p>` : `<p class="hint">Suas pastas e o seu perfil não foram tocados (só a parte da equipe).</p>`}
-          ${r.backupClaude ? `<p class="hint">Regras do Claude e banco visual aplicados. Os anteriores estão em <code>${esc(r.backupClaude)}</code>. Sessões do Claude já abertas só leem o CLAUDE.md novo quando começam de novo.</p>` : ""}
-          ${r.programa ? `<p class="hint">Programa atualizado (${r.programa.arquivos.length} arquivo(s))${r.programa.backup ? `; os anteriores estão em <code>${esc(r.programa.backup)}</code>` : ""}.</p><p class="cfg-ok">⟳ Reiniciando o EditClau… a página recarrega sozinha.</p>` : ""}`;
-        if (r.reiniciar) esperarReinicio();
-      } catch (er) { job.hidden = false; job.textContent = "Erro: " + er.message; e.target.disabled = false; e.target.textContent = "Aplicar configuração"; }
+          ${r.backupPerfil ? `<p class="hint">O que foi trocado está guardado em <code>${esc(r.backupPerfil)}</code>. Sessões do Claude já abertas só leem as regras novas quando começam de novo.</p>` : ""}`;
+      } catch (er) { const a = $("#cfg-andamento", m); if (a) a.innerHTML = ""; job.hidden = false; job.textContent = "Erro: " + er.message; e.target.disabled = false; e.target.textContent = "Aplicar perfil"; }
     }
   });
 }

@@ -558,7 +558,7 @@ const appBarra = APP.split(path.sep).join("/");
 const textoPortatil = (t) => [[appBarra, "{{EDITCLAU}}"], [appBarra.split("/").join("\\"), "{{EDITCLAU}}"], [homeBarra, "{{HOME/}}"], [homeContra, "{{HOME-WIN}}"]].reduce((s, [de, para]) => trocaTodos(s, de, para), t);
 const textoLocal = (t) => [["{{EDITCLAU}}", appBarra], ["{{HOME/}}", homeBarra], ["{{HOME-WIN}}", homeContra], ["{{HOME%/}}", homeBarra.replace(/ /g, "%20")]].reduce((s, [de, para]) => trocaTodos(s, de, para), t);
 function exportarRegras(escopo) {
-  const sel = secoesMd(lerClaudeMd()).filter((s) => ehEquipe(s) || (escopo === "perfil" && ehPessoal(s)));
+  const sel = secoesMd(lerClaudeMd()).filter(escopo === "perfil" ? ehPessoal : ehEquipe);
   return sel.length ? textoPortatil(sel.map((s) => s.texto).join("\n\n") + "\n") : null;
 }
 // CLAUDE.md depois de importar: seções da equipe vindas do arquivo; a seção pessoal vem do arquivo só num perfil do
@@ -686,19 +686,12 @@ function exportarClaude(escopo) {
   if (escopo === "perfil" && ed.skill && fs.existsSync(pastaSkill(ed.skill))) {
     skills[ed.skill] = {}; for (const rel of listarArquivos(pastaSkill(ed.skill))) skills[ed.skill][rel] = lerPortatil(path.join(pastaSkill(ed.skill), rel));
   }
-  return { regras: exportarRegras(escopo), banco: arquivos, skills, ...(fora.length ? { bancoFora: fora } : {}) };
+  const datas = {};
+  for (const rel of Object.keys(arquivos)) datas["banco/" + rel] = dataDe(path.join(banco, rel));
+  for (const [nome, arqs] of Object.entries(skills)) for (const rel of Object.keys(arqs)) datas["skills/" + nome + "/" + rel] = dataDe(path.join(pastaSkill(nome), rel));
+  return { regras: exportarRegras(escopo), banco: arquivos, skills, ...(escopo === "perfil" ? { datas } : {}), ...(fora.length ? { bancoFora: fora } : {}) };
 }
-// a seção "Lições" da skill cresce nos dois PCs: ao importar, soma as lições daqui que não vieram no arquivo
-function somarLicoes(vindo, aqui) {
-  const secao = (t) => { const m = t.match(/(^## [^\n]*Liç[õo]es[^\n]*\n)([\s\S]*?)(?=\n## |(?![\s\S]))/m); return m ? { ini: m.index, cab: m[1], corpo: m[2] } : null; };
-  const sv = secao(vindo), sa = secao(aqui); if (!sv || !sa) return vindo;
-  const itens = (c) => c.split("\n").filter((l) => /^\s*-\s/.test(l) && !/\(vazio\)/.test(l)).map((l) => l.trimEnd());
-  const novos = itens(sa.corpo).filter((l) => !itens(sv.corpo).includes(l));
-  if (!novos.length) return vindo;
-  const antes = sv.corpo.replace(/^\s*-\s*\*\(vazio\)\*\s*$/m, "").trimEnd();
-  const corpo = antes + (/(^|\n)\s*-\s[^\n]*$/.test(antes) ? "\n" : "\n\n") + novos.join("\n") + "\n";
-  return vindo.slice(0, sv.ini) + sv.cab + corpo.replace(/^\n+/, "\n") + vindo.slice(sv.ini + sv.cab.length + sv.corpo.length);
-}
+const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch { return 0; } };
 // O programa (código do EditClau) também vai no arquivo: assim uma mudança no código chega ao outro PC pelo
 // mesmo botão, sem gerar kit. Vão os arquivos da pasta do EditClau como estão (sem trocar caminhos), menos os
 // que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
@@ -716,17 +709,6 @@ function exportarArquivosPerfil() {
   for (const rel of PERFIL_ARQS) { const f = path.join(APP, rel); if (fs.existsSync(f)) out[rel] = fs.readFileSync(f).toString("base64"); }
   for (const dir of PERFIL_DIRS) { const d = path.join(APP, dir); if (fs.existsSync(d)) for (const rel of listarArquivos(d)) out[dir + "/" + rel] = fs.readFileSync(path.join(d, rel)).toString("base64"); }
   return out;
-}
-// mesclar: só põe o que falta aqui; substituir: troca também o que já existe (o anterior vai para backups/perfil-<data>/)
-function aplicarArquivosPerfil(arqs, modo, carimbo) {
-  let n = 0; const bak = path.join(APP, "backups", `perfil-${carimbo}`);
-  for (const [rel, b64] of Object.entries(arqs || {})) {
-    const f = path.resolve(APP, rel);
-    if (!dentro(f, APP) || !(PERFIL_ARQS.includes(rel) || PERFIL_DIRS.some((d) => rel.startsWith(d + "/")))) continue;
-    if (fs.existsSync(f)) { if (modo !== "substituir") continue; fs.mkdirSync(path.dirname(path.join(bak, rel)), { recursive: true }); fs.copyFileSync(f, path.join(bak, rel)); }
-    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(b64, "base64")); n++;
-  }
-  return n;
 }
 function exportarCodigo() {
   const arquivos = {}; let maisNovo = 0;
@@ -775,6 +757,7 @@ function reiniciarServidor() {
 // As seções "EditClau: …" do CLAUDE.md vêm em modelos/claude-equipe.md. A versão aplicada fica em editclau-versao.json.
 const github = require("./github");
 const atualizacaoCore = require("./atualizacao-core");
+const perfilCore = require("./perfil-core");
 const VERSAO_FILE = path.join(APP, "editclau-versao.json");
 const versaoLocal = () => readJson(VERSAO_FILE, null);
 const repoAtual = () => github.repoDe(CONFIG.repositorio || "") || "";
@@ -849,7 +832,7 @@ async function atualizarDoGithub(confirmar, manter = []) {
     const fr = path.join(raiz, REGRAS_GITHUB), regras = fs.existsSync(fr) ? fs.readFileSync(fr, "utf8") : null;
     passo("Aplicando", 88);
     const d = { tipo: "editclau-config", versao: 3, escopo: "equipe", exportadoEm: v.data, origem: { computador: "GitHub", usuario: v.repo }, codigo, ...(regras ? { claude: { regras, banco: {}, skills: {} } } : {}) };
-    const r = importarConfig(d, true, "mesclar", !!regras, true);
+    const r = importarConfig(d, true);
     try { garantirBancoBase(); } catch {}
     if ((r.programa?.arquivos || []).includes("package.json") || !fs.existsSync(path.join(APP, "node_modules"))) { passo("Instalando os pacotes do programa", 94); await npmInstalar(); }
     fs.writeFileSync(VERSAO_FILE, JSON.stringify({ repo: v.repo, sha: v.sha, data: v.data, mensagem: v.mensagem, em: new Date().toISOString() }, null, 2));
@@ -1276,7 +1259,7 @@ async function checagensInstalacao(refazerHf) {
 const PERFIL_INSTALACAO = path.join(APP, ".instalacao-perfil.json");
 function receberPerfil(d) {
   if (d?.escopo === "equipe") throw Object.assign(new Error("este arquivo é o programa limpo (pacote antigo da equipe), não um perfil. Em Configuração do outro PC, use “Meu perfil”."), { code: 400 });
-  const r = importarConfig(d, false, "mesclar", true, false);
+  const r = importarConfig(d, false);
   if (!r.editorArquivo) throw Object.assign(new Error("o perfil não diz de quem é (exportado sem editor definido)"), { code: 400 });
   fs.writeFileSync(PERFIL_INSTALACAO, JSON.stringify(d), "utf8");
   CONFIG.instalacao = { ...(CONFIG.instalacao || {}), perfil: PERFIL_INSTALACAO }; salvarConfig();
@@ -1296,12 +1279,12 @@ async function concluirInstalacao(b) {
   const passos = [], ok = (t) => passos.push({ ok: true, t }), falha = (t, e) => passos.push({ ok: false, t, erro: String(e?.message || e) });
   const i = CONFIG.instalacao || {};
   if (i.pacote && fs.existsSync(i.pacote)) {
-    try { const d = JSON.parse(fs.readFileSync(i.pacote, "utf8")); importarConfig(d, true, "mesclar", true, false); ok("Regras do programa instaladas"); }
+    try { const d = JSON.parse(fs.readFileSync(i.pacote, "utf8")); importarConfig({ ...d, codigo: null }, true); ok("Regras do programa instaladas"); }
     catch (e) { falha("Regras do programa", e); }
   }
   // perfil trazido de outro PC do mesmo editor: gosto, lições, receitas e a seção pessoal das regras (o programa e as pastas não vêm)
   if (b.perfil && fs.existsSync(PERFIL_INSTALACAO)) {
-    try { const d = JSON.parse(fs.readFileSync(PERFIL_INSTALACAO, "utf8")); const r = importarConfig(d, true, "mesclar", true, false, false);
+    try { const d = JSON.parse(fs.readFileSync(PERFIL_INSTALACAO, "utf8")); const r = importarConfig(d, true, false, true);
       if (r.outroEditor) throw new Error(`o perfil é de ${r.editorArquivo} e este PC já é de ${r.editorAqui}; só a parte da equipe entrou`);
       ok(`Perfil de ${r.editorArquivo} trazido do outro PC${r.receitasNovas ? ` (${r.receitasNovas} receita(s))` : ""}`); }
     catch (e) { falha("Perfil do outro PC", e); }
@@ -1590,7 +1573,8 @@ async function executarDesinstalar(b) {
   return { simulado: simular, feitos, falhas, final: final?.cmd || null, perfil, acoes, finais };
 }
 // escopo "equipe" (nome antigo; hoje = programa limpo): código + regras do programa, sem banco, marcas nem nada de editor (vai no instalador)
-// escopo "perfil": tudo, inclusive o que é do editor (para os PCs do mesmo editor). Na tela só existe o perfil.
+// escopo "perfil" (05/12/2026): só o que é do editor e não vai no GitHub (skill pessoal, seção "Editor deste PC", banco visual,
+// marcas, receitas, favoritos, pessoal/). Programa e regras da equipe andam só pelo GitHub.
 // Pastas e caminhos (raízes de projeto e de áudio, nomes e ocultos por pasta, favoritos de áudio) só viajam se o editor pedir
 // (comPastas): cada PC tem as suas, e levar as do outro só enche a lista de pastas que não existem.
 function exportarConfig(escopo = "perfil", comPastas = false) {
@@ -1600,8 +1584,8 @@ function exportarConfig(escopo = "perfil", comPastas = false) {
     editor: escopo === "perfil" ? ed : null,
     leiaMe: escopo === "equipe"
       ? "Programa limpo do EditClau (código e regras do programa; nada de nenhum editor). Importe em EditClau → Projetos → Configuração; não mexe nas pastas nem no perfil do editor."
-      : "Perfil completo do EditClau de " + (ed.nome || "um editor") + " (programa, regras, critério pessoal, banco visual, marcas, extensões pessoais, receitas). Só para os PCs desse mesmo editor. Importe em EditClau → Projetos → Configuração. Caminhos com ~ são relativos à pasta do usuário.",
-    codigo: exportarCodigo(),
+      : "Perfil do EditClau de " + (ed.nome || "um editor") + " (critério pessoal, seção \"Editor deste PC\", banco visual, marcas, extensões pessoais, receitas). Só o que é pessoal: o programa e as regras da equipe vêm pelo GitHub. Só para os PCs desse mesmo editor. Importe em EditClau → Configuração → Perfil e outro PC.",
+    ...(escopo === "equipe" ? { codigo: exportarCodigo() } : {}),
     claude: exportarClaude(escopo),
   };
   if (escopo === "equipe") return base;
@@ -1615,90 +1599,125 @@ function exportarConfig(escopo = "perfil", comPastas = false) {
         banco: paraPortatil(c.banco),
       } : {}),
     },
-    receitas: readJson(RECEITAS_FILE, []),
+    receitas: readJson(RECEITAS_FILE, []), receitasEm: dataDe(RECEITAS_FILE),
     arquivosPerfil: exportarArquivosPerfil(),
+    arquivosPerfilDatas: Object.fromEntries(Object.keys(exportarArquivosPerfil()).map((rel) => [rel, dataDe(path.join(APP, rel))])),
     audioFavoritos: comPastas ? (audioData.favoritos || []).map(paraPortatil) : [],
   };
 }
-// compara o que veio com o daqui: as regras mudam? quantos arquivos do banco são novos, mudam ou só existem aqui?
-function compararClaude(cl, levarPessoal) {
+// pacote do programa (GitHub e instalador): as regras da equipe mudam?
+function compararClaude(cl) {
   if (!cl) return null;
-  const banco = pastaBanco(), res = { claudeMd: "igual", banco: { novos: 0, mudam: 0, soAqui: 0, total: Object.keys(cl.banco || {}).length }, pastaBanco: banco };
   const regras = regrasDoArquivo(cl);
-  if (regras == null) res.claudeMd = "não veio";
-  else if (!fs.existsSync(CLAUDE_MD)) res.claudeMd = "novo";
-  else if (montarClaudeMd(regras, levarPessoal).replace(/\s+$/, "") !== lerClaudeMd().replace(/\r\n/g, "\n").replace(/\s+$/, "")) res.claudeMd = "muda";
-  let aqui = [];
-  try { aqui = listarArquivos(banco); } catch {}
-  for (const [rel, b64] of Object.entries(cl.banco || {})) {
-    if (!aqui.includes(rel)) res.banco.novos++;
-    else if (lerPortatil(path.join(banco, rel)) !== b64) res.banco.mudam++;
-  }
-  res.banco.soAqui = aqui.filter((rel) => !(rel in (cl.banco || {}))).length;
-  res.skills = Object.entries(cl.skills || {}).map(([nome, arqs]) => {
-    const dir = pastaSkill(nome); let estado = "nova";
-    if (fs.existsSync(dir)) estado = Object.entries(arqs).every(([rel, b64]) => fs.existsSync(path.join(dir, rel)) && lerPortatil(path.join(dir, rel)) === b64) ? "igual" : "muda";
-    return { nome, estado };
-  });
-  return res;
+  if (regras == null) return { claudeMd: "não veio" };
+  if (!fs.existsSync(CLAUDE_MD)) return { claudeMd: "novo" };
+  return { claudeMd: montarClaudeMd(regras, false).replace(/\s+$/, "") !== lerClaudeMd().replace(/\r\n/g, "\n").replace(/\s+$/, "") ? "muda" : "igual" };
 }
-// aplica as regras e o banco do arquivo (e a skill pessoal, só num perfil do mesmo editor); antes, guarda os daqui
-// em backups/claude-<data>/. Mesclar: arquivos do banco que só existem aqui ficam; substituir: saem (estão no backup)
-function aplicarClaude(cl, modo, carimbo, levarPessoal) {
-  const banco = pastaBanco(), bak = path.join(APP, "backups", "claude-" + carimbo);
+// grava as regras da equipe que vieram no pacote do programa (a seção pessoal daqui fica); antes, guarda o CLAUDE.md daqui
+function aplicarClaude(cl, carimbo) {
+  const bak = path.join(APP, "backups", "claude-" + carimbo);
   fs.mkdirSync(bak, { recursive: true });
   if (fs.existsSync(CLAUDE_MD)) fs.copyFileSync(CLAUDE_MD, path.join(bak, "CLAUDE.md"));
-  const vindos = levarPessoal ? cl.banco || {} : {}; // o banco visual é do perfil: só entra no perfil do mesmo editor
-  if (fs.existsSync(banco) && Object.keys(vindos).length) fs.cpSync(banco, path.join(bak, "banco-visual"), { recursive: true });
   const regras = regrasDoArquivo(cl);
-  if (regras != null) { fs.mkdirSync(path.dirname(CLAUDE_MD), { recursive: true }); fs.writeFileSync(CLAUDE_MD, montarClaudeMd(regras, levarPessoal), "utf8"); }
-  if (Object.keys(vindos).length) {
-    if (modo === "substituir") { try { for (const rel of listarArquivos(banco)) if (!(rel in vindos)) fs.rmSync(path.join(banco, rel)); } catch {} }
-    for (const [rel, b64] of Object.entries(vindos)) {
-      const destino = path.resolve(banco, rel);
-      if (!dentro(destino, banco)) continue;                     // nunca grava fora da pasta do banco
-      gravarPortatil(destino, b64);
-    }
+  if (regras != null) { fs.mkdirSync(path.dirname(CLAUDE_MD), { recursive: true }); fs.writeFileSync(CLAUDE_MD, montarClaudeMd(regras, false), "utf8"); }
+  return bak;
+}
+// ---------------------------------------------------------------- importar o perfil: juntar, nunca trocar o novo pelo antigo
+// Monta o que cada arquivo do perfil vai fazer aqui (a prévia e o "aplicar" usam o mesmo plano). preferirArquivo = PC novo
+// (assistente de boas-vindas): o que o EditClau acabou de criar de fábrica não vale mais que o perfil.
+function planoPerfil(d, preferirArquivo) {
+  const plano = [], cl = d.claude || {}, banco = pastaBanco(), padrao = Date.parse(d.exportadoEm) || 0;
+  const lerBuf = (f) => { try { return fs.readFileSync(f); } catch { return null; } };
+  const local = (rel, b64) => {
+    let buf = Buffer.from(b64, "base64");
+    if (TEXTO.test(rel)) buf = Buffer.from(textoLocal(buf.toString("utf8")), "utf8");
+    return buf;
+  };
+  const igualModelo = (aqui, modelo) => { const m = lerBuf(modelo); return !!aqui && !!m && perfilCore.iguais(modelo, aqui, m); };
+  const por = (rotulo, destino, vindo, data, extra = {}) => {
+    const aqui = lerBuf(destino);
+    const r = perfilCore.decidir({ rel: rotulo, aqui, vindo, dataAqui: dataDe(destino), dataVindo: data || padrao, ...extra, intocado: !!aqui && (preferirArquivo || extra.intocado) });
+    if (r.acao !== "igual") plano.push({ rotulo, destino, ...r });
+  };
+  for (const [rel, b64] of Object.entries(cl.banco || {})) {
+    const destino = path.resolve(banco, rel);
+    if (!dentro(destino, banco)) continue; // nunca grava fora da pasta do banco
+    // vídeo grande viaja numa cópia leve: o original daqui nunca é trocado por ela
+    if (VIDEO_BANCO.test(rel)) { try { if (fs.statSync(destino).size >= LEVE_MIN) continue; } catch {} }
+    por("banco/" + rel, destino, local(rel, b64), cl.datas?.["banco/" + rel], { intocado: igualModelo(lerBuf(destino), path.join(APP, "modelos", "banco-visual", rel)) });
   }
-  // skill pessoal (só no perfil do mesmo editor): backup da pasta daqui, grava a do arquivo somando as lições daqui
-  for (const [nome, arqs] of Object.entries(levarPessoal ? cl.skills || {} : {})) {
-    if (!/^editor-[a-z0-9-]+$/.test(nome)) continue;
+  for (const [nome, arqs] of Object.entries(cl.skills || {})) {
+    if (!/^editor-[a-z0-9-]+$/.test(nome) || nome === "editor-base") continue;
     const dir = pastaSkill(nome);
-    if (fs.existsSync(dir)) fs.cpSync(dir, path.join(bak, "skills", nome), { recursive: true });
     for (const [rel, b64] of Object.entries(arqs)) {
       const destino = path.resolve(dir, rel);
       if (!dentro(destino, dir)) continue;
-      if (/\.md$/i.test(rel) && fs.existsSync(destino)) {
-        const vindo = Buffer.from(b64, "base64").toString("utf8"), aqui = lerPortatil(destino);
-        gravarPortatil(destino, Buffer.from(somarLicoes(vindo, Buffer.from(aqui, "base64").toString("utf8")), "utf8").toString("base64"));
-      } else gravarPortatil(destino, b64);
+      const aqui = lerBuf(destino);
+      const intocado = rel === "SKILL.md" ? !!aqui && /\*\(vazio/.test(aqui.toString("utf8")) && !/^- \*\*\d{2}\/\d{2}\/\d{4}/m.test(aqui.toString("utf8")) : igualModelo(aqui, path.join(MODELO_PERFIL, rel));
+      por("skills/" + nome + "/" + rel, destino, local(rel, b64), cl.datas?.["skills/" + nome + "/" + rel], { licoes: !/(^|\/)backup/i.test(rel), intocado });
     }
   }
-  return bak;
+  for (const [rel, b64] of Object.entries(d.arquivosPerfil || {})) {
+    const destino = path.resolve(APP, rel);
+    if (!dentro(destino, APP) || !(PERFIL_ARQS.includes(rel) || PERFIL_DIRS.some((p) => rel.startsWith(p + "/")))) continue;
+    por(rel, destino, Buffer.from(b64, "base64"), d.arquivosPerfilDatas?.[rel]);
+  }
+  // seção "Editor deste PC" do CLAUDE.md
+  const regras = regrasDoArquivo(cl), vinda = regras == null ? null : secoesMd(regras).find(ehPessoal);
+  if (vinda) {
+    const aqui = secoesMd(lerClaudeMd()).find(ehPessoal);
+    const nova = !aqui || preferirArquivo ? vinda.texto : perfilCore.somarSecao(aqui.texto, vinda.texto);
+    if (!aqui || nova.trim() !== aqui.texto.trim()) {
+      const buf = Buffer.from(montarClaudeMd(nova, true), "utf8");
+      plano.push({ rotulo: "CLAUDE.md (seção Editor deste PC)", destino: CLAUDE_MD, acao: aqui ? "soma" : "novo", buf });
+    }
+  }
+  return plano;
 }
-// lê o arquivo exportado: prévia do que muda (aplicar=false) ou aplica (modo "mesclar" mantém o daqui; "substituir" troca pelo importado).
-// Programa limpo (escopo "equipe", nome antigo): só programa e regras (pastas e perfil daqui não mudam). Perfil: tudo, mas o que é
-// pessoal só entra se o perfil for do mesmo editor deste PC (ou se este PC ainda não tem editor); perfil de outro
-// editor aplica só a parte da equipe.
-function importarConfig(d, aplicar, modo, levarClaude = true, levarCodigo = true, comPastas = false) {
+function resumirPlano(plano, receitas) {
+  const de = (a) => plano.filter((p) => p.acao === a).map((p) => p.rotulo);
+  const r = { novos: de("novo"), atualizam: de("atualiza"), somam: de("soma"), ficam: de("fica") };
+  return { ...r, receitas: { novas: receitas.novas, atualizadas: receitas.atualizadas, ficam: receitas.ficam } };
+}
+// grava o plano; o que for trocado ou somado vai antes para backups/perfil-<data>/
+function aplicarPlano(plano, carimbo) {
+  const bak = path.join(APP, "backups", "perfil-" + carimbo); let guardou = false;
+  const guardar = (de, rotulo) => { const para = path.join(bak, rotulo.replace(/ \(.*\)$/, "")); fs.mkdirSync(path.dirname(para), { recursive: true }); fs.copyFileSync(de, para); guardou = true; };
+  for (const p of plano) {
+    if (!p.buf) continue;
+    if (fs.existsSync(p.destino)) guardar(p.destino, p.rotulo);
+    fs.mkdirSync(path.dirname(p.destino), { recursive: true }); fs.writeFileSync(p.destino, p.buf);
+    // mantém a data de origem: assim o próximo PC sabe qual é mesmo o mais novo
+    if (p.data) { try { fs.utimesSync(p.destino, new Date(), new Date(p.data)); } catch {} }
+  }
+  return guardou ? bak : null;
+}
+// lê o arquivo exportado: prévia do que muda (aplicar=false) ou aplica.
+// Programa limpo (escopo "equipe", nome antigo; GitHub e instalador): só programa e regras da equipe.
+// Perfil: só o que é pessoal, e só do mesmo editor (ou PC sem editor), juntando com o daqui. Perfil antigo que ainda traz o
+// programa e as regras da equipe: essas partes são ignoradas.
+function importarConfig(d, aplicar, comPastas = false, preferirArquivo = false) {
   const escopo = d?.escopo === "equipe" ? "equipe" : "perfil";
   if (!d || d.tipo !== "editclau-config" || (escopo === "perfil" && !d.config)) throw Object.assign(new Error("este arquivo não é uma configuração exportada do EditClau"), { code: 400 });
   const ed = editorAtual(), edArq = String(d.editor?.nome || "").trim();
   const outroEditor = escopo === "perfil" && !!ed.nome && !!edArq && !mesmoEditor(ed.nome, edArq);
   const pessoal = escopo === "perfil" && !outroEditor;
   const resumo = { escopo, editorArquivo: edArq || null, editorAqui: ed.nome || null, outroEditor, origem: d.origem || {}, exportadoEm: d.exportadoEm,
-    claude: compararClaude(d.claude, pessoal), codigo: compararCodigo(d.codigo) };
+    claude: escopo === "equipe" ? compararClaude(d.claude) : null, codigo: escopo === "equipe" ? compararCodigo(d.codigo) : null,
+    programaIgnorado: escopo === "perfil" && !!d.codigo };
   const existe = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
   const raizes = (lista, atuais) => (lista || []).map((r) => { const p = doPortatil(r.path); return { label: r.label || path.basename(p), path: p, existe: existe(p), ja: (atuais || []).some((a) => mesmo(rootPath(a), p)) }; });
   const ic = pessoal ? d.config : null;
   // ip = o mesmo perfil, mas só quando o editor pediu para trazer as pastas (padrão: não traz; cada PC tem as suas)
   const ip = ic && comPastas ? ic : null;
   const roots = ip ? raizes(ip.roots, CONFIG.roots) : [], aroots = ip ? raizes(ip.audioRoots, CONFIG.audioRoots) : [];
-  const receitasAqui = readJson(RECEITAS_FILE, []), receitasNovas = ic ? (d.receitas || []).filter((r) => r?.id && !receitasAqui.some((x) => x.id === r.id)) : [];
+  const receitas = perfilCore.juntarReceitas(readJson(RECEITAS_FILE, []), ic ? d.receitas : [], dataDe(RECEITAS_FILE), d.receitasEm || Date.parse(d.exportadoEm) || 0);
+  const plano = pessoal ? planoPerfil(d, preferirArquivo) : [];
+  if (pessoal) resumo.perfil = resumirPlano(plano, receitas);
   const favs = ip ? (d.audioFavoritos || []).map(doPortatil).filter((f) => !audioData.favoritos.includes(path.resolve(f)) && fs.existsSync(f)) : [];
-  if (ic) Object.assign(resumo, { receitasNovas: receitasNovas.length, pastasNoArquivo: (ic.roots || []).length + (ic.audioRoots || []).length + Object.keys(ic.names || {}).length, trazPastas: !!ip, ...(ip ? { roots, audioRoots: aroots, favoritosNovos: favs.length, nomes: Object.keys(ic.names || {}).length } : {}) });
+  if (ic) Object.assign(resumo, { receitasNovas: receitas.novas.length, pastasNoArquivo: (ic.roots || []).length + (ic.audioRoots || []).length + Object.keys(ic.names || {}).length, trazPastas: !!ip, ...(ip ? { roots, audioRoots: aroots, favoritosNovos: favs.length, nomes: Object.keys(ic.names || {}).length } : {}) });
   if (!aplicar) return resumo;
-  if (levarCodigo && resumo.codigo?.bloqueado) throw Object.assign(new Error(`o programa do arquivo abre PowerShell ou parecido (${resumo.codigo.bloqueado}); o antivírus derrubaria o EditClau. Desmarque "Atualizar também o programa" para aplicar o resto.`), { code: 400 });
+  if (resumo.codigo?.bloqueado) throw Object.assign(new Error(`o programa do pacote abre PowerShell ou parecido (${resumo.codigo.bloqueado}); o antivírus derrubaria o EditClau. Nada foi aplicado.`), { code: 400 });
   const d0 = new Date(), z = (n) => String(n).padStart(2, "0");
   const carimbo = `${d0.getFullYear()}${z(d0.getMonth() + 1)}${z(d0.getDate())}-${z(d0.getHours())}${z(d0.getMinutes())}${z(d0.getSeconds())}`;
   let bak = null;
@@ -1708,40 +1727,34 @@ function importarConfig(d, aplicar, modo, levarClaude = true, levarCodigo = true
     const uniao = (a, b) => [...(a || []), ...(b || []).filter((x) => !(a || []).some((y) => mesmo(y, x)))];
     const caminhos = (l) => (l || []).map(doPortatil);
     const novasRaizes = (lista) => lista.filter((r) => r.existe).map((r) => ({ label: r.label, path: r.path }));
-    if (modo === "substituir") {
-      if (ip) {
-        if (novasRaizes(roots).length) CONFIG.roots = novasRaizes(roots);
-        CONFIG.audioRoots = novasRaizes(aroots);
-        for (const k of ["names", "extraVideos"]) if (ip[k]) CONFIG[k] = ip[k];
-        CONFIG.avulsos = caminhos(ip.avulsos); CONFIG.dispensadas = caminhos(ip.dispensadas); // ocultos nunca vêm: são próprios de cada máquina
-      }
-      if (ic.ignore) CONFIG.ignore = ic.ignore;
-      if (ic.maxDepth) CONFIG.maxDepth = ic.maxDepth;
-    } else {
-      CONFIG.ignore = [...new Set([...(CONFIG.ignore || []), ...(ic.ignore || [])])];
-      if (ip) {
-        CONFIG.roots = [...CONFIG.roots, ...novasRaizes(roots.filter((r) => !r.ja))];
-        CONFIG.audioRoots = [...(CONFIG.audioRoots || []), ...novasRaizes(aroots.filter((r) => !r.ja))];
-        CONFIG.names = { ...(ip.names || {}), ...(CONFIG.names || {}) }; CONFIG.extraVideos = { ...(ip.extraVideos || {}), ...(CONFIG.extraVideos || {}) };
-        CONFIG.avulsos = uniao(CONFIG.avulsos, caminhos(ip.avulsos)); CONFIG.dispensadas = uniao(CONFIG.dispensadas, caminhos(ip.dispensadas));
-      }
+    CONFIG.ignore = [...new Set([...(CONFIG.ignore || []), ...(ic.ignore || [])])];
+    if (ip) {
+      CONFIG.roots = [...CONFIG.roots, ...novasRaizes(roots.filter((r) => !r.ja))];
+      CONFIG.audioRoots = [...(CONFIG.audioRoots || []), ...novasRaizes(aroots.filter((r) => !r.ja))];
+      CONFIG.names = { ...(ip.names || {}), ...(CONFIG.names || {}) }; CONFIG.extraVideos = { ...(ip.extraVideos || {}), ...(CONFIG.extraVideos || {}) };
+      CONFIG.avulsos = uniao(CONFIG.avulsos, caminhos(ip.avulsos)); CONFIG.dispensadas = uniao(CONFIG.dispensadas, caminhos(ip.dispensadas)); // ocultos nunca vêm: são próprios de cada máquina
     }
     if (!CONFIG.bancoMenuUrl && ic.bancoMenuUrl) CONFIG.bancoMenuUrl = ic.bancoMenuUrl;
     if (!ed.nome && edArq) CONFIG.editor = { nome: edArq, skill: d.editor.skill || "editor-" + slug(edArq) }; // PC novo do mesmo editor
     salvarConfig(); scanCache.t = 0; novasCache.t = 0; audioScan.t = 0;
-    if (receitasNovas.length) fs.writeFileSync(RECEITAS_FILE, JSON.stringify([...receitasAqui, ...receitasNovas], null, 2), "utf8");
+    if (receitas.novas.length || receitas.atualizadas.length) {
+      if (fs.existsSync(RECEITAS_FILE)) fs.copyFileSync(RECEITAS_FILE, RECEITAS_FILE + ".bak-" + carimbo);
+      fs.writeFileSync(RECEITAS_FILE, JSON.stringify(receitas.lista, null, 2), "utf8");
+    }
     if (favs.length) { audioData.favoritos.push(...favs.map((f) => path.resolve(f))); saveAudioData(); }
-    if (d.arquivosPerfil) resumo.arquivosPerfil = aplicarArquivosPerfil(d.arquivosPerfil, modo, carimbo);
   }
+  const backupPerfil = plano.length ? aplicarPlano(plano, carimbo) : null;
+  if (pessoal) { novasCache.t = 0; scanCache.t = 0; }
   const leiaAntes = lerTexto(path.join(APP, "LEIA-ME.md")), regrasAntes = regrasEquipe(lerClaudeMd());
-  const backupClaude = d.claude && levarClaude ? aplicarClaude(d.claude, escopo === "equipe" ? "mesclar" : modo, carimbo, pessoal) : null;
-  const programa = d.codigo && levarCodigo ? aplicarCodigo(d.codigo, carimbo) : null;
+  const backupClaude = escopo === "equipe" && d.claude ? aplicarClaude(d.claude, carimbo) : null;
+  const programa = escopo === "equipe" && d.codigo ? aplicarCodigo(d.codigo, carimbo) : null;
   registrarAtualizacao({
-    em: d0.toISOString(), escopo, modo, editor: edArq || null, origem: d.origem || {}, exportadoEm: d.exportadoEm || null, programaDe: d.codigo?.alteradoEm || null,
-    arquivos: programa?.arquivos || [], regras: backupClaude ? resumo.claude?.claudeMd : null, banco: backupClaude ? resumo.claude?.banco : null,
+    em: d0.toISOString(), escopo, editor: edArq || null, origem: d.origem || {}, exportadoEm: d.exportadoEm || null, programaDe: d.codigo?.alteradoEm || null,
+    arquivos: programa?.arquivos || [], regras: backupClaude ? resumo.claude?.claudeMd : null,
+    banco: resumo.perfil ? { novos: resumo.perfil.novos.length, mudam: resumo.perfil.atualizam.length + resumo.perfil.somam.length } : null,
     configuracao: !!ic, novidades: novosItens(leiaAntes, lerTexto(path.join(APP, "LEIA-ME.md"))), regrasNovas: novosItens(regrasAntes, regrasEquipe(lerClaudeMd())),
   });
-  return { ...resumo, aplicado: true, modo, backup: bak, backupClaude, programa, reiniciar: !!programa, puladas: [...roots, ...aroots].filter((r) => !r.existe).map((r) => r.path) };
+  return { ...resumo, aplicado: true, backup: bak, backupClaude, backupPerfil, programa, reiniciar: !!programa, puladas: [...roots, ...aroots].filter((r) => !r.existe).map((r) => r.path) };
 }
 // histórico das atualizações importadas (de cada PC, não viaja no pacote): data e hora, de onde veio, arquivos do
 // programa trocados e os itens novos do LEIA-ME e das regras da equipe. Mostrado no botão discreto da tela Projetos.
@@ -3184,7 +3197,7 @@ function skillsDoBanco() {
 // mostra, tirado dos próprios arquivos (cabeçalho do SKILL.md, 1ª linha de cada regra, comentário do topo de cada script), então
 // nunca fica velho. Grupos: papéis da equipe, skills de tarefa (pacote), do perfil do editor, outras instaladas no PC, regras e scripts.
 const PAPEIS = ["diretor", "editor-base", "motion", "designer", "sonorizador"];
-const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "edicao-core.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js"]);
+const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "edicao-core.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js"]);
 function lerSkillMd(dir) {
   let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { return null; }
   const fm = (t.match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || "";
@@ -3976,7 +3989,7 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "importar" && req.method === "POST") {
         const b = await readBody(req);
         let r;
-        try { r = importarConfig(b.dados, !!b.aplicar, b.modo === "substituir" ? "substituir" : "mesclar", b.claude !== false, b.codigo !== false, b.pastas === true); }
+        try { r = importarConfig(b.dados?.escopo === "equipe" ? null : b.dados, !!b.aplicar, b.pastas === true); }
         catch (e) { return send(res, e.code || 500, { erro: e.message }); }
         send(res, 200, r);
         if (r.reiniciar) reiniciarServidor(); // programa novo: o servidor volta em ~2 s e a página recarrega
