@@ -3070,3 +3070,10 @@ label.np-tr:has(input:checked) { border-color: var(--c1); box-shadow: inset 0 0 
 .cfg-prog-trilho i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--c1); transition: width .2s; }
 /* por transform: continua correndo mesmo com a página ocupada */
 .cfg-prog-trilho i.indef { width: 35%; animation: tb-vai 1.3s ease-in-out infinite; }
+
+/* aviso de versão nova ao abrir */
+.aviso-versao { position: fixed; right: 18px; bottom: 18px; z-index: 66; width: min(360px, calc(100vw - 36px)); display: grid; gap: 8px; padding: 14px 16px; border-radius: calc(14px * var(--rk)); background: var(--pop); border: 1px solid var(--c1); box-shadow: var(--shadow); font-size: 13.5px; }
+.aviso-versao p, .aviso-versao ul { margin: 0; color: var(--mute); } .aviso-versao ul { padding-left: 18px; max-height: 110px; overflow: auto; }
+.aviso-versao div { display: flex; justify-content: flex-end; gap: 8px; }
+#lat-config.tem-versao { position: relative; }
+#lat-config.tem-versao::after { content: ""; position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); }

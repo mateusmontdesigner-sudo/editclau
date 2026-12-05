@@ -68,6 +68,39 @@ async function enviarImport(arq, opcoes, barra, enviando, depois) {
   });
 }
 
+// Meu perfil: o que levar (05/12/2026). Devolve a escolha já no clique de "Exportar" (a janela "Salvar como" precisa dele);
+// a última escolha fica lembrada neste navegador.
+const ITENS_DO_PERFIL = [["estilo", "Estilo e lições", "Sua skill e a seção “Editor deste PC”"], ["banco", "Banco visual", "Fichas, referências e prévias"],
+  ["marcas", "Marcas e encerramentos", "Banco de marcas e seus arquivos"], ["receitas", "Receitas", "Receitas de montagem"], ["extensoes", "Extensões pessoais", "Pasta pessoal/"]];
+function escolherItensDoPerfil(nuvem, confirmar) {
+  let fora = []; try { fora = JSON.parse(localStorage.getItem("cfg-exp-fora") || "[]"); } catch {}
+  const x = document.createElement("div"); x.className = "modal"; document.body.appendChild(x);
+  x.innerHTML = `<form class="in refform" style="max-width:480px"><h3 style="margin-top:0">${nuvem ? "Meu perfil na nuvem" : "Meu perfil"}: o que levar?</h3>
+    ${ITENS_DO_PERFIL.map(([k, t, d]) => `<label class="chk" style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" value="${k}" ${fora.includes(k) ? "" : "checked"} /><span style="flex:1"><b>${t}</b><br><span class="hint">${d}</span></span><span class="hint" data-tam="${k}"></span></label>`).join("")}
+    <p class="hint" data-aviso style="margin:8px 0 0"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Exportar</button></div></form>`;
+  const caixas = [...x.querySelectorAll("input")], ok = x.querySelector("[type=submit]"), aviso = x.querySelector("[data-aviso]");
+  let tam = {};
+  const pintar = () => {
+    const sem = ITENS_DO_PERFIL.filter(([k]) => !caixas.find((c) => c.value === k).checked).map(([, t]) => t);
+    const total = caixas.filter((c) => c.checked).reduce((s, c) => s + (tam[c.value] || 0), 0);
+    ok.disabled = sem.length === caixas.length;
+    aviso.textContent = [sem.length ? "Não vai: " + sem.join(", ") + "." : "Vai tudo.", total ? "Arquivo de cerca de " + fmtBytes(total) + "." : ""].join(" ");
+  };
+  api("/api/config/tamanhos").then((t) => { tam = t; for (const [k, v] of Object.entries(t)) { const s = x.querySelector(`[data-tam="${k}"]`); if (s) s.textContent = v ? fmtBytes(v) : "vazio"; } pintar(); }).catch(() => {});
+  x.onchange = pintar; pintar();
+  const sair = () => { x.remove(); document.removeEventListener("keydown", tecla, true); };
+  const tecla = (e) => { if (e.key === "Escape") { e.stopPropagation(); sair(); } };
+  document.addEventListener("keydown", tecla, true);
+  x.onclick = (e) => { if (e.target === x || e.target.closest("[data-x]")) sair(); };
+  x.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    const itens = caixas.filter((c) => c.checked).map((c) => c.value);
+    try { localStorage.setItem("cfg-exp-fora", JSON.stringify(caixas.filter((c) => !c.checked).map((c) => c.value))); } catch {}
+    sair(); confirmar(itens);
+  };
+}
+
 // Gerar instalador (15/11/2026): escolhe as ferramentas portáteis que vão no kit (copiadas deste PC, para os PCs da
 // empresa sem administrador e com antivírus), gera em segundo plano com progresso e salva onde o editor escolher.
 async function gerarInstaladorModal(job) {
@@ -8283,8 +8316,6 @@ function configModal(done) {
   const tecla = (e) => { if (e.key === "Escape") fechar(); };
   const fechar = () => { m.remove(); document.removeEventListener("keydown", tecla); if (mudou) done && done(); };
   document.addEventListener("keydown", tecla);
-  const raizes = (l) => l.length ? `<div class="pst-list">${l.map((r) => `<div class="pst"><div><b>${esc(r.label)}</b><span>${esc(r.path)}</span></div>
-      <span class="chip ${r.existe ? (r.ja ? "" : "aplicada") : "pendente"}">${!r.existe ? "não existe neste PC: será pulada" : r.ja ? "já está aqui" : "nova"}</span><span></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">nenhuma</p>`;
   // Configuração em abas (01/12/2026): janela maior, abas à esquerda (em cima, na tela estreita). A aba escolhida fica
   // lembrada neste navegador (localStorage cfg-aba).
   const ABAS_CFG = [["geral", "Geral", "Aparência, editor e motor"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub"], ["perfil", "Perfil e outro PC", "Exportar, instalador e importar"], ["skills", "Skills e ferramentas", "O que cada coisa faz"], ["manutencao", "Manutenção", "Cache e desinstalar"]];
@@ -8325,12 +8356,12 @@ function configModal(done) {
     <section data-aba="perfil" hidden>
     <div class="box cfg-box"><h3>Exportar daqui</h3>
       <div class="cfg-exp">
-        <div><b>Meu perfil</b><span title="Só o que é seu e não vai no GitHub: skill pessoal (gosto e lições), a seção &quot;Editor deste PC&quot;, banco visual, marcas, receitas e extensões pessoais (projetos ocultos nunca vão). Caminhos da pasta de usuário vão como ~.">Para os seus PCs: seus estilos e o que o EditClau aprendeu com você. O programa e as regras vêm por <i>Atualizações</i> (GitHub).</span>
+        <div><b>Meu perfil</b><span title="Skill pessoal (gosto e lições), a seção &quot;Editor deste PC&quot;, banco visual, marcas, receitas e extensões pessoais.">Leva só o que é seu: estilos, lições, banco visual, marcas e receitas.</span>
           <div style="display:flex;gap:6px"><button type="button" class="btn primary" data-exportar="perfil" title="Pergunta onde salvar o arquivo">${ic("exportar")}<span>Meu perfil</span></button><button type="button" class="btn ghost" data-nuvem="perfil" title="Salvar na nuvem: pergunta onde salvar, começando na pasta do Google Drive (se ele estiver instalado), e abre o Drive">${ic("nuvem")}</button></div></div>
         <div><b>Instalador para um PC novo</b><span title="Um .zip com o &quot;Instalar EditClau.cmd&quot;, o programa limpo desta versão (sem nada de nenhum editor) e, se marcar, as ferramentas portáteis deste PC (Node, FFmpeg, Git, Python, Chrome do HyperFrames, modelo de transcrição), que entram sem administrador. No PC novo: descompactar, dois cliques no .cmd (usa o que o PC tem, senão o portátil do kit; copia o programa, cria os atalhos) e o EditClau abre com os passos de boas-vindas. Num PC que já tem o EditClau, atualiza sem mexer em projetos, pastas e perfil.">Para quem vai começar. Descompactar, dois cliques em <i>Instalar EditClau</i> e seguir os passos no navegador.</span>
           <div style="display:flex;gap:6px"><button type="button" class="btn" data-instalador title="Pergunta onde salvar o .zip">${ic("exportar")}<span>Gerar instalador</span></button></div></div>
       </div>
-      <label class="chk" style="margin-top:10px" title="Pastas de projetos e de áudio, nomes por pasta e favoritos de áudio. Projetos ocultos nunca vão. Cada PC tem as suas; só marque para levar para um PC com as mesmas pastas."><input type="checkbox" id="cfg-pastas-exp" /> Levar também as pastas e caminhos deste PC (só no perfil; normalmente deixe desmarcado)</label></div>
+    </div>
     <div class="box cfg-box"><h3>Importar de outro computador</h3>
       <p class="hint" style="margin:0 0 8px">Junta com o que há aqui: o que é mais novo neste PC continua e as lições dos dois se somam. O que for trocado ganha cópia de segurança.</p>
       <label class="btn" style="align-self:flex-start">${ic("importar")}<span>Escolher arquivo…</span><input type="file" id="cfg-arq" accept=".json,application/json" hidden /></label>
@@ -8409,6 +8440,17 @@ function configModal(done) {
   const gh = $("#cfg-gh", m);
   const dataGh = (s) => (s ? fmtDate(Date.parse(s)) : "?");
   let ghTimer = 0;
+  // último perfil trazido e histórico (05/12/2026), dentro do quadro Atualizar aplicativo
+  let histPerfil = "", histLista = "";
+  const pintarHist = () => { const p = gh.querySelector("[data-ult-perfil]"), h = gh.querySelector("[data-hist]"); if (p) p.innerHTML = histPerfil; if (h) h.innerHTML = histLista; };
+  api("/api/config/atualizacoes").then((a) => {
+    const quando = (d) => (d ? esc(fmtDate(Date.parse(d))) : "?");
+    const hist = a.historico || [], perfil = hist.find((x) => x.escopo === "perfil");
+    const de = (x) => (x.reconstruida ? "Atualização (sem registro de origem)" : x.origem?.computador === "GitHub" ? "GitHub" : (x.escopo === "perfil" ? "Perfil de " : "Programa de ") + esc(x.origem?.computador || "outro computador"));
+    histPerfil = perfil ? `Último perfil: trazido de <b>${esc(perfil.origem?.computador || "outro computador")}</b> em ${quando(perfil.em)}${perfil.exportadoEm ? ` (exportado lá em ${quando(perfil.exportadoEm)})` : ""}.` : "Último perfil: nenhum importado neste PC.";
+    histLista = hist.length ? `<details class="sw-det"><summary>Ver histórico</summary><ul>${hist.slice(0, 8).map((x) => `<li>${quando(x.em)} · ${de(x)}</li>`).join("")}</ul></details>` : "";
+    pintarHist();
+  }).catch(() => {});
   const pintarGh = (r) => {
     if (!document.body.contains(gh)) return;
     // andamento: barra com porcentagem logo abaixo do botão (o resto da caixa continua na tela)
@@ -8453,9 +8495,12 @@ function configModal(done) {
     const faltam = (r.ferramentas || []).filter((f) => !f.tem), mbFaltam = faltam.reduce((s, f) => s + f.mb, 0);
     m.querySelector('[data-aba-btn="atualizar"]')?.classList.toggle("tem", novo || faltam.length > 0); // bolinha: tem versão nova ou ferramenta faltando
     gh.innerHTML = `<p class="hint" style="margin:0 0 6px">${local} ${r.erroVerif ? "" : r.atual ? "Está na versão mais nova." : `Versão no GitHub: <b>${esc(dataGh(r.data))}</b>${r.mensagem ? ` (${esc(r.mensagem)})` : ""}.`}</p>
+      ${r.local?.mensagem ? `<p class="hint" style="margin:0 0 6px">Veio nesta versão: ${esc(r.local.mensagem)}.</p>` : ""}
+      <p class="hint" data-ult-perfil style="margin:0 0 6px"></p>
       ${novo && (r.novidades || []).length ? `<details class="sw-det" open><summary>O que muda (${r.novidades.length})</summary><ul>${r.novidades.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
       ${(r.ferramentas || []).length ? `<p class="hint" style="margin:4px 0 6px">Ferramentas: ${faltam.length ? `faltam <b>${faltam.length}</b> (~${mbFaltam} MB), baixadas junto ao atualizar.` : "todas neste PC."}</p>
         <details class="sw-det"><summary>Ver ferramentas</summary><ul>${r.ferramentas.map((f) => `<li>${f.tem ? "✔" : "✖"} <b>${esc(f.nome)}</b> (~${f.mb} MB): ${esc(f.para || "")}</li>`).join("")}</ul></details>` : ""}
+      <div data-hist></div>
       ${corpo}
       <div data-gh-linha style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
         ${r.estado === "confirmar" ? `<button type="button" class="btn primary" data-gh-ir="1">${ic("importar")}<span>Atualizar mesmo assim</span></button>`
@@ -8464,6 +8509,7 @@ function configModal(done) {
         <button type="button" class="btn ghost" data-gh-conferir title="Confere de novo no GitHub">Conferir de novo</button></div>
       <p class="hint" style="margin:6px 0 0">Traz o programa, as regras gerais e as ferramentas que faltam (portáteis, sem administrador). Projetos, pastas e o seu perfil (gosto, banco visual, marcas) não mudam.</p>
       ${htmlPublicar(r.publicar, r)}`;
+    pintarHist();
     if (r.publicar?.estado === "rodando") acompanharPub();
   };
   // Publicar no GitHub (01/12/2026): manda as mudanças deste PC para o GitHub (os outros PCs pegam no Atualizar)
@@ -8532,22 +8578,12 @@ function configModal(done) {
   const previa = (r) => {
     $("#cfg-prev", m).innerHTML = `<p class="hint" style="margin:10px 0 6px"><span class="chip aplicada">${"Perfil de " + esc(r.editorArquivo || "um editor")}</span> de <b>${esc(r.origem?.computador || "outro computador")}</b>${r.origem?.usuario ? " (" + esc(r.origem.usuario) + ")" : ""}, exportado em ${esc(fmtDate(Date.parse(r.exportadoEm)))}.</p>
       ${r.outroEditor ? `<p class="cfg-alerta">⚠ Este perfil é de <b>${esc(r.editorArquivo)}</b>, e este PC é de <b>${esc(r.editorAqui)}</b>. Nada dele será aplicado aqui.</p>`
-      : `${r.trazPastas ? `<h4 class="cfg-h">Pastas de projetos</h4>${raizes(r.roots || [])}
-      <h4 class="cfg-h">Pastas de áudio</h4>${raizes(r.audioRoots || [])}
-      <p class="hint" style="margin:8px 0">Também vêm: ${r.nomes} nome(s) de projeto e ${r.favoritosNovos} favorito(s) de áudio novo(s).${!r.editorAqui && r.editorArquivo ? ` Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.` : ""}</p>`
-      : `<p class="hint" style="margin:8px 0">Pastas e caminhos <b>não entram</b>: cada PC tem os seus. ${r.pastasNoArquivo ? ` O arquivo tem ${r.pastasNoArquivo} item(ns) de pastas e nomes de outro PC.` : ""}${!r.editorAqui && r.editorArquivo ? ` Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.` : ""}</p>`}
-      ${r.pastasNoArquivo ? `<label class="chk" style="margin-bottom:8px"><input type="checkbox" id="cfg-pastas" ${r.trazPastas ? "checked" : ""} /> Trazer também as pastas e caminhos do arquivo (só se este PC tiver as mesmas pastas)</label>` : ""}`}
+      : `${!r.editorAqui && r.editorArquivo ? `<p class="hint" style="margin:8px 0">Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.</p>` : ""}`}
       ${planoHTML(r)}
       <div id="cfg-andamento"></div>
       ${r.outroEditor ? "" : `<div class="row" style="justify-content:flex-end"><button class="primary" id="cfg-aplicar">Aplicar perfil</button></div>`}`;
   };
   m.addEventListener("change", async (e) => {
-    if (e.target.id === "cfg-pastas" && dados) { // marcar/desmarcar refaz a prévia com ou sem as pastas do arquivo
-      const pastas = e.target.checked, barra = barraImport($("#cfg-prev", m), "Carregando o arquivo…");
-      try { previa(await enviarImport(dados, { pastas }, barra, "Carregando o arquivo…", "Conferindo o que muda…")); }
-      catch (er) { $("#cfg-prev", m).innerHTML = ""; job.hidden = false; job.textContent = "Erro: " + er.message; }
-      return;
-    }
     if (e.target.id !== "cfg-arq" || !e.target.files[0]) return;
     job.hidden = true;
     const arq = e.target.files[0]; e.target.value = ""; // escolher o mesmo arquivo de novo também carrega
@@ -8568,8 +8604,8 @@ function configModal(done) {
     const bExp = e.target.closest("[data-exportar],[data-nuvem]");
     if (bExp) {
       const nuvem = !!bExp.dataset.nuvem, escopo = bExp.dataset.exportar || bExp.dataset.nuvem;
-      const pastas = escopo === "perfil" && $("#cfg-pastas-exp", m).checked;
-      const url = `/api/config/exportar?escopo=${escopo}${pastas ? "&pastas=1" : ""}`;
+      escolherItensDoPerfil(nuvem, (itens) => {
+      const url = `/api/config/exportar?escopo=${escopo}&itens=${itens.join(",")}`;
       const dia = new Date().toISOString().slice(0, 10), nome = escopo === "equipe" ? `editclau-equipe-${dia}.json` : `editclau-perfil-${dia}.json`;
       const abrirDrive = () => { if (nuvem) api("/api/abrir-nuvem", { method: "POST" }).catch((er) => toast(er.message)); };
       if (!window.showSaveFilePicker) { // navegador sem a função: download comum (o navegador decide onde, conforme a configuração dele)
@@ -8589,6 +8625,7 @@ function configModal(done) {
           abrirDrive();
         } catch (er) { job.textContent = "Erro: " + er.message; }
       })();
+      });
       return;
     }
     const vp = e.target.closest("[data-verpasta]");
@@ -8596,14 +8633,12 @@ function configModal(done) {
 
     if (e.target.id === "cfg-aplicar" && dados) {
       try {
-        const pastas = !!m.querySelector("#cfg-pastas")?.checked;
         e.target.disabled = true; e.target.textContent = "Aplicando…";
         job.hidden = true;
         const barra = barraImport($("#cfg-andamento", m), "Enviando o perfil…");
-        const r = await enviarImport(dados, { aplicar: true, pastas }, barra, "Enviando o perfil…", "Aplicando o perfil…"); mudou = true;
+        const r = await enviarImport(dados, { aplicar: true }, barra, "Enviando o perfil…", "Aplicando o perfil…"); mudou = true;
         const p = r.perfil || { novos: [], atualizam: [], somam: [], ficam: [] };
         $("#cfg-prev", m).innerHTML = `<p class="cfg-ok">✔ Perfil aplicado: ${p.novos.length} novo(s), ${p.atualizam.length} atualizado(s), ${p.somam.length} somado(s), ${p.ficam.length} mantido(s) daqui.</p>
-          ${r.puladas.length ? `<p class="hint">Pastas puladas porque não existem neste PC: ${r.puladas.map(esc).join(" · ")}. Acrescente-as depois em Pastas de projetos / Banco de áudio, se precisar.</p>` : ""}
           ${r.backupPerfil ? `<p class="hint">O que foi trocado está guardado em <code>${esc(r.backupPerfil)}</code>. Sessões do Claude já abertas só leem as regras novas quando começam de novo.</p>` : ""}`;
       } catch (er) { const a = $("#cfg-andamento", m); if (a) a.innerHTML = ""; job.hidden = false; job.textContent = "Erro: " + er.message; e.target.disabled = false; e.target.textContent = "Aplicar perfil"; }
     }
@@ -8945,6 +8980,7 @@ function ligarRodapeLateral() {
   };
   $("#lat-ajuda").onclick = () => { location.hash = "#/guia"; };
   $("#lat-config").onclick = () => configModal(() => { route(); mostrarUltimaAtualizacao(); });
+  avisarVersaoNova();
   $("#lat-atu").onclick = async () => {
     let r; try { r = await api("/api/config/atualizacoes"); } catch (e) { return toast(e.message); }
     atualizacoesModal(r); marcarAtuVisto(); mostrarUltimaAtualizacao();
@@ -8997,3 +9033,34 @@ ligarRodapeLateral();
 
 route(); // por último: as constantes do banco precisam existir antes
 verificarPrimeiraVez(); // PC novo: assistente Bem-vindo; instalado sem editor: aviso para criar o perfil (bemvindo.js)
+
+// Ao abrir o EditClau (05/12/2026): confere o GitHub uma vez e só avisa; quem decide atualizar é a pessoa.
+// Uma vez por janela aberta (sessionStorage); sem internet ou já na versão mais nova, não aparece nada.
+async function avisarVersaoNova() {
+  if (window.top !== window || location.hash.startsWith("#/bem-vindo")) return;
+  try { if (sessionStorage.getItem("gh-conferido")) return; sessionStorage.setItem("gh-conferido", "1"); } catch {}
+  let r; try { r = await api("/api/config/github?forcar=1"); } catch { return; }
+  if (!r || r.atual || r.erroVerif || r.semRepo || !r.repo || (r.estado && r.estado !== "parado")) return;
+  const botao = $("#lat-config"); botao?.classList.add("tem-versao");
+  const el = document.createElement("div"); el.className = "aviso-versao"; el.setAttribute("role", "status");
+  const novidades = (r.novidades || []).slice(0, 4);
+  el.innerHTML = `<b>Há uma versão nova do EditClau</b>
+    <p>Este PC está desatualizado.${r.mensagem && !novidades.length ? " O que veio: " + esc(r.mensagem) + "." : ""}</p>
+    ${novidades.length ? `<ul>${novidades.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+    <div><button type="button" class="btn ghost" data-a="depois">Depois</button><button type="button" class="btn primary" data-a="ir">Atualizar agora</button></div>`;
+  document.body.appendChild(el);
+  el.onclick = (e) => {
+    const b = e.target.closest("[data-a]"); if (!b) return;
+    el.remove();
+    if (b.dataset.a !== "ir") return;
+    botao?.classList.remove("tem-versao");
+    try { localStorage.setItem("cfg-aba", "atualizar"); } catch {}
+    configModal(() => { route(); mostrarUltimaAtualizacao(); });
+    // começa pelo mesmo botão da Configuração (conflito e render rodando já têm trava lá)
+    const ini = Date.now(), vigia = setInterval(() => {
+      const ir = document.querySelector('#cfg-gh [data-gh-ir]:not([data-gh-ir="1"])');
+      if (ir) ir.click();
+      if (ir || Date.now() - ini > 30000 || !document.querySelector("#cfg-gh")) clearInterval(vigia);
+    }, 300);
+  };
+}

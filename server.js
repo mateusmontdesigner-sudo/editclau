@@ -676,20 +676,20 @@ function arquivoDoBanco(banco, rel, fora) {
   if (VIDEO_BANCO.test(rel)) { const st = fs.statSync(f); if (st.size >= LEVE_MIN) { const l = leveDe(rel, st); if (fs.existsSync(l)) return fs.readFileSync(l).toString("base64"); fora.push(rel); return null; } }
   return lerPortatil(f);
 }
-function exportarClaude(escopo) {
+function exportarClaude(escopo, leva = () => true) {
   const banco = pastaBanco(), arquivos = {}, skills = {}, fora = [];
   for (const rel of listarBanco(banco)) {
-    if (escopo !== "perfil") break; // o banco visual e as marcas são do perfil do editor: o programa limpo não leva
+    if (escopo !== "perfil" || !leva("banco")) break; // o banco visual e as marcas são do perfil do editor: o programa limpo não leva
     try { const v = arquivoDoBanco(banco, rel, fora); if (v != null) arquivos[rel] = v; } catch { fora.push(rel); }
   }
   const ed = editorAtual();
-  if (escopo === "perfil" && ed.skill && fs.existsSync(pastaSkill(ed.skill))) {
+  if (escopo === "perfil" && leva("estilo") && ed.skill && fs.existsSync(pastaSkill(ed.skill))) {
     skills[ed.skill] = {}; for (const rel of listarArquivos(pastaSkill(ed.skill))) skills[ed.skill][rel] = lerPortatil(path.join(pastaSkill(ed.skill), rel));
   }
   const datas = {};
   for (const rel of Object.keys(arquivos)) datas["banco/" + rel] = dataDe(path.join(banco, rel));
   for (const [nome, arqs] of Object.entries(skills)) for (const rel of Object.keys(arqs)) datas["skills/" + nome + "/" + rel] = dataDe(path.join(pastaSkill(nome), rel));
-  return { regras: exportarRegras(escopo), banco: arquivos, skills, ...(escopo === "perfil" ? { datas } : {}), ...(fora.length ? { bancoFora: fora } : {}) };
+  return { regras: leva("estilo") ? exportarRegras(escopo) : null, banco: arquivos, skills, ...(escopo === "perfil" ? { datas } : {}), ...(fora.length ? { bancoFora: fora } : {}) };
 }
 const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch { return 0; } };
 // O programa (código do EditClau) também vai no arquivo: assim uma mudança no código chega ao outro PC pelo
@@ -1577,7 +1577,24 @@ async function executarDesinstalar(b) {
 // marcas, receitas, favoritos, pessoal/). Programa e regras da equipe andam só pelo GitHub.
 // Pastas e caminhos (raízes de projeto e de áudio, nomes e ocultos por pasta, favoritos de áudio) só viajam se o editor pedir
 // (comPastas): cada PC tem as suas, e levar as do outro só enche a lista de pastas que não existem.
-function exportarConfig(escopo = "perfil", comPastas = false) {
+// o que o editor pode marcar ao exportar o perfil (05/12/2026); sem escolha = tudo
+const ITENS_PERFIL = ["estilo", "banco", "marcas", "receitas", "extensoes"];
+const itemDoArquivo = (rel) => (rel.startsWith("pessoal/") ? "extensoes" : "marcas");
+// tamanho de cada item no arquivo (os binários vão em base64: ~4/3 do disco)
+function tamanhosPerfil() {
+  const peso = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
+  const t = Object.fromEntries(ITENS_PERFIL.map((k) => [k, 0])), ed = editorAtual(), banco = pastaBanco();
+  if (ed.skill && fs.existsSync(pastaSkill(ed.skill))) for (const rel of listarArquivos(pastaSkill(ed.skill))) t.estilo += peso(path.join(pastaSkill(ed.skill), rel));
+  for (const rel of listarBanco(banco)) {
+    const f = path.join(banco, rel);
+    try { const st = fs.statSync(f); t.banco += VIDEO_BANCO.test(rel) && st.size >= LEVE_MIN ? peso(leveDe(rel, st)) : st.size; } catch {}
+  }
+  for (const rel of Object.keys(exportarArquivosPerfil())) t[itemDoArquivo(rel)] += peso(path.join(APP, rel));
+  t.receitas = peso(RECEITAS_FILE);
+  return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round((v * 4) / 3)]));
+}
+function exportarConfig(escopo = "perfil", comPastas = false, itens = null) {
+  const leva = (k) => !itens || itens.includes(k);
   const c = CONFIG, ed = editorAtual();
   const base = {
     tipo: "editclau-config", versao: 3, escopo, exportadoEm: new Date().toISOString(), origem: { computador: os.hostname(), usuario: os.userInfo().username },
@@ -1586,9 +1603,10 @@ function exportarConfig(escopo = "perfil", comPastas = false) {
       ? "Programa limpo do EditClau (código e regras do programa; nada de nenhum editor). Importe em EditClau → Projetos → Configuração; não mexe nas pastas nem no perfil do editor."
       : "Perfil do EditClau de " + (ed.nome || "um editor") + " (critério pessoal, seção \"Editor deste PC\", banco visual, marcas, extensões pessoais, receitas). Só o que é pessoal: o programa e as regras da equipe vêm pelo GitHub. Só para os PCs desse mesmo editor. Importe em EditClau → Configuração → Perfil e outro PC.",
     ...(escopo === "equipe" ? { codigo: exportarCodigo() } : {}),
-    claude: exportarClaude(escopo),
+    claude: exportarClaude(escopo, leva),
   };
   if (escopo === "equipe") return base;
+  const arquivosPerfil = Object.fromEntries(Object.entries(exportarArquivosPerfil()).filter(([rel]) => leva(itemDoArquivo(rel))));
   return {
     ...base,
     config: {
@@ -1599,10 +1617,11 @@ function exportarConfig(escopo = "perfil", comPastas = false) {
         banco: paraPortatil(c.banco),
       } : {}),
     },
-    receitas: readJson(RECEITAS_FILE, []), receitasEm: dataDe(RECEITAS_FILE),
-    arquivosPerfil: exportarArquivosPerfil(),
-    arquivosPerfilDatas: Object.fromEntries(Object.keys(exportarArquivosPerfil()).map((rel) => [rel, dataDe(path.join(APP, rel))])),
+    receitas: leva("receitas") ? readJson(RECEITAS_FILE, []) : [], receitasEm: dataDe(RECEITAS_FILE),
+    arquivosPerfil,
+    arquivosPerfilDatas: Object.fromEntries(Object.keys(arquivosPerfil).map((rel) => [rel, dataDe(path.join(APP, rel))])),
     audioFavoritos: comPastas ? (audioData.favoritos || []).map(paraPortatil) : [],
+    ...(itens ? { itens } : {}),
   };
 }
 // pacote do programa (GitHub e instalador): as regras da equipe mudam?
@@ -1844,7 +1863,7 @@ function atualizacoes() {
   const ultima = hist[0] ? Date.parse(hist[0].em) : 0;
   // só o que foi mexido DEPOIS da última atualização importada é "alteração local"
   const locais = alteracoesLocais(ultima + 120000);
-  return { historico: hist, locais, alteradoAqui: locais[0] ? { em: locais[0].em, arquivo: locais[0].arquivos[0] } : null };
+  return { historico: hist, github: versaoLocal(), locais, alteradoAqui: locais[0] ? { em: locais[0].em, arquivo: locais[0].arquivos[0] } : null };
 }
 
 let scanCache = { t: 0, list: [] };
@@ -3919,12 +3938,14 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { fs.rm(tmpZip, { force: true }, () => {}); return send(res, 500, { erro: e.message }); }
     }
     if (seg[0] === "api" && seg[1] === "config") {
+      if (seg[2] === "tamanhos" && req.method === "GET") return send(res, 200, tamanhosPerfil());
       if (seg[2] === "exportar" && req.method === "GET") {
+        const itens = u.searchParams.has("itens") ? u.searchParams.get("itens").split(",").filter((k) => ITENS_PERFIL.includes(k)) : null;
         await prepararLeves(); // 1ª vez com vídeo pesado novo no banco: alguns minutos; depois, na hora
         const escopo = u.searchParams.get("escopo") === "equipe" ? "equipe" : "perfil", ed = editorAtual(), dia = new Date().toISOString().slice(0, 10);
         const nome = (escopo === "equipe" ? `editclau-equipe-${dia}.json` : `editclau-perfil-${slug(ed.nome) || os.hostname()}-${dia}.json`).replace(/[^\w.-]/g, "_");
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Content-Disposition": `attachment; filename="${nome}"` });
-        return res.end(JSON.stringify(exportarConfig(escopo, u.searchParams.get("pastas") === "1"), null, 2));
+        return res.end(JSON.stringify(exportarConfig(escopo, u.searchParams.get("pastas") === "1", itens), null, 2));
       }
       if (seg[2] === "editor") { // editor deste PC: define o que é pessoal no CLAUDE.md, na skill e no perfil
         if (req.method === "GET") { const ed = editorAtual(); return send(res, 200, { ...ed, skillExiste: !!ed.skill && fs.existsSync(path.join(pastaSkill(ed.skill), "SKILL.md")) }); }
