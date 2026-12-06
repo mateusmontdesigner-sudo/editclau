@@ -23,6 +23,12 @@ O método completo está em `EditClau/regras/desenho-animado.md`: **leia antes d
 
 Leia também `editor-base`, `banco-visual`, `hyperframes` e a skill pessoal do editor (as lições de traço dele vencem o padrão).
 
+## Outros jeitos de desenhar (receitas da equipe, nesta pasta)
+
+- `estilo-papel-pop-up.md`: mundo de papel cartão recortado que sobe de dobradiças, com espessura, borda de corte e sombra macia.
+- `explicador-colagem.md`: explicador curto em cartazes de colagem, com roteiro em blocos, aprovação e narração ou legenda.
+- A regra de continuidade `plano-unico.md` (skill `motion`) vale para os dois quando as cenas devem nascer umas das outras.
+
 ## Estilos salvos
 
 Os estilos aprovados são do **perfil do editor** e ficam no banco visual: `~/.claude/skills/banco-visual/skills/desenhista/estilos/<CÓDIGO-nome>/`, cada um com:

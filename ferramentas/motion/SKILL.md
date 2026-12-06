@@ -27,6 +27,7 @@ O papel aprende: nota de animação que se repete vira lição na skill pessoal 
 | `banco-visual/fichas/acabamento.md` | **sempre**: o padrão de movimento da equipe, já revisto pela teoria (04/12/2026) |
 | `oficio.md` | **sempre que animar**: roteiro do movimento antes de animar, sintomas de animação robótica e a correção de cada um, receitas GSAP (sobreposição, partes que assentam em tempos diferentes, antecipação, motion blur por velocidade, cascata, ritmo com pausa), composição que guia o olho e a revisão nos quadros |
 | `teoria.md` | o porquê com números e fontes: 12 princípios, Material, Carbon, Fluent, Apple, WCAG, ITU-R e as contas de overshoot do `back` e do `elastic`; seção 8 = o que conferir nos quadros |
+| `plano-unico.md` | filme de produto, lançamento, explicador ou vinheta só de gráfico em que as cenas devem se carregar uma na outra: planilha de emendas, uma câmera para tudo, pausas e a conferência de continuidade nos quadros |
 | `banco-visual/fichas/motion-estilos.md`, `transicoes.md`, `legendas.md` | o repertório (fichas medidas) |
 
 ## Como trabalhar

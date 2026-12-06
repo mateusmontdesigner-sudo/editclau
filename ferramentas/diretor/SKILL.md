@@ -33,6 +33,7 @@ O diretor também aprende. A nota do editor que corrige uma decisão de direçã
 |---|---|
 | `teoria-redes.md` | **todo vídeo para rede**: como cada plataforma distribui e o que pede, gancho e estrutura, marca cedo e integrada, persuasão (Loewenstein, Olson, Cialdini), do briefing à entrega, métricas por objetivo, erros comuns |
 | `teoria-cinema.md` | linguagem de planos, olhar na lente × fora, altura da câmera, movimento de câmera real e virtual (com números), luz e cor como linguagem, narrativa visual (Block), direção de gente comum e briefing de gravação, gênero e tom |
+| `desenhista/explicador-colagem.md` | vídeo explicativo curto em cartazes de colagem (gancho, 5 a 8 blocos, virada, fechamento em loop): estrutura, paradas e tabela de blocos |
 | skills dos papéis | `editor-base` (corte), `motion`, `designer`, `sonorizador`: o diretor pede a cada um na língua dele |
 | `banco-visual` | o repertório de estilos (fichas, Estilos completos, ganchos) |
 

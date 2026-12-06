@@ -28,6 +28,11 @@ Faça a **cena teste de 10 s primeiro** quando o editor nunca viu o estilo: pass
 - **Som:** o HyperFrames renderiza `<audio>` de arquivo, não Web Audio. Gere o tambor de cada corte com ffmpeg (senoide caindo de 150 Hz para 50 Hz em 0,15 s, volume baixo) em `assets/audio/`, um `<audio data-faixa="sfx">` por corte (ou um único WAV com todos os cortes, nos tempos dos planos) e audível (`montagem.md`, SFX). Narração e trilha: `data-faixa="voz"` / `"trilha"`, volumes em `data-volume`. **Música em Short com mais de 1 minuto: só da Biblioteca de áudio do YouTube** (Content ID bloqueia o vídeo no mundo todo).
 - **Capa:** quadro em close com 2 a 4 palavras enormes, 9:16, rosto e texto no meio, longe das bordas; `ffmpeg -ss <t> -i video.mp4 -frames:v 1 capa.jpg` ou snapshot do HyperFrames.
 
+## Outros formatos (receitas da equipe)
+
+- **Papel pop-up** e **explicador em colagem:** receitas em `ferramentas/desenhista/estilo-papel-pop-up.md` e `explicador-colagem.md` (a skill `desenhista` as lista). Passam pelas mesmas paradas com o "sim" do editor e começam pela cena teste de 10 s.
+- **Cenas que nascem uma da outra (plano único):** `ferramentas/motion/plano-unico.md`.
+
 ## Depois
 
 - Fontes no fim da legenda do post; **uso de IA** marcado conforme a regra da plataforma (desenho que não parece real: "não"; música gerada por IA como foco: "sim").
