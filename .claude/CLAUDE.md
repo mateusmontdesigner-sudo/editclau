@@ -116,6 +116,13 @@ para trás a partir do nó pedido (e de cada slot dele) e junta só o que o alim
   assets/video/<noId>/ ← clipes de vídeo por IA (nó video) — ver regras/ia-video.md
 ```
 
+### Ao mexer no EditClau: atualize também a Guia e ajuda
+
+Toda mudança que aparece na aba **Guia e ajuda** (tela nova, botão, fluxo, skill, regra ou ferramenta) atualiza a Guia na mesma mexida, sem o editor pedir:
+`public/ajuda.js` (guia em texto), `public/tutoriais.js` (tutoriais passo a passo, com a `cena()` se a tela mudou muito) e
+`PASSOS` em `painelSkills()` no `public/app.js` (*Como funciona*: skill, papel ou ferramenta nova ganha cartão no passo certo).
+Nada da Guia afetado: diga isso na resposta.
+
 ### Ao terminar uma mexida no código: anote o que mudou
 
 O painel **Atualizações** (botão ao lado do título na aba Início) mostra as mudanças feitas neste PC agrupadas em

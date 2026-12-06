@@ -2,6 +2,8 @@
 
 Quando o editor mandar um link de vídeo (Instagram, Reels, YouTube, Shorts, TikTok, Facebook, X, Vimeo e outros) para assistir, analisar, resumir, transcrever ou usar como referência (inclusive referência nova do banco visual ou estilo de Motion), use a skill **`assistir-video`**. É grátis e roda no PC: baixa com o yt-dlp, tira quadros com o ffmpeg e transcreve com o faster-whisper.
 
+- **Referência e estilo (06/12/2026):** quando o pedido é analisar uma referência ou um estilo (não só assistir ou transcrever), quem conduz é a skill **`analista-de-referencia`**: ela escolhe o nível (1 Rápido, 2 Estilo, 3 Profundo) e usa esta skill só para pegar o vídeo. O escaneamento profundo (`regras/escanear-referencia.md`) é o nível 3, e só com pedido claro.
+
 - **Não gaste créditos para assistir:** nada de `vidiq_watch_shortform_content`, `vidiq_video_watch` ou outro serviço que cobra para assistir. Só use um pago se a skill falhar e o editor autorizar, dizendo o custo.
 - **Onde mora:** `EditClau/ferramentas/assistir-video/` (`assistir.py` + `SKILL.md`). Vem com o programa em toda instalação e atualização. Ao ligar, o servidor copia a pasta para `~/.claude/skills/assistir-video` se ela falta ou mudou (`instalarSkillsFerramentas()` no `server.js`, só `fs`). Para mudar a ferramenta, edite em `ferramentas/`, nunca na cópia de `~/.claude/skills`.
 - **PCs da empresa (sem administrador):** o instalador do EditClau pode trazer o Python portátil já com os pacotes em `%LOCALAPPDATA%EditClauerramentaspython` (e o modelo de transcrição no cache do Hugging Face). Quando ele existir, use o `python.exe` dele (a skill diz como). Para instalar o que faltar, siga `regras/instalacao.md` (portátil primeiro, nada que peça administrador).

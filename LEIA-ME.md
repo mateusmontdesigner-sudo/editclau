@@ -7,7 +7,7 @@ Hub local para os projetos de vídeo feitos com o Claude (HyperFrames): revisão
 - Endereço: http://localhost:4000 (pode salvar nos favoritos).
 - O servidor roda escondido (sem janela do Node) e liga sozinho ao entrar no Windows (atalho "EditClau (servidor)" em `shell:startup`). Para desligar: `Parar EditClau.vbs`. A saída do servidor fica em `editclau.log`.
 - Requisitos: Node.js 18+, FFmpeg no PATH e o Claude Code (app ou CLI) com as skills de vídeo. Para assistir vídeos de links sem créditos (skill `assistir-video`): Python 3.9+ com `yt-dlp`, `faster-whisper` e `numpy`; o Claude confere e instala no primeiro uso, com o sim do editor (`regras/assistir-video.md`).
-- **Ferramentas da equipe (15/11/2026):** skills que moram em `ferramentas/<nome>/` (com `SKILL.md`), hoje a `assistir-video`, vêm com o programa. Ao ligar, o servidor copia cada uma para `~/.claude/skills/<nome>` se falta ou mudou (`instalarSkillsFerramentas()`, só arquivos). Edite sempre em `ferramentas/`; a cópia em `~/.claude/skills` é sobrescrita.
+- **Ferramentas da equipe (15/11/2026):** skills que moram em `ferramentas/<nome>/` (com `SKILL.md`), como a `assistir-video` e a `analista-de-referencia` (porta de entrada de toda análise de referência e estilo, em 3 níveis), vêm com o programa. Ao ligar, o servidor copia cada uma para `~/.claude/skills/<nome>` se falta ou mudou (`instalarSkillsFerramentas()`, só arquivos). Edite sempre em `ferramentas/`; a cópia em `~/.claude/skills` é sobrescrita.
 
 ## Telas
 

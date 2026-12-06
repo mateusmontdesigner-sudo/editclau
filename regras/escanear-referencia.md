@@ -4,6 +4,8 @@ Este é um dos pontos fortes do EditClau: pegar uma referência, analisá-la de 
 
 **Princípio:** tudo o que dá para medir é **medido nos quadros**, nunca estimado no olho. Uma ficha feita no olho sai "dura" e genérica. Uma ficha medida descreve o efeito de verdade e pode ser conferida. Vale para ficha nova, ficha refeita e estilo completo (Motion).
 
+**Quando usar (06/12/2026):** este é o **nível 3 (Profundo)** da skill `analista-de-referencia`, a porta de entrada de toda análise de referência e estilo. Pedido de só assistir, resumir ou tirar ideias fica no nível 1; "como eles fazem", no nível 2. O escaneamento roda só com pedido claro de escanear, cadastrar, refazer ficha ou copiar exatamente.
+
 Copia-se **o jeito**, nunca o conteúdo: textos, logos, imagens e trechos do original não entram no vídeo.
 
 ## Resultado esperado

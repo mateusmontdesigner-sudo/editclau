@@ -62,7 +62,7 @@ const AJ_SECOES = [
   { id: "bancos", titulo: "Banco visual", html: ajCards([
     ["banco", "Estilos", "Fichas de <i>Vídeo</i>, <i>Design</i> e <i>Motion</i>, com prévia ao passar o mouse. Cada uma tem um código para citar no pedido."],
     ["olho", "Ficha e combinação", "<i>Ver ficha</i> mostra as regras do estilo; <i>+ Combinar</i> junta vários e copia o pedido."],
-    ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo; <i>Pedir cadastro</i> transforma em ficha."],
+    ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo; <i>Pedir cadastro</i> transforma em ficha. Só para ideias ou entender um estilo, mande o link na conversa: a IA analisa sem cadastrar."],
   ], "tres") },
   { id: "banco-audio", titulo: "Banco de áudio", html: ajCards([
     ["audio", "Ouvir e organizar", "Músicas e efeitos das suas pastas, com busca, filtros, favoritos e playlists."],

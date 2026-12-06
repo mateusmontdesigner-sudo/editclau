@@ -45,3 +45,17 @@ Emenda sem "o que sobrevive" é problema a resolver, não detalhe.
 ## 5. Quando não usar
 
 Vídeo de fala com filmagem, depoimento e corte de montagem; tutorial em tela onde cada passo é um corte útil; quando a marca ou o estilo pedem corte seco. Nesses casos, o editor e o `acabamento.md` mandam.
+
+## 6. O que o primeiro teste mostrou (cena de 10 s, 07/12/2026)
+
+- **Câmera e assunto com a mesma curva:** na emenda em que a câmera acompanha a nuvem, usar a mesma curva (`power2.inOut`) nos dois, com a câmera começando ~0,15 s depois, mantém o assunto no quadro. Curvas diferentes deixaram a nuvem colada na borda de cima enquanto a câmera ainda estava embaixo.
+- **O fio condutor funcionou:** a fumaça que sai da chaminé é a mesma peça que vira a nuvem grande do céu (o mesmo elemento crescendo de 0,12 para 1,5 de escala). Dá para reconhecer o elemento nos 3 quadros da emenda.
+- **Afastar a câmera no fim** (zoom 1,0 → 0,5) mostra o mundo inteiro como uma folha sobre a mesa e fecha o plano único; peça que sai voando sobre a mesa ajuda a emenda final.
+- **Medido no teste:** a checagem do ffmpeg (`select='gt(scene,0.35)'`) deu 0 corte, e nem com limiar 0,12 houve pico: nenhuma emenda virou corte escondido.
+- **Avisos do `qualidade.js` que não valem aqui:** texto que atravessa a área segura *durante o movimento de câmera* é passagem, não leitura; o que vale é onde o texto fica parado.
+
+## 7. Segundo teste (2.5D, 07/12/2026)
+
+- A emenda funcionou com a **mesma câmera em cadeia** (ver `estilo-papel-pop-up.md`, seção 7): o objeto da cena 1 (espiral) voa até onde a cena 2 nasce enquanto a câmera já vai para lá. Medido: 0 cortes duros (cena `> 0,12`), sem tela preta nem quadro parado.
+- Trechos de câmera em sequência: termine um antes do próximo começar (3,1 s), senão há tween sobreposto e o `check` avisa.
+- Arquivo de backup de versão antiga no mesmo diretório quebra o `check`; mova para fora.

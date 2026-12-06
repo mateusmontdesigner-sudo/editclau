@@ -40,3 +40,20 @@ Um mundo que parece feito de papel cartão recortado: peças planas com espessur
 2. Conferir pelos quadros (`quadros.js`) no meio das subidas: espessura visível, sombra encurtando, overshoot dentro da margem.
 3. Rodar `limpeza.js` e `qualidade.js`; dizer na resposta o que foi medido.
 4. Aprovado, salvar como estilo da desenhista (próximo código DS livre) com `estilo.md` trazendo os números que o editor aceitou.
+
+## 6. Armadilhas do primeiro teste (cena de 10 s, 07/12/2026)
+
+- **Peça que sai da folha some:** o `<svg>` corta o que passa da borda dele. Se uma peça voa para fora do mundo (um avião sobre a mesa), ponha `overflow: visible` no `<svg>`.
+- **Peça "deitada" aparece como risco fino:** com `scaleY` perto de 0 ela vira uma linha no meio do céu. Peça do céu ou de cena futura fica com `opacity: 0` até o quadro em que começa a subir (`tl.set(... opacity 1 ...)`). Peças do chão podem aparecer deitadas, como folha dobrada.
+- **Dobradiça em SVG:** para subir presa à base e depois se mover, use `transformOrigin: "50% 100%"` (relativo à própria peça), não `svgOrigin` (ponto fixo do desenho, que faz a peça "escorregar" quando muda de lugar).
+- **O que vem de baixo de outra peça** (sol atrás da nuvem) começa **fora da área visível** da peça da frente (deslocamento de 700 px ou mais), senão aparece antes da hora.
+- **Resultado medido do teste:** 10 s, 1080×1920, render de rascunho em 42 s, 0 corte duro, SFX com pico de -8 dB, `check` sem erro, sem tela preta nem quadro parado.
+
+## 7. Versão 2.5D (CSS 3D) — o que funcionou no segundo teste
+
+- **Câmera em cadeia**: `#palco{perspective:1800px}` > `#cz` (translateZ = aproximar/afastar) > `#crx` (inclinação, 49–57°) > `#crz` (giro) > `#ctr` (x, y = -foco). Uma função `cam(t, dur, ease, x, y, tilt, giro, z)` anima as 4 juntas; as chamadas **não podem se sobrepor** no tempo (o `check` acusa `overlapping_gsap_tweens`).
+- **Peça em pé = dobradiça**: embrulho `.pw` + `.card` com `transform-origin: 50% 100%`; `rotationX -90` em pé, `0` deitada. Telhado: origem `50% 0`, `rotationX -α` e `z`.
+- **`scaleZ` não funciona no GSAP**: levante com `scaleY` por peça e tween de `z`.
+- **Id repetido some peça**: wrapper e `<symbol>` com o mesmo id escondem o casco; dê ids distintos.
+- **Referência medida (Short de demonstração, 360×640)**: paleta quente âmbar, desfoque tilt-shift (faixa nítida no meio), vista de cima inclinada, peças com impressão de papel, rasgo no caminho. Ainda falta: a referência é 3D de verdade; o nosso fica mais vetorial e com contorno grosso. Telhado grande em primeiro plano sai desfocado: afaste a câmera ou reduza a casa herói.
+- **Arquivos extras na pasta do projeto** com `data-composition-id` (backup da versão 1) dão erro `multiple_root_compositions`: guarde fora ou como `.txt`.

@@ -73,6 +73,13 @@ def baixar(url, pasta, navegador):
                 info = ydl.extract_info(url, download=True)
             return info
         except Exception as e:  # noqa: BLE001
+            if "subtitle" in str(e).lower():  # legenda do site barrada (429): a transcrição local dispensa, baixa só o vídeo
+                log("legenda do site indisponível; baixando só o vídeo")
+                try:
+                    with yt_dlp.YoutubeDL({**opts, "writesubtitles": False, "writeautomaticsub": False}) as ydl:
+                        return ydl.extract_info(url, download=True)
+                except Exception as e2:  # noqa: BLE001
+                    e = e2
             ultimo_erro = e
             log(f"falhou ({'sem login' if not nav else nav}): {str(e).splitlines()[0][:200]}")
     raise SystemExit(f"[assistir] ERRO: não consegui baixar o vídeo. Último erro: {ultimo_erro}")
