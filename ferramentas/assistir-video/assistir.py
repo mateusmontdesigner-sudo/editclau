@@ -158,7 +158,7 @@ def transcrever(video, pasta, modelo):
     import numpy as np
     audio = np.frombuffer(r.stdout, dtype=np.float32)
     log(f"transcrevendo no PC com faster-whisper ({modelo})…")
-    import glob, site  # bibliotecas da placa NVIDIA instaladas pelo pip
+    import site  # bibliotecas da placa NVIDIA instaladas pelo pip
     for raiz in site.getsitepackages() + [site.getusersitepackages()]:
         for d in glob.glob(os.path.join(raiz, "nvidia", "*", "bin")):
             os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
