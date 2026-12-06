@@ -160,20 +160,12 @@ async function main() {
 
     let conferencia = null;
     if (opt.conferir) {
-      const PY = [path.join(FERR, "python", "python.exe"), PY_AMB].find((c) => fs.existsSync(c));
-      const codigo = [
-        "import sys,subprocess,numpy as np",
-        "from faster_whisper import WhisperModel",
-        "raw=subprocess.run(['ffmpeg','-nostdin','-v','error','-i',sys.argv[1],'-ac','1','-ar','16000','-f','f32le','-'],capture_output=True).stdout",
-        "m=WhisperModel('small',device='cpu',compute_type='int8')",
-        "seg,_=m.transcribe(np.frombuffer(raw,np.float32),language='pt',vad_filter=True)",
-        "print(' '.join(s.text.strip() for s in seg if s.no_speech_prob<0.6))",
-      ].join("\n");
       log("Conferindo se saiu fala junto com o fundo…");
-      const c = PY ? rodar(PY, ["-c", codigo, tirado], { env: { ...process.env, PYTHONIOENCODING: "utf-8" } }) : null;
-      if (!c || c.status !== 0) avisos.push("não consegui transcrever o que foi tirado (falta o faster-whisper no Python portátil)");
+      let falado = null;
+      try { falado = require("./transcrever").transcrever(tirado).segmentos.map((s) => s.texto).join(" "); } catch {}
+      if (falado == null) avisos.push("não consegui transcrever o que foi tirado (falta o faster-whisper ou o modelo)");
       else {
-        const txt = (c.stdout || "").trim().replace(/\s+/g, " ");
+        const txt = falado.trim().replace(/\s+/g, " ");
         const palavras = txt.replace(/\b(música|musica|aplausos|risos|legendas?.*|obrigad[oa].*)\b/gi, "").split(/\s+/).filter((w) => w.length > 2);
         conferencia = { textoTirado: txt.slice(0, 600), palavras: palavras.length };
         if (palavras.length >= 8) avisos.push(`o que foi tirado tem fala reconhecível (${palavras.length} palavras): ouça o .tirado.wav antes de usar`);

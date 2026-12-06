@@ -18,7 +18,7 @@ python "$HOME/.claude/skills/assistir-video/assistir.py" --verificar
 ```
 
 - `OK` → siga para o passo 2.
-- `FALTA` com itens `pip:` → avise o editor numa linha o que vai instalar (yt-dlp ~3 MB, faster-whisper ~100 MB; o modelo de transcrição baixa ~470 MB sozinho na primeira transcrição) e, com o sim dele, rode o comando `Instalar:` que o script imprimiu.
+- `FALTA` com itens `pip:` → avise o editor numa linha o que vai instalar (yt-dlp ~3 MB, faster-whisper ~100 MB; o modelo de transcrição baixa ~1,5 GB sozinho na primeira transcrição) e, com o sim dele, rode o comando `Instalar:` que o script imprimiu.
 - `python` não encontrado → peça ao editor para instalar o Python 3.12 (python.org, marcando "Add python.exe to PATH") e tente de novo. Se o `python` abrir a Microsoft Store, é o atalho falso do Windows: o Python não está instalado.
 - Falta `ffmpeg` → é requisito do EditClau; avise o editor.
 
@@ -28,7 +28,7 @@ python "$HOME/.claude/skills/assistir-video/assistir.py" --verificar
 python "$HOME/.claude/skills/assistir-video/assistir.py" "<link>"
 ```
 
-Opções: `--quadros 36` (máximo de quadros; suba para vídeos longos ou com muito detalhe), `--modelo small` (whisper: `tiny`/`base` mais rápidos, `medium`/`large-v3` mais precisos), `--navegador edge` (login do navegador), `--saida <pasta>`.
+Opções: `--quadros 36` (máximo de quadros; suba para vídeos longos ou com muito detalhe), `--modelo medium` (o padrão, e o único que o EditClau usa), `--navegador edge` (login do navegador), `--saida <pasta>`.
 
 Rode em segundo plano se o vídeo passar de ~5 min (transcrição local demora). A última linha imprime `PASTA=<caminho>`.
 

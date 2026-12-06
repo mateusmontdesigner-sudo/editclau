@@ -36,4 +36,4 @@ Precisa do Windows 10 ou 11 e do app do Claude para desktop. Nada pede administr
 
 ## Licenças das ferramentas baixadas
 
-FFmpeg (LGPL/GPL, build de gyan.dev), Git for Windows (GPL), Node.js (MIT), Python (PSF) com yt-dlp (Unlicense), faster-whisper (MIT) e numpy (BSD), modelo faster-whisper-small (MIT), EffectCraft (MIT/Apache-2.0) com SAM 2.1 (Apache-2.0) e MediaPipe Face Landmarker (Apache-2.0). Cada uma é baixada da fonte oficial ou do Release deste repositório, com os avisos de licença junto.
+FFmpeg (LGPL/GPL, build de gyan.dev), Git for Windows (GPL), Node.js (MIT), Python (PSF) com yt-dlp (Unlicense), faster-whisper (MIT) e numpy (BSD), modelo faster-whisper-medium (MIT), EffectCraft (MIT/Apache-2.0) com SAM 2.1 (Apache-2.0) e MediaPipe Face Landmarker (Apache-2.0). Cada uma é baixada da fonte oficial ou do Release deste repositório, com os avisos de licença junto.

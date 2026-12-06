@@ -10,8 +10,8 @@ function temModelo(m) {
   const hub = require("./ferramentas").hubHF(os.homedir());
   try { return fs.readdirSync(hub).some((d) => d.endsWith("faster-whisper-" + m) && fs.readdirSync(path.join(hub, d, "snapshots")).some((s) => fs.existsSync(path.join(hub, d, "snapshots", s, "model.bin")))); } catch { return false; }
 }
-// o melhor que já está aqui
-const melhorModelo = () => ["large-v3-turbo", "medium", "small"].find(temModelo) || "small";
+// o EditClau inteiro usa um modelo só
+const MODELO = "medium";
 
 // onde o pip deste Python pode ter instalado (na pasta dele ou na do usuário)
 function pastasPacotes(py) {
@@ -23,7 +23,7 @@ function pastasPacotes(py) {
 function faltando(py, placa) {
   const f = [], tem = (...m) => !!py && pastasPacotes(py).some((d) => fs.existsSync(path.join(d, ...m)));
   if (!tem("faster_whisper") || !tem("numpy")) f.push({ id: "pacotes", nome: "Programa de transcrição (faster-whisper)", mb: 100 });
-  if (!temModelo("medium") && !temModelo("large-v3-turbo")) f.push({ id: "modelo", nome: "Modelo de voz em português", mb: 1500 });
+  if (!temModelo(MODELO)) f.push({ id: "modelo", nome: "Modelo de voz em português", mb: 1500 });
   if (placa && placa.cuda >= 12 && !tem("nvidia", "cublas", "bin")) f.push({ id: "nvidia", nome: "Bibliotecas da placa NVIDIA (ditado rápido)", mb: 915 });
   return f;
 }
@@ -62,7 +62,7 @@ function criar({ python, termos }) {
     if (w) return w;
     const exe = python();
     if (!exe) throw new Error("Falta o Python: instale pelo assistente de boas-vindas");
-    const modelo = melhorModelo(), nomes = (termos?.() || []).slice(0, 30);
+    const modelo = MODELO, nomes = (termos?.() || []).slice(0, 30);
     const proc = spawn(exe, ["-u", path.join(__dirname, "ditado.py"), modelo, DICA + (nomes.length ? " Nomes: " + nomes.join(", ") + "." : "")], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
     const eu = { proc, modelo, onde: "", espera: [], resto: "", erro: "" };
     eu.pronto = new Promise((ok, falha) => eu.espera.push({ ok, falha }));

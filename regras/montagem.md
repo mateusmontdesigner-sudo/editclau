@@ -35,7 +35,7 @@ node "C:/…/EditClau/mapa.js" "<pasta do projeto>"              # grava renders
 node "C:/…/EditClau/mapa.js" "<pasta do projeto>" --sem-fala   # sem transcrever (mais rápido)
 ```
 
-O mapa junta, no relógio do vídeo: a fala palavra por palavra e as pausas (faster-whisper local, guardada até o arquivo de voz mudar), os cortes (emendas e trocas de plano medidas), cada elemento que entra na tela (pelas mesmas faixas da timeline), a batida da trilha (`batidas.js`) e os efeitos já colocados. Por cima, confere a sincronia: entrada na tela sem som, efeito sem evento por perto (±0,35 s), densidade de efeitos por 10 s e cortes a até 2 quadros de uma batida. Rode antes de sonorizar e de novo depois, e cite os números. Limite: a entrada é o `data-start` do elemento; o pico da animação dentro do GSAP ainda não é lido (confira pelos quadros).
+O mapa junta, no relógio do vídeo: a fala palavra por palavra e as pausas (faster-whisper medium local, guardada até o arquivo de voz mudar; toda transcrição do EditClau é por ele: `node "<EditClau>/transcrever.js" "<arquivo>"`, nunca `hyperframes transcribe`), os cortes (emendas e trocas de plano medidas), cada elemento que entra na tela (pelas mesmas faixas da timeline), a batida da trilha (`batidas.js`) e os efeitos já colocados. Por cima, confere a sincronia: entrada na tela sem som, efeito sem evento por perto (±0,35 s), densidade de efeitos por 10 s e cortes a até 2 quadros de uma batida. Rode antes de sonorizar e de novo depois, e cite os números. Limite: a entrada é o `data-start` do elemento; o pico da animação dentro do GSAP ainda não é lido (confira pelos quadros).
 
 ## Estilo sonoro (04/12/2026)
 

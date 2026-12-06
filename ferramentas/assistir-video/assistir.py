@@ -6,7 +6,7 @@ o servidor copia esta pasta para ~/.claude/skills/assistir-video ao ligar). Regr
 
 Uso:
   python assistir.py --verificar          (confere o que falta instalar neste PC)
-  python assistir.py <url> [--quadros 36] [--modelo small] [--saida PASTA] [--navegador chrome]
+  python assistir.py <url> [--quadros 36] [--modelo medium] [--saida PASTA] [--navegador chrome]
 
 Saída (pasta impressa no fim): resumo.md, transcricao.txt, quadros/q###_MM-SS.jpg, folhas/folha##.jpg
 """
@@ -158,9 +158,15 @@ def transcrever(video, pasta, modelo):
     import numpy as np
     audio = np.frombuffer(r.stdout, dtype=np.float32)
     log(f"transcrevendo no PC com faster-whisper ({modelo})…")
+    import glob, site  # bibliotecas da placa NVIDIA instaladas pelo pip
+    for raiz in site.getsitepackages() + [site.getusersitepackages()]:
+        for d in glob.glob(os.path.join(raiz, "nvidia", "*", "bin")):
+            os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
+            if hasattr(os, "add_dll_directory"):
+                os.add_dll_directory(d)
     from faster_whisper import WhisperModel
     try:
-        m = WhisperModel(modelo, device="cuda", compute_type="float16")
+        m = WhisperModel(modelo, device="cuda", compute_type="int8_float16")
         segs, info = m.transcribe(audio, vad_filter=True)
         segs = list(segs)
     except Exception:  # sem placa de vídeo compatível: usa o processador
@@ -175,7 +181,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("url")
     ap.add_argument("--quadros", type=int, default=36, help="máximo de quadros (padrão 36)")
-    ap.add_argument("--modelo", default="small", help="modelo do whisper: tiny, base, small, medium, large-v3")
+    ap.add_argument("--modelo", default="medium", help="modelo do whisper (padrão do EditClau: medium)")
     ap.add_argument("--saida", default=None)
     ap.add_argument("--navegador", default=None, help="navegador com login (chrome, edge, firefox)")
     a = ap.parse_args()

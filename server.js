@@ -1151,7 +1151,7 @@ function pacotesPython(py) {
 }
 function modeloWhisper() {
   const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(HOME, ".cache", "huggingface"), "hub");
-  const snap = path.join(hub, "models--Systran--faster-whisper-small", "snapshots");
+  const snap = path.join(hub, "models--Systran--faster-whisper-medium", "snapshots");
   try { return fs.readdirSync(snap).some((s) => fs.existsSync(path.join(snap, s, "model.bin"))); } catch { return false; }
 }
 function chromeHyperframes() {
@@ -1223,6 +1223,15 @@ function atualizarPathFerramentas() {
   const novas = PASTAS_FERR.filter((p) => fs.existsSync(p) && !atual.some((a) => a && path.resolve(a).toLowerCase() === p.toLowerCase()));
   if (novas.length) process.env.PATH = [...novas, ...atual].join(path.delimiter);
 }
+// o small sai sozinho uma única vez por PC, só depois de o medium estar inteiro (quem baixar o small depois, fica com ele)
+function limparModeloAntigo() {
+  try {
+    const m = require("./modelos");
+    if (CONFIG.limpouModeloSmall || !m.mediumInteiro()) return;
+    if (m.limparSmall()) console.log("EditClau: modelo de transcrição antigo (small) removido");
+    CONFIG.limpouModeloSmall = true; salvarConfig();
+  } catch (e) { console.log("EditClau: não removi o modelo antigo: " + e.message); }
+}
 // baixa as que faltam, uma por vez; avisa(texto, pct). Falha de uma não para as outras. Devolve { feitas, falhas }
 async function baixarFerramentas(app, repo, avisa) {
   const mod = require(path.join(app, "ferramentas.js")), manif = mod.lerManifesto(app);
@@ -1242,6 +1251,7 @@ async function baixarFerramentas(app, repo, avisa) {
   }
   atualizarPathFerramentas();
   try { ligarGitBashNoClaude(); } catch {}
+  limparModeloAntigo();
   return { feitas, falhas };
 }
 const raizValida = (r) => { const p = rootPath(r); return !!p && !/PASTA_/.test(p); };
@@ -1377,9 +1387,9 @@ function fontesFerramentas() {
   const chrome = path.join(HOME, ".cache", "hyperframes", "chrome");
   L.chrome = { nome: "Chrome do HyperFrames", para: "Renderizar e tirar quadros (senão baixa ~150 MB na primeira vez)", origem: chromeHyperframes() ? chrome : null, destino: "%USERPROFILE%\\.cache\\hyperframes\\chrome", motivo: "o HyperFrames ainda não baixou o Chrome neste PC",
     itens: () => itensDaPasta(chrome) };
-  const mod = path.join(hub, "models--Systran--faster-whisper-small");
-  L.modelo = { nome: "Modelo de transcrição (faster-whisper small)", para: "Transcrever sem baixar ~470 MB na primeira vez", origem: modeloWhisper() ? mod : null, destino: "%USERPROFILE%\\.cache\\huggingface\\hub", motivo: "o modelo ainda não foi baixado neste PC",
-    itens: () => itensDaPasta(mod, "models--Systran--faster-whisper-small/", /^(blobs|\.no_exist|trees)\//i) };
+  const mod = path.join(hub, "models--Systran--faster-whisper-medium");
+  L.modelo = { nome: "Modelo de transcrição (faster-whisper medium)", para: "Transcrever sem baixar ~1,5 GB na primeira vez", origem: modeloWhisper() ? mod : null, destino: "%USERPROFILE%\\.cache\\huggingface\\hub", motivo: "o modelo ainda não foi baixado neste PC",
+    itens: () => itensDaPasta(mod, "models--Systran--faster-whisper-medium/", /^(blobs|\.no_exist|trees)\//i) };
   const nm = path.join(APP, "node_modules");
   L.modulos = { nome: "Módulos do EditClau (seletores de pasta)", para: "Dispensa o npm install, que precisa da internet", origem: fs.existsSync(nm) ? nm : null, destino: "pasta do EditClau\\node_modules", motivo: "sem node_modules neste EditClau",
     itens: () => itensDaPasta(nm) };
@@ -1497,7 +1507,7 @@ function planoDesinstalar() {
     g("atalhos", "Atalhos", "EditClau na Área de Trabalho e “EditClau (servidor)” na Inicialização do Windows.", [ATALHO_STARTUP, ...atalhosDesktop()], { padrao: true }),
     g("claude", "EditClau no Claude", "As regras do EditClau no CLAUDE.md, a faixa de consumo (mod), a skill assistir-video e os ajustes do EditClau no settings.json do Claude.", [MOD_DEST, pastaSkill("assistir-video")], { padrao: true, regras: temEquipe }),
     g("premiere", "Painel do Premiere", "O painel EditClau nas extensões da Adobe.", [pastaPainelPremiere()], { padrao: true }),
-    g("caches", "Caches de vídeo e transcrição", "O Chrome do HyperFrames, o HyperFrames guardado pelo npx e o modelo de transcrição.", [path.join(HOME, ".cache", "hyperframes", "chrome"), ...npxHyperframes(), path.join(hub, "models--Systran--faster-whisper-small")], { padrao: true, aviso: "Se você usa o HyperFrames fora do EditClau, ele baixa de novo na próxima vez." }),
+    g("caches", "Caches de vídeo e transcrição", "O Chrome do HyperFrames, o HyperFrames guardado pelo npx e o modelo de transcrição.", [path.join(HOME, ".cache", "hyperframes", "chrome"), ...npxHyperframes(), ...["medium", "small", "base"].map((t) => path.join(hub, "models--Systran--faster-whisper-" + t))], { padrao: true, aviso: "Se você usa o HyperFrames fora do EditClau, ele baixa de novo na próxima vez." }),
     g("plugin", "Plugin HyperFrames no Claude", "As skills de vídeo do HyperFrames ligadas no Claude.", [], { padrao: false, ligado: !!s.enabledPlugins?.["hyperframes@hyperframes"], aviso: "Só marque se não usa as skills de vídeo fora do EditClau." }),
     g("pessoal", "Banco visual e seu perfil de editor", `O banco visual, as marcas e a skill pessoal${ed.skill ? ` (${ed.skill})` : ""}, com o seu gosto e as lições das revisões.`, [pastaBanco(), ...(ed.skill ? [pastaSkill(ed.skill)] : [])], { padrao: false, aviso: "Some deste PC o que o Claude aprendeu com você. Deixe marcado “Salvar meu perfil antes”." }),
   ];
@@ -2510,7 +2520,7 @@ function instalarDitado() {
   if (ditadoInst?.estado === "rodando") return;
   const eu = (ditadoInst = { estado: "rodando", etapa: "Começando", pct: 1 });
   require("./ditado").instalar(py, temNvidia() ? require("./ferramentas").placaNvidia() : null, (etapa, pct) => Object.assign(eu, { etapa, pct }))
-    .then(() => { ditado().desligar(); Object.assign(eu, { estado: "ok", pct: 100 }); })
+    .then(() => { limparModeloAntigo(); ditado().desligar(); Object.assign(eu, { estado: "ok", pct: 100 }); })
     .catch((e) => Object.assign(eu, { estado: "erro", erro: String(e.message || e) }));
 }
 const send = (res, code, body, type = "application/json; charset=utf-8") => {
@@ -3964,6 +3974,11 @@ const server = http.createServer(async (req, res) => {
           if (b.soFerramentas) baixarSoFerramentas(); else atualizarDoGithub(!!b.confirmar, b.manter);
           return send(res, 200, { ok: true });
         }
+      }
+      if (seg[2] === "modelos") {
+        const m = require("./modelos");
+        if (req.method === "GET") return send(res, 200, { itens: m.semUso().map(({ nome, bytes }) => ({ nome, bytes })) });
+        if (req.method === "POST") return send(res, 200, m.remover());
       }
       if (seg[2] === "cache" && req.method === "GET") return send(res, 200, infoCache());
       if (seg[2] === "cache" && req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, limparCache(b?.itens)); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
@@ -5571,6 +5586,7 @@ server.once("listening", () => {
   console.log(`EditClau rodando em http://localhost:${PORT}`);
   setTimeout(() => prepararLeves().catch(() => {}), 120000); // cópias leves dos vídeos pesados do banco, para a exportação sair na hora
   try { const m = instalarSkillsFerramentas(); if (m.length) console.log("EditClau: skills da equipe instaladas/atualizadas: " + m.join(", ")); } catch (e) { console.log("EditClau: não instalei as skills da equipe: " + e.message); }
+  limparModeloAntigo();
   try { completarSkillPessoal(CONFIG.editor?.skill); } catch (e) { console.log("EditClau: não completei a skill pessoal: " + e.message); }
   if (premiereNestePC()) try { const r = instalarPainelPremiere(); if (r.mudou) console.log("EditClau: painel do Premiere instalado/atualizado em " + r.pasta + " (reabra o Premiere)"); } catch (e) { console.log("EditClau: não instalei o painel do Premiere: " + e.message); }
   // "localhost" resolve primeiro para ::1; sem ouvir ali, cada conexão esperava ~0,2 s antes de cair no 127.0.0.1

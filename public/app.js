@@ -8379,6 +8379,9 @@ function configModal(done) {
     <section data-aba="atualizar" hidden>
     <div class="box cfg-box"><h3>Atualizar aplicativo</h3>
       <div id="cfg-gh" class="hint" style="margin:0">Conferindo a versão no GitHub…</div></div>
+    <div class="box cfg-box" id="cfg-modelos" hidden><h3></h3>
+      <p class="hint" style="margin:0 0 8px"></p>
+      <button type="button" class="btn" id="cfg-modelos-remover">${ic("lixo")}<span>Remover</span></button></div>
     </section>
     <section data-aba="perfil" hidden>
     <div class="box cfg-box"><h3>Exportar daqui</h3>
@@ -8434,6 +8437,24 @@ function configModal(done) {
     } catch (e) { info.textContent = "Erro: " + e.message; }
   }
   carregarLimpeza();
+  // modelos de transcrição que o EditClau não usa mais (só aparece quando há algum)
+  { const cx = $("#cfg-modelos", m);
+    const carregar = async () => {
+      const { itens = [] } = await api("/api/config/modelos");
+      cx.hidden = !itens.length; if (!itens.length) return;
+      const total = itens.reduce((t, i) => t + i.bytes, 0), nomes = itens.map((i) => `${i.nome} (${fmtBytes(i.bytes)})`);
+      cx.querySelector("h3").textContent = "Modelos sem uso: " + fmtBytes(total);
+      cx.querySelector("p").textContent = `${nomes.join(", ")}. O EditClau usa só o Medium. Se outro programa deste PC usar algum destes, ele terá de baixar de novo.`;
+      $("#cfg-modelos-remover", m).onclick = async () => {
+        if (!confirm(`Apagar de vez ${nomes.join(", ")}?
+
+Não vai para a Lixeira.`)) return;
+        try { const r = await api("/api/config/modelos", { method: "POST", body: {} }); toast(r.falhas?.length ? "Não saiu (em uso): " + r.falhas.join(", ") : `${fmtBytes(r.liberado)} liberados`); await carregar(); }
+        catch (e) { toast("Erro: " + e.message); }
+      };
+    };
+    carregar().catch(() => {});
+  }
   $("#cfg-cache-limpar", m).onclick = async (e) => {
     const btn = e.currentTarget, ids = limpa.itens.filter((i) => $(`#cfg-lp-${i.id}`, m)?.checked).map((i) => i.id);
     if (!ids.length) return;

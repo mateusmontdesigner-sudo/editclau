@@ -181,7 +181,7 @@ if exist "%KIT%ferramentas\chrome.zip" if not exist "%USERPROFILE%\.cache\hyperf
   echo         Chrome do HyperFrames: do kit
 )
 set "HUB=%USERPROFILE%\.cache\huggingface\hub"
-if exist "%KIT%ferramentas\modelo.zip" if not exist "%HUB%\models--Systran--faster-whisper-small\snapshots" (
+if exist "%KIT%ferramentas\modelo.zip" if not exist "%HUB%\models--Systran--faster-whisper-medium\snapshots" (
   call :extrair modelo "%HUB%"
   echo         modelo de transcricao: do kit
 )
@@ -225,12 +225,12 @@ if defined AVISOS echo   O que faltou aparece na Conferencia, com o botao para r
 if defined PORT echo   Se o app do Claude ja estava aberto, feche e abra de novo para ele achar as ferramentas.
 echo.
 
-rem modelo de transcricao (~470 MB) sem kit: baixa enquanto o editor segue no navegador
+rem modelo de transcricao (~1,5 GB) sem kit: baixa enquanto o editor segue no navegador
 if not defined PY goto fim
-if exist "%HUB%\models--Systran--faster-whisper-small\snapshots" goto fim
-echo   Baixando o modelo de transcricao (~470 MB). Pode seguir no navegador:
+if exist "%HUB%\models--Systran--faster-whisper-medium\snapshots" goto fim
+echo   Baixando o modelo de transcricao (~1,5 GB). Pode seguir no navegador:
 echo   esta janela fecha sozinha quando terminar.
-"%PY%" -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')" >nul 2>nul
+"%PY%" -c "from faster_whisper import WhisperModel; WhisperModel('medium', device='cpu', compute_type='int8')" >nul 2>nul
 if errorlevel 1 echo   Nao consegui baixar o modelo agora; ele baixa sozinho no primeiro video assistido.
 :fim
 >>"%LOG%" 2>nul echo %time% fim

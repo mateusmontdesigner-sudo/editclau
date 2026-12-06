@@ -39,7 +39,7 @@ function bvItens(c) {
       falta: "HyperFrames e o Chrome dele (npx hyperframes browser ensure)" },
     { id: "python", t: "Python", ok: !!c.python, det: c.python ? esc(c.python) + port("python") : "não encontrado: para o Claude assistir vídeos de links e cadastrar referências", falta: "Python 3.12" },
     { id: "pacotes", t: "Baixar e transcrever vídeos (yt-dlp, faster-whisper, numpy)", ok: !!c.pacotes && !faltaPk.length, det: c.pacotes && !faltaPk.length ? "instalados" : c.python ? "faltam: " + faltaPk.join(", ") + " (~150 MB)" : "precisa do Python", falta: "pacotes do Python: " + faltaPk.join(", ") },
-    { id: "modelo", t: "Modelo de transcrição (~470 MB)", ok: !!c.modelo, det: c.modelo ? "baixado" : "ainda não baixado: o instalador baixa por último (a janela dele fica aberta até terminar); senão, baixa no primeiro vídeo assistido", falta: "modelo de transcrição do faster-whisper (small, ~470 MB)" },
+    { id: "modelo", t: "Modelo de transcrição (~1,5 GB)", ok: !!c.modelo, det: c.modelo ? "baixado" : "ainda não baixado: o instalador baixa por último (a janela dele fica aberta até terminar); senão, baixa no primeiro vídeo assistido", falta: "modelo de transcrição do faster-whisper (medium, ~1,5 GB)" },
     { id: "skill", t: "Skill assistir-video", ok: !!c.skillAssistir, det: c.skillAssistir ? "instalada no Claude" : "ainda não copiada para o Claude", falta: "skill assistir-video em ~/.claude/skills (o servidor do EditClau copia ao ligar)" },
   ];
 }
@@ -204,7 +204,7 @@ function bvCorpo() {
     <h2>Opcionais</h2>
     <p>Já deixamos marcado o recomendado. Desmarque o que não quiser.</p>
     ${op("hyperframes", "Ligar o HyperFrames no Claude", "O Claude precisa dele para editar os vídeos. Na próxima vez que você abrir o app do Claude, ele instala sozinho.")}
-    ${op("ditado", "Ditado por voz nas notas", "Fale em vez de digitar. Baixa uma vez cerca de 1,6 GB (mais 0,9 GB se o PC tiver placa NVIDIA).")}
+    ${op("ditado", "Ditado por voz nas notas", "Fale em vez de digitar. Usa o modelo de transcrição do EditClau; com placa NVIDIA, baixa mais 0,9 GB para ficar rápido.")}
     ${op("startup", "Ligar o EditClau junto com o Windows", "Ele fica pronto em segundo plano, sem janela.")}
     ${op("desktop", "Atalho EditClau na Área de Trabalho", "Para abrir com dois cliques.")}
     ${op("mod", "Faixa de consumo do Claude", "Mostra acima do chat o nome da sessão, o contexto e o limite de uso. Dá para ligar depois em Configuração.")}

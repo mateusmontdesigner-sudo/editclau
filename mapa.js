@@ -31,34 +31,13 @@ const ENTRADAS = ["textos", "graficos", "recortes", "efeitos", "textos-graficos"
 const JANELA_SOM = [-0.25, 0.35]; // efeito ligado a uma entrada: de 0,25 s antes a 0,35 s depois do data-start
 
 // ---------- fala (transcrição com tempo por palavra, guardada por arquivo)
-function pythonComWhisper() {
-  for (const py of [path.join(FERR, "python", "python.exe"), "python"]) {
-    const r = spawnSync(py, ["-c", "import faster_whisper"], { windowsHide: true });
-    if (!r.error && r.status === 0) return py;
-  }
-  return null;
-}
 function transcrever(arq, cacheDir, avisos) {
-  const st = fs.statSync(arq), chave = crypto.createHash("sha1").update(`${arq}|${st.size}|${st.mtimeMs}`).digest("hex").slice(0, 12);
+  const st = fs.statSync(arq), chave = crypto.createHash("sha1").update(`medium|${arq}|${st.size}|${st.mtimeMs}`).digest("hex").slice(0, 12);
   const cache = path.join(cacheDir, `fala-${chave}.json`);
   try { return JSON.parse(fs.readFileSync(cache, "utf8")); } catch {}
-  const py = pythonComWhisper();
-  if (!py) { avisos.push("sem faster-whisper no Python portátil: o mapa saiu sem a fala (veja regras/instalacao.md)"); return null; }
-  const codigo = [
-    "import sys,json,subprocess,numpy as np",
-    "from faster_whisper import WhisperModel",
-    "raw=subprocess.run(['ffmpeg','-nostdin','-v','error','-i',sys.argv[1],'-ac','1','-ar','16000','-f','f32le','-'],capture_output=True).stdout",
-    "m=WhisperModel('small',device='cpu',compute_type='int8')",
-    "seg,_=m.transcribe(np.frombuffer(raw,np.float32),language='pt',vad_filter=True,word_timestamps=True)",
-    "out=[]",
-    "for s in seg:",
-    "  if s.no_speech_prob>0.7: continue",
-    "  out.append({'ini':round(s.start,3),'fim':round(s.end,3),'texto':s.text.strip(),'palavras':[{'t':round(w.start,3),'fim':round(w.end,3),'p':w.word.strip()} for w in (s.words or [])]})",
-    "print(json.dumps(out,ensure_ascii=False))",
-  ].join("\n");
-  const r = spawnSync(py, ["-c", codigo, arq], { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
-  if (r.error || r.status !== 0) { avisos.push(`não consegui transcrever ${path.basename(arq)}: ${String(r.stderr || r.error?.message || "").trim().split("\n").pop()}`); return null; }
-  let segs; try { segs = JSON.parse(r.stdout.trim().split("\n").pop()); } catch { avisos.push(`transcrição de ${path.basename(arq)} veio ilegível`); return null; }
+  let segs;
+  try { segs = require("./transcrever").transcrever(arq).segmentos; }
+  catch (e) { avisos.push(`não consegui transcrever ${path.basename(arq)} (o mapa saiu sem essa fala): ${e.message}`); return null; }
   fs.writeFileSync(cache, JSON.stringify(segs));
   return segs;
 }
