@@ -2489,6 +2489,13 @@ function migrarPerfilEditorBase() {
 function instalarSkillsFerramentas() {
   try { migrarPerfilEditorBase(); } catch (e) { console.log("EditClau: não migrei o perfil editor-base: " + e.message); return []; } // sem migrar, não instala por cima
   const raiz = path.join(APP, "ferramentas"), mudaram = [];
+  // skills da equipe que mudaram de nome: apaga a cópia antiga, só se for a da equipe (o SKILL.md diz que o servidor do EditClau a instala)
+  for (const [velho, novo] of [["revisar-editclau", "publicar-editclau"]]) {
+    const dir = pastaSkill(velho);
+    let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { continue; }
+    if (!fs.existsSync(path.join(raiz, novo, "SKILL.md")) || !/instalada e atualizada pelo servidor do EditClau/.test(t)) continue;
+    try { fs.rmSync(dir, { recursive: true, force: true }); mudaram.push(velho + " (removida, agora " + novo + ")"); } catch {}
+  }
   let nomes = [];
   try { nomes = fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(raiz, e.name, "SKILL.md"))).map((e) => e.name); } catch { return mudaram; }
   for (const nome of nomes) {

@@ -1,6 +1,6 @@
 ---
 name: atualizar-editclau
-description: Atualizar o programa do EditClau deste PC pela versão do GitHub, pelo Claude e sem erro. Lê o que vem, confere o que mudou só aqui, junta os conflitos arquivo por arquivo, aplica pelo próprio Atualizar aplicativo, religa e confere. Use quando o editor pedir /atualizar-editclau, "atualiza o EditClau", "puxa a versão do GitHub/da empresa", ou quando o Atualizar aplicativo acusar conflito ou erro. Não use para publicar (é o /revisar-editclau).
+description: Atualizar o programa do EditClau deste PC pela versão do GitHub, pelo Claude e sem erro. Lê o que vem, confere o que mudou só aqui, junta os conflitos arquivo por arquivo, aplica pelo próprio Atualizar aplicativo, religa e confere. Use quando o editor pedir /atualizar-editclau, "atualiza o EditClau", "puxa a versão do GitHub/da empresa", ou quando o Atualizar aplicativo acusar conflito ou erro. Não use para publicar (é o /publicar-editclau).
 ---
 
 # Atualizar o EditClau pelo Claude — ferramenta da equipe
@@ -49,4 +49,4 @@ Depois: `POST` com `{"confirmar": true, "manter": ["arquivo juntado", …]}`. S�
 
 ## 5. Relatório
 
-Curto, em linguagem de editor: versão antes e depois; o que veio; o que daqui foi mantido ou juntado (e que **ainda precisa ser publicado**, pelo `/revisar-editclau`); ferramentas baixadas ou que falharam; o que não foi testado. Termine com pergunta só se faltar uma decisão do editor.
+Curto, em linguagem de editor: versão antes e depois; o que veio; o que daqui foi mantido ou juntado (e que **ainda precisa ser publicado**, pelo `/publicar-editclau`); ferramentas baixadas ou que falharam; o que não foi testado. Termine com pergunta só se faltar uma decisão do editor.

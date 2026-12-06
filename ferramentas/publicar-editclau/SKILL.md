@@ -1,11 +1,11 @@
 ---
-name: revisar-editclau
-description: Revisar o programa do EditClau e publicar no GitHub em seguida, sem perguntar (acionar o comando já é o sim do editor; só não publica se a revisão achar bloqueio). Lê o que mudou desde a última publicação (de todas as sessões), confere se cada mudança está completa e registrada, roda as conferências do publicar (sintaxe, antivírus, dados pessoais, sessão mexendo), religa o servidor, abre as telas mexidas, publica e mostra o relatório. Use quando o editor pedir /revisar-editclau, "revisa o EditClau", "revisa e publica", "confere antes de subir a atualização" ou parecido. Não use para revisar vídeo, arte ou projeto (isso é a revisão de notas, regras/revisao.md).
+name: publicar-editclau
+description: Publicar o EditClau no GitHub, revisando antes. Revisar o programa do EditClau e publicar no GitHub em seguida, sem perguntar (acionar o comando já é o sim do editor; só não publica se a revisão achar bloqueio). Lê o que mudou desde a última publicação (de todas as sessões), confere se cada mudança está completa e registrada, roda as conferências do publicar (sintaxe, antivírus, dados pessoais, sessão mexendo), religa o servidor, abre as telas mexidas, publica e mostra o relatório. Use quando o editor pedir /publicar-editclau (antes /revisar-editclau), "publica o EditClau", "revisa o EditClau", "revisa e publica", "sobe para o GitHub", "confere antes de subir a atualização" ou parecido. Não use para revisar vídeo, arte ou projeto (isso é a revisão de notas, regras/revisao.md).
 ---
 
 # Revisar e publicar o EditClau — ferramenta da equipe
 
-Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/revisar-editclau/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Regras de código: `EditClau/regras/codigo.md` (leia antes, como em qualquer mexida no código).
+Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/publicar-editclau/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Regras de código: `EditClau/regras/codigo.md` (leia antes, como em qualquer mexida no código).
 
 O botão *Publicar* da Configuração só **empacota e envia**: ele roda o `publicar.js`, que confere sintaxe, antivírus, dados pessoais e sessão mexendo, junta **tudo** o que mudou na pasta (de todas as sessões) e manda. Esta skill faz a **revisão antes**: o que mudou faz sentido, está completo e funciona na tela. Ela publica pelo mesmo `publicar.js`. **Acionar o comando já é o sim do editor:** revise e publique em seguida, sem perguntar. Só não publique quando a revisão achar um **bloqueio** (abaixo).
 
