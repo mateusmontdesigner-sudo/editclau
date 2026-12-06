@@ -24,7 +24,7 @@ function faltando(py, placa) {
   const f = [], tem = (...m) => !!py && pastasPacotes(py).some((d) => fs.existsSync(path.join(d, ...m)));
   if (!tem("faster_whisper") || !tem("numpy")) f.push({ id: "pacotes", nome: "Programa de transcrição (faster-whisper)", mb: 100 });
   if (!temModelo(MODELO)) f.push({ id: "modelo", nome: "Modelo de voz em português", mb: 1500 });
-  if (placa && placa.cuda >= 12 && !tem("nvidia", "cublas", "bin")) f.push({ id: "nvidia", nome: "Bibliotecas da placa NVIDIA (ditado rápido)", mb: 915 });
+  if (placa && placa.cuda >= 12 && !tem("nvidia", "cublas", "bin")) f.push({ id: "nvidia", nome: "Bibliotecas da placa NVIDIA (ditado rápido)", mb: 737 });
   return f;
 }
 // baixa o que falta, um por vez; avisa(texto, pct)
@@ -38,7 +38,7 @@ async function instalar(py, placa, avisa) {
     const pct = (parte) => avisa(it.nome, Math.min(99, Math.round(((antes + it.mb * parte) / total) * 100)));
     pct(0);
     if (it.id === "pacotes") await pip("faster-whisper", "numpy");
-    if (it.id === "nvidia") await pip("nvidia-cublas-cu12");
+    if (it.id === "nvidia") await pip("--no-deps", "nvidia-cublas-cu12"); // sem as dependências: o nvrtc (178 MB) não é usado pelo ctranslate2
     if (it.id === "modelo") {
       const pasta = path.join(hubHF(os.homedir()), "models--Systran--faster-whisper-medium", "blobs");
       const relogio = setInterval(() => pct(Math.min(0.98, peso(pasta) / (it.mb * 1048576))), 1000);

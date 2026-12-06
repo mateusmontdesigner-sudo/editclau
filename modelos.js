@@ -32,6 +32,11 @@ function extras(home) {
   const hf = path.join(home, ".cache", "hyperframes"), l = [];
   const bg = path.join(hf, "background-removal");
   if (fs.existsSync(bg)) l.push({ nome: "Modelo de recorte de fundo (HyperFrames)", pasta: bg });
+  // nvrtc (~180 MB): veio como dependência do cublas e o ctranslate2 roda na placa sem ele (testado)
+  const nv = [path.join(process.env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "EditClau", "ferramentas", "python", "Lib", "site-packages", "nvidia", "cuda_nvrtc")];
+  try { const u = path.join(process.env.APPDATA || path.join(home, "AppData", "Roaming"), "Python"); for (const v of fs.readdirSync(u)) nv.push(path.join(u, v, "site-packages", "nvidia", "cuda_nvrtc")); } catch {}
+  const nvr = nv.filter((p) => fs.existsSync(p));
+  if (nvr.length) l.push({ nome: "Biblioteca NVIDIA sem uso (nvrtc)", pastas: nvr });
   const hist = path.join(hf, "history"), velhas = [];
   try { for (const d of fs.readdirSync(hist)) { const p = path.join(hist, d); if (Date.now() - fs.statSync(p).mtimeMs > 30 * 864e5) velhas.push(p); } } catch {}
   if (velhas.length) l.push({ nome: "Histórico antigo do HyperFrames (+30 dias)", pastas: velhas });
