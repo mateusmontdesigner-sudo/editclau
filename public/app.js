@@ -8443,8 +8443,8 @@ function configModal(done) {
       const { itens = [] } = await api("/api/config/modelos");
       cx.hidden = !itens.length; if (!itens.length) return;
       const total = itens.reduce((t, i) => t + i.bytes, 0), nomes = itens.map((i) => `${i.nome} (${fmtBytes(i.bytes)})`);
-      cx.querySelector("h3").textContent = "Modelos sem uso: " + fmtBytes(total);
-      cx.querySelector("p").textContent = `${nomes.join(", ")}. O EditClau usa só o Medium. Se outro programa deste PC usar algum destes, ele terá de baixar de novo.`;
+      cx.querySelector("h3").textContent = "Arquivos sem uso: " + fmtBytes(total);
+      cx.querySelector("p").textContent = `${nomes.join(", ")}. O EditClau usa só o Medium e não precisa destes. Se outro programa deste PC usar algum, ele baixa de novo.`;
       $("#cfg-modelos-remover", m).onclick = async () => {
         if (!confirm(`Apagar de vez ${nomes.join(", ")}?
 

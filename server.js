@@ -1227,6 +1227,7 @@ function atualizarPathFerramentas() {
 function limparModeloAntigo() {
   try {
     const m = require("./modelos");
+    if (m.limparFfplay(HOME, FERR)) console.log("EditClau: ffplay (sem uso) removido");
     if (CONFIG.limpouModeloSmall || !m.mediumInteiro()) return;
     if (m.limparSmall()) console.log("EditClau: modelo de transcrição antigo (small) removido");
     CONFIG.limpouModeloSmall = true; salvarConfig();
