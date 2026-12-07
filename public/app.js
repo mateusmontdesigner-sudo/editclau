@@ -8568,7 +8568,7 @@ Não vai para a Lixeira.`)) return;
       ghTimer = setTimeout(() => api("/api/config/github?estado=1").then((n) => (["rodando", "reiniciando"].includes(n.estado) ? pintarGh(n) : carregarGh())).catch(() => pintarGh({ ...r, repo: undefined })), 700);
       return;
     }
-    if (r.estado === "reiniciando") { gh.innerHTML = `<p class="hint" style="margin:0">Programa atualizado (${(r.resultado?.arquivos || []).length} arquivo(s)). Reiniciando o EditClau…</p>`; return esperarReinicio(); }
+    if (r.estado === "reiniciando") { gh.innerHTML = `<p class="hint" style="margin:0">Programa atualizado (${(r.resultado?.arquivos || []).length} arquivo(s)${r.resultado?.removidos?.length ? `, ${r.resultado.removidos.length} removido(s)` : ""}). Reiniciando o EditClau…</p>`; return esperarReinicio(); }
     if (r.semRepo || r.repo === "") {
       gh.innerHTML = `<p class="hint" style="margin:0 0 8px">Cole o link do GitHub de onde este EditClau se atualiza.</p>
         <div class="dois" style="grid-template-columns:1fr auto"><input id="cfg-gh-url" placeholder="https://github.com/dono/editclau" /><button type="button" id="cfg-gh-salvar">Salvar</button></div>`;

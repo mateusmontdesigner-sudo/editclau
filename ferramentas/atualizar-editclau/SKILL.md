@@ -26,7 +26,7 @@ Veja também se há mudança feita neste PC e não publicada: arquivo do program
 
 `POST http://localhost:4000/api/config/github` com corpo `{}`. Acompanhe por `GET …/api/config/github?estado=1` até `pronto`, `reiniciando`, `erro` ou `confirmar`.
 
-O que mudou **só aqui** o EditClau mantém sozinho (`resultado.mantidos`).
+O que mudou **só aqui** o EditClau mantém sozinho (`resultado.mantidos`). O que saiu do GitHub é apagado daqui, com cópia em `backups/` (`resultado.removidos`).
 
 **`confirmar` (conflito):** `resultado.conflitos` lista os arquivos mudados nos dois lados. **Nunca confirme sem juntar.** Para cada um:
 

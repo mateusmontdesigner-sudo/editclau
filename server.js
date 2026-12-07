@@ -697,7 +697,9 @@ const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch
 // que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
 // servidor se reinicia sozinho (node abre uma cópia nova de si: nada de cmd/wscript/PowerShell, ver antivírus).
 const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json"]);
-const ehDoPrograma = (rel) => !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|node_modules|pessoal)\//i.test(rel) && !/(^|\/)\./.test(rel);
+// os únicos arquivos com "." que são do programa (os mesmos que o GitHub leva); qualquer outro oculto é do PC
+const OCULTOS_DO_PROGRAMA = new Set([".claude/CLAUDE.md", ".gitattributes", ".gitignore"]);
+const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|node_modules|pessoal)\//i.test(rel) && !/(^|\/)\./.test(rel);
 const arquivosDoPrograma = () => listarArquivos(APP).filter(ehDoPrograma);
 // trava de segurança: código que abre PowerShell & cia. derruba o servidor nos PCs com antivírus corporativo
 const PROIBIDO = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`](?:powershell|pwsh|rundll32|mshta|cscript|regsvr32|reg|certutil|bitsadmin)(?:\.exe)?["'`]/i;
@@ -810,14 +812,20 @@ async function atualizarDoGithub(confirmar, manter = []) {
     const arquivos = {};
     for (const rel of listarArquivos(raiz)) if (ehDoPrograma(rel)) arquivos[rel] = fs.readFileSync(path.join(raiz, rel)).toString("base64");
     // três pontas (aqui, a versão que este PC tem e a nova): sem a base, vale a regra antiga pela data do arquivo
-    let tres = null;
+    let tres = null, sairam = { apagar: [], soAqui: [] };
+    const doRepo = Object.keys(arquivos); // antes de tirar os mantidos
     if (v.local?.repo === v.repo && v.local.sha) {
       try {
         const arv = await github.pegar(`https://api.github.com/repos/${v.repo}/git/trees/${v.local.sha}?recursive=1`);
-        if (!arv.truncated) tres = atualizacaoCore.classificar(APP, arquivos, new Map(arv.tree.filter((i) => i.type === "blob").map((i) => [i.path, i.sha])));
+        if (!arv.truncated) {
+          const base = new Map(arv.tree.filter((i) => i.type === "blob" && ehDoPrograma(i.path)).map((i) => [i.path, i.sha]));
+          // PC que só recebe (sem .git): nos ocultos vale sempre o GitHub; ligado, as três pontas de sempre
+          tres = atualizacaoCore.classificar(APP, arquivos, base, (rel) => !ligadoGit() && OCULTOS_DO_PROGRAMA.has(rel));
+          if (doRepo.includes("server.js")) sairam = atualizacaoCore.removidos(APP, doRepo, base); // pacote incompleto não apaga nada
+        }
       } catch {}
     }
-    const mantidos = tres ? [...tres.soAqui] : [];
+    const mantidos = tres ? [...tres.soAqui, ...sairam.soAqui] : [];
     for (const rel of Array.isArray(manter) ? manter : []) if (rel in arquivos && !mantidos.includes(rel)) mantidos.push(rel);
     for (const rel of mantidos) delete arquivos[rel];
     const codigo = { alteradoEm: v.data, arquivos }, cmp = compararCodigo(codigo);
@@ -833,13 +841,18 @@ async function atualizarDoGithub(confirmar, manter = []) {
     passo("Aplicando", 88);
     const d = { tipo: "editclau-config", versao: 3, escopo: "equipe", exportadoEm: v.data, origem: { computador: "GitHub", usuario: v.repo }, codigo, ...(regras ? { claude: { regras, banco: {}, skills: {} } } : {}) };
     const r = importarConfig(d, true);
+    // o que saiu do GitHub sai daqui também (com cópia), menos o que foi mexido neste PC
+    const z = (n) => String(n).padStart(2, "0"), a = new Date();
+    const bak = r.programa?.backup || path.join(APP, "backups", `app-${a.getFullYear()}${z(a.getMonth() + 1)}${z(a.getDate())}-${z(a.getHours())}${z(a.getMinutes())}${z(a.getSeconds())}`);
+    const removidos = atualizacaoCore.apagar(APP, sairam.apagar.filter((rel) => !mantidos.includes(rel) && !(Array.isArray(manter) && manter.includes(rel))), bak);
+    if (removidos.length) r.reiniciar = true;
     try { garantirBancoBase(); } catch {}
     if ((r.programa?.arquivos || []).includes("package.json") || !fs.existsSync(path.join(APP, "node_modules"))) { passo("Instalando os pacotes do programa", 94); await npmInstalar(); }
     fs.writeFileSync(VERSAO_FILE, JSON.stringify({ repo: v.repo, sha: v.sha, data: v.data, mensagem: v.mensagem, em: new Date().toISOString() }, null, 2));
     atu.verif = null;
     if (ligadoGit()) await alinharGit(v.sha);
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
-    Object.assign(atu, { estado: r.reiniciar ? "reiniciando" : "pronto", etapa: "", pct: 100, resultado: { mantidos, arquivos: r.programa?.arquivos || [], backup: r.programa?.backup || null, regras: regras ? r.claude?.claudeMd || null : null, ferramentas: ferr } });
+    Object.assign(atu, { estado: r.reiniciar ? "reiniciando" : "pronto", etapa: "", pct: 100, resultado: { mantidos, removidos, arquivos: r.programa?.arquivos || [], backup: r.programa?.backup || (removidos.length ? bak : null), regras: regras ? r.claude?.claudeMd || null : null, ferramentas: ferr } });
     if (r.reiniciar) setTimeout(reiniciarServidor, 1500);
   } catch (e) { Object.assign(atu, { estado: "erro", erro: e.message, etapa: "", pct: 0 }); }
 }
@@ -2489,12 +2502,17 @@ function migrarPerfilEditorBase() {
 function instalarSkillsFerramentas() {
   try { migrarPerfilEditorBase(); } catch (e) { console.log("EditClau: não migrei o perfil editor-base: " + e.message); return []; } // sem migrar, não instala por cima
   const raiz = path.join(APP, "ferramentas"), mudaram = [];
-  // skills da equipe que mudaram de nome: apaga a cópia antiga, só se for a da equipe (o SKILL.md diz que o servidor do EditClau a instala)
+  // skills da equipe que mudaram de nome: apaga a cópia antiga, só se for a da equipe (o SKILL.md diz que o servidor do EditClau a instala).
+  // Também a pasta antiga em ferramentas/: quem atualizou antes de 07/12/2026 ficou com ela, e ela reinstalaria a skill velha.
   for (const [velho, novo] of [["revisar-editclau", "publicar-editclau"]]) {
-    const dir = pastaSkill(velho);
-    let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { continue; }
-    if (!fs.existsSync(path.join(raiz, novo, "SKILL.md")) || !/instalada e atualizada pelo servidor do EditClau/.test(t)) continue;
-    try { fs.rmSync(dir, { recursive: true, force: true }); mudaram.push(velho + " (removida, agora " + novo + ")"); } catch {}
+    if (!fs.existsSync(path.join(raiz, novo, "SKILL.md"))) continue;
+    let removeu = false;
+    for (const dir of [path.join(raiz, velho), pastaSkill(velho)]) {
+      let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { continue; }
+      if (!/instalada e atualizada pelo servidor do EditClau/.test(t)) continue;
+      try { fs.rmSync(dir, { recursive: true, force: true }); removeu = true; } catch {}
+    }
+    if (removeu) mudaram.push(velho + " (removida, agora " + novo + ")");
   }
   let nomes = [];
   try { nomes = fs.readdirSync(raiz, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(raiz, e.name, "SKILL.md"))).map((e) => e.name); } catch { return mudaram; }
