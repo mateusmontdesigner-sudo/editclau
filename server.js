@@ -1490,7 +1490,7 @@ function fontesFerramentas() {
     itens: () => itensDaPasta(nm) };
   // recorte de pessoa (29/11/2026, regras/recorte.md): EffectCraft portátil + modelo SAM 2.1 Tiny, só o CLI (o app gráfico fica)
   const ec = path.join(FERR, "effectcraft"), ecOk = fs.existsSync(path.join(ec, "effectcraft-cli.exe")) && fs.existsSync(path.join(ec, "EffectCraftData", "models", "sam2.1-hiera-tiny.safetensors"));
-  L.effectcraft = { nome: "EffectCraft com os modelos SAM 2.1 e MediaPipe (em teste)", para: "Recortar a pessoa (recorte.js), seguir o movimento (rastreio.js), o rosto (rosto.js), estabilizar (estabilizar.js), câmera lenta (camera-lenta.js) e arte presa à cena (camera3d.js)", origem: ecOk ? ec : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\effectcraft",
+  L.effectcraft = { nome: "EffectCraft com os modelos SAM 2.1 e MediaPipe (em teste)", para: "Recortar a pessoa (recorte.js), seguir o movimento (rastreio.js), o rosto (rosto.js), estabilizar (estabilizar.js), câmera lenta (camera-lenta.js), arte presa à cena (camera3d.js) e efeitos do motion (efeito.js)", origem: ecOk ? ec : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\effectcraft",
     motivo: "o EffectCraft ou o modelo SAM 2.1 não está instalado neste PC", padrao: false,
     itens: () => itensDaPasta(ec, "", /^effectcraft\.exe$|^EffectCraftData\/(?!models\/)./i) };
   return L;
@@ -3333,7 +3333,7 @@ function skillsDoBanco() {
 // Skills e ferramentas (04/12/2026, pedido do editor: "às vezes esqueço o que cada coisa faz"): o panorama que a Configuração
 // mostra, tirado dos próprios arquivos (cabeçalho do SKILL.md, 1ª linha de cada regra, comentário do topo de cada script), então
 // nunca fica velho. Grupos: papéis da equipe, skills de tarefa (pacote), do perfil do editor, outras instaladas no PC, regras e scripts.
-const PAPEIS = ["diretor", "editor-base", "motion", "designer", "sonorizador"];
+const PAPEIS = ["diretor", "editor-base", "motion", "designer", "sonorizador", "colorista"];
 const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "edicao-core.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js"]);
 function lerSkillMd(dir) {
   let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { return null; }

@@ -1,6 +1,6 @@
 ---
 name: motion
-description: O motion designer da equipe do EditClau, o papel que anima o vídeo (entrada e saída de texto, gráficos, ícones, legendas animadas, transições, câmera virtual, motion blur) no HyperFrames/GSAP. Ler ANTES de animar, escolher curva (ease) e duração, montar cascata, transição ou movimento de câmera, ou atender nota de animação ("robótico", "duro", "sem vida", "travado"). Traz a teoria com números (12 princípios, curvas oficiais com o equivalente GSAP, durações, leitura, segurança contra flash e tontura) e o ofício prático (roteiro do movimento, sintomas de animação robótica com a correção, receitas GSAP, revisão). Trabalha junto com a editor-base, o banco-visual (acabamento.md, motion-estilos.md, transicoes.md) e a skill pessoal do editor.
+description: O motion designer da equipe do EditClau, o papel que anima o vídeo (entrada e saída de texto, gráficos, ícones, legendas animadas, transições, câmera virtual, motion blur) no HyperFrames/GSAP e, para partículas, estilhaços, luz, transição de luz entre takes e 3D com luz e câmera, no EffectCraft pelo efeito.js. Ler ANTES de animar, escolher curva (ease) e duração, montar cascata, transição ou movimento de câmera, ou atender nota de animação ("robótico", "duro", "sem vida", "travado"). Traz a teoria com números (12 princípios, curvas oficiais com o equivalente GSAP, durações, leitura, segurança contra flash e tontura) e o ofício prático (roteiro do movimento, sintomas de animação robótica com a correção, receitas GSAP, revisão). Trabalha junto com a editor-base, o banco-visual (acabamento.md, motion-estilos.md, transicoes.md) e a skill pessoal do editor.
 ---
 
 # Motion
@@ -29,6 +29,7 @@ O papel aprende: nota de animação que se repete vira lição na skill pessoal 
 | `teoria.md` | o porquê com números e fontes: 12 princípios, Material, Carbon, Fluent, Apple, WCAG, ITU-R e as contas de overshoot do `back` e do `elastic`; seção 8 = o que conferir nos quadros |
 | `plano-unico.md` | filme de produto, lançamento, explicador ou vinheta só de gráfico em que as cenas devem se carregar uma na outra: planilha de emendas, uma câmera para tudo, pausas e a conferência de continuidade nos quadros |
 | `banco-visual/fichas/motion-estilos.md`, `transicoes.md`, `legendas.md` | o repertório (fichas medidas) |
+| `<EditClau>/regras/efeitos.md` | quando o momento pede o que o HTML não faz bem: partículas, estilhaços, pó, luz e brilho forte, transição de luz entre takes, 3D de verdade com luz, sombra e câmera. O `efeito.js` monta no EffectCraft a partir de uma receita e entrega o elemento pronto (WebM transparente ou o MP4 do trecho) |
 
 ## Como trabalhar
 
@@ -40,6 +41,8 @@ O papel aprende: nota de animação que se repete vira lição na skill pessoal 
    - movimento de A para B dentro da tela usa curva em S.
 
    Nível contido ou expressivo conforme o estilo (seção 3b).
+
+   **Onde animar:** o HyperFrames é o padrão, porque o editor ajusta nota a nota. Partículas, estilhaços, luz, transição de luz e 3D com luz e câmera vão para o `efeito.js` (`regras/efeitos.md`), com as mesmas curvas, a mesma leitura e a mesma conferência nos quadros: rascunho primeiro, final depois.
 4. **Ritmo varia** (rápido, rápido, pausa, lento). Tempo de leitura conta a partir do quadro em que o texto fica legível: no mínimo o maior entre 1 s e caracteres ÷ 17.
 5. **Segurança:** no máximo 3 flashes por segundo em área grande. Zoom grande, giro e parallax forte entram dosados, com algo fixo na tela.
 6. **Confira pelos quadros** (`quadros.js`), olhando quadros no meio dos movimentos e não só no começo e no fim:

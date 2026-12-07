@@ -117,7 +117,8 @@ function somDe(tag, offset) {
 function corteDe(tag, offset, cena) {
   const src = attr(tag, "src"); if (!src || ehAlpha(src, attr(tag, "id"), dir)) return;
   cortes.push({ id: attr(tag, "id") || path.basename(src), src, start: offset + num(attr(tag, "data-start")), dur: attr(tag, "data-duration") != null ? num(attr(tag, "data-duration")) : null,
-    mediaStart: num(attr(tag, "data-media-start")), rate: num(attr(tag, "data-playback-rate"), 1), cena });
+    mediaStart: num(attr(tag, "data-media-start")), rate: num(attr(tag, "data-playback-rate"), 1), cena,
+    lut: attr(tag, "data-lut") || null, espacoCor: attr(tag, "data-espaco-cor") || null });
 }
 const faixasIndex = new Set();
 for (const no of arvore(index)) {
@@ -623,6 +624,37 @@ const guiaLinha = []; // arquivos dessa trilha, para o guia
 const V = []; // trilhas de vídeo: { nome, clipes: [{ arq, start, dur, in, out, fps, w, h, alpha, nome }] , ref? }
 const A = []; // trilhas de áudio: { nome, clipes: [{ arq, start, dur, in, out, vol, nome }] }
 const guiaCortes = [], guiaSons = [], guiaCamadas = [];
+const lutPlanos = []; // { n, start, dur, lut, aj, look, espaco } — só com cor pedida pelo editor: <video data-lut> ou COR.json do colorista
+// receita de cor do colorista (COR.json na raiz do projeto, regras/cor.md): LUT e ajustes de cada take pelo nome do arquivo
+let COR = null;
+try { COR = require("./cor.js").lerCor(dir); } catch (e) { log("AVISO: " + e.message + " (a entrega sai sem a cor do colorista)"); }
+function corDoTake(src) {
+  if (!COR) return null;
+  try { const r = require("./cor.js").receitaPara(COR, src); return r && (r.lut || Object.keys(r.ajustes).length) ? r : null; }
+  catch (e) { log("AVISO: COR.json: " + e.message); return null; }
+}
+// planos seguidos com o mesmo LUT e os mesmos ajustes viram um trecho só
+function trechosDeLut() {
+  const ts = [];
+  for (const p of [...lutPlanos].sort((a, b) => a.start - b.start)) {
+    const u = ts[ts.length - 1];
+    if (u && u.lut === p.lut && JSON.stringify(u.aj) === JSON.stringify(p.aj) && p.start <= u.fim + 0.05) { u.fim = Math.max(u.fim, p.start + p.dur); u.planos.push(p.n); }
+    else ts.push({ lut: p.lut, aj: p.aj, look: p.look, espaco: p.espaco, ini: p.start, fim: p.start + p.dur, planos: [p.n] });
+  }
+  return ts;
+}
+// copia o .cube para LUTs/ da entrega (uma vez) e devolve o caminho dele lá; null se o arquivo não existe
+const lutsCopiados = new Map();
+function lutNaEntrega(rel) {
+  if (lutsCopiados.has(rel)) return lutsCopiados.get(rel);
+  const orig = path.resolve(dir, rel);
+  let alvo = null;
+  if (fs.existsSync(orig)) { fs.mkdirSync(path.join(destino, "LUTs"), { recursive: true }); alvo = path.join(destino, "LUTs", path.basename(orig)); fs.copyFileSync(orig, alvo); }
+  else log("AVISO: LUT " + rel + " não existe; o trecho fica sem LUT na entrega");
+  lutsCopiados.set(rel, alvo);
+  return alvo;
+}
+function modeloLumetriOk() { try { return !!JSON.parse(fs.readFileSync(path.join(__dirname, "premiere", "lumetri-lut.json"), "utf8")).filtro; } catch { return false; } }
 try {
   // o plano inteiro aparece no card antes de começar
   const ordem = quer("cortes") ? [...cortes].sort((a, b) => a.start - b.start) : [];
@@ -721,8 +753,10 @@ try {
     let t = trilhasCorte.findIndex((fim) => fim <= k.start + 1e-3);
     if (t < 0) { trilhasCorte.push(0); t = trilhasCorte.length - 1; }
     trilhasCorte[t] = k.start + dur;
-    (V[t] = V[t] || { corte: true, nome: JUNTAR ? `Filmagem${t ? " " + (t + 1) : ""}` : `Cortes ${t + 1}`, clipes: [] }).clipes.push({ arq, start: k.start, dur, in: entrada, out: entrada + usoDur, fps: p.fps || FPS, w: p.width || W, h: p.height || H, rate: k.rate, nome: rotuloDoArquivo(fonte.rel) ? `${rotuloDoArquivo(fonte.rel)} ${n}` : `${JUNTAR ? "Plano" : "Corte"} ${n}`, temAudio: JUNTAR ? x.grupo.temAudio : temAudio(arq), durArq, mov: MOV ? chavesDe(k, dur) : null });
+    const rc = corDoTake(k.src), lutK = k.lut || (rc && rc.lut) || null, ajK = rc && Object.keys(rc.ajustes).length ? rc.ajustes : null;
+    (V[t] = V[t] || { corte: true, nome: JUNTAR ? `Filmagem${t ? " " + (t + 1) : ""}` : `Cortes ${t + 1}`, clipes: [] }).clipes.push({ arq, lut: lutK, aj: ajK, start: k.start, dur, in: entrada, out: entrada + usoDur, fps: p.fps || FPS, w: p.width || W, h: p.height || H, rate: k.rate, nome: rotuloDoArquivo(fonte.rel) ? `${rotuloDoArquivo(fonte.rel)} ${n}` : `${JUNTAR ? "Plano" : "Corte"} ${n}`, temAudio: JUNTAR ? x.grupo.temAudio : temAudio(arq), durArq, mov: MOV ? chavesDe(k, dur) : null });
     const corta = editor === "capcut" && entrada > 0.04 ? ` · corte o 1º ${entrada.toFixed(2)} s (sobra antes do ponto)` : "";
+    if (lutK || ajK) lutPlanos.push({ n, start: k.start, dur, lut: lutK, aj: ajK, look: rc && rc.looks.length ? rc.looks.join(" + ") : (ajK ? "ajustes" : ""), espaco: k.espacoCor || (rc && rc.espaco) || (lutK ? path.basename(lutK, path.extname(lutK)) : "como gravado") });
     guiaCortes.push(`| ${n} | \`${path.basename(arq)}\` | ${tc(k.start)} → ${tc(k.start + dur)} | ${fonte.rel}${fonte.leve && !fonte.puro ? " ⚠ cópia de revisão" : ""} · ${usoIni.toFixed(2)}–${(usoIni + usoDur).toFixed(2)} s${k.rate !== 1 ? ` · velocidade ${k.rate}×` : ""}${p.width ? ` · ${p.width}×${p.height}` : ""}${corta} |`);
   });
 
@@ -908,10 +942,46 @@ if (editor === "premiere") {
     return efeito(par("scale", "Scale", 0, 1000, kS) + par("center", "Center", "", "", kC));
   };
   const nivel = (v) => (v === 1 ? "" : `<filter><effect><name>Audio Levels</name><effectid>audiolevels</effectid><effectcategory>audiolevels</effectcategory><effecttype>audiolevels</effecttype><mediatype>audio</mediatype><parameter><parameterid>level</parameterid><name>Level</name><valuemin>0</valuemin><valuemax>3.98109</valuemax><value>${v}</value></parameter></effect></filter>`);
-  const clipV = (c) => `<clipitem id="c${++idc}"><name>${esc(c.nome)}</name><enabled>TRUE</enabled>${rate(FPS)}<start>${fr(c.start)}</start><end>${fr(c.start + c.dur)}</end><in>${fr(c.in)}</in><out>${fr(c.out)}</out>${fileTag(c, true)}${c.alpha ? "<alphatype>straight</alphatype>" : ""}${movimento(c)}</clipitem>`;
+  const clipV = (c) => `<clipitem id="c${++idc}"><name>${esc(c.nome)}</name><enabled>TRUE</enabled>${rate(FPS)}<start>${fr(c.start)}</start><end>${fr(c.start + c.dur)}</end><in>${fr(c.in)}</in><out>${fr(c.out)}</out>${fileTag(c, true)}${c.alpha ? "<alphatype>straight</alphatype>" : ""}${movimento(c)}${c.lut || c.aj ? lumetri(c.lut, c.aj) : ""}</clipitem>`;
   const clipA = (c) => `<clipitem id="c${++idc}"><name>${esc(c.nome)}</name><enabled>${c.desligado ? "FALSE" : "TRUE"}</enabled>${rate(FPS)}<start>${fr(c.start)}</start><end>${fr(c.start + c.dur)}</end><in>${fr(c.in)}</in><out>${fr(c.out)}</out>${fileTag(c, false)}<sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>${nivel(c.vol)}</clipitem>`;
   const trilhaV = (t, ligada = true) => `<track>${t.clipes.map(clipV).join("")}<enabled>${ligada ? "TRUE" : "FALSE"}</enabled><locked>FALSE</locked></track>`;
   const trilhaA = (t) => `<track>${t.clipes.map(clipA).join("")}<enabled>${t.desligada ? "FALSE" : "TRUE"}</enabled><locked>FALSE</locked></track>`;
+  // LUT pedido pelo editor (data-lut): Lumetri Color com o LUT de entrada no próprio clipe, pelo modelo tirado de um XML do
+  // Premiere (premiere/lumetri-lut.json). Camada de ajuste não dá: o FCP XML não tem esse item (o Premiere grava "Vídeo preto").
+  let modeloLumetri;
+  // Com o COR.json do colorista, os ajustes da receita entram nos parâmetros do mesmo Lumetri (cor.js → aplicarNoFiltro).
+  const lumetri = (rel, aj) => {
+    if (modeloLumetri === undefined) {
+      try { modeloLumetri = JSON.parse(fs.readFileSync(path.join(__dirname, "premiere", "lumetri-lut.json"), "utf8")); }
+      catch (e) { modeloLumetri = null; log("AVISO: modelo do Lumetri (premiere/lumetri-lut.json) não abriu; cor só pelo LEIA-ME"); }
+    }
+    if (!modeloLumetri) return "";
+    const abs = rel ? lutNaEntrega(rel) : null;
+    if (!abs && !aj) return "";
+    const p = abs ? naEntrega(abs).replace(/\//g, "\\") : "";
+    // sem LUT (amostra do Premiere de 07/12/2026): Blob = só o BOM do UTF-16 ("/v4="), p4 sem <value>, p5 = 0
+    const blob = p ? Buffer.from(modeloLumetri.blob.split("{{LUT}}").join(p), "utf8").toString("base64") : "/v4=";
+    let filtro = modeloLumetri.filtro.replace("{{BLOB}}", blob).replace("{{P4}}", Buffer.from(p + "\0", "utf16le").toString("base64"));
+    const cor = require("./cor.js");
+    if (!p) filtro = filtro.replace(/(<parameterid>4<\/parameterid>(?:(?!<\/parameter>)[\s\S])*?)<value>[^<]*<\/value>/, "$1").replace(/(<parameterid>5<\/parameterid>(?:(?!<\/parameter>)[\s\S])*?<value>)[^<]*(<\/value>)/, "$1-91445760000000000,0,0,0,0,0,0,0$2");
+    if (aj) filtro = cor.aplicarNoFiltro(filtro, aj).filtro;
+    return filtro;
+  };
+  // a "Filmagem com movimentos" é um arquivo só com o vídeo todo: com LUT pedido, ela é dividida nos trechos de cada espaço
+  // de cor (o corte entre trechos fica no começo do trecho seguinte) e cada pedaço leva o seu LUT
+  if (lutPlanos.length && V.refTrilha) {
+    const ts = trechosDeLut();
+    const pedacos = ts.map((t, i) => ({ ini: i ? t.ini : -1e9, fim: i < ts.length - 1 ? ts[i + 1].ini : 1e9, lut: t.lut, aj: t.aj, espaco: t.espaco }));
+    V.refTrilha.clipes = V.refTrilha.clipes.flatMap((c) => {
+      const r = c.dur > 0 ? (c.out - c.in) / c.dur : 1, partes = [];
+      for (const q of pedacos) {
+        const a = Math.max(c.start, q.ini), b = Math.min(c.start + c.dur, q.fim);
+        if (b - a < 0.5 / FPS) continue;
+        partes.push({ ...c, start: a, dur: b - a, in: c.in + (a - c.start) * r, out: c.in + (b - c.start) * r, lut: q.lut, aj: q.aj, nome: c.nome + " · " + q.espaco });
+      }
+      return partes.length ? partes : [c];
+    });
+  }
   // som dos próprios brutos, cada um sob o seu corte (mesmos in/out da imagem). Se o projeto tem voz, a trilha vem desligada,
   // senão dobraria com ela: o editor liga quando quiser o som original
   const temVoz = sons.some((s) => s.cat === "voz");
@@ -930,6 +1000,42 @@ if (editor === "premiere") {
 `;
   fs.writeFileSync(path.join(destino, `${projeto} - faixas.xml`), xml);
   if (process.env.EXPORTAR_FILHO) log("@ec-faixas " + JSON.stringify({ V: [...V], ref: V.refTrilha || null, A, total: TOTAL, pasta: destino }));
+}
+
+// ------------------------------------------------------------ camadas de LUT (07/12/2026; só quando o editor pede: o <video> traz data-lut)
+// Os cortes continuam puros (log). Os .cube vão para LUTs/ na entrega e o LEIA-ME diz qual LUT vai em cada trecho, para a camada
+// de ajuste no Premiere/CapCut. Sem data-lut nos vídeos (o normal), nada disto acontece.
+let notaLut = "";
+if (lutPlanos.length) {
+  const nomesLut = new Map(lutPlanos.filter((p) => p.lut).map((p) => { const a = lutNaEntrega(p.lut); return [p.lut, a && path.basename(a)]; }));
+  const trechosLut = trechosDeLut();
+  const noXml = editor === "premiere" && modeloLumetriOk();
+  const temAj = lutPlanos.some((p) => p.aj);
+  log("Cor: " + [...new Set([...nomesLut.values()].filter(Boolean))].length + " LUT(s) em LUTs/, " + trechosLut.length + " trecho(s)" + (temAj ? ", com a receita do colorista" : "") + (noXml ? "; Lumetri já nos clipes do XML." : " para camada de ajuste."));
+  if (temAj) {
+    // receita do colorista: copia o COR.json para a entrega e diz o que o Premiere não recebe (fica só na prévia)
+    try { fs.copyFileSync(path.join(dir, "COR.json"), path.join(destino, "COR.json")); } catch {}
+    const fora = [...new Set(lutPlanos.flatMap((p) => require("./cor.js").soNaPrevia(p.aj)))];
+    notaLut += "\n## Cor do colorista (pedido do editor)\n\n"
+      + (noXml ? "Cada clipe da filmagem vem com **Lumetri Color** com a receita do colorista (`COR.json`, copiado aqui): correção básica, criativo (com os tons de sombras e realces), curvas RGB e matiz × saturação, rodas de cor e vinheta, nos mesmos valores da prévia do EditClau. Mexa à vontade no Lumetri de cada clipe. "
+        : "O CapCut não recebe o efeito pronto: refaça a cor pelos valores do `COR.json` (copiado aqui) ou peça a entrega tratada. ")
+      + (fora.length ? `**Refazer à mão no Premiere** (ainda só na prévia do EditClau): ${fora.join(", ")}. ` : "")
+      + "A prévia do EditClau usa o Color Grading do EffectCraft, recriação do Lumetri: o LUT sai igual; os demais controles ficam muito próximos, confira no olho.\n";
+  }
+  const comoFazer = editor === "premiere"
+    ? "no painel Projeto, **Novo item › Camada de ajuste**; nela, **Lumetri Color › Correção básica › LUT de entrada › Procurar…** e escolha o `.cube` da pasta `LUTs/`"
+    : "**Ajuste** na timeline e, nele, **Filtros › LUT** com o `.cube` da pasta `LUTs/`";
+  if (nomesLut.size) notaLut = "\n## LUT por espaço de cor (pedido do editor)\n\n"
+    + "Os arquivos de corte estão **em log, sem LUT gravado** (puros, como saíram da câmera). Os LUTs de cada espaço de cor estão em `LUTs/`. "
+    + (noXml
+      ? "No XML, **cada corte e cada trecho da \"Filmagem com movimentos\" já vêm com Lumetri Color › LUT de entrada** do seu espaço de cor (efeito no clipe, separável: desligue o fx para ver o log). "
+        + "Ajuste fino de cor de um trecho inteiro: uma **camada de ajuste** por cima da filmagem e abaixo dos textos e gráficos, só com correção (o LUT já está nos clipes).\n\n"
+      : "Crie **uma camada de ajuste por espaço de cor** (" + comoFazer + "), ponha **logo acima da filmagem e abaixo das camadas de texto e gráficos** "
+        + "e estique cada uma nos trechos abaixo (copie e cole a camada pronta em cada trecho do mesmo LUT).\n\n")
+    + notaLut;
+  notaLut += "\n| Trecho | LUT | Espaço de cor | Look | Planos |\n|---|---|---|---|---|\n"
+    + trechosLut.map((t) => "| " + tc(t.ini) + " → " + tc(t.fim) + " | " + (t.lut ? "`" + (nomesLut.get(t.lut) || t.lut + " (não achado)") + "`" : "—") + " | " + t.espaco + " | " + (t.look || "—") + " | " + t.planos.join(", ") + " |").join("\n")
+    + "\n";
 }
 
 // ------------------------------------------------------------ guia
@@ -991,7 +1097,7 @@ ${notaCor} As camadas .mov têm transparência (ProRes 4444), que o CapCut lê d
 `;
 const vazios = ausentes.filter((a) => !SEL || SEL.has(a.id));
 if (vazios.length) log(`Faixas sem conteúdo (não exportadas): ${vazios.map((a) => `${a.nome} (${a.motivo})`).join("; ")}`);
-fs.writeFileSync(path.join(destino, "LEIA-ME.md"), (notaTrechos.length ? `> ${notaTrechos.join("\n>\n> ")}\n\n` : "") + (vazios.length ? `> **Faixas sem conteúdo, não exportadas**: ${vazios.map((a) => `${a.nome} (${a.motivo})`).join("; ")}.\n\n` : "") + (SEL ? `> **Exportação parcial**: só ${[...SEL].map((x) => ROTULO_SEL[x] || x).join(", ")}. O restante do projeto não está nesta pasta (a entrega completa fica em "Faixas ${editor === "premiere" ? "Premiere" : "CapCut"}").\n\n` : "") + guia);
+fs.writeFileSync(path.join(destino, "LEIA-ME.md"), (notaTrechos.length ? `> ${notaTrechos.join("\n>\n> ")}\n\n` : "") + (vazios.length ? `> **Faixas sem conteúdo, não exportadas**: ${vazios.map((a) => `${a.nome} (${a.motivo})`).join("; ")}.\n\n` : "") + (SEL ? `> **Exportação parcial**: só ${[...SEL].map((x) => ROTULO_SEL[x] || x).join(", ")}. O restante do projeto não está nesta pasta (a entrega completa fica em "Faixas ${editor === "premiere" ? "Premiere" : "CapCut"}").\n\n` : "") + guia + notaLut);
 log(`Entrega: ${cortes.length} cortes, ${nV} trilha(s) de imagem${nRef ? " + referência" : ""}, ${sons.length} som(ns).`);
 // parcial sobre a entrega completa: troca só os arquivos que saíram agora (mesmo nome; no CapCut a camada "N - Nome.mov" acha a
 // da entrega pelo nome, porque o número muda numa exportação parcial). O XML e o resto da entrega completa ficam como estão.

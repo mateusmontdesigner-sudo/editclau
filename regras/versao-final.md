@@ -10,4 +10,6 @@ Ler ao receber "EditClau: exportar o MP4 final do projeto …" (botão "Exportar
 
 "Exportar faixas" (Premiere/CapCut) é feito pelo próprio EditClau, não aprova nada e não manda mensagem ao Claude.
 
+**Projeto com cor do colorista (07/12/2026):** com `COR.json` na pasta, o render final não sai dos puros sem cor: gere as cópias tratadas em resolução cheia em `assets/cor/` (`regras/cor.md`, passo 6) e troque `previa` → `cor` só para esse render.
+
 **Decupagem (09/11/2026):** cena sem silêncios cortados tem o puro em `assets/cenas/` (não em `cortes`): troque `previa` → `cenas` nesse caso. Se `decupagem.upscale` no `MONTAGEM.json` tiver o arquivo com `ok: true`, o render final usa o arquivo de upscale (`arq`, em `Decupagem/Upscale/`) no lugar do puro.
