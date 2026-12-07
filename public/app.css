@@ -1564,6 +1564,16 @@ body.sb-tela { overflow: hidden; }
 .mg-dur { display: flex; gap: 8px; align-items: stretch; } .mg-dur input { flex: 1; min-width: 0; } .mg-dur input:disabled { opacity: .55; }
 .mg-chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .mg-chip:hover { border-color: var(--c1); } .mg-chip.on { background: var(--c1); border-color: var(--c1); color: #fff; }
+.mg-chip.destaque:not(.on) { border-color: var(--c1); box-shadow: 0 0 0 1px var(--c1); }
+.mg-so-roteiro .mg-rot { order: -1; }
+.mg-refs { display: flex; flex-direction: column; gap: 10px; }
+.mg-ref-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.mg-ref-add input { flex: 1; min-width: 220px; }
+.mg-ref { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r); border: 1px solid var(--line); }
+.mg-ref-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mg-ref-top b { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.mg-ref .mg-presets { align-items: center; }
+.mg-sum .mg-sl .mg-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .mg-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .mg-mat { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .mg-mt { margin: 0; position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -3172,3 +3182,17 @@ body.fit .review.dock-on .notecol .nf-atalhos { flex: 0 1 auto; min-height: 0; o
 .dt-lista li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .dt-lista b { white-space: nowrap; }
 .dt-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* submenu "Mudar etapa" ao passar o mouse e tag do tipo de vídeo (07/12/2026) */
+.cl-menu button.tem-sub { position: relative; padding-right: 26px; }
+.cl-menu button.tem-sub::after { content: "›"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--mute); }
+.cl-menu button.tem-sub.aberto { background: var(--panel2); }
+.cl-etapas { width: 230px; max-height: calc(100vh - 16px); overflow-y: auto; z-index: 71; }
+.cl-etapas button { flex-direction: row; align-items: center; gap: 9px; padding: 5px 8px; flex: none; }
+.cl-etapas button b { flex: 1; }
+.cl-etapas button.on { background: color-mix(in srgb, var(--c1) 12%, transparent); }
+.cl-etapas button span.et-ico { color: var(--et); }
+.cl-etapas .et-ck { display: grid; font-style: normal; }
+.cl-etapas .et-ck svg { width: 13px; height: 13px; }
+.chip.trilho.animacao { color: var(--roxo-t); background: color-mix(in srgb, var(--roxo) 14%, transparent); border-color: color-mix(in srgb, var(--roxo) 40%, transparent); }
+.chip.trilho.gravacao { color: var(--c1-t); background: color-mix(in srgb, var(--c1) 12%, transparent); border-color: color-mix(in srgb, var(--c1) 38%, transparent); }

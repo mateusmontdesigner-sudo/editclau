@@ -33,7 +33,9 @@ module.exports = function criar({ readJson }) {
     if (abre(mg?.pedidoDecupagem)) return { quem: "claude", motivo: "Decupando", desde: t(mg.pedidoDecupagem.em) };
     if (abre(mg?.pedidoMaterial)) return { quem: "claude", motivo: "Montando com o material que voltou", desde: t(mg.pedidoMaterial.em) };
     if (abre(mg?.pedidoVoz)) return { quem: "claude", motivo: "Limpando a voz", desde: t(mg.pedidoVoz.em) };
-    if (abre(mg?.briefing?.roteiroPedido)) return { quem: "claude", motivo: "Escrevendo o roteiro", desde: t(mg.briefing.roteiroPedido.em) };
+    // pedido de roteiro esquecido não prende o card: o editor trocou de opção, ou já houve revisão depois dele
+    const rot = mg?.briefing?.roteiroPedido;
+    if (abre(rot) && (mg.briefing.roteiroModo || "claude") === "claude" && !rodadas.some((r) => t(r.criada) > t(rot.em))) return { quem: "claude", motivo: "Escrevendo o roteiro", desde: t(mg.briefing.roteiroPedido.em) };
     if (last?.status === "finalizada") return { quem: "claude", motivo: `Aplicando a rodada ${R}`, desde: t(last.finalizada || last.criada) };
     if (pedidoExp && !mp4) return { quem: "claude", motivo: "Exportando o MP4 final", desde: t(pedidoExp.em) };
     if (pausado) return { quem: "nenhum", motivo: "Pausado" };

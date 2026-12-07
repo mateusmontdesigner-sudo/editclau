@@ -37,7 +37,7 @@ function selecaoLote({ lado, grid, getLista, recarregar }) {
       <button data-l="nuvem" title="Compacta os selecionados e abre a pasta do zip e o Google Drive, para arrastar até lá">${rot("nuvem", "Nuvem")}</button>
       <button data-l="ocultar" title="Esconde da lista (nada muda no disco; volta pelo botão Ocultos)">${rot("olhooff", "Ocultar")}</button>
       ${soDesign ? "" : `<button data-l="etapa" title="Muda à mão a etapa de montagem, revisão ou entrega dos projetos de vídeo selecionados">${rot("editar", "Mudar etapa")}</button>`}
-      <button class="perigo" data-l="lixeira" title="Move para a lixeira do EditClau (dá para restaurar em Pastas de projetos)">${rot("lixo", "Lixeira")}</button>
+      <button class="perigo" data-l="lixeira" title="Move para a lixeira do EditClau (dá para restaurar pelo botão Lixeira)">${rot("lixo", "Lixeira")}</button>
       <span class="lote-sep"></span>
       <button class="ghost ico" data-l="limpar" title="Desmarcar tudo (Esc)">${ic("x")}</button>`;
   };
@@ -92,11 +92,11 @@ function selecaoLote({ lado, grid, getLista, recarregar }) {
     }
     if (a === "lixeira") {
       const nomes = itens.map((x) => x.nome);
-      if (!confirm(`Mover ${nomes.length} projeto(s) para a lixeira do EditClau?\n\n${nomes.slice(0, 12).join("\n")}${nomes.length > 12 ? `\n… e mais ${nomes.length - 12}` : ""}\n\nNada é apagado: as pastas vão para ".lixeira-editclau" e dá para restaurar em Pastas de projetos.`)) return;
+      if (!confirm(`Mover ${nomes.length} projeto(s) para a lixeira do EditClau?\n\n${nomes.slice(0, 12).join("\n")}${nomes.length > 12 ? `\n… e mais ${nomes.length - 12}` : ""}\n\nNada é apagado: as pastas vão para ".lixeira-editclau" e dá para restaurar pelo botão Lixeira.`)) return;
       // solta os vídeos das miniaturas desses cards: o navegador segura o arquivo e o Windows não deixa mover a pasta
       for (const c of cards()) if (sel.has(c.dataset.id)) c.querySelectorAll("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} });
       const n = await cadaUm("Movendo", (id) => api(`${rotaDe(id)}/lixeira`, { method: "POST" }));
-      toast(`${n} projeto(s) na lixeira (restaure em Pastas de projetos)`); limpar(); recarregar(); return;
+      toast(`${n} projeto(s) na lixeira (restaure pelo botão Lixeira)`); limpar(); recarregar(); window.__atuLixeira && window.__atuLixeira(); return;
     }
     if (a === "etapa") {
       const vids = itens.filter((x) => x.lado === "video").map((x) => getLista().find((p) => p.id === x.id)).filter(Boolean);

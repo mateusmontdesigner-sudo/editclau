@@ -34,12 +34,14 @@ const AJ_SECOES = [
       ["rabisco", "Na revisão", "<i>Rabiscar</i> aponta o lugar, <i>+ Banco</i> pede uma ficha, <i>Mídia</i> anexa um arquivo."],
       ["inserir", "Só um trecho", "<kbd>I</kbd> no começo, <kbd>O</kbd> no fim e <i>Refazer só este trecho</i>."],
       ["render", "Prévia", "A aba <i>Ao vivo</i> mostra a mudança sem render. <i>Renderizar prévia</i> na hora de aprovar ou entregar."],
-      ["faixas", "Entrega", "<i>Exportar MP4</i> gera o vídeo final; <i>Exportar faixas</i> separa as camadas para Premiere ou CapCut. Exportar não marca o vídeo como aprovado."],
+      ["faixas", "Entrega", "<i>Guardar no banco</i> (no topo depois da entrega; antes dela, no menu ⋯) abre a janela do cadastro com o seu vídeo, para guardar o estilo todo ou só uma legenda, transição ou efeito. <i>Exportar MP4</i> gera o vídeo final; <i>Exportar faixas</i> separa as camadas para Premiere ou CapCut. Exportar não marca o vídeo como aprovado."],
       ["timeline", "Mexer você mesmo", "<i>Preparar timeline</i> abre a edição por camadas na própria revisão: mover, cortar, keyframes, fades."],
       ["pasta", "Vídeo de fora", "<i>Importar vídeo para revisar</i> recebe um vídeo de qualquer programa; <i>Nova versão</i> troca o arquivo."],
     ]) + ajMais("Mais sobre cada etapa", `<ul>
+      <li><b>Diretor:</b> entra no roteiro, na montagem de um vídeo novo e na escolha das tomadas da decupagem; o seu briefing e o seu estilo mandam.</li>
+      <li><b>Animação (sem bruto):</b> os passos são outros: <i>Roteiro</i>, <i>Voz e tempo</i> e <i>Visual e cenas</i>, sem Decupagem; logo e imagens entram escolhendo o arquivo.</li>
       <li><b>Projeto:</b> pasta com material aparece como <i>pasta nova sem projeto</i> → <i>Transformar em projeto</i>.</li>
-      <li><b>Briefing:</b> sem roteiro, <i>Criar com a IA</i> escreve com você. <i>Estilo completo</i> segue uma referência no vídeo inteiro.</li>
+      <li><b>Briefing:</b> sem roteiro, <i>Criar com a IA</i> escreve com você. Em <i>Estilo</i>, escolha um do banco, use <i>Minhas referências</i> (link ou arquivo, sem cadastrar) ou deixe a IA escolher.</li>
       <li><b>Decupagem:</b> recorta as cenas pelo roteiro, tira erros e silêncios; <i>Levar para…</i> e <i>Trazer material</i> conversam com Premiere e CapCut.</li>
       <li><b>Finalizar revisão:</b> copia a mensagem e abre a IA; ela aplica nota por nota e confere o antes e o depois.</li></ul>`) },
   { id: "card", titulo: "O que o card do projeto diz", html: ajCards([

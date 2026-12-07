@@ -690,7 +690,7 @@ function criarCardsVideo() {
       ${vezSelo(p)}
       <div class="body"><div class="info">
         <div class="name">${esc(p.name)}</div>
-        <div class="meta">${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">${ic("pause")} Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
+        <div class="meta">${tagTrilho(p)}${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">${ic("pause")} Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
         <div class="meta meta-data">Atualizado ${fmtDate(p.updated || Date.parse(p.montagem?.atualizado))}</div></div>
         <div class="acts">${botoesDe(p)}</div>
       </div></article>`;
@@ -719,10 +719,10 @@ function criarCardsVideo() {
     itens.push(["claude", "Abrir a sessão ↗", "O chat em que o projeto foi feito"]);
     if (!ja.includes("folder")) itens.push(["folder", "Abrir pasta", ""]);
     itens.push(["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"]);
-    if (p.type !== "montagem") itens.push(["etapa", "Mudar etapa…", "Ajustar à mão: montagem, revisão, entrega ou pausar"]);
+    if (p.type !== "montagem") itens.push(["etapa", "Mudar etapa", "Ajustar à mão: montagem, revisão, entrega ou pausar", false, subEtapa(p)]);
     else itens.push(["pausa", p.pausado ? "Retomar (tirar de pausado)" : "Pausar · continuar depois", "Marca o projeto como pausado para continuar outro dia"]);
     itens.push(
-      ["ocultar", "Ocultar da lista", "Nada muda no disco"], ["lixeira", "Mover para a lixeira…", "Dá para restaurar em Pastas de projetos"]);
+      ["ocultar", "Ocultar da lista", "Nada muda no disco"], ["lixeira", "Mover para a lixeira…", "Dá para restaurar pelo botão Lixeira"]);
     return itens;
   };
   // miniatura sem prévia: escura e sem abrir a revisão; clicar explica o que falta (iniciar no Claude ou renderizar)
@@ -749,6 +749,8 @@ function criarCardsVideo() {
     const mk = vezMarca(v);
     return `<div class="vez vez-${v.quem}${mk.cls}" title="${esc(VEZ_ROT[v.quem] || "")}${esc(desde)}">${mk.ico}${rot ? `<b>${rot}</b>` : ""}<span>${esc(mk.texto)}</span></div>`;
   };
+  // tipo de vídeo (07/12/2026): Motion ou Com gravação, vindo do servidor (p.trilho)
+  const tagTrilho = (p) => p.trilho ? `<span class="chip trilho ${p.trilho}" title="Tipo de vídeo: ${p.trilho === "animacao" ? "animação, sem filmagem" : "com filmagem"}">${p.trilho === "animacao" ? "Motion" : "Com gravação"}</span> ` : "";
   const corAttr = (p) => (p.cor ? ` style="--pc:${esc(p.cor)}"` : "");
   const corTitulo = (p) => (p.marca ? `Cor da marca ${p.marca}` : "Cor do projeto");
   const ICA = { rev: "olho", trava: "trava", montar: "montagem", iniciar: "claude", versao: "versao", render: "render", folder: "pasta" };
@@ -795,7 +797,7 @@ function criarCardsVideo() {
       <div class="body">
         <div class="info">
           <div class="name">${p.cor ? `<i class="cor-pt" style="background:${esc(p.cor)}" title="${esc(corTitulo(p))}"></i>` : ""}${esc(p.name)}</div>
-          <div class="meta">${etiqueta(p)}${parouEm(p)}</div>
+          <div class="meta">${tagTrilho(p)}${etiqueta(p)}${parouEm(p)}</div>
           <div class="meta meta-data"><span class="md-resto">${tipo}${p.grupo.startsWith("Avulsos") ? ` · <span title="${esc(p.dir)}">avulso</span>` : ""} · </span>atualizado ${fmtDate(p.updated)}</div>
           <div class="job" hidden></div>
         </div>
@@ -838,13 +840,14 @@ function ligarCardsVideo(grid, getLista, recarregar) {
     if (a === "render") renderNoCard(id, card, card.querySelector('[data-a="render"]') || b);
     if (a === "ocultar") { try { await api(`/api/projects/${id}/ocultar`, { method: "POST" }); toast("Projeto ocultado (volta pelo botão Ocultos)"); recarregar(); setTimeout(() => window.__atuOcultos && window.__atuOcultos(), 300); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "lixeira") {
-      if (!confirm(`Mover "${p.name}" para a lixeira do EditClau?\n\n${p.dir}\n\nNada é apagado: a pasta vai para ".lixeira-editclau" dentro da pasta de projetos e dá para restaurar em Pastas de projetos.`)) return;
-      try { await api(`/api/projects/${id}/lixeira`, { method: "POST" }); toast("Movido para a lixeira (restaure em Pastas de projetos)"); recarregar(); } catch (er) { toast("Erro: " + er.message); }
+      if (!confirm(`Mover "${p.name}" para a lixeira do EditClau?\n\n${p.dir}\n\nNada é apagado: a pasta vai para ".lixeira-editclau" dentro da pasta de projetos e dá para restaurar pelo botão Lixeira.`)) return;
+      try { await api(`/api/projects/${id}/lixeira`, { method: "POST" }); toast("Movido para a lixeira (restaure pelo botão Lixeira)"); recarregar(); window.__atuLixeira && window.__atuLixeira(); } catch (er) { toast("Erro: " + er.message); }
     }
     if (a === "iniciar") { await iniciarNoClaude(p); recarregar(); }
     if (a === "trava") toast("A revisão libera quando a IA publicar a prévia");
     if (a === "cancelar") { try { await cancelarEspera(p); toast("Espera cancelada: a montagem voltou a rascunho"); recarregar(); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "etapa") mudarEtapa(p, () => recarregar());
+    if (a.startsWith("etapa|")) aplicarEtapa(p, a.slice(6), () => recarregar());
     if (a === "pausa") { try { await api(`/api/projects/${id}/pausa`, { method: "POST", body: { pausado: !p.pausado } }); toast(p.pausado ? "Projeto retomado" : "Projeto pausado (continuar depois)"); recarregar(); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "semprevia") avisoSemPrevia(p, () => acao("render", b, card, id));
     if (a === "mais") menuEm(b, CV.menuDe(p), (v) => acao(v, b, card, id));
@@ -900,6 +903,7 @@ async function renderHub(force) {
       <span class="vez-rap" id="vez-rap"></span>
       <span style="flex:1"></span>
       <button class="ghost" id="b-ocultos" hidden></button>
+      <button class="ghost" id="b-lixeira" hidden></button>
       <button class="ghost ico" id="b-pastas" title="Pastas de projetos (onde o EditClau procura)">${ic("pasta")}</button>
       <button class="primary" id="b-importar" title="Escolher uma pasta que já tem o material do vídeo">${rot("novo", "Começar projeto")}</button>
       <button class="ghost ico" id="b-mais-novo" title="Mais formas de criar: projeto do zero, vídeo para revisar ou projeto .zip">${ic("mais")}</button>
@@ -920,6 +924,7 @@ async function renderHub(force) {
   ], (tipo) => tipo === "novo" ? novoProjetoModal() : importarModal(tipo));
   $("#b-pastas").onclick = () => pastasModal(() => renderHub(true));
   ligarOcultos($("#b-ocultos"), () => ["video"], () => renderHub(true));
+  ligarLixeira($("#b-lixeira"), "video", () => renderHub(true));
   mostrarPastasNovas(force);
   let list = [];
   try { list = await api("/api/projects" + (force ? "?atualizar=1" : "")); } catch (e) { $("#grupos").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
@@ -1560,6 +1565,7 @@ async function renderReview(id, params = new URLSearchParams()) {
         <span id="claude-chip"></span><span id="aprov-chip"></span>
         <button id="b-render" class="ico" title="Renderizar uma prévia nova">${ic("render")}</button>
         <button id="b-aprovar" class="aprovar" title="Pedir para exportar o MP4 final desta prévia (não aprova nem finaliza o vídeo)">${rot("ok", "Exportar MP4")}</button>
+        <button id="b-estilo" hidden title="Guardar o jeito deste vídeo (ou só uma legenda, transição, efeito…) no seu banco visual">${rot("mais1", "Guardar no banco")}</button>
         <button id="b-edicao" hidden title="Edição: as faixas do projeto renderizadas e separadas para mexer como no Premiere (mover, aparar, dividir, posição, escala, opacidade, keyframes…). Prepare quando precisar mexer na timeline.">✎ Edição</button>
         <button id="b-exportar" title="Exportar faixas por camada (sem tratamento de cor) para o Premiere ou o CapCut">${rot("faixas", "Faixas")}</button>
         <button id="b-exportar-zip" class="ghost ico" title="Exportar o projeto em .zip">${ic("exportar")}</button>
@@ -3054,7 +3060,30 @@ async function renderReview(id, params = new URLSearchParams()) {
     b.classList.toggle("on", entregas.length > 0);
     b.disabled = !previaAtual();
     $("#aprov-chip") && ($("#aprov-chip").innerHTML = "");
+    // no topo só depois de uma entrega; antes disso fica no menu ⋯
+    $("#b-estilo") && ($("#b-estilo").hidden = !entregas.length);
   }
+  // Guardar no banco (07/12/2026): a mesma janela do cadastro, com o vídeo do projeto; quem escreve a ficha é a IA (regras/guardar-estilo.md)
+  $("#b-estilo").onclick = () => {
+    const arq = expDe(rev, proj?.exportacao?.invalidas).mp4?.arquivo || "", app_ = String(proj.previaJs || "").replace(/[\\/]previa\.js$/i, "");
+    const noDir = (p) => (/^([a-z]:|[\\/])/i.test(p) ? p : proj.dir + "\\" + p.replace(/\//g, "\\"));
+    const v = previaAtual() || proj.videos[0];
+    const mp4 = arq ? noDir(arq) : "";
+    addRefModal((item) => {
+      const pedido = `EditClau Estilo: cadastrar no banco visual a referência ${item.id}, tirada do projeto "${proj.name}".
+${proj.dir}
+Leia antes: ${app_}\\regras\\guardar-estilo.md
+MP4 entregue: ${mp4 || (expDe(rev, proj?.exportacao?.invalidas).mp4 ? "sem caminho registrado (veja a pasta de entrega: " + proj.entrega + ")" : "ainda não entregue")}
+O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id} do novos.json do banco visual.`;
+      abrirSessaoDoProjeto(id, pedido, "Guardar no banco").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
+    }, "estilo", {
+      projeto: { nome: proj.name, dir: proj.dir, mp4 },
+      onde: mp4 || (v ? noDir(v.rel) : proj.dir),
+      nome: String(proj.dir).split(/[\\/]/).pop(),
+      marca: proj.marca || "",
+      video: v ? mediaUrl(id, v.rel) : "",
+    });
+  };
   $("#b-aprovar").onclick = () => {
     const v = previaAtual(); if (!v) return toast("Renderize uma prévia primeiro");
     const ja = !!expDe(rev).pedido;
@@ -3593,7 +3622,9 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (!st.hidden) itens.push(["studio", "Abrir timeline (Studio)", st.disabled ? st.title : "Editar à mão; depois renderize a prévia", st.disabled]);
     itens.push(["pasta", "Abrir pasta", "No Explorador"], ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"], ["foco", "Modo foco", "Esconde as barras de cima (tecla H)"],
       ["layouts", "Layouts de tela  ›", "Passe o mouse: até 5 layouts com nome para salvar e trocar"]);
+    itens.splice(itens.findIndex((x) => x[0] === "pasta"), 0, ["banco", "Guardar no banco…", "O jeito deste vídeo, ou só uma legenda, transição ou efeito"]);
     menuEm(mais, itens, (v) => {
+      if (v === "banco") return $("#b-estilo").click();
       if (v === "claude") openClaude(id, mais);
       else if (v === "trecho") criarTrechoModal();
       else if (v === "studio") openStudio(id, mais);
@@ -3925,6 +3956,7 @@ async function renderInicio() {
       <span class="hint" id="h-count" style="margin:0"></span>
       <span style="flex:1"></span>
       <button class="ghost" id="h-ocultos" hidden></button>
+      <button class="ghost" id="h-lixeira" hidden></button>
     </div>
     <section class="ini-criar" aria-label="Criar projeto">
       <button type="button" class="ini-big ini-video" id="ini-video" title="Escolha como começar um projeto de vídeo">
@@ -3990,6 +4022,7 @@ async function renderInicio() {
   $("#hq").oninput = (e) => { termo = e.target.value.trim().toLowerCase(); pintar(); };
   $("#h-atu").onclick = () => carregar(true);
   const atuOcultos = ligarOcultos($("#h-ocultos"), () => (lado ? [lado] : ["video", "design"]), () => carregar(true));
+  ligarLixeira($("#h-lixeira"), "", () => carregar(true));
   // botões grandes: cada um abre as formas de começar (as mesmas das abas Vídeo e Design)
   $("#ini-video").onclick = (e) => menuEm(e.currentTarget, [
     ["pasta", "Começar de uma pasta", "Escolha a pasta que já tem o material do vídeo"],
@@ -4187,12 +4220,12 @@ function cliqueCardDesign(e, getLista, recarregar) {
       e.stopPropagation();
       const pid = dm.dataset.dmais, proj = getLista().find((x) => x.id === pid);
       menuEm(dm, [
-        ["etapa", "Mudar etapa…", "Ajustar à mão de quem é a vez e a etapa mostrada"],
+        ["etapa", "Mudar etapa", "Ajustar à mão de quem é a vez e a etapa mostrada", false, subEtapaBoard(proj)],
         ["folder", "Abrir pasta", "No Explorador"],
         ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"],
         ["copias", "Usar os originais da pasta", "Troca as cópias das referências pelos arquivos iguais da pasta do projeto"],
         ["ocultar", "Ocultar da lista", "Nada muda no disco"],
-        ["lixeira", "Mover para a lixeira…", "Dá para restaurar em Pastas de projetos"],
+        ["lixeira", "Mover para a lixeira…", "Dá para restaurar pelo botão Lixeira"],
       ], async (v) => {
         try {
           if (v === "copias") {
@@ -4202,12 +4235,13 @@ function cliqueCardDesign(e, getLista, recarregar) {
             return;
           }
           if (v === "etapa") { mudarEtapaBoard(proj, () => { recarregar(); }); return; }
+          if (v.startsWith("etapa|")) { await aplicarEtapaBoard(proj, v.slice(6), () => { recarregar(); }); return; }
           if (v === "exportarzip") { exportarProjetoModal({ lado: "design", id: pid, nome: proj?.name || "projeto" }); return; }
           if (v === "folder") { await api(`/api/design/projects/${pid}/folder`, { method: "POST" }); toast("Abrindo a pasta do projeto…"); return; }
           if (v === "ocultar") { await api(`/api/design/projects/${pid}/ocultar`, { method: "POST" }); toast("Projeto escondido da lista (volta pelo botão Ocultos)"); recarregar(); setTimeout(() => window.__atuOcultos && window.__atuOcultos(), 300); return; }
           if (v === "lixeira") {
-            if (!confirm(`Mover "${proj?.name || "este projeto"}" para a lixeira? Dá para restaurar em Pastas de projetos.`)) return;
-            await api(`/api/design/projects/${pid}/lixeira`, { method: "POST" }); toast("Projeto movido para a lixeira"); recarregar();
+            if (!confirm(`Mover "${proj?.name || "este projeto"}" para a lixeira? Dá para restaurar pelo botão Lixeira.`)) return;
+            await api(`/api/design/projects/${pid}/lixeira`, { method: "POST" }); toast("Projeto movido para a lixeira"); recarregar(); window.__atuLixeira && window.__atuLixeira();
           }
         } catch (err) { toast("Erro: " + err.message); }
       });
@@ -4253,6 +4287,7 @@ async function renderDesignHub(force) {
       <span class="vez-rap" id="d-vez-rap"></span>
       <span style="flex:1"></span>
       <button class="ghost" id="d-ocultos" hidden></button>
+      <button class="ghost" id="d-lixeira" hidden></button>
       <button class="ghost ico" id="d-pastas" title="Pastas do board (onde os projetos moram)">${ic("pasta")}</button>
       <button class="primary" id="d-importar" title="Escolher pasta onde o projeto do board vai começar">${rot("novo", "Começar projeto")}</button>
       <button class="ghost" id="d-vazio" title="Abrir um board em branco agora, sem escolher pasta; ao sair do canvas o EditClau pergunta onde guardar">${rot("novo", "Board vazio")}</button>
@@ -4317,6 +4352,7 @@ async function renderDesignHub(force) {
   $("#d-novo").onclick = () => novoDesignModal(carregar);
   $("#d-pastas").onclick = () => pastasDesignModal(carregar);
   ligarOcultos($("#d-ocultos"), () => ["design"], () => { force = true; carregar(); });
+  ligarLixeira($("#d-lixeira"), "design", () => { force = true; carregar(); });
   $("#d-atu").onclick = () => { force = true; carregar(); };
   ligarPopupCanvas($("#d-grupos")); // popup do canvas ao passar o mouse no card
   selecaoLote({ lado: "design", grid: $("#d-grupos"), antesDe: $("#d-ocultos"), getLista: () => lista, recarregar: () => { force = true; carregar(); } }); // ações em lote (lote.js)
@@ -7775,15 +7811,47 @@ async function transformarModal(dir) {
 
 // "Mudar etapa…" (menu ⋯ do card): ajusta à mão o estado de montagem, revisão e entrega.
 // Só muda o estado gravado (MONTAGEM.json / REVISAO.json), não faz o trabalho nem avisa o Claude; marca "manual" com a data.
-function mudarEtapa(p, depois) {
-  const previa = p.videos.find((v) => v.playable), agora = () => new Date().toISOString();
-  const lerRev = async () => { const r = await api(`/api/projects/${p.id}/review`); r.rodadas = r.rodadas || []; return r; };
-  const gravarRev = (r) => api(`/api/projects/${p.id}/review`, { method: "PUT", body: r });
+function linhasEtapa(p) {
   const linhas = [], entregue = !!p.exportacao?.mp4;
   // "Pausado": começado, para continuar outro dia. "Entregue": pronto (mesmo feito fora do EditClau).
   linhas.push(["Projeto", [["pr:ativo", "Em andamento"], ["pr:pausado", "Pausado"], ["pr:entregue", "Entregue"]], p.pausado ? "pr:pausado" : entregue ? "pr:entregue" : "pr:ativo"]);
   if (p.montagem) linhas.push(["Montagem", [["mg:rascunho", "Rascunho"], ["mg:enviada", "Enviada à IA"], ["mg:montada", "Montada"]], "mg:" + p.montagem.status]);
   if (p.review) linhas.push(["Revisão (última rodada)", [["rv:aberta", "Em revisão"], ["rv:finalizada", "Pronta para a IA"], ["rv:aplicada", "Aplicada pela IA"]], "rv:" + p.review.status]);
+  return linhas;
+}
+const subEtapa = (p) => linhasEtapa(p).map(([titulo, ops, atual]) => ({ titulo, ops: ops.map(([v, l]) => ["etapa|" + v, l, v.split(":")[1], v === atual]) }));
+async function aplicarEtapa(p, v, depois) {
+  const agora = () => new Date().toISOString();
+  const lerRev = async () => { const r = await api(`/api/projects/${p.id}/review`); r.rodadas = r.rodadas || []; return r; };
+  const gravarRev = (r) => api(`/api/projects/${p.id}/review`, { method: "PUT", body: r });
+  const [tipo, val] = v.split(":");
+  // entregue: grava (ou tira) o registro de entrega na revisão; sair de "Entregue" desmarca
+  const marcarEntrega = async (sim) => { const r = (await api(`/api/projects/${p.id}/review`)) || {}; r.rodadas = r.rodadas || []; if (sim) { const ex = expDe(r); r.exportacao = { mp4: { em: agora(), arquivo: "", manual: true }, faixas: ex.faixas }; } else if (r.exportacao) delete r.exportacao.mp4; if (r.aprovacao) delete r.aprovacao.exportado; await gravarRev(r); };
+  const desmarca = tipo === "pr" && val === "ativo" && !!p.exportacao?.mp4;
+  if (desmarca && !confirm("Voltar para Em andamento e desmarcar a entrega?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return false;
+  try {
+    if (tipo === "pr") {
+      const pausado = val === "pausado";
+      if (val === "entregue") await marcarEntrega(true);
+      if (desmarca) await marcarEntrega(false);
+      if (pausado !== !!p.pausado) await api(`/api/projects/${p.id}/pausa`, { method: "POST", body: { pausado } });
+      p.pausado = pausado;
+      toast(pausado ? "Projeto marcado como pausado" : val === "entregue" ? "Projeto marcado como entregue" : "Projeto em andamento"); depois(); return true;
+    }
+    if (tipo === "mg") {
+      const mg = await api("/api/montagem?dir=" + encodeURIComponent(p.dir));
+      mg.status = val; mg.manual = { em: agora(), status: val }; if (val === "enviada") mg.enviada = mg.enviada || agora();
+      await api("/api/montagem?dir=" + encodeURIComponent(p.dir), { method: "PUT", body: mg });
+    } else {
+      const r = await lerRev();
+      if (tipo === "rv") { const rd = r.rodadas[r.rodadas.length - 1]; rd.status = val; rd[val] = rd[val] || agora(); rd.manual = { em: agora(), status: val }; }
+      await gravarRev(r);
+    }
+    toast("Etapa alterada à mão"); depois(); return true;
+  } catch (er) { toast("Erro: " + er.message); return false; }
+}
+function mudarEtapa(p, depois) {
+  const linhas = linhasEtapa(p);
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0">Mudar etapa · ${esc(p.name)}</h3>
     <p class="sub">Só muda o estado mostrado: não faz o trabalho nem avisa a IA. A mudança fica marcada como manual. <b>Pausado</b> é para continuar outro dia; <b>Entregue</b> é o vídeo pronto, mesmo que feito fora do EditClau.</p>
@@ -7793,56 +7861,37 @@ function mudarEtapa(p, depois) {
   m.onclick = async (e) => {
     if (e.target === m || e.target.closest("[data-x]")) return m.remove();
     const b = e.target.closest("[data-v]"); if (!b || b.classList.contains("on")) return;
-    const [tipo, val] = b.dataset.v.split(":");
-    // entregue: grava (ou tira) o registro de entrega na revisão; sair de "Entregue" desmarca
-    const marcarEntrega = async (sim) => { const r = (await api(`/api/projects/${p.id}/review`)) || {}; r.rodadas = r.rodadas || []; if (sim) { const ex = expDe(r); r.exportacao = { mp4: { em: agora(), arquivo: "", manual: true }, faixas: ex.faixas }; } else if (r.exportacao) delete r.exportacao.mp4; if (r.aprovacao) delete r.aprovacao.exportado; await gravarRev(r); };
-    const desmarca = tipo === "pr" && val === "ativo" && !!p.exportacao?.mp4;
-    if (desmarca && !confirm("Voltar para Em andamento e desmarcar a entrega?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return;
-    try {
-      if (tipo === "pr") {
-        const pausado = val === "pausado";
-        if (val === "entregue") await marcarEntrega(true);
-        if (desmarca) await marcarEntrega(false);
-        if (pausado !== !!p.pausado) await api(`/api/projects/${p.id}/pausa`, { method: "POST", body: { pausado } });
-        p.pausado = pausado;
-        m.remove(); toast(pausado ? "Projeto marcado como pausado" : val === "entregue" ? "Projeto marcado como entregue" : "Projeto em andamento"); depois(); return;
-      }
-      if (tipo === "mg") {
-        const mg = await api("/api/montagem?dir=" + encodeURIComponent(p.dir));
-        mg.status = val; mg.manual = { em: agora(), status: val }; if (val === "enviada") mg.enviada = mg.enviada || agora();
-        await api("/api/montagem?dir=" + encodeURIComponent(p.dir), { method: "PUT", body: mg });
-      } else {
-        const r = await lerRev();
-        if (tipo === "rv") { const rd = r.rodadas[r.rodadas.length - 1]; rd.status = val; rd[val] = rd[val] || agora(); rd.manual = { em: agora(), status: val }; }
-        await gravarRev(r);
-      }
-      m.remove(); toast("Etapa alterada à mão"); depois();
-    } catch (er) { toast("Erro: " + er.message); }
+    if (await aplicarEtapa(p, b.dataset.v, depois)) m.remove();
   };
 }
 
 // Mudar etapa do board à mão: só muda o que o card mostra (de quem é a vez); não faz o trabalho nem avisa o Claude.
 // Vale até o Claude receber um pedido novo; "Automática" volta a deduzir do que o board tem.
+const ETAPAS_BOARD = [["auto", "Automática", "O EditClau deduz pelo que o board tem"], ["monte", "Montando o board", "Sua vez: referências, textos, prompts"], ["gerar", "Pronto para gerar", "Sua vez: pedir a arte ou as imagens"], ["gerando", "Gerando com a IA", "A vez é da IA"], ["escolher", "Escolher a variação", "Sua vez: ver as variações e escolher"], ["conferir", "Conferir a arte", "Sua vez: revisar o que chegou"], ["pronto", "Arte pronta", "Nada pendente"], ["entregue", "Entregue", "Arte publicada ou enviada"], ["pausado", "Pausado", "Continuar outro dia"]];
+const subEtapaBoard = (p) => [{ ops: ETAPAS_BOARD.map(([v, t]) => ["etapa|" + v, t, v, v === (p?.vez?.manual || "auto")]) }];
+async function aplicarEtapaBoard(p, etapa, depois) {
+  try { await api(`/api/design/projects/${p.id}/etapa`, { method: "POST", body: { etapa } }); toast(etapa === "auto" ? "Etapa automática" : "Etapa alterada à mão"); depois && depois(); return true; }
+  catch (er) { toast("Erro: " + er.message); return false; }
+}
 function mudarEtapaBoard(p, depois) {
-  const ETAPAS = [["auto", "Automática", "O EditClau deduz pelo que o board tem"], ["monte", "Montando o board", "Sua vez: referências, textos, prompts"], ["gerar", "Pronto para gerar", "Sua vez: pedir a arte ou as imagens"], ["gerando", "Gerando com a IA", "A vez é da IA"], ["escolher", "Escolher a variação", "Sua vez: ver as variações e escolher"], ["conferir", "Conferir a arte", "Sua vez: revisar o que chegou"], ["pronto", "Arte pronta", "Nada pendente"], ["entregue", "Entregue", "Arte publicada ou enviada"], ["pausado", "Pausado", "Continuar outro dia"]];
   const atual = p?.vez?.manual || "auto", m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in refform" style="max-width:520px"><h3 style="margin:0">Mudar etapa · ${esc(p?.name || "board")}</h3>
     <p class="hint" style="margin:0">Só muda o que o card mostra: não faz o trabalho nem avisa a IA. Vale até a IA receber um pedido novo neste board.</p>
-    <div class="etapa-bd">${ETAPAS.map(([v, t, d]) => `<button class="etapa-op ${v === atual ? "on" : ""}" data-v="${v}" style="--et:${ETAPA_VIS[v][1]}">${etapaIco(v)}<div><b>${t}</b><span>${d}</span></div><i class="et-ck">${ic("ok")}</i></button>`).join("")}</div>
+    <div class="etapa-bd">${ETAPAS_BOARD.map(([v, t, d]) => `<button class="etapa-op ${v === atual ? "on" : ""}" data-v="${v}" style="--et:${ETAPA_VIS[v][1]}">${etapaIco(v)}<div><b>${t}</b><span>${d}</span></div><i class="et-ck">${ic("ok")}</i></button>`).join("")}</div>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div></div>`;
   document.body.appendChild(m);
   m.onclick = async (e) => {
     if (e.target === m || e.target.closest("[data-x]")) return m.remove();
     const b = e.target.closest("[data-v]"); if (!b) return;
-    try { await api(`/api/design/projects/${p.id}/etapa`, { method: "POST", body: { etapa: b.dataset.v } }); m.remove(); toast(b.dataset.v === "auto" ? "Etapa automática" : "Etapa alterada à mão"); depois && depois(); }
-    catch (er) { toast("Erro: " + er.message); }
+    if (await aplicarEtapaBoard(p, b.dataset.v, depois)) m.remove();
   };
 }
 // menu suspenso preso a um botão: itens [valor, título, descrição]
+// 5º campo do item = submenu aberto ao passar o mouse: [{ titulo, ops: [[valor, rótulo, chave de ETAPA_VIS, marcado]] }]
 function menuEm(btn, itens, onPick, pos, montar) {
   document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
   const m = document.createElement("div"); m.className = "cl-menu";
-  m.innerHTML = itens.map(([v, t, d, off]) => `<button data-v="${esc(v)}" ${off ? "disabled" : ""}><b>${esc(t)}</b>${d ? `<span>${esc(d)}</span>` : ""}</button>`).join("");
+  m.innerHTML = itens.map(([v, t, d, off, sm]) => `<button data-v="${esc(v)}" ${off ? "disabled" : ""}${sm ? ` class="tem-sub" aria-haspopup="menu"` : ""}><b>${esc(t)}</b>${d ? `<span>${esc(d)}</span>` : ""}</button>`).join("");
   document.body.appendChild(m);
   montar?.(m); // ajustes do menu antes de posicionar (ex.: menu de tema com prévia)
   const r = btn.getBoundingClientRect();
@@ -7853,9 +7902,32 @@ function menuEm(btn, itens, onPick, pos, montar) {
     m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8) + "px";
     m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
   }
-  const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("pointerdown", close, true); } };
+  let sm = null, smBtn = null, smT = 0;
+  const fecharSub = () => { sm?.remove(); smBtn?.classList.remove("aberto"); sm = smBtn = null; };
+  const fechar = () => { clearTimeout(smT); fecharSub(); m.remove(); document.removeEventListener("pointerdown", close, true); };
+  const close = (e) => { if (!m.contains(e.target) && !sm?.contains(e.target)) fechar(); };
   setTimeout(() => document.addEventListener("pointerdown", close, true));
-  m.onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; m.remove(); document.removeEventListener("pointerdown", close, true); onPick(b.dataset.v); };
+  const abrirSub = (b) => {
+    clearTimeout(smT); if (smBtn === b) return; fecharSub();
+    const grupos = itens.find((x) => x[0] === b.dataset.v)?.[4]; if (!grupos) return;
+    smBtn = b; b.classList.add("aberto");
+    sm = document.createElement("div"); sm.className = "cl-menu cl-etapas";
+    sm.innerHTML = grupos.map((g) => `${g.titulo ? `<div class="cl-h">${esc(g.titulo)}</div>` : ""}${g.ops.map(([v, t, k, on]) => `<button data-v="${esc(v)}" class="${on ? "on" : ""}" aria-pressed="${!!on}">${etapaIco(k)}<b>${esc(t)}</b>${on ? `<i class="et-ck">${ic("ok")}</i>` : ""}</button>`).join("")}`).join("");
+    document.body.appendChild(sm);
+    const rm = m.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const dir = rm.right + 4 + sm.offsetWidth <= innerWidth - 8;
+    sm.style.left = Math.max(8, dir ? rm.right + 4 : rm.left - sm.offsetWidth - 4) + "px";
+    sm.style.top = Math.max(8, Math.min(rb.top - 7, innerHeight - sm.offsetHeight - 8)) + "px";
+    sm.onpointerenter = () => clearTimeout(smT);
+    sm.onclick = (e) => { const o = e.target.closest("[data-v]"); if (!o) return; fechar(); onPick(o.dataset.v); };
+  };
+  // pequeno atraso para o cursor atravessar até o submenu sem fechar no caminho
+  m.onpointerover = (e) => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    if (b.classList.contains("tem-sub")) return abrirSub(b);
+    clearTimeout(smT); if (sm) smT = setTimeout(fecharSub, 250);
+  };
+  m.onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; if (b.classList.contains("tem-sub") && e.pointerType === "touch") return abrirSub(b); fechar(); onPick(b.dataset.v); };
   return m;
 }
 
@@ -8777,6 +8849,71 @@ function ligarOcultos(btn, lados, done) {
   return atualizar;
 }
 
+// Lixeira (07/12/2026): botão "Lixeira (n)" nas mesmas barras; Início mostra tudo, Vídeo e Board só o seu. Restaura ou
+// esvazia (apaga de vez só o que a janela mostrou, depois do aviso com a caixa de confirmação).
+function ligarLixeira(btn, lado, done) {
+  const buscar = () => api("/api/lixeira" + (lado ? "?lado=" + lado : "")).catch(() => []);
+  const atualizar = async () => {
+    const n = (await buscar()).length;
+    btn.hidden = !n; btn.innerHTML = `${ic("lixo")}<span>Lixeira (${n})</span>`;
+    btn.title = "Projetos que você mandou para a lixeira do EditClau. Dá para restaurar.";
+  };
+  btn.onclick = async () => {
+    const m = document.createElement("div"); m.className = "modal";
+    let mudou = false;
+    const fechar = () => { m.remove(); atualizar(); if (mudou) done && done(); };
+    document.body.appendChild(m);
+    const draw = async () => {
+      const lista = await buscar();
+      if (!lista.length) return fechar();
+      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0">Lixeira (${lista.length})</h3>
+        <p class="sub" style="margin:0">Nada foi apagado do disco. <b>Restaurar</b> devolve a pasta ao lugar de origem.</p>
+        <div class="pst-list">${lista.map((l) => `<div class="pst"><div><b>${esc(l.titulo)}</b><span>${l.rascunho ? "Rascunho de board descartado" : esc(l.origem)}${l.em ? " · " + fmtDate(Date.parse(l.em)) : ""}</span></div>
+          <span class="chip">${l.lado === "design" ? "Board de Nós" : "Vídeo"}</span>
+          <button data-restaurar="${esc(l.dir)}" ${l.ocupado ? 'disabled title="Já existe uma pasta com esse nome no lugar original"' : 'title="Volta para o lugar de origem"'}>Restaurar</button></div>`).join("")}</div>
+        <div class="row" style="justify-content:space-between;gap:8px"><button type="button" class="ghost perigo-btn" data-esvaziar>${ic("lixo")} Esvaziar lixeira…</button><button type="button" class="ghost" data-x>Fechar</button></div></div>`;
+    };
+    // aviso de segurança: o que vai sumir, quanto pesa e uma caixa que libera o botão
+    let aApagar = [];
+    const avisar = async (b) => {
+      b.disabled = true; b.textContent = "Conferindo…";
+      let lista; try { lista = await api("/api/lixeira?tamanho=1" + (lado ? "&lado=" + lado : "")); } catch (er) { toast("Erro: " + er.message); return draw(); }
+      const vao = lista.filter((l) => l.apagavel), ficam = lista.filter((l) => !l.apagavel), total = vao.reduce((s, l) => s + l.tamanho, 0);
+      aApagar = vao.map((l) => l.dir);
+      if (!vao.length) { toast("Nada para apagar: o que está na lixeira veio de pasta protegida, restaure"); return draw(); }
+      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0">Apagar de vez ${vao.length === 1 ? "1 projeto" : vao.length + " projetos"}?</h3>
+        <p style="margin:0"><b>Não tem volta.</b> As pastas são apagadas do disco (${fmtBytes(total)}), com tudo o que está dentro: gravações, renders, entregas e outros arquivos que você tenha guardado nelas. Elas não vão para a Lixeira do Windows.</p>
+        <div class="pst-list">${vao.map((l) => `<div class="pst"><div><b>${esc(l.titulo)}</b><span>${l.rascunho ? "Rascunho de board descartado" : esc(l.origem)}</span></div><span class="chip">${fmtBytes(l.tamanho)}</span></div>`).join("")}</div>
+        ${ficam.length ? `<p class="sub" style="margin:0">Ficam na lixeira, por serem de uma pasta protegida: ${ficam.map((l) => esc(l.titulo)).join(", ")}.</p>` : ""}
+        <label class="check" style="display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-ciente style="width:auto;margin:0;flex:none" /> Entendo que não dá para recuperar</label>
+        <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="ghost" data-voltar>Voltar</button><button type="button" class="primary perigo-btn" data-apagar disabled>Apagar de vez</button></div></div>`;
+    };
+    m.addEventListener("change", (e) => { if (e.target.matches("[data-ciente]")) $("[data-apagar]", m).disabled = !e.target.checked; });
+    m.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-x]") || e.target === m) return fechar();
+      if (e.target.closest("[data-voltar]")) return draw();
+      const ev = e.target.closest("[data-esvaziar]"); if (ev) return avisar(ev);
+      const ap = e.target.closest("[data-apagar]");
+      if (ap && !ap.disabled) {
+        ap.disabled = true; ap.textContent = "Apagando…";
+        try {
+          const r = await api("/api/lixeira/esvaziar", { method: "POST", body: { dirs: aApagar } });
+          mudou = true; toast(r.apagados === 1 ? "1 projeto apagado de vez" : r.apagados + " projetos apagados de vez");
+          if (r.falhas.length) alert(["Não consegui apagar:", "", ...r.falhas].join(String.fromCharCode(10)));
+        } catch (er) { toast("Erro: " + er.message); }
+        return draw();
+      }
+      const rs = e.target.closest("[data-restaurar]"); if (!rs || rs.disabled) return;
+      rs.disabled = true;
+      try { await api("/api/lixeira/restaurar", { method: "POST", body: { dir: rs.dataset.restaurar } }); mudou = true; toast("Projeto restaurado"); await draw(); }
+      catch (er) { rs.disabled = false; toast("Erro: " + er.message); }
+    });
+    await draw();
+  };
+  atualizar();
+  window.__atuLixeira = atualizar; // quem move para a lixeira chama isto para a contagem acompanhar
+}
+
 // pastas onde o EditClau procura projetos (roots do editclau.config.json)
 async function pastasModal(done) {
   const m = document.createElement("div"); m.className = "modal"; let mudou = false;
@@ -8796,7 +8933,7 @@ async function pastasModal(done) {
       ${ocultos.length ? `<h3 style="margin:8px 0 0">Projetos ocultos (${ocultos.length})</h3>
       <div class="pst-list">${ocultos.map((o) => `<div class="pst"><div><b>${esc(o.nome)}</b><span>${esc(o.dir)}</span></div><span class="chip ${o.existe ? "" : "pendente"}">${o.existe ? "oculto" : "pasta não existe mais"}</span><button data-mostrar="${esc(o.dir)}" title="Voltar a mostrar na lista">Mostrar</button></div>`).join("")}</div>` : ""}
       ${lixo.length ? `<h3 style="margin:8px 0 0">Lixeira do EditClau (${lixo.length})</h3>
-      <p class="sub" style="margin:0">Projetos movidos para a lixeira. Nada foi apagado: estão em <code>.lixeira-editclau</code> dentro da pasta de projetos. Para apagar de vez, apague a pasta pelo Explorer.</p>
+      <p class="sub" style="margin:0">Projetos movidos para a lixeira. Nada foi apagado: estão em <code>.lixeira-editclau</code> dentro da pasta de projetos. Para apagar de vez, use <i>Esvaziar lixeira</i> no botão <i>Lixeira</i>.</p>
       <div class="pst-list">${lixo.map((l) => `<div class="pst"><div><b>${esc(l.nome)}</b><span>${esc(l.origem || l.dir)}</span></div><span class="chip">${l.em ? fmtDate(Date.parse(l.em)) : "na lixeira"}</span><button data-restaurar="${esc(l.dir)}" ${l.ocupado ? "disabled title=\"Já existe uma pasta com esse nome no lugar original\"" : "title=\"Volta para o lugar original\""}>Restaurar</button></div>`).join("")}</div>` : ""}
     </div>`;
   }
@@ -8834,11 +8971,13 @@ const REF_EX = {
   paleta: { nome: "Paleta / fontes", itens: ["as cores do vídeo", "a combinação de fontes", "o fundo escuro com neon", "o visual claro e limpo"] },
   ritmo: { nome: "Ritmo / b-roll / CTA", itens: ["o ritmo dos cortes", "o b-roll entre as falas", "o gancho dos primeiros 3 segundos", "o CTA do final"] },
 };
-function addRefModal(done, catPadrao = "outro") {
+// opt (07/12/2026): a mesma janela, aberta na revisão para guardar o estilo de um vídeo do editor:
+// { projeto: { nome, dir, mp4 }, onde, nome, marca, video (URL para o miniplayer) }
+function addRefModal(done, catPadrao = "outro", opt = null) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<form class="in refform">
-    <h3 style="margin-top:0">Adicionar referência de edição</h3>
-    <p class="sub" style="margin:0">Só o essencial: de onde vem e o que chamou atenção. Nome, categoria, tom, cores e recorte a IA decide ao cadastrar (ou preencha em “Detalhes”).</p>
+    <h3 style="margin-top:0">${opt ? "Guardar no banco visual" : "Adicionar referência de edição"}</h3>
+    <p class="sub" style="margin:0">${opt ? "O seu vídeo já vem preenchido: diga o que guardar. A IA lê o projeto (movimento, tempos, fontes, cores, ritmo e som) e cadastra o jeito, nunca os textos, logos ou imagens. Nome, tom, cores e recorte em branco ela decide." : "Só o essencial: de onde vem e o que chamou atenção. Nome, categoria, tom, cores e recorte a IA decide ao cadastrar (ou preencha em “Detalhes”)."}</p>
     <label>Onde está — link ou caminho do vídeo no computador<input name="onde" placeholder="https://www.instagram.com/reel/…  ou  C:\\Users\\…\\video.mp4" /></label>
     <label class="chk vq" hidden><input type="checkbox" name="analisar" checked /> Analisar com o vidIQ no cadastro: a IA recebe a descrição cena a cena, com os tempos (≈ 10 créditos do vidIQ por vídeo curto)</label>
     <label>…ou anexe o vídeo / prints<input type="file" name="arquivos" multiple accept="image/*,video/*,.pdf" /></label>
@@ -8858,7 +8997,11 @@ function addRefModal(done, catPadrao = "outro") {
     <div class="ref-ex"><span class="ref-ex-t">Não sabe como descrever? Escolha uma categoria e clique num exemplo:</span>
       <div class="ref-ex-cat">${Object.entries(REF_EX).map(([k, x]) => `<button type="button" class="ghost mini" data-excat="${k}">${x.nome}</button>`).join("")}</div>
       <div class="ref-ex-lista" hidden></div></div>
-    <details class="ref-det"><summary>Detalhes (opcional)</summary>
+    ${opt ? `<div class="dois">
+      <label>Marca (opcional)<input name="marca" placeholder="preencha se o estilo é de um cliente" value="${esc(opt.marca || "")}" /></label>
+      <label>Prévia no banco<select name="previa"><option value="video">Usar o meu vídeo</option><option value="neutra">Prova neutra (sem marca nem conteúdo do vídeo)</option></select></label>
+    </div>` : ""}
+    <details class="ref-det"${opt ? " open" : ""}><summary>Detalhes (opcional)</summary>
       <div class="ref-det-in">
         <label>Nome<input name="nome" placeholder="(a IA dá o nome)" /></label>
         <div class="dois">
@@ -8877,11 +9020,12 @@ function addRefModal(done, catPadrao = "outro") {
       </div>
     </details>
     <div class="job" hidden></div>
-    <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Guardar referência</button></div>
+    <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">${opt ? rot("claude", "Guardar e pedir à IA") : "Guardar referência"}</button></div>
   </form>`;
   document.body.appendChild(m);
   const form = $("form", m);
-  form.onde.focus();
+  if (opt) { form.onde.value = opt.onde; form.nome.value = opt.nome; form.descricao.focus(); }
+  else form.onde.focus();
   // exemplos clicáveis para "O que chamou atenção", por categoria do banco visual
   const exLista = $(".ref-ex-lista", form);
   form.addEventListener("click", (ev) => {
@@ -8898,7 +9042,11 @@ function addRefModal(done, catPadrao = "outro") {
   });
   // link público do Instagram / TikTok / YouTube: dá para o vidIQ "assistir" a referência no cadastro
   const linkPublico = (s) => /^https?:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(String(s).trim());
-  form.onde.oninput = () => ($(".vq", form).hidden = !linkPublico(form.onde.value));
+  form.onde.oninput = () => {
+    $(".vq", form).hidden = !linkPublico(form.onde.value);
+    // trocou o caminho do vídeo do projeto: o miniplayer não é mais o dele
+    if (opt?.video && !videos.length) { mini.hidden = form.onde.value.trim() !== opt.onde; if (mini.hidden) vid.pause(); }
+  };
   // miniplayer do vídeo anexado: marca o trecho do estilo (I/O) e preenche início/fim dos Detalhes
   const mini = $(".ref-mini", form), vid = $(".rm-vid", mini), sel = $(".rm-sel", mini), info = $(".rm-info", mini);
   const s2t = (s) => { const mm = Math.floor(s / 60), ss = s - mm * 60; return `${mm}:${ss.toFixed(1).padStart(4, "0")}`; };
@@ -8940,7 +9088,8 @@ function addRefModal(done, catPadrao = "outro") {
   const lerOnda = async (arq) => {
     const id = ++ondaId; picos = null; ondaMsg = ""; desenharOnda();
     let p = [];
-    if (arq.size > 2 ** 30) ondaMsg = "vídeo grande demais para ler a onda aqui (mais de 1 GB)";
+    if (!arq) ondaMsg = "onda indisponível";
+    else if (arq.size > 2 ** 30) ondaMsg = "vídeo grande demais para ler a onda aqui (mais de 1 GB)";
     else try {
       // 8 kHz basta para o desenho e poupa memória em vídeo longo
       const buf = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(await arq.arrayBuffer());
@@ -8957,11 +9106,18 @@ function addRefModal(done, catPadrao = "outro") {
     form.arquivos.blur(); // o foco ia ficar no campo do arquivo: com ele, o espaço reabriria a janela de escolher
     videos = [...form.arquivos.files].filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
     mini.hidden = !videos.length; sel.hidden = videos.length < 2;
+    if (!videos.length && opt?.video) setTimeout(doProjeto);
     sel.innerHTML = videos.map((f, i) => `<option value="${i}">${esc(f.name)}</option>`).join("");
     form.trechoIni.value = form.trechoFim.value = "";
     if (videos.length) carregar(0); else if (urlAtual) { URL.revokeObjectURL(urlAtual); urlAtual = null; vid.removeAttribute("src"); }
     desenhar();
   };
+  // na revisão, o miniplayer já abre com o vídeo do projeto (o anexo, se houver, passa na frente)
+  const doProjeto = () => {
+    mini.hidden = form.onde.value.trim() !== opt.onde; vid.src = opt.video; desenhar();
+    fetch(opt.video).then((r) => (r.ok ? r.blob() : null)).catch(() => null).then((b) => { if (!videos.length) lerOnda(b); });
+  };
+  if (opt?.video) doProjeto();
   sel.onchange = () => { form.trechoIni.value = form.trechoFim.value = ""; carregar(+sel.value); desenhar(); };
   const marcar = (qual) => {
     const t = vid.currentTime, { ini, fim } = trecho();
@@ -9028,8 +9184,9 @@ function addRefModal(done, catPadrao = "outro") {
       const body = Object.fromEntries(["nome", "categoria", "tom", "onde", "descricao", "cores", "trechoIni", "trechoFim"].map((k) => [k, form[k].value]));
       body.recorte = form.recorte.value === "sim" ? true : form.recorte.value === "nao" ? false : null; body.arquivos = arquivos;
       body.analisar = linkPublico(form.onde.value) && form.analisar.checked;
-      await api("/api/banco/novos", { method: "POST", body });
-      m.remove(); toast("Referência guardada"); done && done();
+      if (opt) Object.assign(body, { projeto: opt.projeto, marca: form.marca.value, previaBanco: form.previa.value });
+      const item = await api("/api/banco/novos", { method: "POST", body });
+      m.remove(); toast(opt ? "Guardado no banco: falta a IA escrever a ficha" : "Referência guardada"); done && done(item);
     } catch (er) { job.textContent = "Erro: " + er.message; btn.disabled = false; }
   };
 }

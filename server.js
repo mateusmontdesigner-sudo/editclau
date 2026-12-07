@@ -176,6 +176,7 @@ const gravarModeloOpus = (dir) => {
 };
 // trilho (04/12/2026): "gravacao" (padrão, vídeo de filmagem) ou "animacao" (sem bruto: pula a Decupagem e segue as etapas de animação)
 function criarProjeto(dir, nome, formato, trilho) {
+  recusarProtegida(dir);
   const [w, h, res] = FORMATOS[formato] || FORMATOS["9:16"];
   fs.mkdirSync(dir, { recursive: true });
   gravarModeloOpus(dir);
@@ -250,7 +251,8 @@ async function transformarEmProjeto(dir, formato, trilho) {
   const resumo = await resumoMaterial(dir);
   criarProjeto(dir, path.basename(dir), formato, trilho === "animacao" ? "animacao" : "");
   const f = path.join(dir, "MONTAGEM.json"), m = readJson(f, null);
-  if (m && !m.briefing?.material && resumo.texto) { m.briefing = { ...m.briefing, material: resumo.texto }; fs.writeFileSync(f, JSON.stringify(m, null, 2), "utf8"); }
+  // animação não tem bruto: não lista a pasta no briefing
+  if (m && trilho !== "animacao" && !m.briefing?.material && resumo.texto) { m.briefing = { ...m.briefing, material: resumo.texto }; fs.writeFileSync(f, JSON.stringify(m, null, 2), "utf8"); }
   return resumo;
 }
 // pastas novas sem projeto dentro das pastas monitoradas: raiz/X ou raiz/grupo/X, criadas nos últimos 30 dias, com material
@@ -290,12 +292,29 @@ function registrarAvulso(dir) {
   if (dentroDasRaizes(d) || (CONFIG.avulsos || []).some((x) => mesmo(x, d))) return;
   CONFIG.avulsos = [...(CONFIG.avulsos || []), d]; CONFIG.ocultos = (CONFIG.ocultos || []).filter((o) => !mesmo(o, d)); salvarConfig();
 }
+// Pastas que nunca viram projeto nem vão para a lixeira (07/12/2026: o Downloads inteiro virou projeto de teste e foi junto
+// para a lixeira). Devolve o aviso para o editor, ou "" se a pasta pode. Subpastas delas continuam liberadas.
+const PASTAS_DO_USUARIO = new Set(["desktop", "documents", "downloads", "pictures", "videos", "music", "onedrive", "appdata", "área de trabalho", "documentos", "imagens", "vídeos", "músicas"]);
+function pastaProtegida(dir) {
+  if (!dir) return "";
+  const d = path.resolve(String(dir)), casa = os.homedir(), pai = path.dirname(d), nome = path.basename(d) || d;
+  const aviso = (porque) => `"${nome}" ${porque}: não pode virar projeto nem ir para a lixeira. Use uma pasta dentro dela, só deste projeto.`;
+  const naNuvem = mesmo(path.dirname(pai), casa) && /^onedrive/i.test(path.basename(pai));
+  const sistema = [process.env.SystemRoot, process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramData].filter(Boolean);
+  if (pai === d || dentro(casa, d) || sistema.some((s) => dentro(d, s))
+    || (PASTAS_DO_USUARIO.has(nome.toLowerCase()) && (mesmo(pai, casa) || naNuvem || pai === path.parse(d).root))) return aviso("é uma pasta do Windows");
+  if (dentro(APP, d)) return aviso("guarda o próprio EditClau");
+  if ([...CONFIG.roots, ...(CONFIG.rootsDesign || [])].some((r) => dentro(rootPath(r), d))) return aviso("é uma das suas pastas de projetos");
+  return "";
+}
+function recusarProtegida(dir) { const m = pastaProtegida(dir); if (m) throw Object.assign(new Error(m), { code: 403 }); }
 function destino(b, nome) {
   if (b.pasta) {
     const base = path.resolve(String(b.pasta)); nome = limpaNome(nome);
     if (!nome) throw Object.assign(new Error("dê um nome"), { code: 400 });
     if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) throw Object.assign(new Error("a pasta escolhida não existe"), { code: 400 });
     const dir = path.join(base, nome);
+    recusarProtegida(dir);
     if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw Object.assign(new Error(`já existe "${nome}" nesse lugar`), { code: 409 });
     return dir;
   }
@@ -404,9 +423,16 @@ function projetosEm(dir, depth = 0, out = []) {
 const TAR = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"); // o do Windows abre .zip (o do Git não)
 
 // Lixeira do EditClau: a pasta do projeto vai para <pasta de projetos>/.lixeira-editclau/ (o ponto na frente
-// tira da lista). Nada é apagado; dá para restaurar pelo EditClau (Pastas de projetos) ou movendo a pasta de volta.
+// tira da lista). Nada é apagado; dá para restaurar pelo botão Lixeira (Início, Vídeo e Board) ou movendo a pasta de volta.
 const LIXEIRA = ".lixeira-editclau";
-const lixeiraDe = (dir) => path.join(path.resolve(rootPath(rootOf(dir))), LIXEIRA);
+// board: na pasta de boards dele (avulso: ao lado; rascunho: na primeira pasta de vídeo, fora da pasta do programa)
+const lixeiraDe = (dir, lado) => {
+  if (lado === "design" && !ehRascunho(dir)) {
+    const r = (CONFIG.rootsDesign || []).find((r) => dentro(dir, rootPath(r)) && !mesmo(dir, rootPath(r)));
+    return path.join(path.resolve(r ? rootPath(r) : path.dirname(dir)), LIXEIRA);
+  }
+  return path.join(path.resolve(rootPath(rootOf(dir))), LIXEIRA);
+};
 const lixeiraIndice = (lx) => path.join(lx, "indice.json");
 // arquivos que o servidor está servindo agora (streamFile): vídeo de miniatura, prévia, mídia da revisão…
 const arquivosAbertos = new Set();
@@ -417,10 +443,11 @@ async function fecharArquivosDe(dir) {
   if (n) await new Promise((ok) => setTimeout(ok, 250)); // o Windows solta o arquivo logo depois de fechar
   return n;
 }
-async function paraLixeira(dir) {
+async function paraLixeira(dir, lado = "video") {
+  recusarProtegida(dir);
   await fecharArquivosDe(dir); // o servidor mesmo segurava os vídeos das miniaturas e a pasta não saía do lugar
   const d = new Date(), dd = (n) => String(n).padStart(2, "0");
-  const lx = lixeiraDe(dir), carimbo = `${d.getFullYear()}${dd(d.getMonth() + 1)}${dd(d.getDate())}-${dd(d.getHours())}${dd(d.getMinutes())}`;
+  const lx = lixeiraDe(dir, lado), carimbo = `${d.getFullYear()}${dd(d.getMonth() + 1)}${dd(d.getDate())}-${dd(d.getHours())}${dd(d.getMinutes())}`;
   let alvo = path.join(lx, `${path.basename(dir)} (${carimbo})`);
   for (let i = 2; fs.existsSync(alvo); i++) alvo = path.join(lx, `${path.basename(dir)} (${carimbo}-${i})`);
   fs.mkdirSync(lx, { recursive: true });
@@ -434,33 +461,87 @@ async function paraLixeira(dir) {
     }
   }
   const ind = readJson(lixeiraIndice(lx), {});
-  ind[path.basename(alvo)] = { origem: path.resolve(dir), em: new Date().toISOString() };
+  ind[path.basename(alvo)] = { origem: path.resolve(dir), em: new Date().toISOString(), lado };
   fs.writeFileSync(lixeiraIndice(lx), JSON.stringify(ind, null, 2), "utf8");
+  // lembra onde ficou: projeto avulso guarda a lixeira ao lado dele, fora das pastas de projetos
+  if (!(CONFIG.lixeiras || []).some((x) => mesmo(x, lx))) { CONFIG.lixeiras = [...(CONFIG.lixeiras || []), lx]; salvarConfig(); }
   return !fs.existsSync(dir);
 }
+// Todas as lixeiras: as das pastas de vídeo e de boards, as registradas ao mover (avulsos) e as de subpastas
+// de 1º nível (antigas, de antes do registro; essa procura é guardada por 5 min).
+let lixeirasAchadas = { t: 0, list: [] };
+function pastasLixeira() {
+  const raizes = [...CONFIG.roots, ...(CONFIG.rootsDesign || [])].map((r) => path.resolve(rootPath(r)));
+  if (Date.now() - lixeirasAchadas.t > 300000) {
+    const list = [];
+    for (const r of raizes) {
+      let ents = []; try { ents = fs.readdirSync(r, { withFileTypes: true }); } catch { continue; }
+      for (const e of ents) if (e.isDirectory() && !e.name.startsWith(".")) { const lx = path.join(r, e.name, LIXEIRA); if (fs.existsSync(lx)) list.push(lx); }
+    }
+    lixeirasAchadas = { t: Date.now(), list };
+  }
+  const todas = [...raizes.map((r) => path.join(r, LIXEIRA)), ...(CONFIG.lixeiras || []), ...lixeirasAchadas.list,
+    ...[...(CONFIG.avulsos || []), ...(CONFIG.avulsosDesign || [])].map((a) => path.join(path.dirname(path.resolve(a)), LIXEIRA))];
+  return [...new Map(todas.map((p) => [path.resolve(p).toLowerCase(), path.resolve(p)])).values()].filter((p) => path.basename(p) === LIXEIRA && fs.existsSync(p));
+}
+// lugar para onde o item volta; rascunho de board volta para os rascunhos deste programa (mesmo que o EditClau tenha mudado de pasta)
+const origemNaLixeira = (lx, nome, i) => {
+  const o = i?.origem || path.join(path.dirname(lx), nome.replace(/ \(\d{8}-\d{4}(-\d+)?\)$/, ""));
+  return path.basename(path.dirname(o)) === ".rascunhos-design" ? path.join(DESIGN_RASCUNHOS, path.basename(o)) : o;
+};
+// lado do item: o gravado ao mover; itens antigos pelo conteúdo (board = tem BOARD.json e não é projeto de vídeo)
+const ladoNaLixeira = (dir, i) => i?.lado || (ehProjetoDesign(dir) && !fs.existsSync(path.join(dir, "index.html")) ? "design" : "video");
 // itens das lixeiras de todas as pastas de projetos
 function listarLixeira() {
   const out = [];
-  for (const r of CONFIG.roots) {
-    const lx = path.join(path.resolve(rootPath(r)), LIXEIRA), ind = readJson(lixeiraIndice(lx), {});
+  for (const lx of pastasLixeira()) {
+    const ind = readJson(lixeiraIndice(lx), {});
     let ents = []; try { ents = fs.readdirSync(lx, { withFileTypes: true }); } catch { continue; }
     for (const e of ents) if (e.isDirectory()) {
-      const i = ind[e.name] || {};
-      out.push({ dir: path.join(lx, e.name), nome: e.name, origem: i.origem || null, em: i.em || null, ocupado: !!(i.origem && fs.existsSync(i.origem)) });
+      const i = ind[e.name] || {}, dir = path.join(lx, e.name), origem = origemNaLixeira(lx, e.name, i);
+      out.push({ dir, nome: e.name, titulo: e.name.replace(/ \(\d{8}-\d{4}(-\d+)?\)$/, ""), origem, rascunho: ehRascunho(origem), lado: ladoNaLixeira(dir, i), em: i.em || null, ocupado: fs.existsSync(origem) });
     }
   }
   return out.sort((a, b) => String(b.em).localeCompare(String(a.em)));
 }
 async function restaurarDaLixeira(dir) {
   const lx = path.dirname(path.resolve(dir));
-  if (path.basename(lx) !== LIXEIRA || !CONFIG.roots.some((r) => mesmo(path.join(rootPath(r), LIXEIRA), lx))) throw Object.assign(new Error("não está na lixeira do EditClau"), { code: 403 });
+  if (!pastasLixeira().some((p) => mesmo(p, lx))) throw Object.assign(new Error("não está na lixeira do EditClau"), { code: 403 });
   const ind = readJson(lixeiraIndice(lx), {}), nome = path.basename(dir);
-  const origem = ind[nome]?.origem || path.join(path.dirname(lx), nome.replace(/ \(\d{8}-\d{4}(-\d+)?\)$/, ""));
+  const lado = ladoNaLixeira(dir, ind[nome]), origem = origemNaLixeira(lx, nome, ind[nome]);
   if (fs.existsSync(origem)) throw Object.assign(new Error("já existe uma pasta com esse nome no lugar original"), { code: 409 });
   fs.mkdirSync(path.dirname(origem), { recursive: true });
-  await fs.promises.rename(dir, origem);
+  try { await fs.promises.rename(dir, origem); }
+  catch (e) { if (e.code !== "EXDEV") throw e; await fs.promises.cp(dir, origem, { recursive: true }); await fs.promises.rm(dir, { recursive: true, force: true }); }
   delete ind[nome]; fs.writeFileSync(lixeiraIndice(lx), JSON.stringify(ind, null, 2), "utf8");
+  // volta a aparecer na lista: fora das pastas monitoradas entra como avulso, e deixa de estar oculto
+  if (lado === "design") {
+    CONFIG.ocultosDesign = (CONFIG.ocultosDesign || []).filter((o) => !mesmo(o, origem));
+    if (!dentroDasRaizesDesign(origem)) CONFIG.avulsosDesign = [...(CONFIG.avulsosDesign || []), origem];
+  } else {
+    CONFIG.ocultos = (CONFIG.ocultos || []).filter((o) => !mesmo(o, origem));
+    if (!dentroDasRaizes(origem)) CONFIG.avulsos = [...(CONFIG.avulsos || []), origem];
+  }
+  salvarConfig();
   return origem;
+}
+
+// Esvaziar (07/12/2026): apaga de vez só os itens pedidos, e só os que estão mesmo numa lixeira do EditClau. Pasta que veio de um
+// lugar protegido (ex.: um Downloads movido por engano) nunca é apagada: o caminho é restaurar.
+const apagavelDaLixeira = (item) => !pastaProtegida(item.origem);
+async function esvaziarLixeira(dirs) {
+  const itens = listarLixeira().filter((i) => (dirs || []).some((d) => mesmo(d, i.dir)));
+  let apagados = 0; const falhas = [];
+  for (const i of itens) {
+    if (!apagavelDaLixeira(i)) { falhas.push(`${i.titulo}: veio de uma pasta protegida, restaure`); continue; }
+    await fecharArquivosDe(i.dir);
+    try { await fs.promises.rm(i.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }); }
+    catch (e) { falhas.push(`${i.titulo}: algum arquivo está aberto (${e.code})`); continue; }
+    const lx = path.dirname(i.dir), ind = readJson(lixeiraIndice(lx), {});
+    delete ind[i.nome]; fs.writeFileSync(lixeiraIndice(lx), JSON.stringify(ind, null, 2), "utf8");
+    apagados++;
+  }
+  return { apagados, falhas };
 }
 
 // "Escolher pasta/arquivo": navegador de pastas na própria página (a janela do Windows exigiria PowerShell)
@@ -942,7 +1023,7 @@ function itensLimpeza() {
   }
   add("sobras", "Sobras do storyboard (removido)", "Pastas storyboard/ antigas dentro dos projetos. O EditClau não usa mais.", sobras);
   // lixeira do EditClau: projetos inteiros; apagar não tem volta
-  const lixo = listarLixeira();
+  const lixo = listarLixeira().filter(apagavelDaLixeira);
   add("lixeira", `Lixeira do EditClau (${lixo.length} projeto${lixo.length === 1 ? "" : "s"})`, "Apaga de vez os projetos que estão na lixeira. Não tem volta.", lixo.map((l) => ({ p: l.dir, nome: l.nome })), { seguro: false, projetos: lixo.map((l) => l.nome) });
   return itens;
 }
@@ -2037,6 +2118,23 @@ function montagemResumo(dir) {
   const codigos = Object.values(m.etapas || {}).flatMap((e) => (e.itens || []).map((i) => i.code)).filter(Boolean);
   return { status: m.status || "rascunho", atualizado: m.atualizado, codigos, manual: m.manual?.em || null };
 }
+// Tipo de vídeo da tag dos cards (07/12/2026): "animacao" (Motion) ou "gravacao". A escolha de animação feita na criação manda;
+// sem ela (projeto "Com gravação", antigo ou feito fora da Montagem) olha a filmagem: tipo no briefing, <video> no HTML, pasta
+// Bruto ou vídeos soltos. Vídeo que já saiu sem filmagem (montada, revisão ou prévia) é motion; rascunho vazio ainda é "Com gravação". "" = sem como saber.
+function trilhoDoProjeto(dir, type) {
+  const m = readJson(path.join(dir, MONTAGEM_FILE), null), b = m?.briefing || {};
+  if (b.trilho === "animacao" || b.tipo === "animacao") return "animacao";
+  if (b.trilho === "gravacao" || b.tipo) return "gravacao";
+  if (type === "video") return "";
+  try {
+    const comps = path.join(workDir(dir), "compositions");
+    const htmls = [path.join(workDir(dir), "index.html"), ...(fs.existsSync(comps) ? fs.readdirSync(comps).filter((f) => f.endsWith(".html")).map((f) => path.join(comps, f)) : [])];
+    if (htmls.some((f) => fs.existsSync(f) && /<video\b/i.test(fs.readFileSync(f, "utf8")))) return "gravacao";
+    if (fs.existsSync(path.join(dir, "Bruto")) || acharBrutosSoltos(dir).length) return "gravacao";
+  } catch {}
+  if (m) return m.status === "montada" || readReview(dir) || listVideos(dir).length ? "animacao" : "gravacao";
+  return type === "hyperframes" ? "animacao" : "";
+}
 // só pastas dentro das raízes do config (a montagem também serve para pasta nova, que ainda não é projeto)
 const dentroDasRaizes = (dir) => { const d = path.resolve(dir).toLowerCase(); return CONFIG.roots.some((r) => d.startsWith(path.resolve(rootPath(r)).toLowerCase() + path.sep)) || (CONFIG.avulsos || []).some((a) => dentro(dir, a)); };
 // EditClau Design: raízes e avulsos separados; validação própria (um projeto Design nunca é lido pelas rotas de vídeo).
@@ -2258,6 +2356,7 @@ function projectInfo(dir, type) {
     videos,
     review: last ? { id: last.id, status: last.status, notas: last.notas.length, pendentes: last.notas.filter((n) => n.status !== "feito").length, manual: last.manual?.em || null } : null,
     montagem: mgR,
+    trilho: trilhoDoProjeto(dir, type),
     previaDesatualizada: previaDesatualizada(dir, type, videos),
     edicaoAtiva: type === "hyperframes" && !!edicaoCore.ativa(dir),
     audio: (() => { const a = audioDaPrevia(dir, videos, false); return a ? { avisos: a.avisos.length, atencao: a.avisos.filter((x) => x.nivel === "atencao").length, semAudio: !!a.semAudio } : null; })(),
@@ -3524,6 +3623,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, pausado: !!b.pausado });
       }
       if (action === "lixeira" && req.method === "POST") { // lixeira do EditClau: dá para restaurar
+        if (pastaProtegida(dir)) return send(res, 403, { erro: pastaProtegida(dir) });
         if (!dentroDasRaizes(dir) || CONFIG.roots.some((r) => mesmo(rootPath(r), dir))) return send(res, 403, { erro: "só pastas de projeto dentro das pastas monitoradas" });
         if (!(await paraLixeira(dir))) return send(res, 500, { erro: "o Windows não deixou mover a pasta: algum programa está com ela aberta (um terminal ou sessão da IA aberta nessa pasta, o Studio/preview, o Premiere com mídia dela ou o Explorador dentro dela). Feche e tente de novo" });
         CONFIG.avulsos = (CONFIG.avulsos || []).filter((a) => !mesmo(a, dir)); salvarConfig(); scanCache.t = 0;
@@ -3809,6 +3909,8 @@ const server = http.createServer(async (req, res) => {
           const src = String(b.src || "");
           if (!src || !fs.existsSync(src) || !fs.statSync(src).isDirectory()) return send(res, 400, { erro: "pasta não encontrada" });
           const type = detectType(src), achados = type ? [{ dir: src, type }] : projetosEm(src);
+          if (type || !achados.length) recusarProtegida(src); // com projetos dentro segue para o aviso de "Pastas de projetos"
+          if (b.transformar || b.modo === "lugar") recusarProtegida(src);
           if (b.inspecionar) return send(res, 200, { type, nome: path.basename(src), projetos: achados.length, jaMonitorada: dentroDasRaizes(src), material: !achados.length ? await resumoMaterial(src) : null });
           if (b.transformar) { // pasta só com material: vira projeto (no lugar, como avulso, ou copiada para dentro)
             if (type) return send(res, 409, { erro: "essa pasta já é um projeto" });
@@ -3862,6 +3964,7 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "dispensar" && req.method === "POST") { CONFIG.dispensadas = [...(CONFIG.dispensadas || []), b.dir]; salvarConfig(); novasCache.t = 0; return send(res, 200, { ok: true }); }
       if (seg[2] === "transformar" && req.method === "POST") {
         if (!dentroDasRaizes(b.dir || "") || detectType(b.dir)) return send(res, 400, { erro: "pasta inválida" });
+        if (pastaProtegida(b.dir)) return send(res, 403, { erro: pastaProtegida(b.dir) });
         await transformarEmProjeto(b.dir, b.formato, b.trilho); scanCache.t = 0; novasCache.t = 0;
         return send(res, 200, { id: idOf(path.resolve(b.dir)), dir: b.dir });
       }
@@ -4184,10 +4287,11 @@ const server = http.createServer(async (req, res) => {
     }
     // lixeira do EditClau: listar e restaurar
     if (seg[0] === "api" && seg[1] === "lixeira") {
-      if (req.method === "GET") return send(res, 200, listarLixeira());
+      if (req.method === "GET") { const lado = u.searchParams.get("lado"); const itens = listarLixeira().filter((i) => !lado || i.lado === lado); return send(res, 200, u.searchParams.has("tamanho") ? itens.map((i) => ({ ...i, tamanho: tamanhoDir(i.dir), apagavel: apagavelDaLixeira(i) })) : itens); }
+      if (seg[2] === "esvaziar" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await esvaziarLixeira(Array.isArray(b.dirs) ? b.dirs.map(String) : [])); }
       if (seg[2] === "restaurar" && req.method === "POST") {
         const b = await readBody(req);
-        try { const origem = await restaurarDaLixeira(String(b.dir || "")); scanCache.t = 0; return send(res, 200, { ok: true, dir: origem }); }
+        try { const origem = await restaurarDaLixeira(String(b.dir || "")); scanCache.t = 0; scanDesignCache.t = 0; return send(res, 200, { ok: true, dir: origem }); }
         catch (e) { return send(res, e.code === "EBUSY" || e.code === "EPERM" ? 500 : e.code || 500, { erro: e.code === "EBUSY" || e.code === "EPERM" ? "algum arquivo está aberto; feche e tente de novo" : e.message }); }
       }
     }
@@ -4276,6 +4380,7 @@ const server = http.createServer(async (req, res) => {
         const dir = path.join(rootPath(root), ...(grupo ? [grupo] : []), nome);
         if (!dentroDasRaizesDesign(dir)) return send(res, 403, { erro: "fora das pastas do board" });
         if (fs.existsSync(dir) && fs.readdirSync(dir).length) return send(res, 409, { erro: `já existe "${nome}" nesse lugar` });
+        if (pastaProtegida(dir)) return send(res, 403, { erro: pastaProtegida(dir) });
         criarProjetoDesign(dir, nome, b.formato || "1:1");
         scanDesignCache.t = 0;
         return send(res, 200, { id: idOf(dir), dir });
@@ -4286,6 +4391,7 @@ const server = http.createServer(async (req, res) => {
         const b = await readBody(req), src = String(b.src || "");
         if (!src || !fs.existsSync(src) || !fs.statSync(src).isDirectory()) return send(res, 400, { erro: "pasta não encontrada" });
         const temBoard = ehProjetoDesign(src);
+        if (pastaProtegida(src)) return send(res, 403, { erro: pastaProtegida(src) });
         if (b.inspecionar) {
           return send(res, 200, { temBoard, nome: path.basename(src), jaMonitorada: dentroDasRaizesDesign(src), material: !temBoard ? await resumoMaterial(src) : null });
         }
@@ -4321,6 +4427,7 @@ const server = http.createServer(async (req, res) => {
             pai = path.join(rootPath(root), ...(grupo ? [grupo] : []));
           }
           const novo = path.join(pai, nome);
+          if (pastaProtegida(novo)) return send(res, 403, { erro: pastaProtegida(novo) });
           if (fs.existsSync(novo) && fs.readdirSync(novo).length) return send(res, 409, { erro: `já existe "${nome}" nesse lugar` });
           try {
             fs.mkdirSync(pai, { recursive: true });
@@ -4340,7 +4447,8 @@ const server = http.createServer(async (req, res) => {
         }
         if (acao === "descartar" && req.method === "POST") { // rascunho que o editor não quer guardar: vai para a lixeira do EditClau (dá para recuperar)
           if (!ehRascunho(dir)) return send(res, 400, { erro: "só dá para descartar um rascunho" });
-          if (!(await paraLixeira(dir))) return send(res, 500, { erro: "não consegui mover para a lixeira" });
+          if (pastaProtegida(dir)) return send(res, 403, { erro: pastaProtegida(dir) });
+          if (!(await paraLixeira(dir, "design"))) return send(res, 500, { erro: "não consegui mover para a lixeira" });
           scanDesignCache.t = 0;
           return send(res, 200, { ok: true });
         }
@@ -4660,7 +4768,8 @@ const server = http.createServer(async (req, res) => {
         }
         if (acao === "lixeira" && req.method === "POST") {
           if (!dentroDasRaizesDesign(dir) || (CONFIG.rootsDesign || []).some((r) => mesmo(rootPath(r), dir))) return send(res, 403, { erro: "só pastas de projeto dentro das pastas do board" });
-          if (!(await paraLixeira(dir))) return send(res, 500, { erro: "não consegui mover para a lixeira" });
+          if (pastaProtegida(dir)) return send(res, 403, { erro: pastaProtegida(dir) });
+          if (!(await paraLixeira(dir, "design"))) return send(res, 500, { erro: "não consegui mover para a lixeira" });
           CONFIG.avulsosDesign = (CONFIG.avulsosDesign || []).filter((a) => !mesmo(a, dir)); salvarConfig(); scanDesignCache.t = 0;
           return send(res, 200, { ok: true });
         }
@@ -4700,7 +4809,7 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "POST") {
           const b = await readBody(req);
           if (!String(b.nome || "").trim()) return send(res, 400, { erro: "dê um nome para a receita" });
-          const item = { id: "r" + Date.now().toString(36), nome: String(b.nome).trim(), descricao: String(b.descricao || ""), etapas: b.etapas || {}, criada: new Date().toISOString() };
+          const item = { id: "r" + Date.now().toString(36), nome: String(b.nome).trim(), descricao: String(b.descricao || ""), etapas: b.etapas || {}, ...(b.trilho === "animacao" ? { trilho: "animacao" } : {}), criada: new Date().toISOString() };
           list.push(item); fs.writeFileSync(RECEITAS_FILE, JSON.stringify(list, null, 2), "utf8");
           return send(res, 200, item);
         }
@@ -5531,6 +5640,13 @@ const server = http.createServer(async (req, res) => {
         for (const k of campos) item[k] = String(b[k] || "").trim();
         item.categoria ||= "outro";
         item.recorte = b.recorte === true ? true : b.recorte === false ? false : null; // null = o Claude decide
+        // guardado pela revisão (o estilo de um vídeo do editor): de qual projeto veio, marca, prévia e a regra a seguir
+        if (b.projeto?.dir) {
+          item.projeto = { nome: String(b.projeto.nome || ""), dir: String(b.projeto.dir), mp4: String(b.projeto.mp4 || "") };
+          item.marca = String(b.marca || "").trim();
+          item.previaBanco = b.previaBanco === "neutra" ? "neutra" : "video";
+          item.regra = path.join(__dirname, "regras", "guardar-estilo.md");
+        }
         // pedido de análise pelo vidIQ (só com link público do Instagram/TikTok/YouTube): o Claude faz no cadastro
         if (b.analisar && /^https?:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(item.onde)) item.analisar = true;
         item.arquivos = (Array.isArray(b.arquivos) ? b.arquivos : []).filter((a) => /^novos\/ref_[\w]+\.\w+$/.test(a));
