@@ -1,6 +1,6 @@
 ---
 name: analista-de-referencia
-description: O analista de referências e de estilo do EditClau, a skill oficial para QUALQUER pedido de analisar uma referência ou um estilo de vídeo (link ou arquivo baixado), não só do banco visual. Trabalha em 3 níveis e escolhe pelo pedido. Nível 1, Rápido (o padrão): assistir, resumir, tirar ideias. Nível 2, Estilo: inventário de cada elemento e o que copiar. Nível 3, Profundo: escaneamento quadro a quadro pelo escanear.js, ficha, prova numa filmagem real e recadastro. Use quando o editor pedir para "analisar", "ver", "assistir", "escanear", "estudar", "destrinchar", "copiar o estilo", "fazer igual", "cadastrar referência", "refazer ficha" ou "estilo completo", ou quando citar um vídeo como referência para Motion, Design, montagem ou banco visual.
+description: O analista de referências e de estilo do EditClau, a skill oficial para QUALQUER pedido de analisar uma referência ou um estilo de vídeo (link ou arquivo baixado), não só do banco visual. Trabalha em 3 níveis e escolhe pelo pedido. Nível 1, Rápido (o padrão): assistir, resumir, tirar ideias. Nível 2, Estilo: inventário de cada elemento, leitura da cena (profundidade, luz, sombra, textura, câmera, vida) e o que copiar. Nível 3, Profundo: escaneamento quadro a quadro pelo escanear.js, ficha, prova numa filmagem real e recadastro. Use quando o editor pedir para "analisar", "ver", "assistir", "escanear", "estudar", "destrinchar", "copiar o estilo", "fazer igual", "cadastrar referência", "refazer ficha" ou "estilo completo", ou quando citar um vídeo como referência para Motion, Design, montagem ou banco visual.
 ---
 
 # Analista de referência — ferramenta da equipe do EditClau
@@ -12,6 +12,7 @@ Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditC
 | Ferramenta | Para quê |
 | --- | --- |
 | skill `assistir-video` | baixar de um link, tirar quadros em folhas de contato e transcrever (grátis, local) |
+| `cena.md` (nesta pasta) + `escanear.js cena` | ler a cena em 10 camadas: construção, profundidade, luz, sombra, matéria, detalhe, variação, lente e câmera, vida e som |
 | `escanear.js` + `regras/escanear-referencia.md` | medir quadro a quadro e cadastrar a ficha (nível 3) |
 | `rosto.js` / `rastreio.js` | câmera da referência: escala, deriva, giro (nível 3) |
 | `recadastro.js` | mandar a prova para o editor aprovar (nível 3) |
@@ -50,7 +51,7 @@ Leia o `resumo.md` (ou a transcrição) e **todas** as folhas de contato. Entreg
 1. **Do que se trata:** uma ou duas frases, mais formato, duração e plataforma.
 2. **Estrutura:** gancho (o que acontece nos primeiros 1–3 s), desenvolvimento, fechamento ou CTA, com os tempos.
 3. **Por que funciona:** 2 a 4 pontos (gancho, ritmo, promessa, prova, humor…).
-4. **Estilo em linhas gerais:** legenda, cor, tipo de corte, motion e som, uma linha cada.
+4. **Estilo em linhas gerais:** legenda, cor, tipo de corte, motion e som, uma linha cada. Mais uma linha com as 2 ou 3 camadas da cena que mais carregam o visual (`cena.md`: luz, sombra, textura, profundidade…).
 5. **Ideias para usar:** 3 a 5, concretas, ligadas ao que o editor faz.
 6. **Para ir além:** uma linha oferecendo o nível 2 ou 3, se fizer sentido.
 
@@ -61,13 +62,14 @@ Marque o estilo como **"no olho, não medido"**.
 Tudo do nível 1, mais:
 
 1. **Inventário** (fase 2 da regra de escanear, sem medir): tabela de linha do tempo com cada elemento, ou seja, textos e legendas, gráficos, filmagem e câmera, transições, efeitos de imagem e som, com o tempo aproximado de entrada e saída.
-2. **Ritmo:** duração média dos planos e quantos cortes por 10 s. Conte nos quadros ou use `ffmpeg -vf "select='gt(scene,0.3)',showinfo"` para achar os cortes.
-3. **Paleta:** 3 a 6 cores. Se der, tire o hex de um quadro (`escanear.js medir` numa região já serve); senão, marque como aproximada.
-4. **Tipografia:** família provável, peso, caixa e 2–3 fontes candidatas do PC ou gratuitas.
-5. **Motion:** como entra e sai (de onde, rápido ou lento, com ou sem ultrapassagem, rastro), descrito em palavras e com a curva GSAP provável (veja a skill `motion`).
-6. **Som:** trilha (tipo, BPM aproximado), efeitos por evento, voz.
-7. **Como refazer no EditClau:** passo a passo curto (fichas do banco visual que se parecem, `rosto.js`/`rastreio.js`/`recorte.js` se precisar, o que vai no HyperFrames).
-8. **Marca de honestidade:** cada valor marcado como **medido** (quando você mediu de fato) ou **estimado**. Nada de número inventado com cara de medido.
+2. **Leitura de cena:** leia `cena.md`, passe pelas 10 camadas (só as que existem no vídeo), rode `escanear.js cena` em 3 ou mais instantes e feche com as 3 camadas que fazem o estilo.
+3. **Ritmo:** duração média dos planos e quantos cortes por 10 s. Conte nos quadros ou use `ffmpeg -vf "select='gt(scene,0.3)',showinfo"` para achar os cortes.
+4. **Paleta:** 3 a 6 cores, com quanto cada uma ocupa (`escanear.js cena` já dá as duas coisas).
+5. **Tipografia:** família provável, peso, caixa e 2–3 fontes candidatas do PC ou gratuitas.
+6. **Motion:** como entra e sai (de onde, rápido ou lento, com ou sem ultrapassagem, rastro), descrito em palavras e com a curva GSAP provável (veja a skill `motion`).
+7. **Som:** trilha (tipo, BPM aproximado), efeitos por evento, voz.
+8. **Como refazer no EditClau:** passo a passo curto, começando pelas 3 camadas que fazem o estilo (fichas do banco visual que se parecem, `rosto.js`/`rastreio.js`/`recorte.js` se precisar, o que vai no HyperFrames).
+9. **Marca de honestidade:** cada valor marcado como **medido** (quando você mediu de fato) ou **estimado**. Nada de número inventado com cara de medido.
 
 Achou algo que merece ficha? Feche oferecendo o nível 3.
 
@@ -76,6 +78,8 @@ Achou algo que merece ficha? Feche oferecendo o nível 3.
 Leia e siga **inteira** a `regras/escanear-referencia.md` do EditClau (a fonte do método; esta skill não repete os passos). Em resumo, as 8 fases: material e escopo → inventário → medição quadro a quadro com o `escanear.js` → tipografia → ficha → prova numa filmagem real → verificação pelas tolerâncias → recadastro e aprovação do editor. Para a parte mecânica do banco (arquivos, catálogo, prévias), siga a skill `banco-visual` (`adicionar-referencia.md`).
 
 - Avise o editor antes de começar: o nível 3 leva tempo e baixa uma filmagem de teste (de banco gratuito, com o sim dele).
+- A leitura de cena (`cena.md`) entra nas fases 2, 3 e 7: inventário, medidas e comparação camada por camada com `--rec`.
+- Cena gerada (3D, desenho, colagem) se prova numa **cena teste curta**, não numa filmagem.
 - Copia-se **o jeito**, nunca o conteúdo da referência.
 - Avise na hora qualquer trava: download que falha, render pendurado, antivírus.
 

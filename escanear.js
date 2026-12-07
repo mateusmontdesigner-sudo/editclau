@@ -11,6 +11,9 @@
 //       na região, a caixa do elemento pela cor, pixels, cor média, nitidez da borda, halo e a distância ao ponto final
 //   node escanear.js tira   --ref <vídeo> --ref-t t1,t2,… --rec <vídeo> --rec-t t1,t2,… --saida <x.jpg> [--altura 300] [--colunas 4]
 //       pares referência × recriação nos mesmos instantes relativos, numa folha só
+//   node escanear.js cena   <vídeo> [--t t1,t2,…] [--regiao x0,y0,x1,y1] [--rec <vídeo> [--rec-t t1,t2,…]] [--json]
+//       leitura de cena (luz, cor das sombras e das luzes, saturação, foco por faixa, textura e paleta) em cada instante;
+//       --regiao tira moldura preta e rosto da conta; com --rec, mede a recriação do mesmo jeito. Sem --t, 6 instantes espalhados. Como ler: analista-de-referencia/cena.md
 "use strict";
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
@@ -156,12 +159,54 @@ function tira() {
   console.log(`tira: ${saida} (${rt.length} pares; em cada par, referência à esquerda e recriação à direita)`);
 }
 
+// LEITURA DE CENA (07/12/2026): o que dá profundidade, matéria e clima a um quadro, em número
+function quadroCru(video, t, m, reg) {
+  const [x0, y0, x1, y1] = reg || [0, 0, m.largura, m.altura], rw = x1 - x0, rh = y1 - y0;
+  if (!(x0 >= 0 && y0 >= 0 && rw >= 50 && rh >= 50 && x1 <= m.largura && y1 <= m.altura)) sair(`--regiao fora do quadro (${m.largura}×${m.altura})`);
+  const w = Math.min(1080, rw) & ~1, h = Math.round((rh * w) / rw / 2) * 2;
+  const q = execFileSync("ffmpeg", ["-v", "error", "-ss", String(t), "-i", video, "-frames:v", "1", "-vf", `crop=${rw}:${rh}:${x0}:${y0},scale=${w}:${h}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (q.length < w * h * 3) throw new Error(`sem quadro em ${t} s`);
+  return { q, w, h };
+}
+function lerCena({ q, w, h }) {
+  const hl = new Uint32Array(256), hg = new Uint32Array(256), faixas = Array.from({ length: 5 }, () => new Uint32Array(256)), cols = Array.from({ length: 3 }, () => new Uint32Array(256)), caixas = new Map();
+  const L = (k) => 0.2126 * q[k] + 0.7152 * q[k + 1] + 0.0722 * q[k + 2]; let n = 0, sat = 0;
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
+    const k = (y * w + x) * 3, l = L(k), g = Math.min(255, Math.round(Math.hypot(L(k + 3) - l, L(k + w * 3) - l) * 2)); // ×2: meio nível de precisão
+    hl[Math.round(l)]++; hg[g]++; faixas[Math.floor((y / h) * 5)][g]++; cols[Math.floor((x / w) * 3)][g]++; n++;
+    const mx = Math.max(q[k], q[k + 1], q[k + 2]), mn = Math.min(q[k], q[k + 1], q[k + 2]); sat += mx ? (mx - mn) / mx : 0;
+    if (!(x % 3) && !(y % 3)) { const c = ((q[k] >> 4) << 8) | ((q[k + 1] >> 4) << 4) | (q[k + 2] >> 4), v = caixas.get(c) || [0, 0, 0, 0]; v[0]++; v[1] += q[k]; v[2] += q[k + 1]; v[3] += q[k + 2]; caixas.set(c, v); }
+  }
+  const p = (a) => percentil(hl, n, a), p20 = p(0.2), p85 = p(0.85), media = (ok) => { let c = 0, r = 0, g = 0, b = 0; for (let k = 0; k < w * h * 3; k += 6) if (ok(L(k))) { c++; r += q[k]; g += q[k + 1]; b += q[k + 2]; } return c ? [r / c, g / c, b / c] : [0, 0, 0]; };
+  const hex = (c) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join(""), somb = media((l) => l <= p20), luz = media((l) => l >= p85);
+  const rel = (lista) => { const v = lista.map((a) => percentil(a, a.reduce((s, x) => s + x, 0), 0.98)), mx = Math.max(...v, 1); return v.map((x) => +(x / mx).toFixed(2)); };
+  // paleta: junta as caixas de cor mais cheias com as vizinhas
+  const cores = [...caixas.values()].sort((a, b) => b[0] - a[0]), pal = [], tot = cores.reduce((s, v) => s + v[0], 0);
+  for (const v of cores) { const c = [v[1] / v[0], v[2] / v[0], v[3] / v[0]], d = pal.map((a) => Math.hypot(...a.c.map((z, i) => z - c[i]))), i = d.indexOf(Math.min(...d)); if (pal.length && (d[i] < 48 || pal.length >= 8)) pal[i].n += v[0]; else pal.push({ c, n: v[0] }); }
+  return { escuro: p(0.05), meio: p(0.5), claro: p(0.95), faixaDeLuz: p(0.95) - p(0.05), sombra: hex(somb), calorSombra: Math.round(somb[0] - somb[2]), luz: hex(luz), calorLuz: Math.round(luz[0] - luz[2]), saturacao: Math.round((100 * sat) / n), focoTopoBase: rel(faixas), focoEsqDir: rel(cols), textura: percentil(hg, n, 0.5) / 2,
+    paleta: pal.sort((a, b) => b.n - a.n).slice(0, 6).map((a) => ({ cor: hex(a.c), pct: Math.round((100 * a.n) / tot) })) };
+}
+function cena(video) {
+  const reg = opt("regiao") ? opt("regiao").split(",").map(Number) : null;
+  const lista = (v, nome) => { const m = info(v), t = opt(nome) ? opt(nome).split(",").map(Number) : [0.04, 0.22, 0.4, 0.58, 0.76, 0.94].map((k) => +(k * m.duracao).toFixed(2)); if (t.some(isNaN)) sair(`--${nome} precisa ser uma lista de segundos`); return t.map((x) => ({ t: x, ...lerCena(quadroCru(v, x, m, nome === "t" ? reg : null)) })); };
+  const grupos = [["referência", video, lista(video, "t")]]; if (opt("rec")) grupos.push(["recriação", opt("rec"), lista(opt("rec"), "rec-t")]);
+  if (tem("json")) return console.log(JSON.stringify(grupos.map(([papel, v, quadros]) => ({ papel, video: path.basename(v), quadros })), null, 1));
+  for (const [papel, v, qs] of grupos) {
+    console.log(`
+# Leitura de cena · ${papel} · ${path.basename(v)}
+| t | escuro/meio/claro | faixa de luz | sombras (R−B) | luzes (R−B) | sat.% | foco topo→base | foco esq→dir | textura | paleta |
+|---|---|---|---|---|---|---|---|---|---|`);
+    for (const x of qs) console.log(`| ${x.t} | ${x.escuro}/${x.meio}/${x.claro} | ${x.faixaDeLuz} | ${x.sombra} (${x.calorSombra}) | ${x.luz} (${x.calorLuz}) | ${x.saturacao} | ${x.focoTopoBase.join(" ")} | ${x.focoEsqDir.join(" ")} | ${x.textura} | ${x.paleta.map((c) => `${c.cor} ${c.pct}%`).join(", ")} |`);
+  }
+}
+
 (async () => {
   try {
     if (cmd === "info") console.log(JSON.stringify(info(args[1] || sair("falta o vídeo")), null, 1));
     else if (cmd === "quadros") await quadros(args[1] || sair("falta o vídeo"));
     else if (cmd === "medir") await medir(args[1] || sair("falta o vídeo"));
     else if (cmd === "tira") tira();
-    else { console.log(fs.readFileSync(__filename, "utf8").split("\n").slice(1, 15).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")); }
+    else if (cmd === "cena") cena(args[1] || sair("falta o vídeo"));
+    else { console.log(fs.readFileSync(__filename, "utf8").split("\n").slice(1, 17).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")); }
   } catch (e) { sair(e.message); }
 })();

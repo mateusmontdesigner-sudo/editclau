@@ -44,6 +44,7 @@ node "<EditClau>/escanear.js" tira --ref "<ref.mp4>" --ref-t 25.17,25.25 --rec "
     - distância ao ponto final (`resto topo`) e **fração restante** entre posições diferentes (a curva da entrada);
     - "parado" quando não mudou desde o quadro anterior: metade dos quadros parados = animação em dois.
   - Quando a cor do elemento muda (amarelo → branco), meça em duas passadas, uma com cada `--cor`.
+- **`cena`:** luz, cor das sombras e das luzes, saturação, foco por faixa, textura e paleta em cada instante; com `--rec`, mede a recriação igual. `--regiao` tira moldura preta da conta. Como ler: `ferramentas/analista-de-referencia/cena.md`.
 - **`tira`:** pares referência × recriação nos mesmos instantes, numa folha só (Fase 7).
 - **Câmera:** `rosto.js` e `rastreio.js` rodados **na referência** dão a escala, a deriva e o giro da câmera dela.
 
@@ -64,6 +65,7 @@ Antes de medir, liste **cada elemento** do trecho numa tabela de linha do tempo,
 - **Transições:** quadro a quadro, do primeiro sinal até assentar.
 - **Efeitos de imagem:** flash, flicker, dupla exposição, desfoque, P&B, grão, vinheta, halation.
 - **Som:** voz, trilha, cada efeito sonoro.
+- **Cena:** as 10 camadas do `cena.md` (construção, profundidade, luz, sombra, matéria, detalhe, variação, lente e câmera, vida, som), só as que existem, e as 3 que fazem o estilo.
 
 Nada entra na ficha sem passar pelo inventário. Um elemento que o editor não citou também conta: o estilo é o conjunto.
 
@@ -80,6 +82,7 @@ Para cada elemento do inventário, meça o que se aplica e guarde as tabelas em 
 | **Rastro (motion blur)** | quadros com borrão: quantos, comprimento, direção, esticamento, posição relativa ao ponto final | rastro curto ou longo, em 1 quadro ou mais; o certo costuma ser curto e quase nítido |
 | **Brilho (glow)** | halo em volta do elemento (pixels e raio), por quadro | tamanho e cor do brilho, se diminui enquanto o elemento foca |
 | **Luz e exposição** | luminância média e % de pixels estourados por quadro | flash, flicker, dupla exposição mais clara, fade |
+| **Luz, sombra e clima da cena** | `escanear.js cena` no começo, no meio e no fim (3 ou mais instantes) | faixa de luz, sombra quente ou fria, como a luz muda, faixa nítida, paleta com % |
 | **Câmera** | caixa do rosto ou de um detalhe fixo por quadro (`rosto.js`, `rastreio.js` rodados na **referência**) | escala, deriva, giro, tremida e a curva do avanço |
 | **Textura** | recorte ampliado do elemento parado e em movimento | grão, maciez da borda, halation, se o texto está "dentro" da imagem ou é vetor nítido |
 | **Proporções** | tamanho em % da largura e da altura do quadro; posição em % e em relação à pessoa (atrás, na frente, cabeça, peito) | regra que sobrevive a mudança de formato |
@@ -121,7 +124,7 @@ Cada ficha aponta para o seu `medidas/<ref>.md`. O card do catálogo resume em 4
 
 ## Fase 6 · Prova numa filmagem real
 
-Toda ficha nova ou refeita é **recriada** antes de ser dada como pronta:
+Toda ficha nova ou refeita é **recriada** antes de ser dada como pronta. Estilo de **cena gerada** (3D, desenho, colagem), sem filmagem por baixo, se prova numa cena teste de cerca de 10 s no lugar da filmagem:
 
 - **Onde:** um projeto de teste na raiz de testes do EditClau, nunca dentro de um projeto de cliente.
 - **Com quê:** uma **filmagem real** que combine com a proposta do estilo (quem fala, ambiente, luz, enquadramento parecidos com os da referência), nunca silhueta desenhada.
@@ -152,6 +155,7 @@ Meça a recriação **com o mesmo método** da referência e compare:
 | Cor | ±10 em cada canal RGB |
 | Rastro | mesmo número de quadros, comprimento ±30% |
 
+- **Cena:** `escanear.js cena` com `--rec` nos mesmos momentos. Sem tolerância fixa, porque o conteúdo muda os números: aponte as camadas que ficaram longe e confira no quadro.
 - **Relatório:** o que ficou fora da tolerância e por quê (formato, filmagem, fonte comercial, regra da equipe).
 - **Conferências de sempre:** `check` do HyperFrames, `qualidade.js` e `limpeza.js`.
 

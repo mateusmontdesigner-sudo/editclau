@@ -23,7 +23,7 @@ const AJ_SECOES = [
     ["montagem", "Montagem", "Define o vídeo antes de a IA começar."],
     ["marcar", "Revisão", "Vídeo por quadro, timeline e notas."],
     ["timeline", "Edição", "Timeline por camadas, para mexer você mesmo."],
-    ["banco", "Banco visual", "Estilos de vídeo, design e motion."],
+    ["banco", "Banco visual", "Estilos de vídeo, motion e desenho."],
     ["audio", "Áudio", "Músicas, efeitos e estilos sonoros."],
     ["marca", "Marcas", "Kits de identidade: logos, cores, fontes e encerramentos."],
   ], "tres") + `<p class="hint">No rodapé da barra lateral: <i>Tema</i>, <i>Atualizações</i>, <i>Guia e ajuda</i> e <i>Configuração</i>.</p>` },
@@ -60,9 +60,10 @@ const AJ_SECOES = [
     ["ok", "Notas conferidas", "Só vira \"feito\" o que aparece mudado."],
   ], "tres") },
   { id: "bancos", titulo: "Banco visual", html: ajCards([
-    ["banco", "Estilos", "Fichas de <i>Vídeo</i>, <i>Design</i> e <i>Motion</i>, com prévia ao passar o mouse. Cada uma tem um código para citar no pedido."],
+    ["banco", "Estilos", "Fichas de <i>Vídeo</i> e <i>Motion</i>, com prévia ao passar o mouse. Cada uma tem um código para citar no pedido."],
     ["olho", "Ficha e combinação", "<i>Ver ficha</i> mostra as regras do estilo; <i>+ Combinar</i> junta vários e copia o pedido."],
     ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo; <i>Pedir cadastro</i> transforma em ficha. Só para ideias ou entender um estilo, mande o link na conversa: a IA analisa sem cadastrar."],
+    ["rabisco", "Desenho animado", "Em <i>Vídeo</i>, os estilos de desenho que você aprovou (DS01, DS02…), com a prévia tocando. <i>Ficha</i> mostra a receita e <i>Usar</i> copia o pedido de uma história nova."],
   ], "tres") },
   { id: "banco-audio", titulo: "Banco de áudio", html: ajCards([
     ["audio", "Ouvir e organizar", "Músicas e efeitos das suas pastas, com busca, filtros, favoritos e playlists."],

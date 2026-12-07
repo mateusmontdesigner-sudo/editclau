@@ -3204,7 +3204,8 @@ function skillsDoBanco() {
         const d = path.join(dirE, id), j = readJson(path.join(d, "estilo.json"), null); if (!j) continue;
         const rel = (f) => (f && fs.existsSync(path.join(d, f)) ? `skills/${nome}/estilos/${id}/${f}` : null);
         const prev = ["previa.png", "previa.jpg"].find((f) => fs.existsSync(path.join(d, f)));
-        estilos.push({ ...j, id, pasta: d, previa: rel(prev), v: prev ? Math.round(fs.statSync(path.join(d, prev)).mtimeMs) : 0, md: rel("estilo.md"), modelo: rel(j.modelo) });
+        const video = rel("previa.mp4");
+        estilos.push({ ...j, id, pasta: d, video, vv: video ? Math.round(fs.statSync(path.join(d, "previa.mp4")).mtimeMs) : 0, previa: rel(prev), v: prev ? Math.round(fs.statSync(path.join(d, prev)).mtimeMs) : 0, md: rel("estilo.md"), modelo: rel(j.modelo) });
       }
     } catch {}
     estilos.sort((a, b) => String(b.criado || "").localeCompare(String(a.criado || "")));

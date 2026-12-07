@@ -323,6 +323,9 @@ select { background: var(--panel2); color: var(--ink); color-scheme: dark; borde
 .bv-card:hover { border-color: var(--line-h); } .bv-card.picked { border-color: var(--c1); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c1) 35%, transparent), var(--shadow); }
 .bv-thumb { aspect-ratio: 16 / 9; background: var(--fundo-v); position: relative; overflow: hidden; }
 .bv-thumb img, .bv-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ds-card .bv-thumb { aspect-ratio: 4 / 5; cursor: pointer; } .ds-card .bv-thumb > video:not(.hov) { object-fit: cover; }
+.ds-cores { display: flex; height: 18px; border-radius: 6px; overflow: hidden; margin: 8px 0; } .ds-cores i { flex: 1; }
+.ds-grande { border-radius: var(--r); overflow: hidden; background: var(--fundo-v); text-align: center; } .ds-grande img, .ds-grande video { max-width: 100%; max-height: 56vh; display: block; margin: auto; } .ds-grande .none { padding: 40px; color: var(--mute); }
 .bv-thumb .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); font-size: 12px; }
 .bv-sw { display: flex; height: 100%; } .bv-sw span { flex: 1; }
 .bv-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }

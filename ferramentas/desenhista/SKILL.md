@@ -5,7 +5,7 @@ description: Desenho animado de história do EditClau (vídeo vertical de 60 a 9
 
 # Desenhista — desenho animado de história (ferramenta da equipe do EditClau)
 
-Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/desenhista/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Aparece no EditClau em **Configuração › Skills e ferramentas** (com os estilos salvos).
+Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/desenhista/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Aparece no EditClau em **Banco visual › Vídeo › Desenho animado** (os estilos salvos) e em **Guia e ajuda › Como funciona** (o que ela faz).
 
 ## O que faz
 
@@ -25,7 +25,7 @@ Leia também `editor-base`, `banco-visual`, `hyperframes` e a skill pessoal do e
 
 ## Outros jeitos de desenhar (receitas da equipe, nesta pasta)
 
-- `estilo-papel-pop-up.md`: mundo de papel cartão recortado que sobe de dobradiças, com espessura, borda de corte e sombra macia.
+- `estilo-papel-pop-up.md`: mundo de papel recortado que sobe de dobradiças, em 3D de verdade (Three.js), com luz, sombra, textura, personagem que anda e som. As seções mais novas valem sobre as antigas.
 - `explicador-colagem.md`: explicador curto em cartazes de colagem, com roteiro em blocos, aprovação e narração ou legenda.
 - A regra de continuidade `plano-unico.md` (skill `motion`) vale para os dois quando as cenas devem nascer umas das outras.
 
@@ -35,8 +35,9 @@ Os estilos aprovados são do **perfil do editor** e ficam no banco visual: `~/.c
 
 - `estilo.json`: `codigo` (DS01, DS02…), `nome`, `tom`, `cores` (até 8 hex), `modelo`, `origem` (projeto), `aprovado` (data), `criado` (ISO).
 - `estilo.md`: a receita com números (traço, volume, textura, luz, profundidade, paleta, legenda, movimento) e o que o editor corrigiu até aprovar.
-- `previa.jpg`: a folha aprovada, 1200 px de largura (é a imagem do card).
-- `modelo.html`: a folha de design aprovada, inteira (os `<defs>` são a receita em código).
+- `previa.jpg`: a folha aprovada, 1200 px de largura (reserva do card, enquanto não há vídeo).
+- `previa.mp4`: 8 a 15 s do vídeo aprovado em 540×960, com som, até ~3 MB (`ffmpeg -vf scale=540:-2 -crf 24 -movflags +faststart`): toca em loop no card do Banco visual. Estilo salvo só com a folha ganha o `previa.mp4` quando o primeiro vídeo for aprovado.
+- `modelo.html`: a folha de design aprovada, inteira (os `<defs>` são a receita em código). Em estilo de **cena 3D**, é a cena inteira: copie para o `index.html` do projeto novo e reaproveite as funções, seguindo o `estilo.md`; a "folha de design" da parada 3 vira uma cena teste curta.
 
 **Usar um estilo:** se o pedido cita um estilo (nome ou código) ou o editor escolhe um, leia `estilo.md`, abra o `modelo.html` e reaproveite os filtros, gradientes e clipPaths dele na folha de design da história nova. Mantenha a receita, troque elenco, cenário e a paleta do lugar. Antes da parada 3, se houver estilos salvos e o editor não citou nenhum, pergunte junto com as outras perguntas se a história segue um deles.
 

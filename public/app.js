@@ -7028,6 +7028,7 @@ async function renderBanco(rota) {
   const pendTodos = pend.length; // o pedido de cadastro à IA vale para todas as pendentes, de qualquer motor
   // rota: "" | <aba> | arquivo/<arquivo.md>  (links antigos: previews, fichas/x.md)
   if (rota === "previews") rota = "referencias";
+  if (rota === "desenhista") rota = "desenhos";
   if (rota === "novos") rota = ""; // as referências novas não têm mais aba própria: aparecem no topo de cada aba (11/11/2026)
   if (/\.md$/.test(rota) && !rota.startsWith("arquivo/")) rota = "arquivo/" + rota;
   const tab = rota.startsWith("arquivo/") ? "arquivos" : (rota || "tudo");
@@ -7039,7 +7040,9 @@ async function renderBanco(rota) {
   const mdaCat = motorDeCat(tab);
   if (mdaCat) motor = mdaCat; // se o usuário clicou em cat de outro motor, acompanha
   if (rota === "skills" || rota.startsWith("skills/")) { rota = ""; motor = "video"; }
+  if (tab === "desenhos") motor = "video"; // Desenho animado é categoria de Vídeo
   try { localStorage.setItem("editclau.banco.motor", motor); } catch {}
+  const desenhos = desenhosDoBanco(idx);
   const motorDe = (i) => i.motor || "video";
   novos = novos.filter((d) => motorDoNovo(d) === motor); pend = novos.filter((n) => n.status !== "cadastrado"); // cada motor vê só as referências dele
   // Em toda aba: primeiro o que aguarda cadastro (com a etiqueta), depois as fichas cadastradas há menos de NOVA_DIAS dias
@@ -7062,9 +7065,10 @@ async function renderBanco(rota) {
   // "Referências", "Novos", "Arquivos" e "Ritmo" ficam visíveis em qualquer motor (são utilitários do banco)
   const utilitarios = motor !== "video" ? [] : ["referencias", "ritmo"]; // Motion só com as fichas dele; "Novos" não é mais aba (as que aguardam aparecem no topo de cada aba)
   const catsVisiveis = [...catsNoMotor, ...B.CATS.filter((c) => utilitarios.includes(c.key) && !catsNoMotor.includes(c))].filter((c) => c.key !== "novos");
-  const tabs = [{ key: "tudo", label: "Tudo" }, ...catsVisiveis, { key: "arquivos", label: "Arquivos .md" }];
+  const tabs = [{ key: "tudo", label: "Tudo" }, ...catsVisiveis, ...(motor === "video" ? [{ key: "desenhos", label: "Desenho animado" }] : []), { key: "arquivos", label: "Arquivos .md" }];
   const n = (k) => {
-    if (k === "tudo") return itemsNoMotor.length;
+    if (k === "tudo") return itemsNoMotor.length + (motor === "video" ? desenhos.total : 0);
+    if (k === "desenhos") return desenhos.total;
     if (k === "referencias") return Object.keys(B.REFS).length;
     if (k === "novos") return novos.length;
     if (k === "ritmo") return B.RITMO.length + B.CTA.length;
@@ -7195,6 +7199,10 @@ async function renderBanco(rota) {
       }
       if (c.key === "novos") continue; // sem aba própria: as que aguardam vão no topo de cada categoria
       h += section(c.label, c.file, [...recadDe(c.key).map(recadCard), ...pendDe(c.key).map(novoCard), ...ordenar(itemsNoMotor.filter((i) => i.cat === c.key && match(i))).map(card)]);
+    }
+    if (tab === "desenhos" || (tab === "tudo" && motor === "video" && desenhos.total)) {
+      const filtro = tab === "tudo" && (bv.soPessoal || bv.noCut); // os filtros de ficha não valem para os desenhos
+      if (!filtro) h += desenhos.total ? section("Desenho animado", "skill Desenhista", desenhos.cards(bv.query)) : desenhos.vazio;
     }
     // Motion: referências completas de Vídeo que o editor espelhou aqui (continuam em Vídeo › Referências)
     if (motor === "motion" && (tab === "tudo" || tab === "estilos-m")) {
@@ -7630,6 +7638,7 @@ async function renderBanco(rota) {
   const origemDe = (code) => (idx.novos || []).find((d) => d.status === "cadastrado" && !d.base && (String(d.codigo || "").replace(/\([^)]*\)/g, "").match(/\b[A-Z]{1,3}\d{2,3}\b/g) || []).includes(code));
 
   app.onclick = (e) => {
+    if (desenhos.clique(e)) return;
     if (!location.hash.startsWith("#/banco")) return;
     const lb = e.target.closest("[data-lote]");
     if (lb) { const a = lb.dataset.lote; if (a === "limpar") { sel.clear(); pintarSel(); } else if (a === "todas") { visiveis().forEach((c) => sel.add(c)); pintarSel(); } else loteAcao(a, [...sel]); return; }
@@ -7668,15 +7677,49 @@ async function renderBanco(rota) {
   cleanup = () => { app.onclick = null; app.style.paddingBottom = ""; app.removeEventListener("pointerover", onOver); app.removeEventListener("pointerout", onOut); };
   await draw();
 }
-// linha superior do banco: Vídeo | Motion | Skills (o motor Design saiu em 03/12/2026)
+// linha superior do banco: Vídeo | Motion (o motor Design saiu em 03/12/2026)
 function linhaMotores(motor, B, idx) {
-  const conta = (k) => k === "skills" ? (idx.skills || []).reduce((t, s) => t + s.estilos.length, 0) : B.ITEMS.filter((i) => (i.motor || "video") === k).length;
-  return [["video", "Vídeo"], ["motion", "Motion"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px"${k === "skills" ? ' title="Skills de criação e os estilos salvos de cada uma"' : ""}>${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
+  const conta = (k) => B.ITEMS.filter((i) => (i.motor || "video") === k).length + (k === "video" ? desenhosDoBanco(idx).total : 0);
+  return [["video", "Vídeo"], ["motion", "Motion"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px">${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
 }
 const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
-// ABA SKILLS (03/12/2026): cada skill de criação (ferramentas/<skill>/banco.json) com o que ela faz e os ESTILOS SALVOS
-// (banco-visual/skills/<skill>/estilos/<id>/: estilo.json, estilo.md, previa.png e o modelo aprovado). Um estilo salvo
-// serve para outras histórias: o botão copia o pedido já citando o estilo.
+// DESENHO ANIMADO (07/12/2026): categoria do motor Vídeo com os ESTILOS SALVOS da skill desenhista
+// (banco-visual/skills/desenhista/estilos/<id>/: estilo.json, estilo.md, previa.mp4 que toca no card e previa.jpg de reserva).
+// Não vem do catálogo: estilo salvo na pasta aparece sozinho. O que a skill faz fica na Guia e ajuda › Como funciona.
+const pedidoEstiloSkill = (x, e) => `${x.pedido || "EditClau " + x.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
+const urlBanco = (r) => "/api/banco/" + r.split("/").map(encodeURIComponent).join("/");
+function desenhosDoBanco(idx) {
+  const x = (idx.skills || []).find((s) => s.nome === "desenhista") || { titulo: "Desenhista", pedido: "EditClau Desenho:", estilos: [] }, L = x.estilos;
+  const cores = (e) => (Array.isArray(e.cores) ? e.cores : []).filter((c) => /^#[0-9a-f]{3,8}$/i.test(c));
+  const paleta = (e) => cores(e).length ? `<div class="ds-cores">${cores(e).map((c) => `<i style="background:${c}" title="${c}"></i>`).join("")}</div>` : "";
+  const previa = (e, grande) => e.video ? `<video src="${urlBanco(e.video)}?v=${e.vv}" ${grande ? "controls" : "muted"} autoplay loop playsinline${e.previa ? ` poster="${urlBanco(e.previa)}?v=${e.v}"` : ""}></video>`
+    : e.previa ? `<img src="${urlBanco(e.previa)}?v=${e.v}" alt="Prévia do estilo ${esc(e.nome)}"/>` : `<div class="none">sem prévia</div>`;
+  const casa = (e, q) => !q || q.split(/\s+/).every((w) => [e.codigo, e.nome, e.tom, cores(e).join(" "), "desenho animado desenhista"].join(" ").toLowerCase().includes(w));
+  const card = (e) => `<article class="bv-card ds-card"><div class="bv-thumb" data-ds-ver="${esc(e.id)}" title="Ver ficha">${previa(e)}</div>
+      <div class="bv-body"><div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span></div><h3>${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>${paleta(e)}
+      <div class="bv-acts"><button type="button" data-ds-ver="${esc(e.id)}" title="Ver ficha">${rot("olho", "Ficha")}</button><button type="button" data-ds-usar="${esc(e.id)}" title="Copia o pedido de uma história nova neste estilo">${rot("copiar", "Usar")}</button></div></div></article>`;
+  const usar = (e) => copyText(pedidoEstiloSkill(x, e), "Pedido com o estilo copiado: cole na conversa do Claude");
+  const ver = async (e) => {
+    const w = document.createElement("div"); w.className = "modal"; document.body.appendChild(w);
+    const tecla = (ev) => { if (ev.key === "Escape") fechar(); }, fechar = () => { w.remove(); document.removeEventListener("keydown", tecla); };
+    document.addEventListener("keydown", tecla);
+    w.innerHTML = `<div class="in" style="max-width:860px;max-height:88vh;overflow:auto"><h3 style="margin-top:0">${esc(e.codigo || e.id)} · ${esc(e.nome)}</h3>
+      <div class="ds-grande">${previa(e, true)}</div>${paleta(e)}${e.aprovado ? `<p class="hint">Aprovado em ${esc(e.aprovado)}${e.origem ? " · projeto " + esc(e.origem) : ""}</p>` : ""}<div class="md" data-txt>${e.md ? "Carregando…" : "Este estilo não tem ficha escrita."}</div>
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="ghost" data-x>Fechar</button><button type="button" class="primary" data-u>${rot("copiar", "Usar")}</button></div></div>`;
+    w.onclick = (ev) => { if (ev.target === w || ev.target.closest("[data-x]")) fechar(); else if (ev.target.closest("[data-u]")) usar(e); };
+    if (e.md) { const alvo = w.querySelector("[data-txt]"); try { const r = await fetch(urlBanco(e.md)); if (!r.ok) throw 0; alvo.innerHTML = md(await r.text()); } catch { alvo.textContent = "Não consegui abrir a ficha."; } }
+  };
+  return {
+    total: L.length,
+    cards: (q) => L.filter((e) => casa(e, q)).map(card),
+    vazio: `<div class="empty">Nenhum estilo de desenho salvo ainda. Peça um desenho com <b>${esc(x.pedido)}</b> e, quando aprovar o visual, peça para salvar o estilo: ele aparece aqui.</div>`,
+    clique: (ev) => {
+      const b = ev.target.closest("[data-ds-usar],[data-ds-ver]"); if (!b) return false;
+      const e = L.find((y) => y.id === (b.dataset.dsUsar || b.dataset.dsVer)); if (e) b.dataset.dsUsar ? usar(e) : ver(e);
+      return true;
+    },
+  };
+}
 const mdLabel = (f) => ({ "clientes.md": "Clientes (marcas)", "preferencias.md": "Preferências (antigo)", "referencias.md": "Referências (R01…)" }[f] || f.replace("fichas/", "").replace(".md", "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
 async function copyText(txt, ok) {
@@ -8285,9 +8328,9 @@ async function painelSkills(el) {
   const seuGosto = d.skills.find((x) => x.grupo === "perfil" && x.nome.startsWith("editor-"));
   const PASSOS = [
     ["planejar", "1. Planejar", "A visão do vídeo.", [["Diretor", "Formato, estilo, câmera e ritmo", "papel", "diretor"], ["Banco visual", "Seus estilos de edição", "seu", "banco-visual"], ["Seu gosto", "O que você prefere e sempre corrige", "seu", seuGosto?.nome || ""]]],
-    ["preparar", "2. Preparar o material", "Do bruto ao que vai para a montagem.", [["Analista de referência", "Analisa referência e estilo em 3 níveis: rápido, estilo e profundo", "skill", "analista-de-referencia"], ["Assistir vídeo", "Baixa, tira quadros e transcreve um link", "skill", "assistir-video"],["Transcrição", "A fala em texto, com os tempos", "ferr", "assistir-video"], ["Decupagem", "Recorta cenas, tira erros e silêncios", "regra", "decupagem.md"]]],
+    ["preparar", "2. Preparar o material", "Do bruto ao que vai para a montagem.", [["Analista de referência", "Analisa referência e estilo em 3 níveis e lê a cena: luz, sombra, textura, profundidade, câmera e vida", "skill", "analista-de-referencia"], ["Assistir vídeo", "Baixa, tira quadros e transcreve um link", "skill", "assistir-video"],["Transcrição", "A fala em texto, com os tempos", "ferr", "assistir-video"], ["Decupagem", "Recorta cenas, tira erros e silêncios", "regra", "decupagem.md"]]],
     ["montar", "3. Montar", "O vídeo ganha forma.", [["Editor", "Corte, áudio, texto e qualidade", "papel", "editor-base"], ["HyperFrames", "Monta e renderiza o vídeo", "plugin", "hyperframes"], ["FFmpeg", "Cortes, conversões e áudio", "prog", "", "Corta, converte e mede vídeo e áudio. Roda neste PC."]]],
-    ["imagem", "4. Imagem e movimento", "Animação, arte e efeitos na filmagem.", [["Motion designer", "Animação, curvas e transições", "papel", "motion"], ["Designer", "Capas, telas e artes", "papel", "designer"], ["Desenhista", "Desenho animado de história", "skill", "desenhista"], ["Recorte", "Separa a pessoa do fundo", "ferr", "recorte.js"], ["Rastreio", "Prende elementos ao movimento", "ferr", "rastreio.js"], ["Rosto", "Segue o rosto", "ferr", "rosto.js"], ["Estabilizar", "Tira o tremido da filmagem", "ferr", "estabilizar.js"], ["Câmera lenta", "Câmera lenta suave", "ferr", "camera-lenta.js"], ["Câmera 3D", "Arte presa à cena", "ferr", "camera3d.js"]]],
+    ["imagem", "4. Imagem e movimento", "Animação, arte e efeitos na filmagem.", [["Motion designer", "Animação, curvas e transições", "papel", "motion"], ["Designer", "Capas, telas e artes", "papel", "designer"], ["Desenhista", "Desenho animado de história, em traço ou em 3D de papel", "skill", "desenhista"], ["Recorte", "Separa a pessoa do fundo", "ferr", "recorte.js"], ["Rastreio", "Prende elementos ao movimento", "ferr", "rastreio.js"], ["Rosto", "Segue o rosto", "ferr", "rosto.js"], ["Estabilizar", "Tira o tremido da filmagem", "ferr", "estabilizar.js"], ["Câmera lenta", "Câmera lenta suave", "ferr", "camera-lenta.js"], ["Câmera 3D", "Arte presa à cena", "ferr", "camera3d.js"]]],
     ["som", "5. Som", "Voz, trilha e ritmo.", [["Sonorizador", "Voz, trilha, efeitos e níveis", "papel", "sonorizador"], ["Mapa do vídeo", "Fala, cortes, batida e efeitos no tempo", "ferr", "mapa.js"], ["Batidas", "Mede o ritmo da trilha", "ferr", "batidas.js"], ["Separar voz", "Tira música e ruído da fala", "ferr", "separar-voz.js"]]],
     ["conferir", "6. Conferir", "Antes de entregar.", [["Quadros antes e depois", "Mostra o que a nota mudou", "ferr", "quadros.js"], ["Qualidade", "Mede texto, margens, contraste e áudio", "ferr", "qualidade.js"], ["Gravação limpa", "Nada por cima da filmagem sem querer", "ferr", "limpeza.js"]]],
     ["entregar", "7. Entregar", "O vídeo pronto.", [["Prévia", "O MP4 para revisar e aprovar", "ferr", "previa.js"], ["Exportar", "MP4 final e faixas para Premiere e CapCut", "ferr", "exportar.js"]]]];
@@ -8321,8 +8364,7 @@ async function painelSkills(el) {
     const f = [...el.querySelectorAll("details.sk-bloco:not([open])")].map((x) => x.dataset.g);
     fechados = f; try { localStorage.setItem("editclau.sk-fechados", JSON.stringify(f)); } catch {}
   }));
-  const pedidoEstilo = (x, e) => `${x.pedido || "EditClau " + x.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
-  const url = (r) => "/api/banco/" + r.split("/").map(encodeURIComponent).join("/");
+  const pedidoEstilo = pedidoEstiloSkill, url = urlBanco;
   el.onclick = (ev) => {
     const b = ev.target.closest("[data-sk-ver]"); if (!b) return;
     const x = itens[b.dataset.skVer];
