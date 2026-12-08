@@ -52,10 +52,12 @@ function criarTocadorVivo(id, info) {
       const t = vp.currentTime, tocava = !parado; if (tocava) vp.pause();
       el.addEventListener("ready", () => { vp.currentTime = t; }, { once: true });
       el.setAttribute("src", `/aovivo/${id}/composition/index.html?v=${versao || Date.now()}`);
+      // a duração do root também pode ter mudado: atualiza a reserva (usada enquanto o tocador não diz a dele)
+      infoComposicao(id).then((i) => { if (i.dur && i.dur !== info.dur) { info.dur = i.dur; disp("durationchange"); } }).catch(() => {});
     },
     remove() { try { el.pause(); } catch {} el.remove(); },
   };
-  el.addEventListener("ready", () => { vp.readyState = 4; if (pendente != null) { const p = pendente; pendente = null; try { el.currentTime = p; } catch {} } if (!pronto) { pronto = true; disp("loadedmetadata"); disp("canplay"); } });
+  el.addEventListener("ready", () => { vp.readyState = 4; if (pendente != null) { const p = pendente; pendente = null; try { el.currentTime = p; } catch {} } if (!pronto) { pronto = true; disp("loadedmetadata"); disp("canplay"); } else disp("durationchange"); }); // recarregado: a duração pode ter mudado (ex.: encerramento novo)
   el.addEventListener("durationchange", () => disp("durationchange"));
   el.addEventListener("timeupdate", () => disp("timeupdate"));
   el.addEventListener("ended", () => { acabou = true; if (!parado) { parado = true; disp("pause"); } disp("ended"); });

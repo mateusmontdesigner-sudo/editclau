@@ -327,10 +327,12 @@ const itemHTML = (it) => {
 };
 // deixa uma janelinha arrastável por uma alça, com a posição guardada no navegador (duplo clique na alça volta ao lugar)
 function arrastavelFixo(box, grip, key) {
+  // 08/12/2026: no modo aplicativo a faixa #barra-janela (z 9000) cobre o topo da janela; a janelinha nunca sobe para baixo dela
+  const topoLivre = () => { const b = document.getElementById("barra-janela"); const h = b && getComputedStyle(b).display !== "none" ? b.getBoundingClientRect().bottom : 0; return Math.max(0, h) + 6; };
   const aplicar = (x, y) => {
-    const r = box.getBoundingClientRect();
+    const r = box.getBoundingClientRect(), t0 = topoLivre();
     box.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, x)) + "px";
-    box.style.top = Math.max(6, Math.min(innerHeight - r.height - 6, y)) + "px";
+    box.style.top = Math.max(t0, Math.min(innerHeight - r.height - 6, y)) + "px";
     box.style.right = "auto"; box.style.margin = "0"; box.classList.add("solto");
   };
   try { const s = JSON.parse(localStorage.getItem(key) || "null"); if (s) requestAnimationFrame(() => aplicar(s.l, s.t)); } catch {}
@@ -341,7 +343,11 @@ function arrastavelFixo(box, grip, key) {
     grip.onpointerup = () => { grip.onpointermove = grip.onpointerup = null; try { localStorage.setItem(key, JSON.stringify({ l: parseFloat(box.style.left), t: parseFloat(box.style.top) })); } catch {} };
   });
   grip.addEventListener("dblclick", () => { box.classList.remove("solto"); box.style.left = box.style.top = box.style.right = box.style.margin = ""; try { localStorage.removeItem(key); } catch {} });
-  addEventListener("resize", () => { if (box.classList.contains("solto")) aplicar(parseFloat(box.style.left) || 0, parseFloat(box.style.top) || 0); });
+  // reencaixa quando a janela muda de tamanho e quando o conteúdo muda (a posição guardada é aplicada com a janelinha ainda escondida, sem tamanho)
+  const reencaixar = () => { if (box.classList.contains("solto") && !box.hidden) aplicar(parseFloat(box.style.left) || 0, parseFloat(box.style.top) || 0); };
+  addEventListener("resize", reencaixar);
+  try { navigator.windowControlsOverlay?.addEventListener("geometrychange", reencaixar); } catch {}
+  try { new ResizeObserver(reencaixar).observe(box); } catch {}
 }
 (function barraTrabalhos() {
   // o cabeçalho antigo (header.top) não existe mais (virou a barra lateral): a janela flutua fixa no canto,
@@ -1565,7 +1571,7 @@ async function renderReview(id, params = new URLSearchParams()) {
         <span id="claude-chip"></span><span id="aprov-chip"></span>
         <button id="b-render" class="ico" title="Renderizar uma prévia nova">${ic("render")}</button>
         <button id="b-aprovar" class="aprovar" title="Pedir para exportar o MP4 final desta prévia (não aprova nem finaliza o vídeo)">${rot("ok", "Exportar MP4")}</button>
-        <button id="b-estilo" hidden title="Guardar o jeito deste vídeo (ou só uma legenda, transição, efeito…) no seu banco visual">${rot("mais1", "Guardar no banco")}</button>
+        <button id="b-estilo" title="Guardar o jeito deste vídeo (ou só uma legenda, transição, efeito…) no seu banco visual">${rot("mais1", "Guardar no banco")}</button>
         <button id="b-edicao" hidden title="Edição: as faixas do projeto renderizadas e separadas para mexer como no Premiere (mover, aparar, dividir, posição, escala, opacidade, keyframes…). Prepare quando precisar mexer na timeline.">✎ Edição</button>
         <button id="b-exportar" title="Exportar faixas por camada (sem tratamento de cor) para o Premiere ou o CapCut">${rot("faixas", "Faixas")}</button>
         <button id="b-exportar-zip" class="ghost ico" title="Exportar o projeto em .zip">${ic("exportar")}</button>
@@ -2533,6 +2539,9 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (!video.__edicao) (video.el || video).addEventListener("click", () => { if (arrastouPv) { arrastouPv = false; return; } video.paused ? video.play() : video.pause(); });
     video.addEventListener("ratechange", () => { rate = video.playbackRate; tocarMixer(); });
     video.addEventListener("loadedmetadata", () => { duration = video.duration; sizePlayer(); drawRuler(); drawMarks(); drawFaixas(); aplicarSom(); seekFrame(voltarAoFrame); redesenharRb(); });
+    // ao vivo recarregado com outra duração (o Claude gravou o HTML: encerramento novo, trecho cortado): régua, notas e faixas
+    // passam a usar a duração nova; antes ficavam na de quando a tela abriu e a agulha parava antes do fim
+    video.addEventListener("durationchange", () => { const d = video.duration; if (!(d > 0) || Math.abs(d - (duration || 0)) < 1e-3) return; duration = d; drawRuler(); drawMarks(); if (faixas) drawFaixas(); draw(); if (video.__vivo) $("#vinfo").title = `Ao vivo: ${video.videoWidth}×${video.videoHeight} · ${fps} fps · ${d.toFixed(2)} s`; });
     peaks = null; drawWave();
     const rel = videoRel;
     if (!video.__vivo && !video.__edicao && rel) api(`/api/projects/${id}/waveform?file=${encodeURIComponent(rel)}&n=1600`).then((w) => { if (rel !== videoRel) return; peaks = w.peaks || []; drawWave(); }).catch(() => {});
@@ -2704,10 +2713,20 @@ async function renderReview(id, params = new URLSearchParams()) {
   // no Vídeo inteiro com trecho no lugar, o quadro desse intervalo é o do TRECHO (tempo dentro dele), não o do vídeo original
   const trechoNoPonto = (s) => (ctx && s >= ctx.t.ini - 0.005 && s < ctx.t.fim ? ctx.t : null);
   const urlQuadro = (s) => { const tr = trechoNoPonto(s), pid = tr ? tr.id : id, ts = tr ? Math.max(0, s - tr.ini) : s; return `/api/projects/${pid}/quadro?t=${+ts.toFixed(3)}`; };
-  const quadroVivo = (s) => new Promise((ok, erro) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => erro(new Error("não consegui o quadro")); img.src = urlQuadro(s) + `&_=${Date.now()}`; });
+  // um quadro por vez (08/12/2026): cada foto leva dezenas de segundos e segura uma das 6 conexões do navegador com o
+  // servidor; várias juntas deixavam a gravação da nota esperando na fila (o marcador demorava a aparecer)
+  let filaQuadro = Promise.resolve();
+  const naFilaQuadro = (fn) => { const p = filaQuadro.then(fn); filaQuadro = p.catch(() => {}); return p; };
+  const quadroVivo = (s) => naFilaQuadro(() => new Promise((ok, erro) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => erro(new Error("não consegui o quadro")); img.src = urlQuadro(s) + `&_=${Date.now()}`; }));
   // pausou no ao vivo: já pede o quadro desse instante (o servidor guarda), para a miniatura e o rabisco da nota saírem na hora
-  let preQuadroT = 0;
-  const preQuadro = () => { clearTimeout(preQuadroT); preQuadroT = setTimeout(() => { if (!video?.__vivo || !video.paused) return; fetch(urlQuadro(+(frameNow() / fps).toFixed(3))).catch(() => {}); }, 900); };
+  let preQuadroT = 0, preQuadroOcupado = false;
+  const preQuadro = () => { clearTimeout(preQuadroT); preQuadroT = setTimeout(() => {
+    if (!video?.__vivo || !video.paused) return;
+    if (preQuadroOcupado) return preQuadro(); // já tem um adiantado sendo tirado: depois vale o instante em que a agulha estiver
+    preQuadroOcupado = true;
+    const u = urlQuadro(+(frameNow() / fps).toFixed(3));
+    naFilaQuadro(() => fetch(u).then((r) => r.blob())).catch(() => {}).finally(() => { preQuadroOcupado = false; });
+  }, 900); };
   async function completarNotaVivo(nota, tracos) {
     try {
       const img = await quadroVivo(nota.segundos);
@@ -2892,11 +2911,13 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (tracos.length && !vivoAgora) { try { nota.marcacao = await salvarMarcacao(tracos, nota.tc); } catch (e) { toast("Marcação: " + e.message); } }
     if (vivoAgora) { nota.ao_vivo = true; if (tracos.length) nota.marcacao = { arquivo: "", tracos, pendente: true }; }
     marcar("nova nota"); r.notas.push(nota);
-    if (vivoAgora) completarNotaVivo(nota, tracos.slice());
     $("#ntext").value = ""; nfichas = []; nmidias = [];
     if (tracos.length) { limparRb(); ligarRabisco(false); }
-    await save(); renderSelectors(); renderNotes(); drawNf(); drawNm(); toast(`Nota marcada em ${tcOf(f, fps)}${nota.marcacao ? " com o rabisco" : ""}`);
+    // o marcador aparece na hora; a gravação vem em seguida (se falhar, o save avisa)
+    renderSelectors(); renderNotes(); drawNf(); drawNm();
     focoTimeline(); // nota adicionada: o foco sai do texto e vai para a timeline (espaço, setas e atalhos voltam a valer)
+    if (await save()) toast(`Nota marcada em ${tcOf(f, fps)}${nota.marcacao ? " com o rabisco" : ""}`);
+    if (vivoAgora) completarNotaVivo(nota, tracos.slice());
   };
   $("#b-banco").onclick = (e) => { e.currentTarget.blur(); video?.pause(); openFichaPicker(nfichas, usadasNoProjeto(), (codes, by) => { BY = BY || by; nfichas = codes; drawNf(); $("#ntext").focus(); }); };
   // foco na timeline (20/11/2026): depois de adicionar uma nota e ao clicar em qualquer ponto dela, o teclado passa a
@@ -2925,24 +2946,30 @@ async function renderReview(id, params = new URLSearchParams()) {
   // com ● usam a cor escolhida nas bolinhas (começa na cor da caneta). "marcado/marcada" concorda com o elemento antes do cursor.
   (() => {
     const CORES = [["#ff2d2d", "vermelho"], ["#ffd400", "amarelo"], ["#22d3ee", "azul"]];
-    const EL = [["Quero que"], ["o texto"], ["a animação"], ["a legenda"], ["o ícone"], ["a imagem"], ["o elemento"]];
+    const par = (t, r, c) => ({ t, r: r || t, cor: c || "" }); // cor: "" sem cor, "atual" = a das bolinhas, ou a cor fixa
+    const EL_PADRAO = ["Quero que", "o texto", "a animação", "a legenda", "o ícone", "a imagem", "o elemento"].map((t) => par(t));
     // {o} = o/a/os/as do elemento antes do cursor; {s} = plural do verbo (fique/fiquem)
-    const AC = [["fique{m} maior{es}", "maior"], ["fique{m} menor{es}", "menor"], ["vá{o} para a posição marcada em {cor}", "→ posição {dot}"], ["fique{m} alinhad{o} com o marcado em {cor}", "alinhar com {dot}"], ["não fique{m} sobrepost{o}", "sem sobrepor"], ["saia{m}", "tirar"], ["só neste trecho", "só neste trecho"], ["em todo o vídeo", "em todo o vídeo"]];
+    const AC_PADRAO = [par("fique{m} maior{es}", "maior"), par("fique{m} menor{es}", "menor"), par("vá{o} para a posição marcada em {cor}", "→ posição", "atual"), par("fique{m} alinhad{o} com o marcado em {cor}", "alinhar com", "atual"), par("não fique{m} sobrepost{o}", "sem sobrepor"), par("saia{m}", "tirar"), par("só neste trecho"), par("em todo o vídeo")];
+    let EL = EL_PADRAO, AC = AC_PADRAO; // os do editor (Editar atalhos) entram depois, de GET /api/atalhos-nota
     let cor = rb.cor; const box = $("#nf-atalhos"), ta = $("#ntext");
     let sel = null; // última posição do cursor (o clique no atalho tira o foco da caixa)
     ta.addEventListener("blur", () => { sel = [ta.selectionStart, ta.selectionEnd]; });
     const nomeCor = () => (CORES.find((x) => x[0] === cor) || CORES[0])[1]; // "em vermelho": a cor fica no masculino
-    const dot = () => `<i class="nf-at-dot" style="background:${cor}"></i>`;
+    const dot = (c = cor) => `<i class="nf-at-dot" style="background:${c}"></i>`;
     const desenhar = () => {
-      box.innerHTML = `<div class="nf-at-g">${EL.map(([t]) => `<button type="button" class="nf-at" data-at="${esc(t)}">${esc(t)}</button>`).join("")}</div>`
+      const botao = (x) => { const a = normAtalho(x); return `<button type="button" class="nf-at" data-at="${esc(a.t)}"${a.cor && a.cor !== "atual" ? ` data-at-fixa="${a.cor}"` : ""}>${esc(a.r)}${a.cor ? dot(a.cor === "atual" ? cor : a.cor) : ""}</button>`; };
+      box.innerHTML = `<div class="nf-at-g">${EL.map(botao).join("")}</div>`
         + `<div class="nf-at-g"><span class="nf-at-cores" title="Cor da marcação (as do Rabiscar)">${CORES.map(([c, n]) => `<button type="button" class="nf-at-cor${c === cor ? " on" : ""}" data-at-cor="${c}" title="${n}" style="background:${c}"></button>`).join("")}</span>`
         + `<button type="button" class="nf-at nf-at-m" data-at="marcado em {cor}">marcado em ${dot()}</button></div>`
-        + `<div class="nf-at-g">${AC.map(([t, r]) => `<button type="button" class="nf-at" data-at="${esc(t)}">${esc(r).replace("{dot}", dot())}</button>`).join("")}</div>`;
+        + `<div class="nf-at-g">${AC.map(botao).join("")}<button type="button" class="nf-at nf-at-editar" data-at-editar title="Editar e criar atalhos de texto">✎ editar atalhos</button></div>`;
     };
+    const usar = (d) => { EL = (d ? d.elementos : EL_PADRAO).map(normAtalho); AC = (d ? d.acoes : AC_PADRAO).map(normAtalho); desenhar(); };
     desenhar();
+    api("/api/atalhos-nota").then((x) => { if (x.atalhos) usar(x.atalhos); }).catch(() => {});
     window.__nfAtalhosCor = (c) => { if (CORES.some((x) => x[0] === c)) { cor = c; desenhar(); } }; // a cor da caneta puxa a dos atalhos
     box.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) e.preventDefault(); }); // não tira o foco da caixa
     box.onclick = (e) => {
+      if (e.target.closest("[data-at-editar]")) { editarAtalhosNota({ elementos: EL, acoes: AC }, CORES, usar); return; }
       const bc = e.target.closest("[data-at-cor]"); if (bc) { cor = bc.dataset.atCor; desenhar(); return; }
       const b = e.target.closest("[data-at]"); if (!b) return;
       const foco = document.activeElement === ta, v = ta.value;
@@ -2954,8 +2981,10 @@ async function renderReview(id, params = new URLSearchParams()) {
       const art = [...frase.matchAll(/(?:^|[^\wÀ-ÿ])(os|as|o|a)\s+([\wÀ-ÿ]+)/gi)].filter((m) => !/^(marcad[oa]s?|posição|vídeo|trecho)$/i.test(m[2])).pop()?.[1]?.toLowerCase() || "o";
       const fem = art.startsWith("a"), pl = art.endsWith("s");
       let t = b.dataset.at;
+      const fixa = CORES.find((x) => x[0] === b.dataset.atFixa); // atalho com cor própria: ela vence a das bolinhas
+      if (fixa && !t.includes("{cor}")) t += " em {cor}";
       if (t.startsWith("marcado em")) t = `marcad${fem ? "a" : "o"}${pl ? "s" : ""} em {cor}`;
-      t = t.replace("vá{o}", pl ? "vão" : "vá").replace("{cor}", nomeCor()).replace("{o}", (fem ? "a" : "o") + (pl ? "s" : "")).replace("{m}", pl ? "m" : "").replace("{es}", pl ? "es" : "");
+      t = t.replaceAll("vá{o}", pl ? "vão" : "vá").replaceAll("{cor}", fixa ? fixa[1] : nomeCor()).replaceAll("{o}", (fem ? "a" : "o") + (pl ? "s" : "")).replaceAll("{m}", pl ? "m" : "").replaceAll("{es}", pl ? "es" : "");
       if (!antes.trim() || /[.!?]\s*$/.test(antes)) t = t[0].toUpperCase() + t.slice(1); // começo de frase
       const pre = antes && !/\s$/.test(antes) ? " " : "", pos = depois && !/^[\s.,;!?]/.test(depois) ? " " : (depois ? "" : " ");
       ta.value = antes + pre + t + pos + depois;
@@ -3060,8 +3089,6 @@ async function renderReview(id, params = new URLSearchParams()) {
     b.classList.toggle("on", entregas.length > 0);
     b.disabled = !previaAtual();
     $("#aprov-chip") && ($("#aprov-chip").innerHTML = "");
-    // no topo só depois de uma entrega; antes disso fica no menu ⋯
-    $("#b-estilo") && ($("#b-estilo").hidden = !entregas.length);
   }
   // Guardar no banco (07/12/2026): a mesma janela do cadastro, com o vídeo do projeto; quem escreve a ficha é a IA (regras/guardar-estilo.md)
   $("#b-estilo").onclick = () => {
@@ -8027,6 +8054,77 @@ function escolherCaminho(tipo, titulo) {
   }
   return escolherArquivoNativo(tipo, titulo).then((r) => (r === undefined ? escolherCaminhoModal(tipo, titulo) : r));
 }
+// Editar atalhos da nota (08/12/2026): abas (o quê / o que fazer), prévia dos botões, cor real por atalho e arrastar para ordenar.
+// Os códigos de gênero e plural dos padrões não aparecem: texto que o editor não mudou é gravado como estava.
+const normAtalho = (x) => ({ r: String(x.r || "").replace("{dot}", "").trim(), t: x.t, cor: x.cor || (String(x.r || "").includes("{dot}") ? "atual" : "") });
+const textoSimples = (t) => t.replaceAll("vá{o}", "vá").replaceAll("{o}", "o").replace(/\{m\}|\{es\}/g, "").replaceAll("{cor}", "[cor]");
+function editarAtalhosNota(atual, CORES, aplicar) {
+  const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
+  const GRUPOS = [["elementos", "O quê", "o texto, a legenda…"], ["acoes", "O que fazer", "maior, tirar…"]];
+  const OPCOES = [["", "Sem cor"], ["atual", "A cor marcada nas bolinhas"], ...CORES.map(([c, n]) => [c, "Sempre " + n])];
+  const bola = (c) => `<i class="at-bola${c === "" ? " nenhuma" : c === "atual" ? " atual" : ""}"${c && c !== "atual" ? ` style="background:${c}"` : ""}></i>`;
+  const linha = (x = { r: "", t: "", cor: "" }) => `<div class="at-linha" data-orig="${esc(x.t)}" data-cor="${x.cor}">
+    <span class="at-pega" title="Arraste para mudar a ordem">⠿</span>
+    <input data-r maxlength="60" placeholder="Nome do botão" value="${esc(x.r)}" />
+    <input data-t maxlength="400" placeholder="O que entra na nota" value="${esc(textoSimples(x.t))}" />
+    <span class="at-cores">${OPCOES.map(([c, n]) => `<button type="button" class="at-cor${c === x.cor ? " on" : ""}" data-cor="${c}" title="${n}" aria-label="${n}">${bola(c)}</button>`).join("")}</span>
+    <button type="button" class="at-tira" data-tira title="Excluir este atalho" aria-label="Excluir">×</button></div>`;
+  m.innerHTML = `<form class="in at-modal">
+    <div><h3>Atalhos de texto da nota</h3><p class="sub">Clique num atalho na revisão e o texto entra na nota.</p></div>
+    <div class="at-abas">${GRUPOS.map(([k, n, ex], i) => `<button type="button" class="at-aba${i ? "" : " on"}" data-aba="${k}"><b>${n}</b><small>${ex}</small></button>`).join("")}</div>
+    <div class="at-previa"></div>
+    <div class="at-cab"><span></span><span>Nome do botão</span><span>Texto que entra na nota</span><span>Cor</span><span></span></div>
+    <div class="at-corpo">${GRUPOS.map(([k], i) => `<div class="at-lista" data-grupo="${k}"${i ? " hidden" : ""}>${atual[k].map(linha).join("")}</div>`).join("")}</div>
+    <button type="button" class="at-novo" data-novo>+ Novo atalho</button>
+    <p class="at-dica">Cor: <i class="at-bola nenhuma"></i> nenhuma · <i class="at-bola atual"></i> a que estiver marcada nas bolinhas · ou uma fixa. Escreva <b>[cor]</b> no texto para dizer onde o nome da cor entra.</p>
+    <div class="at-pe"><button type="button" class="ghost" data-padrao>Voltar aos padrões</button><span><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Salvar</button></span></div>
+  </form>`;
+  const f = $("form", m), fechar = () => m.remove();
+  const lista = () => f.querySelector(".at-lista:not([hidden])");
+  const previa = () => {
+    $(".at-previa", f).innerHTML = [...lista().children].map((li) => {
+      const t = li.querySelector("[data-t]").value.trim(); if (!t) return "";
+      const c = li.dataset.cor;
+      return `<span class="nf-at">${esc(li.querySelector("[data-r]").value.trim() || t.slice(0, 40))}${c ? bola(c) : ""}</span>`;
+    }).join("") || `<small class="sub">Nenhum atalho nesta linha.</small>`;
+  };
+  const gravar = async (corpo) => {
+    try { const x = await api("/api/atalhos-nota", { method: "PUT", body: corpo }); aplicar(x.atalhos); fechar(); toast("Atalhos salvos ✔"); }
+    catch (er) { toast("Não salvou: " + er.message); }
+  };
+  f.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.aba) { f.querySelectorAll(".at-aba").forEach((x) => x.classList.toggle("on", x === b)); f.querySelectorAll(".at-lista").forEach((l) => (l.hidden = l.dataset.grupo !== b.dataset.aba)); previa(); }
+    else if (b.classList.contains("at-cor")) { const li = b.closest(".at-linha"); li.dataset.cor = b.dataset.cor; li.querySelectorAll(".at-cor").forEach((x) => x.classList.toggle("on", x === b)); previa(); }
+    else if (b.hasAttribute("data-novo")) { lista().insertAdjacentHTML("beforeend", linha()); const li = lista().lastElementChild; li.scrollIntoView({ block: "nearest" }); li.querySelector("[data-r]").focus(); }
+    else if (b.hasAttribute("data-tira")) { b.closest(".at-linha").remove(); previa(); }
+    else if (b.hasAttribute("data-x")) fechar();
+    else if (b.hasAttribute("data-padrao") && confirm("Voltar aos atalhos padrão? Os que você criou ou mudou saem.")) gravar({ padrao: true });
+  };
+  f.addEventListener("input", previa);
+  // arrastar pela alça para mudar a ordem
+  f.addEventListener("pointerdown", (e) => {
+    const pega = e.target.closest(".at-pega"); if (!pega) return;
+    e.preventDefault(); const li = pega.closest(".at-linha"), pai = li.parentNode; li.classList.add("movendo");
+    const mover = (ev) => {
+      const alvo = [...pai.children].find((o) => o !== li && ev.clientY < o.getBoundingClientRect().top + o.offsetHeight / 2);
+      if (alvo !== li.nextElementSibling) pai.insertBefore(li, alvo || null);
+    };
+    const soltar = () => { li.classList.remove("movendo"); removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); previa(); };
+    addEventListener("pointermove", mover); addEventListener("pointerup", soltar);
+  });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const ler = (k) => [...f.querySelectorAll(`[data-grupo="${k}"] .at-linha`)].map((li) => {
+      const v = li.querySelector("[data-t]").value, orig = li.dataset.orig;
+      return { r: li.querySelector("[data-r]").value, t: orig && v === textoSimples(orig) ? orig : v.replaceAll("[cor]", "{cor}"), cor: li.dataset.cor };
+    });
+    gravar({ elementos: ler("elementos"), acoes: ler("acoes") });
+  };
+  m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") fechar(); }); // as teclas da revisão não agem com a janela aberta
+  previa();
+}
+
 function escolherCaminhoModal(tipo, titulo) {
   return new Promise((fim) => {
     let ultima = null; try { ultima = localStorage.getItem(NAV_ULTIMA + "." + tipo); } catch {}

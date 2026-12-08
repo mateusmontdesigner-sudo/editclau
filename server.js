@@ -3970,6 +3970,21 @@ const server = http.createServer(async (req, res) => {
       }
       if (seg[2] === "resumo" && req.method === "POST") return send(res, 200, dentroDasRaizes(b.dir || "") ? await resumoMaterial(b.dir) : {});
     }
+    // atalhos de texto da nota da revisão (08/12/2026): do perfil do editor (pessoal/atalhos-nota.json); null = os padrões do programa
+    if (seg[0] === "api" && seg[1] === "atalhos-nota") {
+      const ARQ = path.join(APP, "pessoal", "atalhos-nota.json");
+      if (req.method === "GET") { let d = null; try { d = JSON.parse(fs.readFileSync(ARQ, "utf8")); } catch {} return send(res, 200, { atalhos: d }); }
+      if (req.method === "PUT") {
+        const b = await readBody(req);
+        if (b.padrao === true) { try { fs.rmSync(ARQ, { force: true }); } catch {} return send(res, 200, { atalhos: null }); }
+        const lista = (l) => (Array.isArray(l) ? l : []).slice(0, 60).map((x) => ({ r: String(x?.r || "").trim().slice(0, 60), t: String(x?.t || "").trim().slice(0, 400), cor: /^(atual|#[0-9a-f]{6})$/i.test(x?.cor) ? x.cor : "" })).filter((x) => x.t).map((x) => ({ r: x.r || x.t.slice(0, 40), t: x.t, cor: x.cor }));
+        const d = { elementos: lista(b.elementos), acoes: lista(b.acoes) };
+        fs.mkdirSync(path.dirname(ARQ), { recursive: true });
+        fs.writeFileSync(ARQ, JSON.stringify(d, null, 2), "utf8");
+        return send(res, 200, { atalhos: d });
+      }
+    }
+
     if (seg[0] === "api" && seg[1] === "ocultos") { // projetos tirados da lista pelo card
       // ?lado=design (GET) ou body.lado === "design" (POST) usa os ocultos do Design; sem isso, os de vídeo (como sempre)
       if (req.method === "GET") {
