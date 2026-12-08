@@ -17,7 +17,7 @@ If Not Rodando() Then
   End If
   ' caminho completo do server.js: e por ele que o "Parar EditClau" acha o processo
   sh.Run "cmd /c """ & node & " """ & pasta & "\server.js"" > """ & pasta & "\editclau.log"" 2>&1""", 0, False
-  For i = 1 To 40
+  For i = 1 To 240 ' ate 60 s: logo depois de ligar o PC o disco e o antivirus deixam o Node mais lento
     WScript.Sleep 250
     If Rodando() Then Exit For
   Next
