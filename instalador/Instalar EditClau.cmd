@@ -189,6 +189,8 @@ if exist "%KIT%ferramentas\effectcraft.zip" if not exist "%FERR%\effectcraft\eff
   call :extrair effectcraft "%FERR%\effectcraft"
   echo         EffectCraft do recorte de pessoa: do kit
 )
+rem ferramentas portateis do ferramentas.json: ferr-<pasta>.zip vai para %FERR%\<pasta> (o servidor monta; ferramenta nova nao mexe aqui)
+for %%Z in ("%KIT%ferramentas\ferr-*.zip") do call :ferr_kit "%%~nZ"
 echo         ok
 
 echo   [6/7] Copiando o EditClau
@@ -240,6 +242,14 @@ exit /b 0
 
 rem ---------------------------------------------------------------------------------------------------------------
 rem descompacta ferramentas\<nome>.zip do kit em <pasta> (0 = descompactou; 1 = o kit nao traz ou o tar falhou)
+:ferr_kit
+set "FK=%~1"
+set "FK=%FK:ferr-=%"
+if exist "%FERR%\%FK%\*" exit /b 0
+call :extrair %~1 "%FERR%\%FK%"
+if not errorlevel 1 echo         %FK%: do kit
+exit /b 0
+
 :extrair
 if not exist "%KIT%ferramentas\%~1.zip" exit /b 1
 if not exist "%~2" mkdir "%~2" >nul 2>nul

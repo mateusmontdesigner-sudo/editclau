@@ -1497,6 +1497,17 @@ function fontesFerramentas() {
   L.effectcraft = { nome: "EffectCraft com os modelos SAM 2.1 e MediaPipe (em teste)", para: "Recortar a pessoa (recorte.js), seguir o movimento (rastreio.js), o rosto (rosto.js), estabilizar (estabilizar.js), câmera lenta (camera-lenta.js), arte presa à cena (camera3d.js) e efeitos do motion (efeito.js)", origem: ecOk ? ec : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\effectcraft",
     motivo: "o EffectCraft ou o modelo SAM 2.1 não está instalado neste PC", padrao: false,
     itens: () => itensDaPasta(ec, "", /^effectcraft\.exe$|^EffectCraftData\/(?!models\/)./i) };
+  // toda ferramenta portátil do ferramentas.json (formato zip, com destino) que não tem item próprio acima entra sozinha no kit
+  // (09/12/2026, pedido do editor: o que muda no EditClau tem que valer também no Gerar instalador). Vai como ferramentas/ferr-<destino>.zip
+  // e o Instalar EditClau.cmd descompacta todo ferr-*.zip em %LOCALAPPDATA%\EditClau\ferramentas\<destino>: ferramenta nova não pede mexida aqui.
+  let manif = []; try { manif = require(path.join(APP, "ferramentas.js")).lerManifesto(APP); } catch {}
+  for (const it of manif) {
+    if (L[it.id] || it.formato !== "zip" || !it.destino || !/^[\w-]+$/.test(it.destino)) continue;
+    const d = path.join(FERR, it.destino), ok = !!FERR_TEM[it.id] && FERR_TEM[it.id](it) && fs.existsSync(d);
+    L[it.id] = { nome: it.nome, para: it.para ? it.para[0].toUpperCase() + it.para.slice(1) : "", origem: ok ? d : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\" + it.destino,
+      motivo: it.nome + " não está instalado neste PC (Configuração → Baixar o que falta)", padrao: false, zipKit: "ferr-" + it.destino,
+      itens: () => itensDaPasta(d, "", /\.(parcial|zip)$/i) };
+  }
   return L;
 }
 // assinatura da origem (quantidade, tamanho e data mais nova): o .zip guardado só é refeito quando ela muda
@@ -1543,7 +1554,7 @@ async function gerarInstalador(destino, ferramentas = [], job = null) {
     for (const id of ferramentas) {
       if (!fontes[id]) continue;
       etapa("Preparando " + fontes[id].nome);
-      itens.push(item(`ferramentas/${id}.zip`, await zipFerramenta(id, prog)));
+      itens.push(item(`ferramentas/${fontes[id].zipKit || id}.zip`, await zipFerramenta(id, prog)));
     }
     etapa("Juntando o instalador");
     const parcial = destino + ".parcial";
