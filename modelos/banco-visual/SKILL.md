@@ -26,7 +26,7 @@ Cada ficha e cada CAT declaram `motor: "video"` ou `motor: "motion"` no `catalog
 
 - **Skills** (saiu do Banco visual em 04/12/2026 e foi para *Guia e ajuda › Como funciona*, junto com o panorama de todas as skills, regras e scripts): skills de criação que o EditClau oferece (hoje a **Desenhista**, vídeo de desenho animado contando uma história) e os **estilos salvos** de cada uma, que valem para outras histórias. Os estilos moram em `skills/<skill>/estilos/<id>/` deste banco (`estilo.json`, `estilo.md`, `previa.jpg` e o `modelo.html` aprovado); o método da skill fica na própria skill (pasta `ferramentas/<skill>/` do EditClau, instalada em `~/.claude/skills/<skill>/`).
 
-No EditClau, o Banco visual mostra uma linha superior "Vídeo | Motion" e, dentro de Vídeo e Motion, as abas das categorias desse motor. O antigo motor Design (artes estáticas, fichas PD/TD/TXD/ED/CD/KD) saiu em 03/12/2026; cópia em `backups/banco-sem-design-20261203/` do EditClau.
+A linha superior é "Vídeo | Motion | Design". **Design** (08/12/2026) mostra os estilos de arte salvos pelo modo Arte da skill `analista-de-referencia` (AD01…, em `skills/analista-de-referencia/estilos/`) e o conhecimento de arte.
 
 ## Categorias — Vídeo
 

@@ -1,6 +1,6 @@
 ---
 name: analista-de-referencia
-description: O analista de referências e de estilo do EditClau, a skill oficial para QUALQUER pedido de analisar uma referência ou um estilo de vídeo (link ou arquivo baixado), não só do banco visual. Trabalha em 3 níveis e escolhe pelo pedido. Nível 1, Rápido (o padrão): assistir, resumir, tirar ideias. Nível 2, Estilo: inventário de cada elemento, leitura da cena (profundidade, luz, sombra, textura, câmera, vida) e o que copiar. Nível 3, Profundo: escaneamento quadro a quadro pelo escanear.js, ficha, prova numa filmagem real e recadastro. Use quando o editor pedir para "analisar", "ver", "assistir", "escanear", "estudar", "destrinchar", "copiar o estilo", "fazer igual", "cadastrar referência", "refazer ficha" ou "estilo completo", ou quando citar um vídeo como referência para Motion, Design, montagem ou banco visual.
+description: O analista de referências e de estilo do EditClau, a skill oficial para QUALQUER pedido de analisar uma referência ou um estilo, de vídeo ou de arte parada (post, carrossel, capa, thumbnail, cartaz, tela), não só do banco visual. Tem modo Vídeo e modo Arte, os dois em 3 níveis, escolhidos pelo pedido. Nível 1, Rápido (o padrão): assistir, resumir, tirar ideias. Nível 2, Estilo: inventário de cada elemento, leitura da cena (profundidade, luz, sombra, textura, câmera, vida) e o que copiar. Nível 3, Profundo: escaneamento quadro a quadro pelo escanear.js, ficha, prova numa filmagem real e recadastro. No modo Arte, o nível 3 mede pelo design/medir.js, recria em SVG e salva o estilo no banco de Design (AD01…). Use quando o editor pedir para "analisar", "ver", "assistir", "escanear", "estudar", "destrinchar", "copiar o estilo", "fazer igual", "cadastrar referência", "refazer ficha", "estilo completo", "EditClau Arte: …", "guarda esse estilo de arte" ou "anota no conhecimento de arte", ou quando citar um vídeo ou uma arte como referência para Motion, Design, montagem ou banco visual.
 ---
 
 # Analista de referência — ferramenta da equipe do EditClau
@@ -19,6 +19,15 @@ Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditC
 | skill `banco-visual` | onde a ficha mora, e o lado mecânico do cadastro (`adicionar-referencia.md`) |
 
 Nunca use serviço pago para assistir (`vidiq_*_watch*`, `video_analyze` do Magnific): só se as ferramentas locais falharem e o editor autorizar, sabendo o custo.
+
+## 0. Escolher o modo
+
+| Modo | Quando | Siga |
+| --- | --- | --- |
+| **Vídeo** | vídeo, reel, animação, GIF | as seções 1 a 6 deste arquivo |
+| **Arte** | imagem parada: post, carrossel, capa, thumbnail, cartaz, banner, marca, tela, referência do Board de Nós | **`arte.md`** (nesta pasta), com `arte-conhecimento.md`; daqui vale só a escolha do nível |
+
+Quadro de um vídeo estudado como composição (capa, card, tela final): modo Arte para o quadro. Pedido com os dois: um modo para cada, na mesma resposta.
 
 ## 1. Escolher o nível
 

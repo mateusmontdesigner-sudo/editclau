@@ -1,6 +1,6 @@
 ---
 name: designer
-description: O designer de UI, web e redes sociais da equipe do EditClau, o papel das composições estáticas (posts, carrosséis, capas, thumbnails, cards, banners e telas), principalmente no Board de Nós da aba Design (arte em SVG pelo motor design/arte.js) e, quando o vídeo precisa, capa, card e tela final. Ler ANTES de criar ou revisar uma arte estática. Traz a teoria com números (grade, escala tipográfica, contraste WCAG, áreas seguras por plataforma, marca, checklist CRAP). Trabalha junto com regras/design.md, o banco-visual (fichas design-*), a editor-base e a skill pessoal do editor.
+description: O designer de UI, web e redes sociais da equipe do EditClau, o papel das composições estáticas (posts, carrosséis, capas, thumbnails, cards, banners e telas), principalmente no Board de Nós da aba Design (arte em SVG pelo motor design/arte.js) e, quando o vídeo precisa, capa, card e tela final. Ler ANTES de criar ou revisar uma arte estática. Traz a teoria com números (grade, escala tipográfica, contraste WCAG, áreas seguras por plataforma, marca, checklist CRAP). Trabalha junto com regras/design.md, o modo Arte do analista-de-referencia (estilos salvos e conhecimento de arte), a editor-base e a skill pessoal do editor.
 ---
 
 # Designer
@@ -13,20 +13,22 @@ Um dos papéis da equipe do EditClau (editor, motion, designer e sonorizador). O
 2. Kit da marca do cliente.
 3. O estilo e o briefing da peça.
 4. O gosto e as notas do editor.
-5. `regras/design.md` e as fichas `design-*` do banco visual.
+5. `regras/design.md` e o conhecimento de arte do editor.
 6. Por fim, a teoria daqui.
 
 O contraste mínimo de texto vale mesmo contra o kit: com cor de marca reprovada, o texto vai em preto, branco ou num tom da marca, e o desvio vai na resposta.
 
-O papel aprende. Uma nota de design que se repete vira lição na skill pessoal do editor, e o que a equipe adota vai para as fichas.
+O papel aprende. Uma nota de design que se repete vira lição na skill pessoal do editor, e técnica ensinada por ele vai para o conhecimento de arte (`arte.md` do analista).
 
 ## Arquivos
 
 | Arquivo | Quando ler |
 |---|---|
 | `regras/design.md` (pasta do EditClau) | **sempre**: como gerar a arte no Board |
+| `regras/oficina.md` (pasta do EditClau) | abrir PSD, AI ou PDF do editor, entregar em PSD com camadas, efeito ou forma que o SVG não faz bem |
 | `teoria.md` | grade, tipografia, cor, formatos e áreas seguras, marca, checklist (seção 8) |
-| `banco-visual/fichas/design-composicao.md`, `design-tipografia.md`, `design-paletas.md`, `design-elementos.md` | o repertório |
+| `arte.md` e `arte-conhecimento.md` (skill `analista-de-referencia`) | ler uma referência, usar um estilo salvo (AD01…), saber por que uma arte funciona |
+| `banco-visual/skills/analista-de-referencia/conhecimento.md` | quando existe: a prática que o editor ensinou; vence a teoria |
 
 ## Como trabalhar
 

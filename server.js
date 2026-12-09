@@ -37,6 +37,7 @@ const DESIGN_INSTRUCOES = "Pedido de arte feito no EditClau Design. Se o pedido 
   "Referência com 'rabiscada' preenchida: abra esse arquivo também — é a mesma imagem com a marcação do editor por cima (traço vermelho/amarelo/ciano) apontando o que mudar. O rabisco é recado, NUNCA faz parte da arte. " +
   "'ajustes' (quando houver): o editor rabiscou a imagem atual do slot 'slot' deste nó ('atual'); abra 'rabiscada' para ver o que mudar ali e ajuste esse slot no mesmo arte.svg (os slots sem ajuste ficam como estão, salvo o que os textos pedirem). Ao entregar a imagem nova, o EditClau apaga o rabisco do slot sozinho. " +
   "Referência com 'gerada: true' é uma imagem que você mesmo fez antes neste board: use como base para manter coerência (mesma identidade, mesma família tipográfica), aplicando o que os textos pedirem. " +
+  "'estilos' (quando houver): estilos de arte salvos que o editor citou nos textos; leia o estilo.md da 'pasta' e parta do 'modelo' (com marca no pedido, cores, fontes e logos são os da marca); 'faltando: true' = código que não existe, avise. Sem estilo citado e com imagem de referência de estilo, faça antes a leitura de nível 2 do modo Arte (skill analista-de-referencia, arte.md). " +
   "Como entregar: siga o arquivo regras/design.md do EditClau (" + path.join(__dirname, "regras", "design.md").replace(/\\/g, "/") + "). Resumo: a arte é feita em código, num SVG só ('slidesEm'/arte.svg, partindo de design/modelo-carrossel.svg), com os slides lado a lado num canvas contínuo (formas que cruzam a divisa continuam no slide seguinte), e renderizada pelo motor do EditClau: " +
   "node \"" + path.join(__dirname, "design", "arte.js").replace(/\\/g, "/") + "\" <arte.svg> --saida <saidaEm> --slides <quantidade> --largura <largura> --altura <altura> --ext <extensao> --completo. NÃO use Figma nem HyperFrames neste fluxo. " +
   "Saem 1.<ext>, 2.<ext>, … na ordem dos slots; abra e confira cada imagem (e o completo.png) antes de entregar. Para ajustes depois, edite o mesmo arte.svg e renderize de novo. " +
@@ -1299,6 +1300,9 @@ const FERR_TEM = {
   python: () => { const py = acharPython(); return !!py && Object.values(pacotesPython(py)).every(Boolean); },
   modelo: () => modeloWhisper(),
   effectcraft: () => fs.existsSync(path.join(FERR, "effectcraft", "effectcraft-cli.exe")) || (!!process.env.EFFECTCRAFT_CLI && fs.existsSync(process.env.EFFECTCRAFT_CLI)),
+  // oficina do designer (09/12/2026, oficina.js): PhotoCraft e VectorCraft, só o programa de linha de comando
+  photocraft: () => fs.existsSync(path.join(FERR, "photocraft", "photocraft-cli.exe")) || (!!process.env.PHOTOCRAFT_CLI && fs.existsSync(process.env.PHOTOCRAFT_CLI)),
+  vectorcraft: () => fs.existsSync(path.join(FERR, "vectorcraft", "vectorcraft-cli.exe")) || (!!process.env.VECTORCRAFT_CLI && fs.existsSync(process.env.VECTORCRAFT_CLI)),
   chrome: () => !!chromeHyperframes(),
   // separador de voz (01/12/2026): só em PC com placa NVIDIA (no processador é lento demais); falta também quando a
   // "versao" do item no ferramentas.json subiu (é assim que ele se atualiza em todos os PCs pelo GitHub)
@@ -3326,9 +3330,20 @@ function skillsDoBanco() {
       }
     } catch {}
     estilos.sort((a, b) => String(b.criado || "").localeCompare(String(a.criado || "")));
-    out.push({ nome, titulo: info.titulo || nome, resumo: info.resumo || "", pedido: info.pedido || "", texto, estilos, pastaEstilos: dirE });
+    // conhecimento de arte: o da equipe vem com a skill; o do editor mora no perfil dele (só o analista tem)
+    const ler = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } }, eq = ler(path.join(raiz, nome, "arte-conhecimento.md"));
+    const conhecimento = eq ? { equipe: eq, editor: ler(path.join(BANCO, "skills", nome, "conhecimento.md")) } : undefined;
+    out.push({ conhecimento, nome, titulo: info.titulo || nome, resumo: info.resumo || "", pedido: info.pedido || "", texto, estilos, pastaEstilos: dirE });
   }
   return out;
+}
+// Estilos de arte (AD01…) citados nos nós de texto do board, pelo código ou pelo nome entre aspas: vão no pedido com os caminhos reais
+function estilosDeArte(textos) {
+  const t = textos.map((x) => String(x.html || "")).join(" ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[“”]/g, '"').replace(/\s+/g, " ").toLowerCase();
+  const L = (skillsDoBanco().find((x) => x.nome === "analista-de-referencia") || { estilos: [] }).estilos, cods = new Set((t.match(/\bad\d{2,3}\b/g) || []).map((c) => c.toUpperCase()));
+  const achados = L.filter((e) => cods.has(e.codigo) || (e.nome && t.includes(`"${String(e.nome).toLowerCase()}"`)));
+  return [...achados.map((e) => ({ codigo: e.codigo, nome: e.nome, marca: e.marca || null, pasta: e.pasta, modelo: e.modelo ? path.join(BANCO, e.modelo) : null })),
+    ...[...cods].filter((c) => !L.some((e) => e.codigo === c)).map((codigo) => ({ codigo, faltando: true }))];
 }
 // Skills e ferramentas (04/12/2026, pedido do editor: "às vezes esqueço o que cada coisa faz"): o panorama que a Configuração
 // mostra, tirado dos próprios arquivos (cabeçalho do SKILL.md, 1ª linha de cada regra, comentário do topo de cada script), então
@@ -3409,7 +3424,7 @@ function cascataBanco(codigos, pastaBackup) {
 }
 function readNovos() { try { return JSON.parse(fs.readFileSync(NOVOS_FILE, "utf8")); } catch { return []; } }
 function writeNovos(list) { fs.mkdirSync(NOVOS_DIR, { recursive: true }); fs.writeFileSync(NOVOS_FILE, JSON.stringify(list, null, 2), "utf8"); }
-const MEDIA_OK = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".mov", ".webm", ".m4v", ".pdf"];
+const MEDIA_OK = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".mov", ".webm", ".m4v", ".pdf", ".psd", ".psb", ".ai", ".eps"];
 // mídias que a revisão aceita do PC (vídeo, imagem e áudio) e a pasta do projeto onde ficam
 const MIDIA_OK = [".mp4", ".mov", ".webm", ".m4v", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".aif", ".aiff"];
 const MIDIA_DIR = "revisao-midia";
@@ -4742,7 +4757,7 @@ const server = http.createServer(async (req, res) => {
             largura: w, altura: h, quantidade: quantos,
             saidaEm, slidesEm,
             marca: marcaParaPedido(board),
-            referencias: refs, textos, ajustes,
+            referencias: refs, textos, ajustes, estilos: estilosDeArte(textos),
             instrucoes: DESIGN_INSTRUCOES,
           };
           board.atualizado = new Date().toISOString();
@@ -5641,7 +5656,7 @@ const server = http.createServer(async (req, res) => {
         const ext = path.extname(u.searchParams.get("nome") || "").toLowerCase();
         if (!MEDIA_OK.includes(ext)) return send(res, 400, { erro: "tipo de arquivo não aceito (" + (ext || "sem extensão") + ")" });
         fs.mkdirSync(NOVOS_DIR, { recursive: true });
-        const nome = "ref_" + Date.now().toString(36) + ext;
+        const nome = "ref_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6) + ext; // o sorteio evita nome repetido em vários slides seguidos
         await new Promise((ok, fail) => { const w = fs.createWriteStream(path.join(NOVOS_DIR, nome)); req.pipe(w); w.on("finish", ok); w.on("error", fail); });
         return send(res, 200, { arquivo: "novos/" + nome });
       }
@@ -5650,7 +5665,7 @@ const server = http.createServer(async (req, res) => {
         // essencial: uma fonte (link/caminho ou arquivo) e o que chamou atenção; nome, categoria, tom, cores e recorte o Claude decide
         if (!String(b.onde || "").trim() && !(Array.isArray(b.arquivos) && b.arquivos.length)) return send(res, 400, { erro: "cole o link (ou o caminho) ou anexe o vídeo/print" });
         if (!String(b.descricao || "").trim()) return send(res, 400, { erro: "diga o que chamou atenção (pode ser curto)" });
-        const campos = ["categoria", "nome", "onde", "descricao", "tom", "cores"];
+        const campos = ["categoria", "nome", "onde", "descricao", "tom", "cores", "tipo", "marca"]; // tipo: Motion e Design; marca: Design e a revisão
         const item = { id: "n" + Date.now().toString(36), status: "pendente", criada: new Date().toISOString() };
         for (const k of campos) item[k] = String(b[k] || "").trim();
         item.categoria ||= "outro";
@@ -5662,6 +5677,7 @@ const server = http.createServer(async (req, res) => {
           item.previaBanco = b.previaBanco === "neutra" ? "neutra" : "video";
           item.regra = path.join(__dirname, "regras", "guardar-estilo.md");
         }
+        if (item.categoria === "design") item.regra = path.join(__dirname, "ferramentas", "analista-de-referencia", "arte.md");
         // pedido de análise pelo vidIQ (só com link público do Instagram/TikTok/YouTube): o Claude faz no cadastro
         if (b.analisar && /^https?:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(item.onde)) item.analisar = true;
         item.arquivos = (Array.isArray(b.arquivos) ? b.arquivos : []).filter((a) => /^novos\/ref_[\w]+\.\w+$/.test(a));
@@ -5684,8 +5700,11 @@ const server = http.createServer(async (req, res) => {
         if (!item) return send(res, 404, { erro: "referência não encontrada" });
         if (item.status === "cadastrado") return send(res, 409, { erro: "já foi cadastrada: use Editar na ficha ou Desfazer cadastro" });
         if (!String(b.descricao || "").trim()) return send(res, 400, { erro: "diga o que chamou atenção (pode ser curto)" });
-        for (const k of ["categoria", "nome", "onde", "descricao", "tom", "cores"]) if (k in b) item[k] = String(b[k] || "").trim();
+        for (const k of ["categoria", "nome", "onde", "descricao", "tom", "cores", "tipo", "marca"]) if (k in b) item[k] = String(b[k] || "").trim();
         item.categoria ||= "outro";
+        // trocou de aba (Design ou não): a regra do cadastro acompanha
+        if (item.categoria === "design") { item.regra = path.join(__dirname, "ferramentas", "analista-de-referencia", "arte.md"); delete item.analisar; }
+        else if (item.regra && path.basename(item.regra) === "arte.md") delete item.regra;
         if ("recorte" in b) item.recorte = b.recorte === true ? true : b.recorte === false ? false : null;
         if (item.analisar && !/^https?:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(item.onde)) delete item.analisar;
         const seg2s = (v) => { const p = String(v || "").trim().replace(",", ".").split(":").map(Number); return p.some(isNaN) || !String(v || "").trim() ? null : p.reduce((a, x) => a * 60 + x, 0); };

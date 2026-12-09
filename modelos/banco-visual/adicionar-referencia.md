@@ -51,7 +51,7 @@ PDFs/textos com prompts: resumir com as próprias palavras e parâmetros; não c
 Quando o item do EditClau tem `categoria: "estilo"` (ou o editor pede "cadastrar como estilo"), a referência vira **uma ficha de estilo do motor Motion**, não várias fichas soltas de Vídeo. Isto vale no lugar dos passos 4 a 6 acima (os passos 0 a 3 valem: assistir, folha de contato, classificar):
 
 1. **Assistir o vídeo inteiro** (folha de contato + quadros extras nos momentos-chave; vidIQ se houver link e `analisar: true`). Anote tempos: abertura, transições, mudanças de ritmo, fechamento.
-2. **Descobrir o tipo**: só motion + locução; motion + takes gravados; ou os dois em trechos diferentes.
+2. **Descobrir o tipo** (o campo `tipo` do item, quando preenchido, é o que o editor escolheu): só motion + locução; motion + takes gravados; ou os dois em trechos diferentes.
 3. **Escrever UMA ficha** em `fichas/motion-estilos.md`, código `MS` + próximo número livre (MS01, MS02…). **Nome:** use o nome que o editor deu à referência (campo `nome` do `novos.json`); não o troque por um nome descritivo seu. Só crie um nome quando o editor não tiver dado nenhum. Mesma regra no título da ficha e no `name` do catálogo. Formato da ficha:
 
    ```
@@ -84,4 +84,8 @@ Quando o item do EditClau tem `categoria: "estilo"` (ou o editor pede "cadastrar
 
 Fichas `PM` do motor Motion (CAT `prompts-m`, `fichas/motion-prompts.md`), uma por vídeo da galeria, cadastradas em 14/11/2026 (PM001–PM240). Para acrescentar vídeos novos do site: pegue a lista da página inicial (os itens vêm embutidos no HTML, com `slug`, `title`, `contentTags`, `preview`, `width`/`height`), baixe a `preview` curta de cada item novo, olhe 4 quadros e leia o prompt na página do item. Escreva a ficha no formato das outras (Ref com link, @autor, formato, data, tipo, temas e "Feito com"; O que se vê; Visual com as cores medidas; O prompt pede, resumido com palavras próprias, nunca copiado; Serve para), com o próximo código livre em ordem de data. No `catalogo.js`, o item leva `motor: "motion"`, `cat: "prompts-m"`, `refs: []`, `tipo` ("Prompt do prompt-motion" ou "Skill do prompt-motion"), `src` (link) e os mesmos tópicos em `bullets`. Prévia: a própria `preview` do site convertida para `previews/clips/<código>.mp4` (480 px no vertical, 640 no horizontal, sem som, 30 fps) e linha em `cortes.tsv`. Sem linha em REFS nem em `referencias.md`.
 
-**Novos por motor**: no EditClau não há mais aba Novos (11/11/2026): as referências que aguardam aparecem no topo da aba da categoria delas, em cada motor (`estilo` → Motion, o resto → Vídeo), e o botão "Pedir cadastro (n)" fica no topo do banco. O pedido "cadastrar as N referências pendentes" vale para todas, de qualquer motor. Ao cadastrar, grave sempre `cadastrada` no `novos.json`: é por essa data que as fichas são ordenadas (a mais nova antes) e ganham a etiqueta "Nova" por 7 dias.
+## Arte parada (Design)
+
+Item com `categoria: "design"` (post, carrossel, capa, cartaz) não vira ficha do catálogo: siga o `arte.md` da skill `analista-de-referencia`, nível 3. O estilo aprovado é salvo em `skills/analista-de-referencia/estilos/` (AD01…) e aparece em *Banco visual › Design*.
+
+**Novos por motor**: no EditClau não há mais aba Novos (11/11/2026): as referências que aguardam aparecem no topo da aba da categoria delas, em cada motor (`estilo` → Motion, `design` → Design, o resto → Vídeo), e o botão "Pedir cadastro (n)" fica no topo do banco. O pedido "cadastrar as N referências pendentes" vale para todas, de qualquer motor. Ao cadastrar, grave sempre `cadastrada` no `novos.json`: é por essa data que as fichas são ordenadas (a mais nova antes) e ganham a etiqueta "Nova" por 7 dias.

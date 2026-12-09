@@ -13,6 +13,7 @@
 // - --completo: grava também completo.png ao lado do arte.svg (o canvas inteiro, para conferir a continuidade).
 // - --fontes: pasta com .ttf/.otf/.woff/.woff2 locais (o nome do arquivo vira a família). Fontes do Google Fonts
 //   usadas no SVG (font-family) são carregadas sozinhas.
+// - --transparente: PNG sem fundo onde o SVG não desenha nada (logo, elemento solto; a oficina.js usa nas camadas do PSD).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -23,6 +24,7 @@ function args() {
   for (let i = 0; i < a.length; i++) {
     const k = a[i];
     if (k === "--completo") o.completo = true;
+    else if (k === "--transparente") o.transparente = true;
     else if (k.startsWith("--")) o[k.slice(2)] = a[++i];
     else o.svg = k;
   }
@@ -100,12 +102,12 @@ function main() {
 
   const shot = (deslocX, w, h, png) => {
     const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${base}">${link}<style>${css}
-html,body{margin:0;padding:0;overflow:hidden;background:#000;width:${w}px;height:${h}px}
+html,body{margin:0;padding:0;overflow:hidden;background:${o.transparente ? "transparent" : "#000"};width:${w}px;height:${h}px}
 #c{position:absolute;left:${-deslocX}px;top:0}</style></head><body><div id="c">${svg}</div></body></html>`;
     const hp = path.join(tmp, "p.html");
     fs.writeFileSync(hp, html, "utf8");
     execFileSync(nav, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
-      "--allow-file-access-from-files", `--window-size=${w},${h}`, "--virtual-time-budget=20000",
+      "--allow-file-access-from-files", ...(o.transparente ? ["--default-background-color=00000000"] : []), `--window-size=${w},${h}`, "--virtual-time-budget=20000",
       `--screenshot=${png}`, "file:///" + hp.replace(/\\/g, "/")], { stdio: "ignore", timeout: 180000 });
     if (!fs.existsSync(png)) throw new Error("o navegador não gerou " + png);
   };
@@ -140,4 +142,5 @@ html,body{margin:0;padding:0;overflow:hidden;background:#000;width:${w}px;height
   console.log(JSON.stringify({ slides: feitos.length, largura: W, altura: H, saida }));
 }
 
-main();
+if (require.main === module) main();
+else module.exports = { acharNavegador };

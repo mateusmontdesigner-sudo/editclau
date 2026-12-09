@@ -23,7 +23,7 @@ const AJ_SECOES = [
     ["montagem", "Montagem", "Define o vídeo antes de a IA começar."],
     ["marcar", "Revisão", "Vídeo por quadro, timeline e notas."],
     ["timeline", "Edição", "Timeline por camadas, para mexer você mesmo."],
-    ["banco", "Banco visual", "Estilos de vídeo, motion e desenho."],
+    ["banco", "Banco visual", "Estilos de vídeo, motion, desenho e arte."],
     ["audio", "Áudio", "Músicas, efeitos e estilos sonoros."],
     ["marca", "Marcas", "Kits de identidade: logos, cores, fontes e encerramentos."],
   ], "tres") + `<p class="hint">No rodapé da barra lateral: <i>Tema</i>, <i>Atualizações</i>, <i>Guia e ajuda</i> e <i>Configuração</i>.</p>` },
@@ -64,8 +64,10 @@ const AJ_SECOES = [
   { id: "bancos", titulo: "Banco visual", html: ajCards([
     ["banco", "Estilos", "Fichas de <i>Vídeo</i> e <i>Motion</i>, com prévia ao passar o mouse. Cada uma tem um código para citar no pedido."],
     ["olho", "Ficha e combinação", "<i>Ver ficha</i> mostra as regras do estilo; <i>+ Combinar</i> junta vários e copia o pedido."],
-    ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo; <i>Pedir cadastro</i> transforma em ficha. Só para ideias ou entender um estilo, mande o link na conversa: a IA analisa sem cadastrar."],
+    ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo, com uma tela para cada aba: <i>Vídeo</i>, <i>Motion</i> ou <i>Design</i>; <i>Pedir cadastro</i> transforma em ficha. Só para ideias ou entender um estilo, mande o link na conversa: a IA analisa sem cadastrar."],
     ["rabisco", "Desenho animado", "Em <i>Vídeo</i>, os estilos de desenho que você aprovou (DS01, DS02…), com a prévia tocando. <i>Ficha</i> mostra a receita e <i>Usar</i> copia o pedido de uma história nova."],
+    ["saidaN", "Design", "Os estilos de arte que você aprovou (AD01, AD02…). <i>+ Referência</i> guarda uma arte (anexe imagem, PDF, PSD ou AI, ou cole um print com Ctrl+V; do PSD o Claude lê camadas, textos e efeitos com os números) e <i>Pedir cadastro</i> manda a IA medir e refazer o jeito. <i>Usar</i> copia a frase para colar num nó de texto ligado à saída do Board."],
+    ["olho", "Conhecimento de arte", "Em <i>Design</i>, a pesquisa da equipe e o que você ensina. Mande uma arte ou dica na conversa e peça <i>anota no conhecimento de arte</i>."],
   ], "tres") },
   { id: "banco-audio", titulo: "Banco de áudio", html: ajCards([
     ["audio", "Ouvir e organizar", "Músicas e efeitos das suas pastas, com busca, filtros, favoritos e playlists."],

@@ -89,7 +89,7 @@ if (!fs.existsSync(path.join(dest, "SKILL.md"))) { console.error("✖ Falta mode
 fs.rmSync(path.join(dest, "scripts"), { recursive: true, force: true });
 // o motor Design saiu do banco visual em 03/12/2026: o banco de quem ainda tem fichas de Design não leva a parte dele para o modelo
 const semDesign = (t) => {
-  const r = t.replace(/\r\n/g, "\n").replace(/## Design \(arte estática\)\n[\s\S]*?(?=\n\*\*Novos por motor\*\*|\n## |$)/, "").replace("`design` → Design, ", "").replace(/\n{3,}/g, "\n\n");
+  const r = t.replace(/\r\n/g, "\n").replace(/## Design \(arte estática\)\n[\s\S]*?(?=\n\*\*Novos por motor\*\*|\n## |$)/, "").replace(/\n{3,}/g, "\n\n");
   return t.includes("\r\n") ? r.replace(/\n/g, "\r\n") : r; // mantém o fim de linha do arquivo
 };
 for (const rel of ["adicionar-referencia.md"]) if (fs.existsSync(path.join(banco, rel))) escreve(path.join("modelos/banco-visual", rel), portatil(semDesign(fs.readFileSync(path.join(banco, rel), "utf8"))));

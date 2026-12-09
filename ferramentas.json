@@ -68,6 +68,36 @@
       "destino": "effectcraft"
     },
     {
+      "id": "photocraft",
+      "nome": "PhotoCraft",
+      "para": "o designer ler e entregar PSD e fazer efeitos de pixel (oficina.js)",
+      "mb": 213,
+      "url": "https://github.com/storytold/photocraft/releases/download/v0.24.4/photocraft-0.24.4-windows-x64-portable.zip",
+      "sha256": "b10ca07faff8d8440e77485ff96b8916c66fc84d09c518c491e388e57fdd6d1f",
+      "formato": "zip",
+      "pegar": [
+        "photocraft-cli.exe",
+        "LICENSE-MIT",
+        "NOTICE"
+      ],
+      "destino": "photocraft"
+    },
+    {
+      "id": "vectorcraft",
+      "nome": "VectorCraft",
+      "para": "o designer ler AI e PDF e trabalhar formas em vetor (oficina.js)",
+      "mb": 260,
+      "url": "https://github.com/storytold/vectorcraft/releases/download/v0.25.3/vectorcraft-0.25.3-windows-x64-portable.zip",
+      "sha256": "50eb9d6138d41836ed98fd36b428a51e3784a0ff9c4e25ef96089d14064eb8f2",
+      "formato": "zip",
+      "pegar": [
+        "vectorcraft-cli.exe",
+        "LICENSE-MIT",
+        "NOTICE"
+      ],
+      "destino": "vectorcraft"
+    },
+    {
       "id": "voz",
       "nome": "Separador de voz",
       "para": "tirar música de fundo e ruído da fala (separar-voz.js); só em PC com placa NVIDIA",

@@ -1116,6 +1116,11 @@ button.chip.aud { cursor: pointer; font: inherit; font-size: 12px; font-weight: 
 .ref-det[open] summary { margin-bottom: 10px; color: var(--ink); }
 .ref-det-in { display: flex; flex-direction: column; gap: 12px; }
 .refform select { color-scheme: dark; }
+/* Design: fila das imagens anexadas, na ordem dos slides */
+.ref-artes { display: flex; flex-wrap: wrap; gap: 8px; }
+.ref-arte { position: relative; width: 92px; height: 115px; border-radius: calc(8px * var(--rk)); overflow: hidden; background: var(--panel2); border: 1px solid var(--line); } .ref-arte img { width: 100%; height: 100%; object-fit: contain; display: block; } .ref-arte .pdf { display: grid; place-items: center; height: 100%; color: var(--mute); font-weight: 600; }
+.ref-arte > b { position: absolute; left: 4px; top: 4px; min-width: 20px; padding: 1px 5px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: 12px; text-align: center; }
+.ref-arte-bt { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 4px; } .ref-arte-bt button { width: 24px; height: 24px; min-height: 0; padding: 0; display: grid; place-items: center; line-height: 1; border: 0; border-radius: 50%; background: rgba(0,0,0,.72); color: #fff; }
 .ref-mini { display: flex; flex-direction: column; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: calc(10px * var(--rk)); padding: 10px; }
 .ref-mini .rm-vid { width: 100%; max-height: 300px; background: #000; border-radius: calc(8px * var(--rk)); }
 .ref-mini .rm-sel { background: var(--panel); border: 1px solid var(--line); border-radius: calc(8px * var(--rk)); padding: 6px 10px; color: var(--ink); font: inherit; }

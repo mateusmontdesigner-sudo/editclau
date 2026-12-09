@@ -4,7 +4,9 @@ O nó de saída do board (aba **Design**) grava o `pedido` no `BOARD.json` e abr
 
 ## 1. Ler antes
 - O `pedido` inteiro: `no`, `referencias` (imagens; `rabiscada` = recado do editor por cima, nunca entra na arte; `gerada: true` = arte sua anterior, use como base), `textos` (HTML dos nós de texto, leia como conteúdo), `largura`/`altura` (de cada imagem), `quantidade`, `extensao`, `saidaEm`, `slidesEm`.
-- A skill `editor-base` (o ofício da equipe: `layout.md` para margens, hierarquia, tipografia e carrossel; `qualidade.md` para a autorrevisão antes de entregar), a skill `banco-visual` (acabamento da equipe e `clientes.md`; o banco não tem mais fichas de arte estática desde 03/12/2026) e a skill pessoal do editor deste PC.
+- A skill `editor-base` (o ofício da equipe: `layout.md` para margens, hierarquia, tipografia e carrossel; `qualidade.md` para a autorrevisão antes de entregar), a skill `banco-visual` (acabamento da equipe e `clientes.md`) e a skill pessoal do editor deste PC.
+- **Estilo salvo (08/12/2026):** `pedido.estilos` traz os estilos de arte que o editor citou num nó de texto (código AD01… ou nome entre aspas). Leia o `estilo.md` da `pasta` e parta do `modelo`, pela seção "Usar um estilo salvo" do `arte.md` da skill `analista-de-referencia`. `faltando: true`: o código não existe; avise antes de montar.
+- **Sem estilo citado, com imagem de referência de estilo:** faça antes a leitura de **nível 2** do modo Arte (as 10 camadas e as 3 que fazem o estilo) e monte a partir dela. Não vale para logo, foto que entra na peça, arte `gerada: true` nem pedido só de `ajustes`.
 - Se a peça tem marca (cliente ou projeto com IDV): procure na pasta do projeto e nas referências logos, paleta e assets em SVG. Use os **paths originais** (logo e elementos colados no SVG com `transform`). Não redesenhe nem invente logo; se faltar, avise.
 
 ## 2. Montar
@@ -30,11 +32,13 @@ node "<EditClau>/design/arte.js" "<projeto>/<slidesEm>/arte.svg" --saida "<proje
 - **Abra e confira cada imagem** (e o `completo.png`): texto cortado ou ilegível, continuidade nas divisas, sombra cortada, elemento por cima de texto. Corrija o `arte.svg` e renderize de novo até ficar limpo.
 - Precisa de Chrome ou Edge instalado (ou `EDITCLAU_CHROME` com o caminho) e de `ffmpeg` para jpg/webp/tiff/gif. Quem roda o `arte.js` é o Claude pelo terminal, nunca o `server.js` (antivírus: ver `codigo.md`).
 
+- **Oficina do designer (09/12/2026):** PSD ou AI do editor como material, entrega em PSD com camadas e efeito de pixel ou forma vetorial difícil vão pelo `oficina.js` (`regras/oficina.md`). O SVG continua sendo a arte; o resultado da oficina entra nele como imagem ou path.
+
 ## 4. Entregar
 - Exatamente `quantidade` imagens em `saidaEm`. Depois troque `pedido.status` para `"pronto"` no `BOARD.json`: o EditClau preenche os slots sozinho.
 - Ajuste pedido depois (nota no board, rabisco, texto novo): edite o mesmo `arte.svg` e renderize de novo. Não recomece do zero.
 - Rabisco na própria saída (saída única ou slot): vem em `pedido.ajustes` (`slot`, `atual`, `rabiscada`). Abra a `rabiscada`, ajuste só aquele slot no mesmo `arte.svg` e não desenhe o rabisco na arte. Quando a imagem nova chega, o EditClau apaga sozinho o rabisco daquela saída (só o feito antes do pedido); não mexa em `rabisco` no `BOARD.json`.
-- Gosto novo que o editor demonstrar vai para "Lições novas" da skill pessoal dele; estilo aprovado fica registrado lá também (o banco visual não tem mais motor Design).
+- Gosto novo que o editor demonstrar vai para "Lições novas" da skill pessoal dele; estilo aprovado pode virar um estilo salvo em *Banco visual › Design* (ofereça; modo Arte, nível 3).
 
 
 ## Marca do board (13/11/2026)

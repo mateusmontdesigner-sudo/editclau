@@ -7078,8 +7078,8 @@ const loadCatalogo = () => bancoData ? Promise.resolve(bancoData) : new Promise(
 const bv = { query: "", noCut: false, soPessoal: false };
 const prevUrl = (r) => `/api/banco/previews/${encodeURIComponent(r)}.jpg`;
 const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
-const motorDoNovo = (d) => (d.categoria === "estilo" ? "motion" : "video"); // o motor Design saiu em 03/12/2026 (referências antigas "design" caem em Vídeo)
-const LABEL_NOVO = { estilo: "Estilo completo (Motion): o vídeo todo como referência", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, a IA classifica" };
+const motorDoNovo = (d) => (d.categoria === "estilo" ? "motion" : d.categoria === "design" ? "design" : "video"); // design = arte parada (modo Arte do analista, 08/12/2026)
+const LABEL_NOVO = { estilo: "Estilo completo (Motion): o vídeo todo como referência", design: "Arte parada (Design): post, carrossel, capa, cartaz", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, a IA classifica" };
 const cutBadge = (c) => c === true ? `<span class="chip cut">✂ recorte</span>` : c === "recomendado" ? `<span class="chip cut">✂ recomendado</span>` : c === "opcional" ? `<span class="chip">✂ opcional</span>` : "";
 const kitBadge = (k) => k ? `<span class="chip kit" title="Estilo do cliente ${esc(k)}">${esc(k)}</span>` : "";
 
@@ -7099,13 +7099,15 @@ async function renderBanco(rota) {
   // motor atual: salvo em localStorage; se a rota aponta pra uma cat de motor específico, segue a cat.
   const motorDeCat = (k) => (B.CATS.find((c) => c.key === k) || {}).motor;
   let motor = (() => { try { return localStorage.getItem("editclau.banco.motor") || "video"; } catch { return "video"; } })();
-  if (!["video", "motion"].includes(motor)) motor = "video"; // "skills" saiu em 04/12/2026: foi para Configuração › Skills e ferramentas // "design" guardado de antes: o motor saiu em 03/12/2026
+  if (!["video", "motion", "design"].includes(motor)) motor = "video"; // "skills" saiu em 04/12/2026: foi para Configuração › Skills e ferramentas
   const mdaCat = motorDeCat(tab);
-  if (mdaCat) motor = mdaCat; // se o usuário clicou em cat de outro motor, acompanha
+  if (mdaCat && mdaCat !== "design") motor = mdaCat; // se o usuário clicou em cat de outro motor, acompanha
   if (rota === "skills" || rota.startsWith("skills/")) { rota = ""; motor = "video"; }
   if (tab === "desenhos") motor = "video"; // Desenho animado é categoria de Vídeo
+  if (motor === "design" && mdaCat !== "design" && !["tudo", "design", "conhecimento", "arquivos"].includes(tab)) motor = "video"; // Referências, Ritmo… são de Vídeo
+  if (rota === "design" || rota === "conhecimento") motor = "design"; // #/banco/design abre os estilos; #/banco/conhecimento, o repertório de arte
   try { localStorage.setItem("editclau.banco.motor", motor); } catch {}
-  const desenhos = desenhosDoBanco(idx);
+  const desenhos = desenhosDoBanco(idx), artes = artesDoBanco(idx);
   const motorDe = (i) => i.motor || "video";
   novos = novos.filter((d) => motorDoNovo(d) === motor); pend = novos.filter((n) => n.status !== "cadastrado"); // cada motor vê só as referências dele
   // Em toda aba: primeiro o que aguarda cadastro (com a etiqueta), depois as fichas cadastradas há menos de NOVA_DIAS dias
@@ -7123,14 +7125,16 @@ async function renderBanco(rota) {
   const CAT_DO_NOVO = { legenda: "legendas", layout: "layouts", transicao: "transicoes", efeito: "efeitos", paleta: "paletas", estilo: "estilos-m" };
   const casaBusca = (d) => !bv.query || bv.query.split(/\s+/).every((w) => [d.nome, d.descricao, d.tom, d.cores, LABEL_NOVO[d.categoria]].join(" ").toLowerCase().includes(w));
   const pendDe = (k) => pend.filter((d) => CAT_DO_NOVO[d.categoria] === k && casaBusca(d));
-  const catsNoMotor = B.CATS.filter((c) => (c.motor || "video") === motor);
-  const itemsNoMotor = B.ITEMS.filter((i) => motorDe(i) === motor);
+  // Design só mostra os estilos salvos do modo Arte; as fichas antigas (PD/TD/TXD/ED/CD/KD) continuam no perfil, fora da tela
+  const catsNoMotor = motor === "design" ? [] : B.CATS.filter((c) => (c.motor || "video") === motor);
+  const itemsNoMotor = motor === "design" ? [] : B.ITEMS.filter((i) => motorDe(i) === motor);
   // "Referências", "Novos", "Arquivos" e "Ritmo" ficam visíveis em qualquer motor (são utilitários do banco)
   const utilitarios = motor !== "video" ? [] : ["referencias", "ritmo"]; // Motion só com as fichas dele; "Novos" não é mais aba (as que aguardam aparecem no topo de cada aba)
   const catsVisiveis = [...catsNoMotor, ...B.CATS.filter((c) => utilitarios.includes(c.key) && !catsNoMotor.includes(c))].filter((c) => c.key !== "novos");
-  const tabs = [{ key: "tudo", label: "Tudo" }, ...catsVisiveis, ...(motor === "video" ? [{ key: "desenhos", label: "Desenho animado" }] : []), { key: "arquivos", label: "Arquivos .md" }];
+  const tabs = motor === "design" ? [{ key: "tudo", label: "Estilos" }, { key: "conhecimento", label: "Conhecimento" }] : [{ key: "tudo", label: "Tudo" }, ...catsVisiveis, ...(motor === "video" ? [{ key: "desenhos", label: "Desenho animado" }] : []), { key: "arquivos", label: "Arquivos .md" }];
   const n = (k) => {
-    if (k === "tudo") return itemsNoMotor.length + (motor === "video" ? desenhos.total : 0);
+    if (k === "conhecimento") return artes.nConhecimento;
+    if (k === "tudo") return itemsNoMotor.length + (motor === "video" ? desenhos.total : motor === "design" ? artes.total : 0);
     if (k === "desenhos") return desenhos.total;
     if (k === "referencias") return Object.keys(B.REFS).length;
     if (k === "novos") return novos.length;
@@ -7142,7 +7146,7 @@ async function renderBanco(rota) {
   app.innerHTML = `
     <div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
       <div><h1>Banco visual</h1>
-        <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span>${recads.length ? `<span class="bv-recad-n"><b>${recads.length}</b> recadastro${recads.length === 1 ? "" : "s"} para aprovar</span>` : ""}</div>
+        <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}${motor === "design" ? `<span><b>${artes.total}</b> estilo${artes.total === 1 ? "" : "s"} de arte</span>` : ""}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span>${recads.length ? `<span class="bv-recad-n"><b>${recads.length}</b> recadastro${recads.length === 1 ? "" : "s"} para aprovar</span>` : ""}</div>
       </div>
       <div class="row">
         ${idx.menu ? `<a href="${esc(idx.menu)}" target="_blank"><button title="Abrir o menu visual no claude.ai">${rot("abrir", "Menu visual")}</button></a>` : ""}
@@ -7154,10 +7158,10 @@ async function renderBanco(rota) {
       ${linhaMotores(motor, B, idx)}
     </div>
     <div class="bv-bar">
-      <div class="bv-tabs">${tabs.map((t) => `<a href="#/banco/${t.key === "tudo" ? "" : t.key}" class="${tab === t.key ? "on" : ""}">${esc(t.label)} <span class="n">${n(t.key)}</span></a>`).join("")}</div>
-      <div class="row bv-filters" ${["arquivos", "ritmo"].includes(tab) ? "hidden" : ""}>
+      <div class="bv-tabs">${tabs.map((t) => `<a href="#/banco/${t.key === "tudo" ? "" : t.key}" class="${tab === t.key || (t.key === "tudo" && tab === "design") ? "on" : ""}">${esc(t.label)} <span class="n">${n(t.key)}</span></a>`).join("")}</div>
+      <div class="row bv-filters" ${["arquivos", "ritmo", "conhecimento"].includes(tab) ? "hidden" : ""}>
         <input id="bq" type="search" placeholder="Buscar: vermelho, tutorial, R08…" value="${esc(bv.query)}" />
-        <label class="bv-check" title="Só fichas que não precisam de recorte"><input type="checkbox" id="bnocut" ${bv.noCut ? "checked" : ""}/> Sem recorte</label>
+        ${motor !== "design" ? `<label class="bv-check" title="Só fichas que não precisam de recorte"><input type="checkbox" id="bnocut" ${bv.noCut ? "checked" : ""}/> Sem recorte</label>` : ""}
         ${motor !== "design" ? `<label class="bv-check" title="Só as fichas do Meu estilo (as pessoais, tiradas de projetos seus)"><input type="checkbox" id="bpessoal" ${bv.soPessoal ? "checked" : ""}/> Só meu estilo</label>` : ""}
       </div>
     </div>
@@ -7248,6 +7252,12 @@ async function renderBanco(rota) {
       main.innerHTML = `<div class="banco"><div class="blist">${idx.arquivos.map((f) => `<a href="#/banco/arquivo/${encodeURIComponent(f)}" class="${cur === f ? "on" : ""}">${esc(mdLabel(f))}</a>`).join("")}</div><div id="bview"><div class="empty">Carregando…</div></div></div>`;
       const txt = await fetch("/api/banco/" + cur.split("/").map(encodeURIComponent).join("/")).then((r) => r.text());
       $("#bview").innerHTML = `<div class="md">${md(txt)}</div>`;
+      return;
+    }
+    if (motor === "design") {
+      if (tab === "conhecimento") { $("#bmain").innerHTML = artes.conhecimento(); return; }
+      const espera = pend.filter(casaBusca), cards = artes.cards(bv.query);
+      $("#bmain").innerHTML = (espera.length ? section("Aguardando cadastro", "peça em Pedir cadastro, no topo", espera.map(novoCard)) : "") + (artes.total ? section("Estilos de arte", "modo Arte do analista", cards) : artes.vazio);
       return;
     }
     { const soltas = pend.filter((d) => !catsNoMotor.some((c) => c.key === CAT_DO_NOVO[d.categoria] && c.key !== "ritmo") && casaBusca(d)); if (soltas.length && tab !== "referencias" && tab !== "ritmo") h += section("Aguardando cadastro", "banco-visual/novos/novos.json", soltas.map(novoCard)); }
@@ -7441,15 +7451,17 @@ async function renderBanco(rota) {
   function editarNovo(d) {
     const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
     const fmt = (s) => (s == null ? "" : `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0").replace(/.0$/, "")}`); // 0:12.5 (sem perder o décimo)
+    const tela = telaDaCat(d.categoria), T = REF_TELAS[tela], arte = tela === "design"; // os campos seguem a aba da referência
     m.innerHTML = `<form class="in refform" style="max-width:640px">
       <h3 style="margin-top:0">Editar a referência</h3>
       <p class="sub" style="margin:0">Ainda não foi cadastrada: o que mudar aqui a IA usa no cadastro.</p>
       <label>O que chamou atenção<textarea name="descricao" rows="3" required>${esc(d.descricao || "")}</textarea></label>
       <label>Onde viu (link ou caminho)<input name="onde" value="${esc(d.onde || "")}" /></label>
+      ${T.tipos ? `<div class="${arte ? "dois" : ""}">${campoTipo(T, d.tipo)}${arte ? `<label>Marca (opcional)<input name="marca" value="${esc(d.marca || "")}" placeholder="se o estilo é de um cliente" /></label>` : ""}</div>` : ""}
       <div class="dois"><label>Nome<input name="nome" value="${esc(d.nome || "")}" placeholder="(a IA dá o nome)" /></label>
         <label>Categoria<select name="categoria">${Object.entries(LABEL_NOVO).map(([k, l]) => `<option value="${k}" ${(d.categoria || "outro") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
-      <div class="dois"><label>Tom<input name="tom" value="${esc(d.tom || "")}" placeholder="(a IA decide)" /></label><label>Cores<input name="cores" value="${esc(d.cores || "")}" placeholder="(a IA tira dos quadros)" /></label></div>
-      <div class="dois"><label>Recorte da pessoa ✂<select name="recorte"><option value="" ${d.recorte == null ? "selected" : ""}>A IA decide</option><option value="sim" ${d.recorte === true ? "selected" : ""}>Precisa recortar</option><option value="nao" ${d.recorte === false ? "selected" : ""}>Não precisa</option></select></label>
+      <div class="dois"><label>Tom<input name="tom" value="${esc(d.tom || "")}" placeholder="(a IA decide)" /></label><label>Cores<input name="cores" value="${esc(d.cores || "")}" placeholder="${T.cores}" /></label></div>
+      <div class="dois" ${arte ? "hidden" : ""}><label ${tela === "motion" ? "hidden" : ""}>Recorte da pessoa ✂<select name="recorte"><option value="" ${d.recorte == null ? "selected" : ""}>A IA decide</option><option value="sim" ${d.recorte === true ? "selected" : ""}>Precisa recortar</option><option value="nao" ${d.recorte === false ? "selected" : ""}>Não precisa</option></select></label>
         <div class="dois" style="gap:8px"><label>Trecho: início<input name="trechoIni" value="${esc(fmt(d.trecho?.ini))}" placeholder="ex.: 0:12" /></label><label>Fim<input name="trechoFim" value="${esc(fmt(d.trecho?.fim))}" placeholder="ex.: 0:16" /></label></div></div>
       <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Salvar</button></div>
     </form>`;
@@ -7459,6 +7471,7 @@ async function renderBanco(rota) {
       e.preventDefault();
       const body = Object.fromEntries(["descricao", "onde", "nome", "categoria", "tom", "cores", "trechoIni", "trechoFim"].map((k) => [k, form[k].value]));
       body.recorte = form.recorte.value === "sim" ? true : form.recorte.value === "nao" ? false : null;
+      if (form.tipo) body.tipo = form.tipo.value; if (form.marca) body.marca = form.marca.value;
       const bt = form.querySelector("[type=submit]"); bt.disabled = true; bt.textContent = "Salvando…";
       try { await api("/api/banco/novos/" + d.id + "/editar", { method: "POST", body }); m.remove(); toast("Referência atualizada"); renderBanco(rota); }
       catch (er) { bt.disabled = false; bt.textContent = "Salvar"; toast(er.message); }
@@ -7504,7 +7517,7 @@ async function renderBanco(rota) {
     const done = d.status === "cadastrado";
     const midia = (a) => /\.(jpe?g|png|webp|gif)$/i.test(a) ? `<figure class="bv-sheet"><img src="/api/banco/${a}" alt=""/></figure>` : /\.(mp4|webm|m4v)$/i.test(a) ? `<figure class="bv-sheet"><video src="/api/banco/${a}" controls preload="metadata"></video></figure>` : `<p><a href="/api/banco/${a}" target="_blank" class="chip">${esc(a.split("/").pop())}</a></p>`;
     const m = dialog(`<span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂ recorte</span>` : ""}`, d.nome || "Referência sem nome (a IA dá o nome)",
-      meta([["Categoria", esc(LABEL_NOVO[d.categoria] || d.categoria || "—")], ["Tom / uso", esc(d.tom)],
+      meta([["Categoria", esc(LABEL_NOVO[d.categoria] || d.categoria || "—")], ["Tipo", esc(d.tipo)], ["Marca", esc(d.marca)], ["Tom / uso", esc(d.tom)],
         ["Onde viu", d.onde && (/^https?:\/\//i.test(d.onde) ? `<a href="${esc(d.onde)}" target="_blank" style="color:var(--c1);word-break:break-all">${esc(d.onde)}</a>` : `<code style="word-break:break-all">${esc(d.onde)}</code>`)],
         ["Cores / fontes", esc(d.cores)], ["Guardado em", fmtDate(Date.parse(d.criada))], ["Ficha", done && d.codigo ? esc(d.codigo + (d.arquivo ? " em " + d.arquivo : "")) : ""]])
       + (d.previa ? `<figure class="bv-clip"><video src="/api/banco/${d.previa}" autoplay muted loop playsinline></video><figcaption>Prévia do trecho ${fmtDur(d.trecho?.ini)}–${fmtDur(d.trecho?.fim)}</figcaption></figure>`
@@ -7701,7 +7714,7 @@ async function renderBanco(rota) {
   const origemDe = (code) => (idx.novos || []).find((d) => d.status === "cadastrado" && !d.base && (String(d.codigo || "").replace(/\([^)]*\)/g, "").match(/\b[A-Z]{1,3}\d{2,3}\b/g) || []).includes(code));
 
   app.onclick = (e) => {
-    if (desenhos.clique(e)) return;
+    if (desenhos.clique(e) || artes.clique(e)) return;
     if (!location.hash.startsWith("#/banco")) return;
     const lb = e.target.closest("[data-lote]");
     if (lb) { const a = lb.dataset.lote; if (a === "limpar") { sel.clear(); pintarSel(); } else if (a === "todas") { visiveis().forEach((c) => sel.add(c)); pintarSel(); } else loteAcao(a, [...sel]); return; }
@@ -7717,14 +7730,14 @@ async function renderBanco(rota) {
     else if (b.dataset.ref) openRef(b.dataset.ref);
     else if (b.dataset.novo) openNovo(b.dataset.novo);
     else if (b.hasAttribute("data-add")) $("#b-addref").click();
-    else if (b.id === "b-cad") copyModal("Pedir cadastro ao Claude", "Cole esta mensagem no Claude Code. Ele estuda cada referência pendente, escreve a ficha no banco visual e marca como cadastrada aqui.", `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}`);
+    else if (b.id === "b-cad") copyModal("Pedir cadastro ao Claude", "Cole esta mensagem no Claude Code. Ele estuda cada referência pendente, escreve a ficha no banco visual e marca como cadastrada aqui.", `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}${(idx.novos || []).some((d) => d.categoria === "design" && d.status !== "cadastrado") ? "\nAs de categoria design são arte parada: skill analista-de-referencia, modo Arte (arte.md), nível 3." : ""}`);
   };
   let qt;
   if ($("#bq")) $("#bq").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { bv.query = e.target.value.trim().toLowerCase(); draw(); }, 120); };
   if ($("#bnocut")) $("#bnocut").onchange = (e) => { bv.noCut = e.target.checked; draw(); };
   if ($("#bpessoal")) $("#bpessoal").onchange = (e) => { bv.soPessoal = e.target.checked; draw(); };
   ligarMotores();
-  $("#b-addref").onclick = () => addRefModal(() => { bancoData = null; renderBanco(rota); }, motor === "motion" ? "estilo" : "outro");
+  $("#b-addref").onclick = () => addRefModal(() => { bancoData = null; renderBanco(rota); }, motor === "motion" ? "estilo" : motor === "design" ? "design" : "outro");
 
   // hover: um só vídeo por vez, criado ao entrar no card e descartado ao sair (nada fica baixando à toa)
   const stopClip = (th) => { th.classList.remove("playing"); th.querySelector("video.hov")?.remove(); };
@@ -7740,28 +7753,44 @@ async function renderBanco(rota) {
   cleanup = () => { app.onclick = null; app.style.paddingBottom = ""; app.removeEventListener("pointerover", onOver); app.removeEventListener("pointerout", onOut); };
   await draw();
 }
-// linha superior do banco: Vídeo | Motion (o motor Design saiu em 03/12/2026)
+// linha superior do banco: Vídeo | Motion | Design (Design voltou em 08/12/2026, só com os estilos salvos do modo Arte)
 function linhaMotores(motor, B, idx) {
-  const conta = (k) => B.ITEMS.filter((i) => (i.motor || "video") === k).length + (k === "video" ? desenhosDoBanco(idx).total : 0);
-  return [["video", "Vídeo"], ["motion", "Motion"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px">${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
+  const conta = (k) => k === "design" ? artesDoBanco(idx).total : B.ITEMS.filter((i) => (i.motor || "video") === k).length + (k === "video" ? desenhosDoBanco(idx).total : 0);
+  return [["video", "Vídeo"], ["motion", "Motion"], ["design", "Design"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px">${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
 }
 const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
 // DESENHO ANIMADO (07/12/2026): categoria do motor Vídeo com os ESTILOS SALVOS da skill desenhista
 // (banco-visual/skills/desenhista/estilos/<id>/: estilo.json, estilo.md, previa.mp4 que toca no card e previa.jpg de reserva).
 // Não vem do catálogo: estilo salvo na pasta aparece sozinho. O que a skill faz fica na Guia e ajuda › Como funciona.
-const pedidoEstiloSkill = (x, e) => `${x.pedido || "EditClau " + x.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
+const pedidoEstiloSkill = (x, e) => x.nome === "analista-de-referencia" ? `Usar o estilo "${e.nome}" (${e.codigo || e.id})` : `${x.pedido || "EditClau " + x.titulo + ":"} nova história no estilo "${e.nome}" (${e.codigo || e.id})`;
 const urlBanco = (r) => "/api/banco/" + r.split("/").map(encodeURIComponent).join("/");
 function desenhosDoBanco(idx) {
-  const x = (idx.skills || []).find((s) => s.nome === "desenhista") || { titulo: "Desenhista", pedido: "EditClau Desenho:", estilos: [] }, L = x.estilos;
+  const x = (idx.skills || []).find((s) => s.nome === "desenhista") || { titulo: "Desenhista", pedido: "EditClau Desenho:", estilos: [] };
+  return estilosSalvos(x, { busca: "desenho animado desenhista", dica: "Copia o pedido de uma história nova neste estilo", copiado: "Pedido com o estilo copiado: cole na conversa do Claude",
+    vazio: `Nenhum estilo de desenho salvo ainda. Peça um desenho com <b>${esc(x.pedido)}</b> e, quando aprovar o visual, peça para salvar o estilo: ele aparece aqui.` });
+}
+// DESIGN (08/12/2026): estilos de arte parada salvos pelo modo Arte do analista-de-referencia (AD01…) e o conhecimento de arte
+// (o da equipe, arte-conhecimento.md, e o do editor, banco-visual/skills/analista-de-referencia/conhecimento.md).
+function artesDoBanco(idx) {
+  const x = (idx.skills || []).find((s) => s.nome === "analista-de-referencia") || { nome: "analista-de-referencia", titulo: "Analista", estilos: [] }, c = x.conhecimento || {};
+  const doEditor = (c.editor || "").split(/^### /m).length - 1;
+  return { ...estilosSalvos(x, { busca: "arte design estilo", dica: "Copia a frase para colar num nó de texto do Board de Nós", copiado: "Copiado: cole num nó de texto ligado à saída do Board",
+    vazio: "Nenhum estilo de arte salvo ainda. Clique em <b>Referência</b>, anexe uma arte e diga o que chamou atenção. Depois use <b>Pedir cadastro</b>: a IA mede, refaz o jeito com outro conteúdo e, com o seu sim, o estilo aparece aqui." }),
+    nConhecimento: doEditor,
+    conhecimento: () => `<div class="bv-head"><h2>Seu conhecimento</h2><span class="file">do seu perfil</span></div>${c.editor ? `<div class="md">${md(c.editor)}</div>` : `<div class="empty">Ainda vazio. Mande uma arte ou uma dica na conversa do Claude e peça: <b>anota no conhecimento de arte</b>.</div>`}
+      <div class="bv-head"><h2>Conhecimento da equipe</h2><span class="file">pesquisa com fontes</span></div><div class="md">${c.equipe ? md(c.equipe.replace(/^# .*\r?\n/, "")) : "Não encontrado."}</div>` };
+}
+function estilosSalvos(x, o) {
+  const L = x.estilos;
   const cores = (e) => (Array.isArray(e.cores) ? e.cores : []).filter((c) => /^#[0-9a-f]{3,8}$/i.test(c));
   const paleta = (e) => cores(e).length ? `<div class="ds-cores">${cores(e).map((c) => `<i style="background:${c}" title="${c}"></i>`).join("")}</div>` : "";
   const previa = (e, grande) => e.video ? `<video src="${urlBanco(e.video)}?v=${e.vv}" ${grande ? "controls" : "muted"} autoplay loop playsinline${e.previa ? ` poster="${urlBanco(e.previa)}?v=${e.v}"` : ""}></video>`
     : e.previa ? `<img src="${urlBanco(e.previa)}?v=${e.v}" alt="Prévia do estilo ${esc(e.nome)}"/>` : `<div class="none">sem prévia</div>`;
-  const casa = (e, q) => !q || q.split(/\s+/).every((w) => [e.codigo, e.nome, e.tom, cores(e).join(" "), "desenho animado desenhista"].join(" ").toLowerCase().includes(w));
+  const casa = (e, q) => !q || q.split(/\s+/).every((w) => [e.codigo, e.nome, e.tom, cores(e).join(" "), o.busca].join(" ").toLowerCase().includes(w));
   const card = (e) => `<article class="bv-card ds-card"><div class="bv-thumb" data-ds-ver="${esc(e.id)}" title="Ver ficha">${previa(e)}</div>
       <div class="bv-body"><div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span></div><h3>${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>${paleta(e)}
-      <div class="bv-acts"><button type="button" data-ds-ver="${esc(e.id)}" title="Ver ficha">${rot("olho", "Ficha")}</button><button type="button" data-ds-usar="${esc(e.id)}" title="Copia o pedido de uma história nova neste estilo">${rot("copiar", "Usar")}</button></div></div></article>`;
-  const usar = (e) => copyText(pedidoEstiloSkill(x, e), "Pedido com o estilo copiado: cole na conversa do Claude");
+      <div class="bv-acts"><button type="button" data-ds-ver="${esc(e.id)}" title="Ver ficha">${rot("olho", "Ficha")}</button><button type="button" data-ds-usar="${esc(e.id)}" title="${esc(o.dica)}">${rot("copiar", "Usar")}</button></div></div></article>`;
+  const usar = (e) => copyText(pedidoEstiloSkill(x, e), o.copiado);
   const ver = async (e) => {
     const w = document.createElement("div"); w.className = "modal"; document.body.appendChild(w);
     const tecla = (ev) => { if (ev.key === "Escape") fechar(); }, fechar = () => { w.remove(); document.removeEventListener("keydown", tecla); };
@@ -7775,7 +7804,7 @@ function desenhosDoBanco(idx) {
   return {
     total: L.length,
     cards: (q) => L.filter((e) => casa(e, q)).map(card),
-    vazio: `<div class="empty">Nenhum estilo de desenho salvo ainda. Peça um desenho com <b>${esc(x.pedido)}</b> e, quando aprovar o visual, peça para salvar o estilo: ele aparece aqui.</div>`,
+    vazio: `<div class="empty">${o.vazio}</div>`,
     clique: (ev) => {
       const b = ev.target.closest("[data-ds-usar],[data-ds-ver]"); if (!b) return false;
       const e = L.find((y) => y.id === (b.dataset.dsUsar || b.dataset.dsVer)); if (e) b.dataset.dsUsar ? usar(e) : ver(e);
@@ -8498,9 +8527,9 @@ async function painelSkills(el) {
   const seuGosto = d.skills.find((x) => x.grupo === "perfil" && x.nome.startsWith("editor-"));
   const PASSOS = [
     ["planejar", "1. Planejar", "A visão do vídeo.", [["Diretor", "Formato, estilo, câmera e ritmo", "papel", "diretor"], ["Banco visual", "Seus estilos de edição", "seu", "banco-visual"], ["Seu gosto", "O que você prefere e sempre corrige", "seu", seuGosto?.nome || ""]]],
-    ["preparar", "2. Preparar o material", "Do bruto ao que vai para a montagem.", [["Analista de referência", "Analisa referência e estilo em 3 níveis e lê a cena: luz, sombra, textura, profundidade, câmera e vida", "skill", "analista-de-referencia"], ["Assistir vídeo", "Baixa, tira quadros e transcreve um link", "skill", "assistir-video"],["Transcrição", "A fala em texto, com os tempos", "ferr", "assistir-video"], ["Decupagem", "Recorta cenas, tira erros e silêncios", "regra", "decupagem.md"]]],
+    ["preparar", "2. Preparar o material", "Do bruto ao que vai para a montagem.", [["Analista de referência", "Analisa vídeo e arte parada em 3 níveis: luz, textura, profundidade, câmera, composição e tipografia", "skill", "analista-de-referencia"], ["Assistir vídeo", "Baixa, tira quadros e transcreve um link", "skill", "assistir-video"],["Transcrição", "A fala em texto, com os tempos", "ferr", "assistir-video"], ["Decupagem", "Recorta cenas, tira erros e silêncios", "regra", "decupagem.md"]]],
     ["montar", "3. Montar", "O vídeo ganha forma.", [["Editor", "Corte, áudio, texto e qualidade", "papel", "editor-base"], ["HyperFrames", "Monta e renderiza o vídeo", "plugin", "hyperframes"], ["FFmpeg", "Cortes, conversões e áudio", "prog", "", "Corta, converte e mede vídeo e áudio. Roda neste PC."]]],
-    ["imagem", "4. Imagem e movimento", "Animação, arte e efeitos na filmagem.", [["Motion designer", "Animação, curvas e transições", "papel", "motion"], ["Colorista", "Cor de takes, vídeos e imagens, só com pedido", "papel", "colorista"], ["Cor", "Mede e trata a cor pelo EffectCraft (o Lumetri dele)", "ferr", "cor.js"], ["Designer", "Capas, telas e artes", "papel", "designer"], ["Desenhista", "Desenho animado de história, em traço ou em 3D de papel", "skill", "desenhista"], ["Recorte", "Separa a pessoa do fundo", "ferr", "recorte.js"], ["Rastreio", "Prende elementos ao movimento", "ferr", "rastreio.js"], ["Rosto", "Segue o rosto", "ferr", "rosto.js"], ["Estabilizar", "Tira o tremido da filmagem", "ferr", "estabilizar.js"], ["Câmera lenta", "Câmera lenta suave", "ferr", "camera-lenta.js"], ["Câmera 3D", "Arte presa à cena", "ferr", "camera3d.js"], ["Efeitos", "Partículas, luz e 3D para o motion", "ferr", "efeito.js"]]],
+    ["imagem", "4. Imagem e movimento", "Animação, arte e efeitos na filmagem.", [["Motion designer", "Animação, curvas e transições", "papel", "motion"], ["Colorista", "Cor de takes, vídeos e imagens, só com pedido", "papel", "colorista"], ["Cor", "Mede e trata a cor pelo EffectCraft (o Lumetri dele)", "ferr", "cor.js"], ["Designer", "Capas, telas e artes", "papel", "designer"], ["Oficina", "Lê PSD e AI por dentro e entrega PSD com camadas", "ferr", "oficina.js"], ["Desenhista", "Desenho animado de história, em traço ou em 3D de papel", "skill", "desenhista"], ["Recorte", "Separa a pessoa do fundo", "ferr", "recorte.js"], ["Rastreio", "Prende elementos ao movimento", "ferr", "rastreio.js"], ["Rosto", "Segue o rosto", "ferr", "rosto.js"], ["Estabilizar", "Tira o tremido da filmagem", "ferr", "estabilizar.js"], ["Câmera lenta", "Câmera lenta suave", "ferr", "camera-lenta.js"], ["Câmera 3D", "Arte presa à cena", "ferr", "camera3d.js"], ["Efeitos", "Partículas, luz e 3D para o motion", "ferr", "efeito.js"]]],
     ["som", "5. Som", "Voz, trilha e ritmo.", [["Sonorizador", "Voz, trilha, efeitos e níveis", "papel", "sonorizador"], ["Mapa do vídeo", "Fala, cortes, batida e efeitos no tempo", "ferr", "mapa.js"], ["Batidas", "Mede o ritmo da trilha", "ferr", "batidas.js"], ["Separar voz", "Tira música e ruído da fala", "ferr", "separar-voz.js"]]],
     ["conferir", "6. Conferir", "Antes de entregar.", [["Quadros antes e depois", "Mostra o que a nota mudou", "ferr", "quadros.js"], ["Qualidade", "Mede texto, margens, contraste e áudio", "ferr", "qualidade.js"], ["Gravação limpa", "Nada por cima da filmagem sem querer", "ferr", "limpeza.js"]]],
     ["entregar", "7. Entregar", "O vídeo pronto.", [["Prévia", "O MP4 para revisar e aprovar", "ferr", "previa.js"], ["Exportar", "MP4 final e faixas para Premiere e CapCut", "ferr", "exportar.js"]]]];
@@ -8540,7 +8569,7 @@ async function painelSkills(el) {
     const x = itens[b.dataset.skVer];
     const est = x.estilos?.length ? `<h3 style="margin:14px 0 6px">Estilos salvos <span class="file">banco-visual/skills/${esc(x.nome)}/estilos/</span></h3><div class="bv-grid">${x.estilos.map((e, k) => `<article class="bv-card"><div class="bv-thumb">${e.previa ? `<img src="${url(e.previa)}?v=${e.v}" loading="lazy" alt=""/>` : `<div class="none">sem prévia</div>`}</div>
         <div class="bv-body"><div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span>${e.aprovado ? `<span class="chip feito">Aprovado</span>` : ""}</div><h3>${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>
-        <div class="bv-acts">${e.md ? `<a href="${url(e.md)}" target="_blank"><button type="button">${rot("olho", "Ficha")}</button></a>` : ""}<button type="button" data-usar="${k}" title="Copia o pedido para uma história nova neste estilo">${rot("copiar", "Usar")}</button></div></div></article>`).join("")}</div>` : "";
+        <div class="bv-acts">${e.md ? `<a href="${url(e.md)}" target="_blank"><button type="button">${rot("olho", "Ficha")}</button></a>` : ""}<button type="button" data-usar="${k}" title="Copia o pedido neste estilo">${rot("copiar", "Usar")}</button></div></div></article>`).join("")}</div>` : "";
     const ped = x.pedido ? `<div class="row" style="gap:8px;margin:0 0 10px"><button type="button" class="primary" data-ped>${rot("copiar", "Copiar pedido")}</button><span class="hint">${esc(x.pedido)}</span></div>` : "";
     const w = document.createElement("div"); w.className = "modal"; document.body.appendChild(w);
     w.innerHTML = `<div class="in" style="max-width:900px;max-height:86vh;overflow:auto"><h3 style="margin-top:0">${esc(x.titulo || x.nome)}</h3>${x.pasta ? `<p class="file" style="margin:0 0 8px">${esc(x.pasta)}</p>` : ""}
@@ -9061,7 +9090,7 @@ async function pastasModal(done) {
 // exemplos do campo "O que chamou atenção" (mesmas categorias do banco visual)
 const REF_EX = {
   estilo: { nome: "Estilo completo (Motion)", itens: ["o estilo de animação do vídeo todo", "o jeito que textos e ícones entram e saem", "as cenas de motion entre as falas", "o ritmo e as transições entre as cenas", "as cores e as formas do motion", "a mistura de motion com a pessoa falando", "a locução com motion o tempo todo"] },
-  design: { nome: "Design (arte)", itens: ["o layout do post", "a tipografia do título", "as cores e o fundo", "os elementos e ícones", "o carrossel inteiro"] },
+  design: { nome: "Design (arte)", itens: ["o estilo inteiro da arte", "o layout do post", "a tipografia do título", "as cores e o fundo", "a luz e a sombra da pessoa recortada", "a textura e a colagem", "os elementos e ícones", "o carrossel inteiro"] },
   legenda: { nome: "Legenda / texto", itens: ["a legenda palavra por palavra", "a palavra-chave em destaque na legenda", "o texto grande que entra animado", "a fonte e a cor do título", "o texto que treme ou pulsa no ritmo da fala"] },
   layout: { nome: "Layout / cena", itens: ["o card de vidro", "a pessoa com o texto grande atrás dela", "a tela dividida", "o mockup de celular", "o nome da pessoa (lower third)"] },
   transicao: { nome: "Transição", itens: ["a transição rápida de arrastar (whip)", "a transição com zoom", "a transição com glitch", "a passagem com formas ou letras", "a transição do segundo …"] },
@@ -9069,16 +9098,36 @@ const REF_EX = {
   paleta: { nome: "Paleta / fontes", itens: ["as cores do vídeo", "a combinação de fontes", "o fundo escuro com neon", "o visual claro e limpo"] },
   ritmo: { nome: "Ritmo / b-roll / CTA", itens: ["o ritmo dos cortes", "o b-roll entre as falas", "o gancho dos primeiros 3 segundos", "o CTA do final"] },
 };
+// Uma tela por aba do banco (08/12/2026): Vídeo (filmagem: legenda, layout, transição…), Motion (o vídeo animado inteiro) e
+// Design (arte parada). cats = categorias que a tela oferece; com uma só, ela nem aparece. tipos = campo "tipo" do item no novos.json.
+const REF_TELAS = {
+  video: { titulo: "Adicionar referência de vídeo", sub: "Só o essencial: de onde vem e o que chamou atenção. Nome, categoria, tom, cores e recorte a IA decide ao cadastrar (ou preencha em “Detalhes”).",
+    cats: ["legenda", "layout", "transicao", "efeito", "paleta", "ritmo", "outro"], onde: "Onde está — link ou caminho do vídeo no computador", ondeEx: "https://www.instagram.com/reel/…  ou  C:\\Users\\…\\video.mp4", anexo: "…ou anexe o vídeo / prints", aceita: "image/*,video/*,.pdf",
+    dica: "Pode ser curto: “a legenda”, “a transição do segundo 5”, “o card de vidro”. Um vídeo tem vários estilos; isto diz à IA qual cadastrar.", tom: "(a IA decide) ex.: tech escuro, energético", cores: "(a IA tira dos quadros)", falta: "Cole o link (ou o caminho) ou anexe o vídeo/print." },
+  motion: { titulo: "Adicionar referência de Motion", sub: "Um vídeo animado inteiro vira um estilo: movimento, formas, cores, textos, ritmo e som. A Montagem pode seguir esse estilo no vídeo todo.",
+    cats: ["estilo"], onde: "Onde está — link ou caminho do vídeo animado", ondeEx: "https://www.instagram.com/reel/…  ou  C:\\Users\\…\\motion.mp4", anexo: "…ou anexe o vídeo animado", aceita: "video/*,image/*",
+    tipo: "Como é o vídeo", tipos: ["Só animação, com locução", "Só animação, sem voz", "Animação com gravação (pessoa ou takes)"],
+    dica: "O que faz esse motion ser bom? Ex.: “os textos entram com peso”, “as formas viram a próxima cena”.", tom: "(a IA decide) ex.: limpo, divertido, tecnológico", cores: "(a IA tira dos quadros)", trecho: "Melhor trecho para a prévia", falta: "Cole o link (ou o caminho) ou anexe o vídeo animado." },
+  design: { titulo: "Adicionar arte de referência", sub: "Uma arte parada vira um estilo para o Board de Nós. A IA mede, refaz o jeito com outro conteúdo e só salva com o seu sim.",
+    cats: ["design"], onde: "Onde está — link ou caminho do arquivo no computador (melhor para PSD grande)", ondeEx: "https://www.instagram.com/p/…  ou  C:\\Users\\…\\arte.png", anexo: "…ou anexe a arte (imagem, PDF, PSD ou AI), ou cole um print com Ctrl+V. Carrossel: todos os slides", aceita: ".jpg,.jpeg,.png,.webp,.gif,.pdf,.psd,.psb,.ai,.eps",
+    tipo: "Que peça é", tipos: ["Post único", "Carrossel", "Story / capa de Reels", "Thumbnail", "Cartaz / banner", "Identidade visual", "Tela (site ou app)"],
+    dica: "Pode ser curto: “o estilo inteiro”, “o tratamento do título”, “a luz na pessoa recortada”.", tom: "(a IA decide) ex.: premium, divertido, editorial", cores: "(a IA mede na arte)", falta: "Cole o link (ou o caminho) ou anexe a arte." },
+};
+const telaDaCat = (c) => (c === "estilo" ? "motion" : c === "design" ? "design" : "video");
+const campoTipo = (T, v = "") => T.tipos ? `<label>${T.tipo}<select name="tipo"><option value="">A IA decide</option>${T.tipos.map((t) => `<option ${t === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : "";
 // opt (07/12/2026): a mesma janela, aberta na revisão para guardar o estilo de um vídeo do editor:
 // { projeto: { nome, dir, mp4 }, onde, nome, marca, video (URL para o miniplayer) }
 function addRefModal(done, catPadrao = "outro", opt = null) {
+  const tela = opt ? "video" : telaDaCat(catPadrao), T = REF_TELAS[tela], arte = tela === "design", umaCat = !opt && T.cats.length === 1;
+  const cats = opt ? Object.keys(LABEL_NOVO).filter((k) => k !== "design") : T.cats; // guardar pela revisão: o vídeo do editor serve a Vídeo e a Motion
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<form class="in refform">
-    <h3 style="margin-top:0">${opt ? "Guardar no banco visual" : "Adicionar referência de edição"}</h3>
-    <p class="sub" style="margin:0">${opt ? "O seu vídeo já vem preenchido: diga o que guardar. A IA lê o projeto (movimento, tempos, fontes, cores, ritmo e som) e cadastra o jeito, nunca os textos, logos ou imagens. Nome, tom, cores e recorte em branco ela decide." : "Só o essencial: de onde vem e o que chamou atenção. Nome, categoria, tom, cores e recorte a IA decide ao cadastrar (ou preencha em “Detalhes”)."}</p>
-    <label>Onde está — link ou caminho do vídeo no computador<input name="onde" placeholder="https://www.instagram.com/reel/…  ou  C:\\Users\\…\\video.mp4" /></label>
+  m.innerHTML = `<form class="in refform" data-tela="${tela}">
+    <h3 style="margin-top:0">${opt ? "Guardar no banco visual" : T.titulo}</h3>
+    <p class="sub" style="margin:0">${opt ? "O seu vídeo já vem preenchido: diga o que guardar. A IA lê o projeto (movimento, tempos, fontes, cores, ritmo e som) e cadastra o jeito, nunca os textos, logos ou imagens. Nome, tom, cores e recorte em branco ela decide." : T.sub}</p>
+    <label>${T.onde}<input name="onde" placeholder="${T.ondeEx}" /></label>
     <label class="chk vq" hidden><input type="checkbox" name="analisar" checked /> Analisar com o vidIQ no cadastro: a IA recebe a descrição cena a cena, com os tempos (≈ 10 créditos do vidIQ por vídeo curto)</label>
-    <label>…ou anexe o vídeo / prints<input type="file" name="arquivos" multiple accept="image/*,video/*,.pdf" /></label>
+    <label>${T.anexo}<input type="file" name="arquivos" multiple accept="${T.aceita}" /></label>
+    <div class="ref-artes" hidden></div>
     <div class="ref-mini" hidden>
       <select class="rm-sel" hidden></select>
       <video class="rm-vid" controls muted playsinline preload="metadata"></video>
@@ -9091,9 +9140,10 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
         <span class="rm-info">Marque o trecho do estilo</span>
       </div>
     </div>
-    <label>O que chamou atenção<textarea name="descricao" required placeholder="Pode ser curto: “a legenda”, “a transição do segundo 5”, “o card de vidro”. Um vídeo tem vários estilos; isto diz à IA qual cadastrar."></textarea></label>
-    <div class="ref-ex"><span class="ref-ex-t">Não sabe como descrever? Escolha uma categoria e clique num exemplo:</span>
-      <div class="ref-ex-cat">${Object.entries(REF_EX).map(([k, x]) => `<button type="button" class="ghost mini" data-excat="${k}">${x.nome}</button>`).join("")}</div>
+    ${umaCat ? `<div class="${arte ? "dois" : ""}">${campoTipo(T)}${arte ? `<label>Marca (opcional)<input name="marca" placeholder="se o estilo é de um cliente" /></label>` : ""}</div>` : ""}
+    <label>O que chamou atenção<textarea name="descricao" required placeholder="${T.dica}"></textarea></label>
+    <div class="ref-ex"><span class="ref-ex-t">Não sabe como descrever? ${umaCat ? "Clique num exemplo:" : "Escolha uma categoria e clique num exemplo:"}</span>
+      <div class="ref-ex-cat" ${umaCat ? "hidden" : ""}>${cats.filter((k) => REF_EX[k]).map((k) => `<button type="button" class="ghost mini" data-excat="${k}">${REF_EX[k].nome}</button>`).join("")}</div>
       <div class="ref-ex-lista" hidden></div></div>
     ${opt ? `<div class="dois">
       <label>Marca (opcional)<input name="marca" placeholder="preencha se o estilo é de um cliente" value="${esc(opt.marca || "")}" /></label>
@@ -9103,18 +9153,18 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
       <div class="ref-det-in">
         <label>Nome<input name="nome" placeholder="(a IA dá o nome)" /></label>
         <div class="dois">
-          <label>Categoria<select name="categoria">${Object.entries(LABEL_NOVO).map(([k, l]) => `<option value="${k}" ${k === catPadrao ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-          <label>Tom<input name="tom" placeholder="(a IA decide) ex.: tech escuro, energético" /></label>
+          <label ${umaCat ? "hidden" : ""}>Categoria<select name="categoria">${cats.map((k) => `<option value="${k}" ${k === catPadrao ? "selected" : ""}>${LABEL_NOVO[k]}</option>`).join("")}</select></label>
+          <label>Tom<input name="tom" placeholder="${T.tom}" /></label>${umaCat ? `<label>Cores<input name="cores" placeholder="${T.cores}" /></label>` : ""}
         </div>
-        <div class="dois">
-          <label>Cores<input name="cores" placeholder="(a IA tira dos quadros)" /></label>
+        <div class="dois" ${umaCat ? "hidden" : ""}>
+          ${umaCat ? "" : `<label>Cores<input name="cores" placeholder="${T.cores}" /></label>`}
           <label>Recorte da pessoa ✂<select name="recorte"><option value="">A IA decide</option><option value="sim">Sim, precisa recortar</option><option value="nao">Não precisa</option></select></label>
         </div>
-        <div class="dois">
-          <label>Trecho do estilo: início<input name="trechoIni" placeholder="ex.: 0:12" /></label>
+        <div class="dois" ${arte ? "hidden" : ""}>
+          <label>${T.trecho || "Trecho do estilo"}: início<input name="trechoIni" placeholder="ex.: 0:12" /></label>
           <label>Fim<input name="trechoFim" placeholder="ex.: 0:16" /></label>
         </div>
-        <span class="hint" style="margin:-4px 0 0">Com um vídeo (anexado ou caminho no computador) e o trecho, a prévia em vídeo já fica pronta no card.</span>
+        <span class="hint" style="margin:-4px 0 0" ${arte ? "hidden" : ""}>Com um vídeo (anexado ou caminho no computador) e o trecho, a prévia em vídeo já fica pronta no card.</span>
       </div>
     </details>
     <div class="job" hidden></div>
@@ -9138,10 +9188,11 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
       if (form.categoria && form.categoria.value === "outro" && exLista.dataset.cat) form.categoria.value = exLista.dataset.cat;
     }
   });
+  if (umaCat) form.querySelector("[data-excat]").click(); // uma categoria só: os exemplos já abertos
   // link público do Instagram / TikTok / YouTube: dá para o vidIQ "assistir" a referência no cadastro
   const linkPublico = (s) => /^https?:\/\/(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(String(s).trim());
   form.onde.oninput = () => {
-    $(".vq", form).hidden = !linkPublico(form.onde.value);
+    $(".vq", form).hidden = arte || !linkPublico(form.onde.value);
     // trocou o caminho do vídeo do projeto: o miniplayer não é mais o dele
     if (opt?.video && !videos.length) { mini.hidden = form.onde.value.trim() !== opt.onde; if (mini.hidden) vid.pause(); }
   };
@@ -9200,7 +9251,32 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
     if (id === ondaId) { picos = p; desenharOnda(); }
   };
   const carregar = (i) => { if (urlAtual) URL.revokeObjectURL(urlAtual); urlAtual = URL.createObjectURL(videos[i]); vid.src = urlAtual; lerOnda(videos[i]); };
+  // Design: as imagens ficam em fila, numeradas (a ordem dos slides); escolher ou colar soma, ‹ adianta e × tira
+  let artes = [];
+  const fila = $(".ref-artes", form), pintarArtes = () => {
+    fila.hidden = !artes.length;
+    fila.innerHTML = artes.map((a, i) => `<div class="ref-arte">${a.url ? `<img src="${a.url}" alt="Imagem ${i + 1}"/>` : `<span class="pdf">${esc(a.f.name.split(".").pop().toUpperCase())}</span>`}<b>${i + 1}</b><span class="ref-arte-bt">${i ? `<button type="button" data-ant="${i}" title="Mover para antes" aria-label="Mover a imagem ${i + 1} para antes">‹</button>` : ""}<button type="button" data-tira="${i}" title="Tirar" aria-label="Tirar a imagem ${i + 1}">×</button></span></div>`).join("");
+  };
+  const somarArtes = (arqs) => {
+    const ok = arqs.filter((f) => /\.(jpe?g|png|webp|gif|pdf|psd|psb|ai|eps)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, "pt", { numeric: true }));
+    if (ok.length < arqs.length) toast(arqs.some((f) => /\.cdr$/i.test(f.name)) ? "O CDR perde textos e degradês na leitura: exporte do CorelDRAW em PDF e anexe o PDF" : "Aqui entram imagens (JPG, PNG, WEBP, GIF), PDF, PSD, AI e EPS. Vídeo vai pelas abas Vídeo ou Motion");
+    artes.push(...ok.map((f) => ({ f, url: /\.(pdf|psd|psb|ai|eps)$/i.test(f.name) ? null : URL.createObjectURL(f) }))); pintarArtes();
+    if (artes.length > 1 && !form.tipo.value) form.tipo.value = "Carrossel";
+  };
+  fila.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b || enviando) return;
+    if (b.dataset.ant) { const i = +b.dataset.ant; [artes[i - 1], artes[i]] = [artes[i], artes[i - 1]]; }
+    else { const [x] = artes.splice(+b.dataset.tira, 1); if (x.url) URL.revokeObjectURL(x.url); }
+    pintarArtes();
+  };
+  let enviando = false;
+  if (arte) document.addEventListener("paste", function colar(e) {
+    if (!document.body.contains(m)) return document.removeEventListener("paste", colar);
+    const L = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/")); if (!L.length || enviando) return;
+    e.preventDefault(); somarArtes(L);
+  });
   form.arquivos.onchange = () => {
+    if (arte) { const L = [...form.arquivos.files]; form.arquivos.value = ""; return somarArtes(L); }
     form.arquivos.blur(); // o foco ia ficar no campo do arquivo: com ele, o espaço reabriria a janela de escolher
     videos = [...form.arquivos.files].filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
     mini.hidden = !videos.length; sel.hidden = videos.length < 2;
@@ -9266,13 +9342,13 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
     e.preventDefault();
     const btn = $("button[type=submit]", form), job = $(".job", form);
     // obrigatório: uma fonte (link, caminho ou arquivo) — sem ela não há o que analisar
-    if (!form.onde.value.trim() && !form.arquivos.files.length) { job.hidden = false; job.textContent = "Cole o link (ou o caminho) ou anexe o vídeo/print."; form.onde.focus(); return; }
-    btn.disabled = true; job.hidden = false;
+    if (!form.onde.value.trim() && !form.arquivos.files.length && !artes.length) { job.hidden = false; job.textContent = T.falta; form.onde.focus(); return; }
+    btn.disabled = enviando = true; job.hidden = false;
     try {
       const arquivos = [];
       // o vídeo do miniplayer vai primeiro: é dele que o servidor recorta a prévia do trecho
       const escolhido = videos[+sel.value || 0];
-      for (const f of [...form.arquivos.files].sort((a, b) => (b === escolhido) - (a === escolhido))) {
+      for (const f of arte ? artes.map((a) => a.f) : [...form.arquivos.files].sort((a, b) => (b === escolhido) - (a === escolhido))) {
         job.textContent = `Enviando ${f.name}…`;
         const r = await fetch(`/api/banco/novos/upload?nome=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
         const j = await r.json().catch(() => ({}));
@@ -9281,11 +9357,12 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
       }
       const body = Object.fromEntries(["nome", "categoria", "tom", "onde", "descricao", "cores", "trechoIni", "trechoFim"].map((k) => [k, form[k].value]));
       body.recorte = form.recorte.value === "sim" ? true : form.recorte.value === "nao" ? false : null; body.arquivos = arquivos;
-      body.analisar = linkPublico(form.onde.value) && form.analisar.checked;
+      body.tipo = form.tipo?.value || ""; if (arte) body.marca = form.marca.value;
+      body.analisar = !arte && linkPublico(form.onde.value) && form.analisar.checked;
       if (opt) Object.assign(body, { projeto: opt.projeto, marca: form.marca.value, previaBanco: form.previa.value });
       const item = await api("/api/banco/novos", { method: "POST", body });
-      m.remove(); toast(opt ? "Guardado no banco: falta a IA escrever a ficha" : "Referência guardada"); done && done(item);
-    } catch (er) { job.textContent = "Erro: " + er.message; btn.disabled = false; }
+      artes.forEach((a) => a.url && URL.revokeObjectURL(a.url)); m.remove(); toast(opt ? "Guardado no banco: falta a IA escrever a ficha" : "Referência guardada"); done && done(item);
+    } catch (er) { job.textContent = "Erro: " + er.message; btn.disabled = enviando = false; }
   };
 }
 
