@@ -778,10 +778,10 @@ const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch
 // mesmo botão, sem gerar kit. Vão os arquivos da pasta do EditClau como estão (sem trocar caminhos), menos os
 // que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
 // servidor se reinicia sozinho (node abre uma cópia nova de si: nada de cmd/wscript/PowerShell, ver antivírus).
-const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json"]);
+const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json"]);
 // os únicos arquivos com "." que são do programa (os mesmos que o GitHub leva); qualquer outro oculto é do PC
 const OCULTOS_DO_PROGRAMA = new Set([".claude/CLAUDE.md", ".gitattributes", ".gitignore"]);
-const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|node_modules|pessoal)\//i.test(rel) && !/(^|\/)\./.test(rel);
+const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|pessoal)\/|(^|\/)node_modules\//i.test(rel) && !/(^|\/)\./.test(rel);
 const arquivosDoPrograma = () => listarArquivos(APP).filter(ehDoPrograma);
 // trava de segurança: código que abre PowerShell & cia. derruba o servidor nos PCs com antivírus corporativo
 const PROIBIDO = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`](?:powershell|pwsh|rundll32|mshta|cscript|regsvr32|reg|certutil|bitsadmin)(?:\.exe)?["'`]/i;
@@ -1304,6 +1304,7 @@ const FERR_TEM = {
   photocraft: () => fs.existsSync(path.join(FERR, "photocraft", "photocraft-cli.exe")) || (!!process.env.PHOTOCRAFT_CLI && fs.existsSync(process.env.PHOTOCRAFT_CLI)),
   vectorcraft: () => fs.existsSync(path.join(FERR, "vectorcraft", "vectorcraft-cli.exe")) || (!!process.env.VECTORCRAFT_CLI && fs.existsSync(process.env.VECTORCRAFT_CLI)),
   chrome: () => !!chromeHyperframes(),
+  janela: () => fs.existsSync(path.join(FERR, "janela", "electron.exe")), // janela propria (10/12/2026): o Electron que abre o EditClau
   // separador de voz (01/12/2026): só em PC com placa NVIDIA (no processador é lento demais); falta também quando a
   // "versao" do item no ferramentas.json subiu (é assim que ele se atualiza em todos os PCs pelo GitHub)
   // recebe o item do manifesto que está sendo conferido (no Atualizar, o NOVO, que veio do GitHub)
@@ -1505,7 +1506,7 @@ function fontesFerramentas() {
     if (L[it.id] || it.formato !== "zip" || !it.destino || !/^[\w-]+$/.test(it.destino)) continue;
     const d = path.join(FERR, it.destino), ok = !!FERR_TEM[it.id] && FERR_TEM[it.id](it) && fs.existsSync(d);
     L[it.id] = { nome: it.nome, para: it.para ? it.para[0].toUpperCase() + it.para.slice(1) : "", origem: ok ? d : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\" + it.destino,
-      motivo: it.nome + " não está instalado neste PC (Configuração → Baixar o que falta)", padrao: false, zipKit: "ferr-" + it.destino,
+      motivo: it.nome + " não está instalado neste PC (Configuração → Baixar o que falta)", padrao: !!it.kit, zipKit: "ferr-" + it.destino,
       itens: () => itensDaPasta(d, "", /\.(parcial|zip)$/i) };
   }
   return L;
@@ -5479,6 +5480,8 @@ const server = http.createServer(async (req, res) => {
       }
       return cors(404, { erro: "rota desconhecida" });
     }
+
+    if (seg[0] === "api" && seg[1] === "assets") return await require("./assets.js").rotas(req, res, seg, u, { send, readBody, streamFile }); // Meus assets (10/12/2026)
 
     if (seg[0] === "api" && seg[1] === "audio") {
       if (!seg[2]) {

@@ -36,6 +36,21 @@ If Not VigiaRodando() Then sh.Run "wscript.exe """ & pasta & "\vigia.vbs""", 0, 
 If WScript.Arguments.Count = 0 Then AbrirApp
 
 Sub AbrirApp()
+  ' janela propria (10/12/2026): onde ela foi baixada (ferramentas\janela), e ela que abre, no lugar do navegador.
+  ' Se o Windows ou o antivirus barrarem, segue como antes.
+  Dim exe
+  exe = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\EditClau\ferramentas\janela\electron.exe"
+  If fso.FileExists(exe) Then
+    sh.Environment("PROCESS").Remove("ELECTRON_RUN_AS_NODE")
+    On Error Resume Next
+    sh.Run """" & exe & """ """ & pasta & "\janela""", 1, False
+    If Err.Number = 0 Then
+      AtalhoDoMenu
+      Exit Sub
+    End If
+    Err.Clear
+    On Error GoTo 0
+  End If
   ' o Chrome/Edge poe o atalho do app numa subpasta do Menu Iniciar cujo nome muda com o idioma ("Chrome Apps",
   ' "apps do Chrome", "Edge Apps"...): procura EditClau.lnk em todas as subpastas (as nossas tem outros nomes)
   Dim ap, l, sf
@@ -49,12 +64,35 @@ Sub AbrirApp()
       End If
     Next
     l = ap & "\EditClau.lnk"
+    If fso.FileExists(l) Then If InStr(LCase(sh.CreateShortcut(l).TargetPath), "wscript") > 0 Then l = "" ' atalho nosso: abrir ele chamaria este arquivo de novo
     If fso.FileExists(l) Then
       sh.Run """" & l & """", 1, False
       Exit Sub
     End If
   End If
   sh.Run "http://localhost:4000", 1, False
+End Sub
+
+' com a janela propria: o "EditClau" do menu Iniciar passa a ser o nosso, e sai o do app do Chrome/Edge
+Sub AtalhoDoMenu()
+  On Error Resume Next
+  Dim ap, l, sf, a
+  ap = sh.ExpandEnvironmentStrings("%APPDATA%") & "\Microsoft\Windows\Start Menu\Programs"
+  For Each sf In fso.GetFolder(ap).SubFolders
+    l = sf.Path & "\EditClau.lnk"
+    If fso.FileExists(l) Then
+      If InStr(LCase(sh.CreateShortcut(l).TargetPath), "_proxy.exe") > 0 Then fso.DeleteFile l
+    End If
+  Next
+  If Not fso.FileExists(ap & "\EditClau.lnk") Then
+    Set a = sh.CreateShortcut(ap & "\EditClau.lnk")
+    a.TargetPath = "wscript.exe"
+    a.Arguments = """" & pasta & "\EditClau.vbs"""
+    a.WorkingDirectory = pasta
+    a.IconLocation = pasta & "\public\editclau.ico"
+    a.Description = "Abrir o EditClau"
+    a.Save
+  End If
 End Sub
 
 Function VigiaRodando()

@@ -13,6 +13,7 @@
   });
   // "navegador" (aba comum), "aplicativo" (janela própria) ou "sem-barra" (janela própria sem a barra do navegador)
   window.modoJanela = () => {
+    if (window.editclauJanela) return "aplicativo"; // janela própria do EditClau (janela/main.js)
     try {
       if (matchMedia("(display-mode: window-controls-overlay)").matches) return "sem-barra";
       if (matchMedia("(display-mode: standalone)").matches) return "aplicativo";

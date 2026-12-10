@@ -3829,6 +3829,19 @@ const naPasta = (k, sel) => k === sel || k.startsWith(sel + " › ");
 // pastas do Banco de áudio (audioRoots): acrescentar com o navegador de pastas, tirar da lista (nada é apagado)
 // 12/11/2026: o Procurar… deixa marcar várias pastas (Ctrl/Shift + clique) e cada pasta mostra as subpastas
 // em árvore, com quantos áudios há em cada uma; clicar numa subpasta filtra o banco por ela.
+// no lugar do prompt() do navegador, que a janela própria do EditClau (Electron) não tem
+function perguntarTexto(titulo, valor = "") {
+  return new Promise((ok) => {
+    const m = document.createElement("div"); m.className = "modal";
+    m.innerHTML = `<form class="in" style="max-width:420px"><p style="margin:0 0 8px">${esc(titulo)}</p><input value="${esc(valor)}" style="width:100%" />
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary">OK</button></div></form>`;
+    const fim = (v) => { m.remove(); ok(v); };
+    m.querySelector("form").onsubmit = (e) => { e.preventDefault(); fim(m.querySelector("input").value); };
+    m.onclick = (e) => { if (e.target === m || e.target.closest("[data-x]")) fim(null); };
+    m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") fim(null); });
+    document.body.appendChild(m); m.querySelector("input").select();
+  });
+}
 async function escolherPastas(titulo) {
   let ultima = ""; try { ultima = localStorage.getItem(NAV_ULTIMA + ".pasta") || ""; } catch {}
   let r; try { r = await api("/api/escolher-pasta", { method: "POST", body: { titulo, dir: ultima, multi: true } }); }
@@ -7034,8 +7047,8 @@ async function renderAudio(force) {
   $("#afiltros").onclick = (e) => {
     if (e.target.closest("[data-fclear]")) { aud.f = {}; aud.fav = false; aud.pl = null; saveAud(); shown = 120; drawFiltros(); draw(); return; }
     const plMuda = async (body) => { try { const r = await api("/api/audio/playlists", { method: "POST", body }); pls.splice(0, pls.length, ...r.playlists); if (aud.pl && !pls.some((p) => p.id === aud.pl)) aud.pl = null; saveAud(); drawFiltros(); draw(); } catch (er) { toast(er.message); } };
-    if (e.target.closest("[data-plnova]")) { const nome = prompt("Nome da playlist nova:"); if (nome?.trim()) plMuda({ acao: "criar", nome }); return; }
-    const pr = e.target.closest("[data-plren]"); if (pr) { const p = pls.find((x) => x.id === pr.dataset.plren), nome = prompt("Novo nome da playlist:", p?.nome || ""); if (nome?.trim()) plMuda({ acao: "renomear", id: p.id, nome }); return; }
+    if (e.target.closest("[data-plnova]")) { perguntarTexto("Nome da playlist nova:").then((nome) => { if (nome?.trim()) plMuda({ acao: "criar", nome }); }); return; }
+    const pr = e.target.closest("[data-plren]"); if (pr) { const p = pls.find((x) => x.id === pr.dataset.plren), pronto = perguntarTexto("Novo nome da playlist:", p?.nome || "").then((nome) => { if (nome?.trim()) plMuda({ acao: "renomear", id: p.id, nome }); }); return; }
     const pd = e.target.closest("[data-pldel]"); if (pd) { const p = pls.find((x) => x.id === pd.dataset.pldel); if (p && confirm(`Apagar a playlist "${p.nome}"? Os áudios continuam no banco.`)) plMuda({ acao: "apagar", id: p.id }); return; }
     const t = e.target.closest("[data-topen]");
     if (t) { aud.tOpen = { ...aud.tOpen, [t.dataset.topen]: !aud.tOpen[t.dataset.topen] }; if (!aud.tOpen[t.dataset.topen]) delete aud.tOpen[t.dataset.topen]; saveAud(); drawFiltros(); return; }
@@ -7084,6 +7097,7 @@ const cutBadge = (c) => c === true ? `<span class="chip cut">✂ recorte</span>`
 const kitBadge = (k) => k ? `<span class="chip kit" title="Estilo do cliente ${esc(k)}">${esc(k)}</span>` : "";
 
 async function renderBanco(rota) {
+  if (rota === "assets") return renderMeusAssets(); // Meus assets (10/12/2026, public/meus-assets.js)
   let idx, B;
   try { [idx, B] = await Promise.all([api("/api/banco"), loadCatalogo()]); } catch (e) { app.innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
   const BY = Object.fromEntries(B.ITEMS.map((i) => [i.code, i]));
@@ -7756,9 +7770,9 @@ async function renderBanco(rota) {
 // linha superior do banco: Vídeo | Motion | Design (Design voltou em 08/12/2026, só com os estilos salvos do modo Arte)
 function linhaMotores(motor, B, idx) {
   const conta = (k) => k === "design" ? artesDoBanco(idx).total : B.ITEMS.filter((i) => (i.motor || "video") === k).length + (k === "video" ? desenhosDoBanco(idx).total : 0);
-  return [["video", "Vídeo"], ["motion", "Motion"], ["design", "Design"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px">${l} <span style="opacity:.5;font-weight:500">${conta(k)}</span></button>`).join("");
+  return [["video", "Vídeo"], ["motion", "Motion"], ["design", "Design"], ["assets", "Meus assets"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px">${l} <span style="opacity:.5;font-weight:500">${k === "assets" ? "" : conta(k)}</span></button>`).join("");
 }
-const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
+const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { if (btn.dataset.motor === "assets") { location.hash = "#/banco/assets"; return; } try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
 // DESENHO ANIMADO (07/12/2026): categoria do motor Vídeo com os ESTILOS SALVOS da skill desenhista
 // (banco-visual/skills/desenhista/estilos/<id>/: estilo.json, estilo.md, previa.mp4 que toca no card e previa.jpg de reserva).
 // Não vem do catálogo: estilo salvo na pasta aparece sozinho. O que a skill faz fica na Guia e ajuda › Como funciona.

@@ -621,9 +621,9 @@ function montarEdicao(id, opts = {}) {
     if (a === "apaga") return apagarTrilha(tr.id);
     mudar(() => { tr[a] = !tr[a]; });
   });
-  $e("#ed-cab-in").addEventListener("dblclick", (e) => {
+  $e("#ed-cab-in").addEventListener("dblclick", async (e) => {
     const n = e.target.closest(".ed-tnome"), row = e.target.closest(".ed-tcab"); if (!n || !row || leitura) return;
-    const tr = trilha(row.dataset.tr), novo = prompt("Nome da trilha", tr.nome);
+    const tr = trilha(row.dataset.tr), novo = await perguntarTexto("Nome da trilha", tr.nome);
     if (novo && novo.trim()) mudar(() => { tr.nome = novo.trim().slice(0, 40); });
   });
   function menu(ev, itens) {

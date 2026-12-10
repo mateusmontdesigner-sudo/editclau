@@ -36,6 +36,10 @@ const JUNTAR = (process.argv[3] || "premiere").toLowerCase() === "premiere" && !
 // Scale e Center, para mexer no Premiere. EXPORTAR_SEM_MOVIMENTOS=1 volta ao que era (sem keyframes, referência desligada).
 const BAKE = !process.env.EXPORTAR_SEM_MOVIMENTOS; // filmagem com movimentos (Premiere e CapCut)
 const MOV = editor === "premiere" && BAKE;        // keyframes nos cortes: só o Premiere lê (XML); o CapCut recebe os cortes sem movimento
+// Plano no bruto inteiro (09/12/2026, pedido do editor): <video> com data-bruto (arquivo original, relativo ao projeto) e
+// data-bruto-ini (s em que o corte de assets/ começa dentro dele): no Premiere o plano aponta para o original INTEIRO (hardlink,
+// sem recodificar), com o in/out no ponto certo, para dar para estender o corte. EXPORTAR_SEM_BRUTO=1 volta às cópias com alça.
+const BRUTO_INTEIRO = editor === "premiere" && !process.env.EXPORTAR_SEM_BRUTO;
 const GAP_JUNTAR = 3; // s: planos do mesmo bruto separados por até isso no bruto entram no mesmo arquivo
 // andamento por faixa para o card do EditClau (uma linha por mudança de estado: fila, rodando, feito, reaproveitado)
 const item = (id, nome, estado, extra) => log("@ec-item " + JSON.stringify({ id, nome, estado, ...extra }));
@@ -118,7 +122,8 @@ function corteDe(tag, offset, cena) {
   const src = attr(tag, "src"); if (!src || ehAlpha(src, attr(tag, "id"), dir)) return;
   cortes.push({ id: attr(tag, "id") || path.basename(src), src, start: offset + num(attr(tag, "data-start")), dur: attr(tag, "data-duration") != null ? num(attr(tag, "data-duration")) : null,
     mediaStart: num(attr(tag, "data-media-start")), rate: num(attr(tag, "data-playback-rate"), 1), cena,
-    lut: attr(tag, "data-lut") || null, espacoCor: attr(tag, "data-espaco-cor") || null });
+    lut: attr(tag, "data-lut") || null, espacoCor: attr(tag, "data-espaco-cor") || null,
+    bruto: attr(tag, "data-bruto") || null, brutoIni: num(attr(tag, "data-bruto-ini")) });
 }
 const faixasIndex = new Set();
 for (const no of arvore(index)) {
@@ -495,6 +500,7 @@ function fontePura(rel) {
   return { rel, leve: true, puro: false };
 }
 const semPuro = []; // cortes que só tinham a cópia leve
+let brutosInteiros = 0; // arquivos originais entregues inteiros (data-bruto)
 const recodificados = []; // cortes que não deu para copiar sem recodificar (codec/contêiner): recodificados preservando a cor
 
 // ------------------------------------------------------------ áudio
@@ -695,11 +701,13 @@ try {
   // 1) cortes isolados (CapCut e --separado) ou um arquivo por trecho contínuo do bruto (Premiere, padrão)
   const trilhasCorte = []; // fim de cada trilha de cortes, para não sobrepor
   const infos = ordem.map((k) => {
-    const fonte = fontePura(k.src), src = path.resolve(dir, fonte.rel), p = probe(src);
+    const original = BRUTO_INTEIRO && k.bruto && fs.existsSync(path.resolve(dir, k.bruto)) ? k.bruto : null;
+    if (BRUTO_INTEIRO && k.bruto && !original) log(`AVISO: ${k.src}: o bruto ${k.bruto} não existe; o corte sai da cópia com alça`);
+    const fonte = original ? { rel: original, leve: false, inteiro: true } : fontePura(k.src), src = path.resolve(dir, fonte.rel), p = probe(src);
     if (fonte.leve && fonte.puro) log(`Corte: ${k.src} é cópia de revisão; uso o puro ${fonte.rel}`);
     if (fonte.leve && !fonte.puro) { semPuro.push(k.src); log(`AVISO: ${k.src} é cópia de revisão e não achei o puro (pasta cortes ao lado); o corte sai dela`); }
     const dur = k.dur != null ? k.dur : Math.max(0, (p.duracao || 0) - k.mediaStart) / k.rate;
-    return { k, fonte, src, p, dur, usoIni: k.mediaStart, usoDur: dur * k.rate, ext: (path.extname(fonte.rel) || ".mp4").toLowerCase() }; // a cópia mantém o contêiner/codec do bruto
+    return { k, fonte, src, p, dur, usoIni: k.mediaStart + (fonte.inteiro ? k.brutoIni : 0), usoDur: dur * k.rate, ext: (path.extname(fonte.rel) || ".mp4").toLowerCase() }; // a cópia mantém o contêiner/codec do bruto
   });
   // grupos: planos do mesmo bruto cujos trechos usados ficam a até GAP_JUNTAR s um do outro viram UM arquivo (na ordem do bruto)
   const grupos = [];
@@ -710,7 +718,7 @@ try {
       lista.sort((a, b) => a.usoIni - b.usoIni);
       let g = null;
       for (const x of lista) {
-        if (g && x.usoIni - g.fimUso <= GAP_JUNTAR) { g.itens.push(x); g.fimUso = Math.max(g.fimUso, x.usoIni + x.usoDur); }
+        if (g && (x.fonte.inteiro || x.usoIni - g.fimUso <= GAP_JUNTAR)) { g.itens.push(x); g.fimUso = Math.max(g.fimUso, x.usoIni + x.usoDur); }
         else { g = { itens: [x], iniUso: x.usoIni, fimUso: x.usoIni + x.usoDur }; grupos.push(g); }
       }
     }
@@ -725,6 +733,12 @@ try {
     item("cortes", "Cortes de filmagem", "rodando", { n: i, total: ordem.length, pct: Math.round(i / ordem.length * 100) });
     if (JUNTAR) {
       const g = x.grupo;
+      if (!g.arq && fonte.inteiro) { // bruto inteiro: o próprio original (hardlink), o plano usa só o trecho dele
+        g.arq = path.join(destino, "Cortes", `Filmagem ${g.n} - ${path.basename(fonte.rel)}`);
+        fs.mkdirSync(path.dirname(g.arq), { recursive: true });
+        log(`Filmagem ${g.n}: ${fonte.rel} inteiro (${g.itens.length} plano(s), ${g.itens.map((y) => y.usoIni.toFixed(2) + " s").join(", ")})`);
+        entregar(src, g.arq); g.kf = 0; g.durArq = p.duracao || g.fimUso; g.temAudio = temAudio(g.arq); brutosInteiros++;
+      }
       if (!g.arq) { // o arquivo do grupo sai uma vez, na primeira vez que um plano dele aparece
         const gIni = g.iniUso, gFim = g.fimUso, antes = Math.min(ALCA, gIni), depois = Math.max(0, Math.min(ALCA, (p.duracao || gFim) - gFim));
         const reqIni = gIni - antes, reqFim = gFim + depois;
@@ -736,6 +750,11 @@ try {
         g.kf = kf; g.durArq = reqFim - kf; g.temAudio = temAudio(g.arq);
       }
       arq = g.arq; entrada = usoIni - g.kf; durArq = g.durArq;
+    } else if (fonte.inteiro) {
+      arq = path.join(destino, "Cortes", `Corte ${n} - ${tc(k.start)} - ${path.basename(fonte.rel)}`);
+      fs.mkdirSync(path.dirname(arq), { recursive: true });
+      log(`Corte ${n}/${ordem.length}: ${fonte.rel} inteiro (${usoIni.toFixed(2)}–${(usoIni + usoDur).toFixed(2)} s) → ${tc(k.start)}`);
+      entregar(src, arq); entrada = usoIni; durArq = p.duracao || usoIni + usoDur; brutosInteiros++;
     } else {
       // alças (sobra antes/depois) quando a mídia tem; a cópia ainda pode começar antes (no keyframe), o que só aumenta a sobra
       const antes = Math.min(ALCA, usoIni);
@@ -1053,7 +1072,7 @@ const guia = editor === "premiere"
    - ${MOV ? "**Filmagem com movimentos** (V1, ligada): a filmagem como ficou na montagem (enquadrada, com zoom, câmera e desfoque aplicados), um arquivo só, só imagem, em qualidade alta (`Filmagem com movimentos.mp4`). Vale por padrão. A trilha de cima, **Filmagem**, traz os mesmos cortes puros **desligada**, com os zooms e deslocamentos como **keyframes de Scale e Center** (Effect Controls › Motion): para ajustar um movimento, desligue a V1, ligue a Filmagem e mexa nos keyframes. Zoom esticado na horizontal (borrão direcional) e rotação não viram keyframe; desfoque só existe na V1." : "**Filmagem montada**: a filmagem como ficou na montagem (enquadrada, desfocada, com os movimentos), numa trilha desligada no topo, só para comparar. O arquivo traz o mix inteiro do vídeo."}
    - **Áudio**: ${JUNTAR ? "uma trilha por tipo (Voz, Trilha, Efeitos sonoros), cada uma com um arquivo só em `Áudio/`, já com os volumes e fades da montagem. Os efeitos sonoros também vêm um a um em `Áudio/Efeitos sonoros soltos/` (no tempo do nome), para quando precisar mexer em um." : "Voz, Trilha e Efeitos sonoros em trilhas próprias; cada som é um clipe (arquivos em `Áudio/`), com o volume da montagem já no clipe."}
    - **Som dos cortes**: cada corte traz o som do próprio bruto (quando o bruto tem), numa trilha de áudio por baixo${sons.some((s) => s.cat === "voz") ? " que vem **desligada**, para não dobrar com a voz; ligue quando quiser o som original" : ""}.
-2. Fades e transições da montagem não viram efeitos do Premiere: estão desenhados nas camadas ou ficam para você refazer nos cortes.
+${brutosInteiros ? "   - **Cortes não destrutivos**: os planos marcados com o bruto de origem apontam para o **arquivo original inteiro** (" + brutosInteiros + " arquivo(s) em \`Cortes/\`, os próprios brutos, sem recodificar), com o ponto de entrada e saída da montagem. Arraste a ponta do clipe para estender o plano com o material que vem antes ou depois.\n" : ""}2. Fades e transições da montagem não viram efeitos do Premiere: estão desenhados nas camadas ou ficam para você refazer nos cortes.
 
 | ${JUNTAR ? "Plano" : "Corte"} | Arquivo | Na timeline | Origem |
 |---|---|---|---|
