@@ -2,7 +2,16 @@
 // na sequência aberta (host.jsx). Sem bibliotecas: o evalScript vem direto do CEP.
 // Roda em dois lugares: na conexão invisível (conexao.html, sem janela, liga sozinha com o Premiere) e no painel
 // (index.html, opcional, mostra o status e os últimos sons). O servidor entrega cada som uma vez só.
-const SERVIDOR = "http://localhost:4000", VERSAO = "1.7.1";
+const SERVIDOR = "http://localhost:4000", VERSAO = "1.8.0";
+// a chave que o EditClau grava neste PC: sem ela o servidor recusa (um site aberto no navegador não alcança o arquivo)
+function ecChave() {
+  try {
+    const pasta = decodeURI(window.__adobe_cep__.getSystemPath("userData")).replace(/^file:\/*(?=[A-Za-z]:)/, "");
+    const r = window.cep.fs.readFile(pasta + "/EditClau/painel-chave.txt");
+    return r.err ? "" : String(r.data).trim();
+  } catch (e) { return ""; }
+}
+const ecUrl = (u) => u + (u.indexOf("?") < 0 ? "?" : "&") + "k=" + ecChave();
 const $st = document.getElementById("st"), $lista = document.getElementById("lista");
 const comJanela = !!$st;
 let ocupado = false;
@@ -21,13 +30,15 @@ const mostrar = (nome, tipo, msg) => {
 async function ciclo() {
   if (ocupado) return; ocupado = true;
   try {
-    const fila = await fetch(`${SERVIDOR}/api/premiere/fila?v=${VERSAO}&de=${comJanela ? "painel" : "conexao"}`, { cache: "no-store" }).then((r) => r.json());
+    const resp = await fetch(ecUrl(`${SERVIDOR}/api/premiere/fila?v=${VERSAO}&de=${comJanela ? "painel" : "conexao"}`), { cache: "no-store" });
+    if (resp.status === 403) return status("off", "Sem a chave do EditClau: religue o EditClau e reabra o painel");
+    const fila = await resp.json();
     status("on", "Conectado ao EditClau");
     for (const it of fila) {
       const r = String(await evalScript(`editclauInserir(${literal(it.f)}, ${Number(it.dur) || 0})`) || "erro|sem resposta do Premiere");
       const i = r.indexOf("|"), tipo = i < 0 ? "erro" : r.slice(0, i), msg = i < 0 ? r : r.slice(i + 1);
       mostrar(it.nome, tipo, msg);
-      await fetch(`${SERVIDOR}/api/premiere/feito`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ id: it.id, ok: tipo === "ok", tipo, msg }) }).catch(() => {});
+      await fetch(ecUrl(`${SERVIDOR}/api/premiere/feito`), { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ id: it.id, ok: tipo === "ok", tipo, msg }) }).catch(() => {});
     }
   } catch {
     status("off", "EditClau desligado (localhost:4000)");

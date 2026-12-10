@@ -1444,7 +1444,7 @@ async function concluirInstalacao(b) {
   if (o.desktop === false) { try { for (const f of atalhosDesktop()) fs.rmSync(f, { force: true }); ok("Sem atalho na Área de Trabalho"); } catch (e) { falha("Tirar o atalho da Área de Trabalho", e); } }
   else if (atalhosDesktop().some((f) => fs.existsSync(f))) ok("Atalho EditClau na Área de Trabalho");
   else falha("Atalho na Área de Trabalho", "o atalho não foi criado; dê dois cliques de novo no Instalar EditClau.cmd");
-  if (o.premiere && premiereNestePC()) { try { const r = instalarPainelPremiere(true); ok("Painel do Premiere instalado (reabra o Premiere)" + (r.pasta ? "" : "")); } catch (e) { falha("Painel do Premiere", e); } }
+  if (premiereNestePC()) { try { const r = instalarPainelPremiere(true); ok("Painel do Premiere instalado (reabra o Premiere)" + (r.pasta ? "" : "")); } catch (e) { falha("Painel do Premiere", e); } }
   if (o.mod) { try { instalarMod(); ok("Faixa de consumo do Claude ligada"); } catch (e) { falha("Faixa de consumo do Claude", e); } }
   // Git portátil (fora do lugar padrão): o Claude Code acha o Bash por CLAUDE_CODE_GIT_BASH_PATH nas configurações dele
   if (acharGitBash() && dentro(acharGitBash(), FERR)) { try { ligarGitBashNoClaude(); ok("Git Bash portátil ligado no Claude"); } catch (e) { falha("Git Bash portátil no Claude", e); } }
@@ -3486,6 +3486,17 @@ const MIDIA_DIR = "revisao-midia";
 // Host localhost: passa no Host e é exceção do Origin, nas rotas /api/premiere que já liberam CORS de propósito.
 const hostLocal = (h) => { const n = String(h || "").toLowerCase().replace(/:\d+$/, "").replace(/^\[|\]$/g, ""); return !h || n === "localhost" || n === "127.0.0.1" || n === "::1"; };
 const origemLocal = (o) => !o || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(o);
+// Chave do painel do Premiere (10/12/2026): o painel roda em file:// e por isso /api/premiere libera CORS; sem a chave,
+// qualquer site aberto no PC leria as listas e acionaria o painel. Fica num arquivo do usuário, que o painel lê e um
+// site não alcança. As telas do EditClau passam por serem da mesma origem.
+const ARQ_CHAVE = path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "EditClau", "painel-chave.txt");
+function chavePainel() {
+  try { const c = fs.readFileSync(ARQ_CHAVE, "utf8").trim(); if (/^[a-f0-9]{48}$/.test(c)) return c; } catch {}
+  const c = require("crypto").randomBytes(24).toString("hex");
+  try { fs.mkdirSync(path.dirname(ARQ_CHAVE), { recursive: true }); fs.writeFileSync(ARQ_CHAVE, c, "utf8"); } catch (e) { console.log("EditClau: não gravei a chave do painel: " + e.message); }
+  return c;
+}
+const pedidoDoPainel = (req, u) => req.headers["sec-fetch-site"] === "same-origin" || (!!req.headers.origin && origemLocal(req.headers.origin)) || u.searchParams.get("k") === chavePainel();
 
 // Exportar faixas (Premiere/CapCut): a rota do EditClau e o painel do Premiere (POST /api/premiere/exportar) usam este mesmo
 // caminho; o painel não abre a pasta no Explorer ao terminar (o editor importa pelo próprio painel). Devolve { code, body }.
@@ -5434,6 +5445,7 @@ const server = http.createServer(async (req, res) => {
       const agora = Date.now(), painelAberto = () => agora - pr.visto < 4000;
       pr.fila = pr.fila.filter((x) => agora - x.criado < 20000 || x.resultado);
       if (req.method === "OPTIONS") return cors(204, {});
+      if (!pedidoDoPainel(req, u)) return cors(403, { erro: "só o painel do EditClau pode usar esta rota" });
       if (seg[2] === "inserir" && req.method === "POST") {
         const b = await readBody(req);
         if (!audioAllowed(b.f || "")) return cors(403, { erro: "arquivo fora das pastas de áudio" });
@@ -5843,6 +5855,7 @@ server.once("listening", () => {
   try { const m = instalarSkillsFerramentas(); if (m.length) console.log("EditClau: skills da equipe instaladas/atualizadas: " + m.join(", ")); } catch (e) { console.log("EditClau: não instalei as skills da equipe: " + e.message); }
   limparModeloAntigo();
   try { completarSkillPessoal(CONFIG.editor?.skill); } catch (e) { console.log("EditClau: não completei a skill pessoal: " + e.message); }
+  chavePainel(); // existe antes de o painel pedir
   if (premiereNestePC()) try { const r = instalarPainelPremiere(); if (r.mudou) console.log("EditClau: painel do Premiere instalado/atualizado em " + r.pasta + " (reabra o Premiere)"); } catch (e) { console.log("EditClau: não instalei o painel do Premiere: " + e.message); }
   // "localhost" resolve primeiro para ::1; sem ouvir ali, cada conexão esperava ~0,2 s antes de cair no 127.0.0.1
   const v6 = http.createServer((req, res) => server.emit("request", req, res));

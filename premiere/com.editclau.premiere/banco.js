@@ -105,7 +105,7 @@
   function tocar(a) {
     if (atual && atual.f === a.f) { if (audio.paused || audio.ended) audio.play().catch(() => {}); else audio.pause(); return; }
     atual = a; picos = [];
-    audio.src = `${SRV}/api/premiere/ouvir?f=${encodeURIComponent(a.f)}`;
+    audio.src = ecUrl(`${SRV}/api/premiere/ouvir?f=${encodeURIComponent(a.f)}`);
     audio.play().catch(() => {});
     document.body.classList.remove("parado"); document.body.classList.add("com-player"); folga();
     $pnome.querySelector("b").textContent = a.name; $pnome.querySelector("span").textContent = a.pasta; $pnome.title = a.f + "\nArraste para a timeline";
@@ -113,7 +113,7 @@
     // a faixa que toca fica à vista na lista (se estiver nela)
     for (const li of $lista.children) if (li._som && li._som.f === a.f) { const r = li.getBoundingClientRect(), topo = $topo.getBoundingClientRect().bottom, base = $player.getBoundingClientRect().top || innerHeight; if (r.top < topo || r.bottom > base) li.scrollIntoView({ block: "center" }); }
     const pedido = a.f;
-    fetch(`${SRV}/api/premiere/onda?n=800&f=${encodeURIComponent(a.f)}`, { cache: "no-store" }).then((r) => r.json())
+    fetch(ecUrl(`${SRV}/api/premiere/onda?n=800&f=${encodeURIComponent(a.f)}`), { cache: "no-store" }).then((r) => r.json())
       .then((d) => { if (atual && atual.f === pedido && Array.isArray(d.peaks)) { picos = d.peaks; onda(); } }).catch(() => {});
   }
   // anterior/próximo seguem a lista como está (busca e filtro aplicados); o "anterior" volta ao começo se já passou de 3 s
@@ -199,7 +199,7 @@
   async function carregar(forcar) {
     try {
       const antes = dados.list.length, pls = dados.playlists.length;
-      const novo = await fetch(`${SRV}/api/premiere/banco${forcar ? "?atualizar=1" : ""}`, { cache: "no-store" }).then((r) => r.json());
+      const novo = await fetch(ecUrl(`${SRV}/api/premiere/banco${forcar ? "?atualizar=1" : ""}`), { cache: "no-store" }).then((r) => r.json());
       if (!Array.isArray(novo.list)) throw new Error();
       const assinatura = JSON.stringify(novo); if (assinatura === carregar.ultima) return; carregar.ultima = assinatura;
       // o som que estava no player foi apagado: o player volta a ficar parado
@@ -219,7 +219,7 @@
   async function conferirSinal() {
     if (document.hidden) return;
     try {
-      const s = await fetch(`${SRV}/api/premiere/sinal`, { cache: "no-store" }).then((r) => r.json());
+      const s = await fetch(ecUrl(`${SRV}/api/premiere/sinal`), { cache: "no-store" }).then((r) => r.json());
       const antes = sinal; sinal = s;
       document.dispatchEvent(new CustomEvent("ec-sinal", { detail: s })); // os Meus assets ouvem daqui
       if (!antes) return;

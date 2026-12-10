@@ -39,7 +39,7 @@
   // miniatura: a mesma capa do card no EditClau (6 quadros); com o mouse em cima do projeto, os quadros passam
   function miniatura(p, li) {
     const t = document.createElement("div"); t.className = "thumb"; t.title = "Tocar o vídeo";
-    t.onclick = () => window.ecVisor(p.nome, `${SRV}/api/premiere/video?id=${p.id}`, "video", "Este projeto ainda não tem um vídeo pronto para tocar.");
+    t.onclick = () => window.ecVisor(p.nome, ecUrl(`${SRV}/api/premiere/video?id=${p.id}`), "video", "Este projeto ainda não tem um vídeo pronto para tocar.");
     const tocar = document.createElement("span"); tocar.className = "tocar"; tocar.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg>'; t.appendChild(tocar);
     const ini = document.createElement("span"); ini.className = "ini"; ini.textContent = String(p.nome || "?").trim().slice(0, 2).toUpperCase(); t.appendChild(ini);
     if (!p.capa) return t;
@@ -130,7 +130,7 @@
   async function exportar(p, b) {
     b.disabled = true; b.textContent = "Começando…";
     try {
-      const r = await fetch(`${SRV}/api/premiere/exportar`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ id: p.id }) });
+      const r = await fetch(ecUrl(`${SRV}/api/premiere/exportar`), { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ id: p.id }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.erro || "o EditClau recusou a exportação");
       doPainel.add(p.id); delete msgs[p.id];
@@ -139,13 +139,13 @@
   }
 
   function abrirEditClau(p) {
-    fetch(`${SRV}/api/premiere/abrir-editclau`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ id: p.id }) }).catch(() => {});
+    fetch(ecUrl(`${SRV}/api/premiere/abrir-editclau`), { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ id: p.id }) }).catch(() => {});
   }
 
   let assinatura = "";
   async function carregar(forcar) {
     try {
-      const l = await fetch(`${SRV}/api/premiere/projetos${forcar ? "?atualizar=1" : ""}`, { cache: "no-store" }).then((r) => r.json());
+      const l = await fetch(ecUrl(`${SRV}/api/premiere/projetos${forcar ? "?atualizar=1" : ""}`), { cache: "no-store" }).then((r) => r.json());
       if (!Array.isArray(l)) throw new Error();
       lista = l; carregou = true;
       const s = JSON.stringify(l) + JSON.stringify(msgs);

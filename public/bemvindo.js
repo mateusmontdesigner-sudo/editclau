@@ -8,7 +8,7 @@
 // login, conectores) vira passo a passo na tela.
 // Carregado antes do app.js; usa api, $, esc, toast, ic, rot, fmtDate e escolherCaminho do app.js na hora do clique.
 
-const BV = { passo: 0, estado: null, chec: null, modo: "novo", nome: "", perfil: null, lendo: "", erroPerfil: "", projetos: "", audio: "", opcoes: { ditado: true, startup: true, desktop: true, hyperframes: true, mod: false, premiere: true }, resultado: null, timer: 0, checando: false };
+const BV = { passo: 0, estado: null, chec: null, modo: "novo", nome: "", perfil: null, lendo: "", erroPerfil: "", projetos: "", audio: "", opcoes: { ditado: true, startup: true, desktop: true, hyperframes: true, mod: false }, resultado: null, timer: 0, checando: false };
 
 const BV_PASSOS = [
   { id: "inicio", titulo: "Boas-vindas" },
@@ -198,7 +198,6 @@ function bvCorpo() {
     <div class="bv-pasta"><div><b>Pasta dos projetos de vídeo</b><span>${esc(BV.projetos)}</span><small>O EditClau procura os projetos aqui (e nas subpastas). Se não existir, ele cria.</small></div><button class="ghost" data-bv="pasta-proj">Escolher outra</button></div>
     <div class="bv-pasta"><div><b>Músicas e efeitos sonoros <i class="mute">(opcional)</i></b><span>${BV.audio ? esc(BV.audio) : "nenhuma pasta escolhida"}</span><small>Vira o Banco de áudio. Dá para acrescentar depois.</small></div><div class="row"><button class="ghost" data-bv="pasta-audio">${BV.audio ? "Trocar" : "Escolher"}</button>${BV.audio ? `<button class="ghost" data-bv="sem-audio">Tirar</button>` : ""}</div></div>`;
   if (p === "opcoes") {
-    const pr = !!(BV.chec?.premiere ?? e.premiere);
     const op = (k, titulo, det, dis) => `<label class="bv-op ${dis ? "off" : ""}"><input type="checkbox" data-op="${k}" ${BV.opcoes[k] && !dis ? "checked" : ""} ${dis ? "disabled" : ""}/><div><b>${titulo}</b><span>${det}</span></div></label>`;
     return `
     <h2>Opcionais</h2>
@@ -207,8 +206,7 @@ function bvCorpo() {
     ${op("ditado", "Ditado por voz nas notas", "Fale em vez de digitar. Usa o modelo de transcrição do EditClau; com placa NVIDIA, baixa mais 0,9 GB para ficar rápido.")}
     ${op("startup", "Ligar o EditClau junto com o Windows", "Ele fica pronto em segundo plano, sem janela.")}
     ${op("desktop", "Atalho EditClau na Área de Trabalho", "Para abrir com dois cliques.")}
-    ${op("mod", "Faixa de consumo do Claude", "Mostra acima do chat o nome da sessão, o contexto e o limite de uso. Dá para ligar depois em Configuração.")}
-    ${op("premiere", "Painel do EditClau no Premiere", pr ? "Manda sons e faixas direto para a sequência aberta." : "O Premiere não foi encontrado neste PC. Quando você instalar, o painel entra sozinho.", !pr)}`;
+    ${op("mod", "Faixa de consumo do Claude", "Mostra acima do chat o nome da sessão, o contexto e o limite de uso. Dá para ligar depois em Configuração.")}`;
   }
   // fim
   const r = BV.resultado;
@@ -319,7 +317,6 @@ async function renderBemVindo() {
   BV.nome = BV.nome || e.editor || bvCap(e.sugestaoNome);
   BV.projetos = BV.projetos || e.pastaProjetos || "";
   BV.audio = BV.audio || e.pastaAudio || "";
-  if (!e.premiere) BV.opcoes.premiere = false;
   bvDesenhar();
   bvChecar(); // já começa a conferir (o HyperFrames demora na primeira vez)
   // enquanto algo falta, confere de novo a cada 4 s: o que o Claude (ou o instalador) terminar fica verde sozinho

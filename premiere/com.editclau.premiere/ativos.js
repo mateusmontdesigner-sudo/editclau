@@ -77,7 +77,7 @@
       let v = null;
       li.addEventListener("mouseenter", () => {
         if (v) return; v = document.createElement("video"); v.muted = true; v.loop = true; v.autoplay = true;
-        if (!v.canPlayType('video/mp4; codecs="avc1.42E01E"')) v.src = `${SRV}/api/premiere/asset-video?webm=1&f=${encodeURIComponent(x.f)}`;
+        if (!v.canPlayType('video/mp4; codecs="avc1.42E01E"')) v.src = ecUrl(`${SRV}/api/premiere/asset-video?webm=1&f=${encodeURIComponent(x.f)}`);
         else v.src = url("previa", x);
         v.onplaying = () => v && q.appendChild(v);
         v.play().catch(() => {});
@@ -91,7 +91,7 @@
       li.classList.add("arr");
     });
     li.addEventListener("dragend", () => li.classList.remove("arr"));
-    li.onclick = () => window.ecVisor(x.nome, x.tipo === "video" ? `${SRV}/api/premiere/asset-video?f=${encodeURIComponent(x.f)}` : url("arquivo", x), x.tipo);
+    li.onclick = () => window.ecVisor(x.nome, x.tipo === "video" ? ecUrl(`${SRV}/api/premiere/asset-video?f=${encodeURIComponent(x.f)}`) : url("arquivo", x), x.tipo);
     return li;
   }
   function desenhar() {
@@ -101,7 +101,7 @@
   }
   async function carregar(forcar) {
     try {
-      const d = await fetch(`${SRV}/api/premiere/assets${forcar ? "?atualizar=1" : ""}`, { cache: "no-store" }).then((r) => r.json());
+      const d = await fetch(ecUrl(`${SRV}/api/premiere/assets${forcar ? "?atualizar=1" : ""}`), { cache: "no-store" }).then((r) => r.json());
       if (!Array.isArray(d.itens)) throw new Error();
       const s = JSON.stringify(d.itens); if (s === assinatura && !forcar) return;
       assinatura = s; itens = d.itens; opcoes(); desenhar();
