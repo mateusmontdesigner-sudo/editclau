@@ -71,6 +71,7 @@ const esperandoClaude = (p) => aguardandoClaude(p) && p.montagem?.status === "en
 async function cancelarEspera(p) {
   const m = await api("/api/montagem?dir=" + encodeURIComponent(p.dir));
   if (m) await api("/api/montagem?dir=" + encodeURIComponent(p.dir), { method: "PUT", body: { ...m, status: "rascunho", enviada: null } });
+  window.vigiaCancelou?.();
 }
 // abre a sessão do Claude já ligada a esta pasta (se houver) em vez de sempre abrir uma nova — é isso que faz o
 // EditClau "reconhecer" que o Claude já está com o projeto aberto. O link do app não cola texto numa sessão
@@ -169,7 +170,7 @@ async function renderMontagem(rotaId) {
     const box = $("#mg-revbox"); if (!box) return;
     box.innerHTML = temPrevia()
       ? `<span>${m.status === "enviada" ? "<b>Prévia pronta.</b> Revise frame a frame e mande as notas." : "Este projeto já tem prévia."}</span><button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`
-      : aguardando() ? `<span class="mg-esperando">⏳ Aguardando o ${nomeMotor()}… acompanhe na etapa <button class="ghost mini" data-go="mapa">Andamento</button>.</span>` : "";
+      : aguardando() ? `<span class="mg-esperando mg-pulsa" style="display:block">⏳ Aguardando o ${nomeMotor()}… acompanhe na etapa <button class="ghost mini" data-go="mapa">Andamento</button>.</span>` : "";
     box.hidden = !box.innerHTML;
   };
   const esperarPrevia = () => {
@@ -245,9 +246,10 @@ async function renderMontagem(rotaId) {
   // ---- tela
   app.innerHTML = `
     <div class="mg-head">
-      <div style="min-width:0"><h1>Montagem · ${esc(projeto.name)}</h1><p class="sub" style="margin:0" title="Monte a direção visual em etapas; no fim a IA recebe tudo num pedido só.">${esc(projeto.rel)}</p></div>
+      <button class="ghost ico mg-volta" onclick="location.hash='#/videos'" title="Voltar para Projetos">${ic("voltar")}</button>
+      <div style="min-width:0;flex:1"><h1>Montagem · ${esc(projeto.name)}</h1><p class="sub" style="margin:0" title="Monte a direção visual em etapas; no fim a IA recebe tudo num pedido só.">${esc(projeto.rel)}</p></div>
       <div class="row"><span class="hint" id="mg-salvo" style="margin:0"></span><button class="ghost" onclick="menuRecentes(this,'${rotaId}')" title="Trocar de projeto: os últimos que você abriu">${ic("lista")} Recentes ▾</button><button class="ghost ico" id="mg-hist" title="Histórico: recuperar uma versão anterior desta montagem">${ic("historico")}</button><button class="ghost ico" id="mg-limpar" title="Recomeçar a montagem do zero">${ic("reabrir")}</button>
-        <button id="mg-revtop" data-revisar ${temPrevia() ? "" : "hidden"}>${rot("olho", "Revisar")}</button><button class="ghost ico" onclick="location.hash='#/videos'" title="Voltar para Projetos">${ic("voltar")}</button></div>
+        <button id="mg-revtop" data-revisar ${temPrevia() ? "" : "hidden"}>${rot("olho", "Revisar")}</button></div>
     </div>
     <div class="mg-wrap">
       <nav class="mg-steps" id="mg-steps"></nav>
@@ -429,7 +431,7 @@ async function renderMontagem(rotaId) {
             <details class="mg-mais" ${maisAberto ?? (b.obs || "").trim() ? "open" : ""}>
               <summary>Mais detalhes (opcional) <span class="mute">observações</span></summary>${camposMais}</details>`
           : modo === "claude" ? `${b.roteiroPedido?.status === "aguardando"
-              ? `<div class="mg-esperando">⏳ <b>Roteiro com o ${nomeMotor()}.</b> Converse com ele na sessão aberta na pasta do projeto. Quando ele salvar <code>Roteiro/Roteiro.md</code>, o roteiro entra aqui sozinho.</div>
+              ? `<div class="mg-esperando mg-pulsa">⏳ <b>Roteiro com o ${nomeMotor()}.</b> Converse com ele na sessão aberta na pasta do projeto. Quando ele salvar <code>Roteiro/Roteiro.md</code>, o roteiro entra aqui sozinho.</div>
                  <div class="row" style="gap:8px"><button type="button" class="ghost" data-rotabrir>${rot("claude", "Abrir a sessão de novo")}</button><button type="button" class="ghost" data-rotcancelar>Cancelar</button></div>`
               : `<p class="hint" style="margin:0">A IA escreve o roteiro com você numa sessão aberta na pasta do projeto, usando o briefing abaixo.</p>
                  <div class="row"><button type="button" class="primary" data-rotabrir>${rot("claude", "Abrir a sessão")}</button></div>`}
@@ -1081,7 +1083,7 @@ async function renderMontagem(rotaId) {
         ${mb ? `<div class="cn-mats-busy${mb.erro ? " erro" : ""}"><div class="cn-mats-t"><b>${mb.erro ? "Não consegui trazer" : "Trazendo… " + (mb.nomes.length > 1 ? mb.nomes.length + " arquivos" : "1 arquivo")}</b> <span class="mute">${mb.erro ? "" : "copio para o projeto e faço a cópia leve; arquivo grande leva um tempo e a lista abaixo se atualiza sozinha"}</span></div><ol class="cn-mats">${mb.nomes.map((n) => `<li>${mb.erro ? "✕" : "⏳"} <b>${esc(n)}</b></li>`).join("")}</ol>${mb.erro ? `<p class="erro" style="margin:4px 0">${esc(mb.erro)}</p><button class="ghost mini" data-mt-fechar>Fechar</button>` : ""}</div>` : ""}
         ${mats.length ? `<div class="cn-mats-t"><b>Trazido</b> <span class="mute">${[["video", "vídeo(s)"], ["audio", "áudio(s)"], ["imagem", "imagem(ns)"]].map(([t, n]) => [mats.filter((x) => (x.tipo || "video") === t).length, n]).filter((a) => a[0]).map((a) => a[0] + " " + a[1]).join(" · ")} · vídeo: ${cnFmt(mats.filter((x) => (x.tipo || "video") === "video").reduce((a, x) => a + (x.dur || 0), 0))}${mats.length > 1 ? " · a montagem segue esta ordem" : ""}</span></div><ol class="cn-mats">${mats.map((x, k) => `<li>${mats.length > 1 ? `<span class="cn-ord"><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="-1" ${k === 0 || agM ? "disabled" : ""} title="Subir">▲</button><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="1" ${k === mats.length - 1 || agM ? "disabled" : ""} title="Descer">▼</button></span>` : ""}<b>${esc(x.arquivo.split("/").pop())}</b> <input class="cn-rot" data-mt-rot="${esc(x.arquivo)}" list="mt-rotulos" maxlength="60" value="${esc(x.rotulo || "")}" placeholder="O que é? ex.: Apresentador, Apoio, B-roll" title="Nome relevante: sai nos nomes dos arquivos e dos clipes quando exportar para o Premiere/CapCut" ${agM ? "disabled" : ""} /> <span class="mute">${x.tipo === "audio" ? "áudio · " + cnFmt(x.dur) : x.tipo === "imagem" ? "imagem · " + x.w + "×" + x.h : cnFmt(x.dur) + " · " + x.w + "×" + x.h}${x.alpha ? " · com transparência" : ""}${x.job?.estado === "rodando" ? ` · cópia leve ${Math.round((x.job.progresso || 0) * 100)}%` : x.job?.estado === "erro" ? " · cópia leve falhou" : ""} · de ${esc(String(x.de).split(/[\\/]/).slice(-2).join("/"))}</span> <button class="ghost mini ico" data-mt-rm="${esc(x.arquivo)}" title="Tirar (apaga só a cópia no projeto)" ${agM ? "disabled" : ""}>✕</button></li>`).join("")}</ol><datalist id="mt-rotulos"><option value="Apresentador"><option value="Entrevistado"><option value="Take de apoio"><option value="B-roll"><option value="Produto"><option value="Locução"><option value="Trilha"><option value="Logo"></datalist>` : ""}
         ${mats.length ? `<div class="cn-g" style="margin-top:8px"><b>Direcionamento para a IA</b><textarea data-mt-obs rows="3" placeholder="opcional: ex.: o vídeo já tem os textos da abertura e o logo; adicione só legendas e os cards de preço; não cubra a parte de baixo" ${agM ? "disabled" : ""}>${esc(cen.mtObs ?? cen.materialObs ?? "")}</textarea>
-          <div class="row" style="justify-content:flex-end;gap:8px">${agM ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está ${pm.montada ? "atualizando a montagem" : "seguindo"} com o material… esta tela atualiza sozinha.</span><button class="ghost" data-mt-cancelar>Cancelar pedido</button>` : `<button class="primary" data-mt-pedir>${ic("claude")} ${cen.montada ? "Pedir para atualizar a montagem" : (mats.length > 1 ? "Pedir para montar a partir deles" : "Pedir para montar a partir dele")}</button>`}</div>
+          <div class="row${agM ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${agM ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está ${pm.montada ? "atualizando a montagem" : "seguindo"} com o material… esta tela atualiza sozinha.</span><button class="ghost" data-mt-cancelar>Cancelar pedido</button>` : `<button class="primary" data-mt-pedir>${ic("claude")} ${cen.montada ? "Pedir para atualizar a montagem" : (mats.length > 1 ? "Pedir para montar a partir deles" : "Pedir para montar a partir dele")}</button>`}</div>
           ${pm && !agM ? `<p class="hint" style="margin:4px 0 0">Último pedido: ${esc(pm.status)}${pm.fim ? " em " + new Date(pm.fim).toLocaleString("pt-BR") : ""}${pm.resumo ? " · " + esc(pm.resumo) : ""}</p>` : ""}</div>` : ""}
       </div></div>`;
     body.innerHTML = pedidoHtml + res + upHtml;
@@ -1167,7 +1169,7 @@ async function renderMontagem(rotaId) {
           const ps = await escolherCaminhos("material", "Escolher vídeos, áudios e imagens que voltaram do outro programa (Ctrl ou Shift + clique para vários)"); if (!ps.length) return;
           await cnTrazer({ arquivos: ps, somar: true }, ps.map((p) => String(p).split(/[\/]/).pop())); return; }
         if (t("[data-mt-limpar]")) {
-          if (!confirm("Tirar todos os arquivos da lista do material? Apaga só as cópias deles dentro do projeto (os originais não mudam).")) return;
+          if (!await confirmar("Tirar todos os arquivos da lista do material? Apaga só as cópias deles dentro do projeto (os originais não mudam).")) return;
           for (const x of [...(cen.material || [])]) await api("/api/montagem/cenas/material", { method: "POST", body: { dir, remover: x.arquivo } });
           await drawCenas(); return; }
         if (t("[data-mt-pasta]")) {
@@ -1175,16 +1177,16 @@ async function renderMontagem(rotaId) {
           const p = await escolherCaminho("pasta", "Escolher a pasta com os arquivos que voltaram do outro programa (vídeos, áudios e imagens)"); if (!p) return;
           const nomePasta = String(p).split(/[\/]/).filter(Boolean).pop();
           let subpastas = false, l = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, pasta: p, listar: true } });
-          if (l.subpastas?.length && confirm(`Achei mais arquivos em subpastas (${l.subpastas.slice(0, 5).join(", ")}${l.subpastas.length > 5 ? "…" : ""}). Incluir as subpastas também?
+          if (l.subpastas?.length && await confirmar(`Achei mais arquivos em subpastas (${l.subpastas.slice(0, 5).join(", ")}${l.subpastas.length > 5 ? "…" : ""}). Incluir as subpastas também?
 
 OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, pasta: p, listar: true, subpastas: true } }); }
           if (!l.total) { toast("Não achei vídeos, áudios nem imagens nessa pasta"); return; }
           const partes = [l.videos && l.videos + " vídeo(s)", l.audios && l.audios + " áudio(s)", l.imagens && l.imagens + " imagem(ns)"].filter(Boolean).join(", ");
-          if (!confirm(`Trazer ${partes} de "${nomePasta}"?`)) return;
+          if (!await confirmar(`Trazer ${partes} de "${nomePasta}"?`)) return;
           await cnTrazer({ pasta: p, subpastas, somar: true }, ["Pasta " + nomePasta + " (" + partes + ")"]); return; }
         const mv = t("[data-mt-mover]"); if (mv) { await api("/api/montagem/cenas/material", { method: "POST", body: { dir, mover: mv.dataset.mtMover, passo: +mv.dataset.passo } }); await drawCenas(); return; }
-        const mr = t("[data-mt-rm]"); if (mr) { if (!confirm("Tirar este material? Apaga só a cópia dele dentro do projeto.")) return; await api("/api/montagem/cenas/material", { method: "POST", body: { dir, remover: mr.dataset.mtRm } }); await drawCenas(); return; }
-        if (t("[data-mt-cancelar]")) { const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoMaterial = r.pedidoMaterial; cnPintar(); return; }
+        const mr = t("[data-mt-rm]"); if (mr) { if (!await confirmar("Tirar este material? Apaga só a cópia dele dentro do projeto.")) return; await api("/api/montagem/cenas/material", { method: "POST", body: { dir, remover: mr.dataset.mtRm } }); await drawCenas(); return; }
+        if (t("[data-mt-cancelar]")) { window.vigiaCancelou?.(); const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoMaterial = r.pedidoMaterial; cnPintar(); return; }
         if (t("[data-mt-pedir]")) {
           const obs = (cen.mtObs ?? cen.materialObs ?? "").trim();
           const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, pedir: true, obs } });
@@ -1201,14 +1203,14 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
           const f = cen.form;
           if (!f.brutos.length) return toast("Marque pelo menos um vídeo");
           if ((f.obs || "").includes(DC_SO_SIL) && (f.obs || "").includes(DC_SO_CEN)) return toast("Escolha só um: Só silêncios ou Só cenas");
-          if ((cen.cenas.length || cen.silencios?.length) && !confirm("Pedir de novo refaz a decupagem dos vídeos marcados (as cenas e os clipes atuais deles são substituídos). Continuar?")) return;
+          if ((cen.cenas.length || cen.silencios?.length) && !await confirmar("Pedir de novo refaz a decupagem dos vídeos marcados (as cenas e os clipes atuais deles são substituídos). Continuar?")) return;
           await pedirDecupagem(); return;
         }
         if (t("[data-dc-refazer-ir]")) {
           const txt = (cen.refazerTxt || "").trim(); if (!txt) return toast("Escreva o que ajustar");
           await pedirDecupagem({ obs: txt, refazer: true }); cen.refazerTxt = ""; return;
         }
-        if (t("[data-dc-cancelar]")) { if (!confirm("Cancelar o pedido? Se a IA já começou, avise também na sessão.")) return; const r = await api("/api/montagem/cenas/pedido", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoDecupagem = m.pedidoDecupagem = r.pedidoDecupagem; clearInterval(cnT); cnPintar(); drawSteps(); return; }
+        if (t("[data-dc-cancelar]")) { if (!await confirmar("Cancelar o pedido? Se a IA já começou, avise também na sessão.")) return; window.vigiaCancelou?.(); const r = await api("/api/montagem/cenas/pedido", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoDecupagem = m.pedidoDecupagem = r.pedidoDecupagem; clearInterval(cnT); cnPintar(); drawSteps(); return; }
         const og = t("[data-cn-origem]"); if (og) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, origem: og.dataset.cnOrigem } }); cen.decupagem = m.decupagem = r.decupagem; cnPintar(); drawSum(); return; }
         if (t("[data-cn-exportar]")) { const r = await api("/api/montagem/cenas/exportar", { method: "POST", body: { dir } }); toast(`${r.arquivos.length} arquivo(s) em Decupagem/Para upscale: abrindo a pasta`); await drawCenas(); return; }
         if (t("[data-cn-conferir]")) { const r = await api("/api/montagem/cenas/upscale", { method: "POST", body: { dir } }); cen.rel = r.relatorio; cen.decupagem = m.decupagem = r.decupagem; const lig = r.relatorio.filter((x) => x.estado === "ligado").length; toast(lig ? `${lig} upscale(s) ligado(s)` : "Nenhum upscale ligado: veja a lista"); await drawCenas(); return; }
@@ -1253,7 +1255,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     const t = ev.target;
     const ac = t.closest("[data-mpacao]")?.dataset.mpacao;
     if (ac === "enviar") { enviarAoClaude(); return true; }
-    if (ac === "cancelar") { clearInterval(espera); espera = 0; m.status = "rascunho"; delete m.enviada; recalc(); drawMapa(); return true; }
+    if (ac === "cancelar") { window.vigiaCancelou?.(); clearInterval(espera); espera = 0; m.status = "rascunho"; delete m.enviada; recalc(); drawMapa(); return true; }
     return false;
   }
 
@@ -1277,7 +1279,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   }
 
   // ---- eventos gerais (delegados na tela inteira)
-  const onClick = (ev) => {
+  const onClick = async (ev) => {
     if (ev.target.closest("[data-revisar]")) { location.hash = "#/p/" + rotaId; return; }
     const da = ev.target.closest("[data-durauto]");
     if (da) { m.briefing.duracaoAuto = !m.briefing.duracaoAuto; if (m.briefing.duracaoAuto) m.briefing.duracao = "o IA escolhe"; else if (m.briefing.duracao === "o IA escolhe") m.briefing.duracao = ""; recalc(); drawBriefing(); return; }
@@ -1297,20 +1299,24 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     if (go) { const k = go.dataset.go || go.dataset.step;
       etapa = k; draw(); return; }
 
-    const mo = ev.target.closest("[data-modo]"); if (mo) { E(etapa).modo = mo.dataset.modo; draw(); recalc(); return; }
+    const mo = ev.target.closest("[data-modo]"); if (mo) {
+      E(etapa).modo = mo.dataset.modo;
+      // "Pular" já leva para a etapa seguinte
+      if (mo.dataset.modo === "pular") { const l = ETP(), prox = l.slice(l.findIndex((s) => s.key === etapa) + 1).find((s) => !s.oculta); if (prox) { etapa = prox.key; scrollTo(0, 0); } }
+      draw(); recalc(); return; }
     const rc = ev.target.closest("[data-rec]"); if (rc) { const r = receitas.find((x) => x.id === rc.dataset.rec); const minhas = mgRefs(m.etapas.estilo); m.etapas = JSON.parse(JSON.stringify(r.etapas)); if (minhas.length) { (m.etapas.estilo ||= { modo: "escolher", itens: [], obs: "" }).referencias = minhas; delete m.etapas.estilo.avulso; } m.receita = { id: r.id, nome: r.nome }; salvar(); toast(`Receita "${r.nome}" aplicada`); recalc();
       // receita aplicada: vai direto ao resumo, rolado até o fim, com "Abrir no Claude" pronto
       etapa = "resumo"; draw();
       setTimeout(() => { const mm = $("#mg-main"); mm.scrollTop = mm.scrollHeight; window.scrollTo(0, document.documentElement.scrollHeight); $("#mg-enviar")?.focus({ preventScroll: true }); }, 30);
       return; }
-    const rd = ev.target.closest("[data-recdel]"); if (rd && confirm("Apagar esta receita?")) { api("/api/montagem/receitas/" + rd.dataset.recdel, { method: "DELETE" }).then(() => { receitas = receitas.filter((x) => x.id !== rd.dataset.recdel); drawBriefing(); }); return; }
+    const rd = ev.target.closest("[data-recdel]"); if (rd && await confirmar("Apagar esta receita?")) { api("/api/montagem/receitas/" + rd.dataset.recdel, { method: "DELETE" }).then(() => { receitas = receitas.filter((x) => x.id !== rd.dataset.recdel); drawBriefing(); }); return; }
     if (ev.target.closest("#mg-hist")) { historicoMontagem(); return; }
     if (ev.target.closest("#mg-limpar")) { recomecarMontagem(); return; }
   };
   // Recomeçar: o servidor guarda uma cópia no histórico antes de zerar
   async function recomecarMontagem() {
     const cenas = m.mapa?.linhas?.length || 0, plano = cenas ? `\n\nO plano de cenas (${cenas} cenas${m.mapa.status === "aprovado" ? ", já aprovado" : ""}) também sai.` : "";
-    if (!confirm(`Recomeçar a montagem do zero?\n\nAs escolhas atuais saem da tela.${plano}\n\nUma cópia fica no Histórico (botão do relógio), de onde dá para recuperar.`)) return;
+    if (!await confirmar(`Recomeçar a montagem do zero?\n\nAs escolhas atuais saem da tela.${plano}\n\nUma cópia fica no Histórico (botão do relógio), de onde dá para recuperar.`)) return;
     clearTimeout(saveT);
     const url = "/api/montagem?dir=" + encodeURIComponent(dir);
     try {

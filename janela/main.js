@@ -8,7 +8,10 @@ const EDITCLAU = path.join(__dirname, "..");
 const ENDERECO = "http://localhost:4000";
 const doEditClau = (u) => /^http:\/\/(localhost|127\.0\.0\.1):4000(\/|$)/.test(u);
 const dentro = (f, pasta) => path.resolve(f).toLowerCase().startsWith(path.resolve(pasta).toLowerCase().replace(/[\\/]+$/, "") + path.sep);
-const liberado = (f) => { try { return JSON.parse(fs.readFileSync(path.join(EDITCLAU, "meus-assets.json"), "utf8")).pastas.some((p) => dentro(f, p.path)) && fs.statSync(f).isFile(); } catch { return false; } };
+// só sai arrastado o que está nas pastas que a pessoa apontou: as dos Meus assets e as do Banco de áudio
+const lerJson = (n) => { try { return JSON.parse(fs.readFileSync(path.join(EDITCLAU, n), "utf8")); } catch { return {}; } };
+const pastasLiberadas = () => [...(lerJson("meus-assets.json").pastas || []), ...(lerJson("editclau.config.json").audioRoots || [])].map((p) => (typeof p === "string" ? p : p.path)).filter(Boolean);
+const liberado = (f) => { try { return pastasLiberadas().some((p) => dentro(f, p)) && fs.statSync(f).isFile(); } catch { return false; } };
 
 const guardado = () => path.join(app.getPath("userData"), "janela.json");
 function posicao() {
@@ -23,7 +26,15 @@ const APPID = "EditClau.Janela";
 app.setAppUserModelId(APPID);
 let janela;
 if (!app.requestSingleInstanceLock()) app.quit();
-else app.on("second-instance", () => { if (janela) { if (janela.isMinimized()) janela.restore(); janela.focus(); } });
+else app.on("second-instance", (e, argv) => {
+  if (!janela) return;
+  if (janela.isMinimized()) janela.restore();
+  // chamada de fora (painel do Premiere): vem para a frente e vai ao projeto pedido
+  janela.setAlwaysOnTop(true); janela.show(); janela.focus(); janela.setAlwaysOnTop(false);
+  const r = rotaDe(argv); if (r) janela.webContents.executeJavaScript(`location.hash = ${JSON.stringify(r)}`).catch(() => {});
+});
+// --rota=#/p/<projeto>: abrir direto num projeto
+function rotaDe(argv) { const a = argv.find((x) => x.startsWith("--rota=")), r = a ? a.slice(7) : ""; return /^#\/(p|montagem)\/[\w-]+$/.test(r) ? r : ""; }
 
 app.whenReady().then(() => {
   const p = posicao();
@@ -51,6 +62,21 @@ app.whenReady().then(() => {
     setTimeout(() => janela && !janela.isDestroyed() && janela.loadURL(ENDERECO), 2000);
   });
 
+  // botão direito em campo de texto ou texto selecionado (só chega aqui quando a página não abriu um menu dela)
+  try { wc.session.setSpellCheckerLanguages(["pt-BR", "en-US"]); } catch {}
+  wc.on("context-menu", (e, p) => {
+    if (!doEditClau(wc.getURL()) || (!p.isEditable && !p.selectionText.trim())) return;
+    wc.send("menu-texto", { x: p.x, y: p.y, editavel: p.isEditable, errada: p.misspelledWord, sugestoes: p.dictionarySuggestions.slice(0, 5),
+      pode: { cortar: p.editFlags.canCut, copiar: p.editFlags.canCopy, colar: p.editFlags.canPaste } });
+  });
+  ipcMain.on("editar", (e, cmd, v) => {
+    if (!doEditClau(e.senderFrame.url)) return;
+    const w = e.sender;
+    if (cmd === "cut" || cmd === "copy" || cmd === "paste" || cmd === "selectAll") w[cmd]();
+    else if (cmd === "corrigir" && typeof v === "string") w.replaceMisspelling(v);
+    else if (cmd === "aprender" && typeof v === "string") w.session.addWordToSpellCheckerDictionary(v);
+  });
+
   ipcMain.on("arrastar", (e, arq) => {
     if (!doEditClau(e.senderFrame.url) || typeof arq !== "string" || !liberado(arq)) return;
     let icone = nativeImage.createFromPath(path.join(EDITCLAU, "public", "app-512.png"));
@@ -58,6 +84,7 @@ app.whenReady().then(() => {
     e.sender.startDrag({ file: path.resolve(arq), icon: icone.resize({ width: 72 }) });
   });
 
-  janela.loadURL(ENDERECO);
+  const inicial = rotaDe(process.argv);
+  janela.loadURL(ENDERECO + (inicial ? "/" + inicial : ""));
 });
 app.on("window-all-closed", () => app.quit());

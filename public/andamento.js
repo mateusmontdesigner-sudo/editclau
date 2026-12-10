@@ -4,6 +4,9 @@
 // Carregado antes do app.js; usa esc em tempo de chamada.
 (function () {
   let prev = null, lista = [], aberto = false;
+  // cancelar um pedido não é o Claude terminar (10/12/2026): a próxima leitura só atualiza a base, sem aviso
+  let cancelos = 0, vistos = 0;
+  window.vigiaCancelou = () => { cancelos++; };
   const POR = { voce: 0, externo: 1, claude: 2, app: 2, nenhum: 3 };
   const rot = { voce: "Sua vez", claude: "IA", app: "EditClau", externo: "Aguardando" };
   const idAtual = () => { const h = location.hash.replace(/^#\/?/, ""); const m = /^(?:p|montagem|ed|sb|d)\/([^/?]+)/.exec(h); return m ? decodeURIComponent(m[1]) : null; };
@@ -45,10 +48,11 @@
   }
   async function vigia() {
     if (document.hidden) return;
-    let r; try { r = await fetch("/api/vez").then((x) => x.json()); } catch { return; }
-    if (!Array.isArray(r)) return;
+    const g = cancelos; let r; try { r = await fetch("/api/vez").then((x) => x.json()); } catch { return; }
+    if (!Array.isArray(r) || g !== cancelos) return; // leitura anterior ao cancelamento: descarta
+    const mudo = g !== vistos; vistos = g;
     const trab = (v) => v && (v.quem === "claude" || v.quem === "app");
-    if (prev) for (const p of r) {
+    if (prev && !mudo) for (const p of r) {
       const a = prev.get(p.id); if (!a || p.id === idAtual()) continue;
       if (trab(a.vez) && !trab(p.vez)) aviso((a.vez.quem === "app" ? "Pronto: " : `O ${nomeMotor()} terminou: `) + a.vez.motivo, p.nome + (p.vez.quem === "voce" ? " · agora é a sua vez: " + p.vez.motivo : ""), p);
       else if (a.vez && a.vez.quem !== "voce" && p.vez && p.vez.quem === "voce" && !trab(a.vez)) aviso("Sua vez: " + p.vez.motivo, p.nome, p);

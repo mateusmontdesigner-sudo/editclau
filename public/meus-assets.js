@@ -45,7 +45,7 @@ async function renderMeusAssets() {
     lado.innerHTML = `<div class="ma-no ${ma.pasta ? "" : "on"}" style="--nv:0"><i class="ma-seta"></i><button type="button" class="ma-nome" data-pasta="">Todas as pastas</button><span>${d.itens.length}</span></div>` + html(topo, 0);
   };
 
-  const card = (x) => `<figure class="ma-card" data-i="${x.i}" ${arrasta ? `draggable="true"` : ""} title="${esc(x.pasta.join(" › "))}">
+  const card = (x) => `<figure class="ma-card" data-i="${x.i}" data-f="${esc(x.f)}" ${arrasta ? `draggable="true"` : ""} title="${esc(x.pasta.join(" › "))}">
     <div class="ma-thumb"><img loading="lazy" draggable="false" src="${maUrl("miniatura", x)}" alt="" onerror="this.replaceWith('sem miniatura')" />${x.tipo === "video" ? `<span class="ma-vid">▶</span>` : ""}
       <button type="button" class="ma-fav ${x.fav ? "on" : ""}" data-fav title="Favorito">★</button></div>
     <figcaption><span>${esc(x.nome)}</span><button type="button" data-mostrar title="Mostrar na pasta">${ic("pasta")}</button></figcaption></figure>`;
@@ -110,7 +110,7 @@ async function renderMeusAssets() {
     const p = e.target.closest("[data-pasta]");
     if (p) { ma.pasta = p.dataset.pasta; return desenhar(); }
     const t = e.target.closest("[data-tirar]");
-    if (t && confirm("Tirar esta pasta dos Meus assets? Nada é apagado do disco.")) { try { await api("/api/assets/pastas/" + t.dataset.tirar, { method: "DELETE" }); } catch (er) { toast(er.message); } ma.pasta = ""; recarregar(); }
+    if (t && await confirmar("Tirar esta pasta dos Meus assets? Nada é apagado do disco.")) { try { await api("/api/assets/pastas/" + t.dataset.tirar, { method: "DELETE" }); } catch (er) { toast(er.message); } ma.pasta = ""; recarregar(); }
   });
   app.querySelectorAll(".ma-tipo").forEach((b) => (b.onclick = () => { ma.tipo = b.dataset.tipo; desenhar(); }));
   $("#ma-q", app).oninput = (e) => { ma.busca = e.target.value; desenhar(); };

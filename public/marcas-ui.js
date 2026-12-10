@@ -50,7 +50,7 @@ async function renderMarcas(mid) {
     if (k === "limpar") { sel.clear(); return pintaSel(); }
     if (k === "todas") { document.querySelectorAll("#m-lista .mk-card").forEach((c) => sel.add(c.dataset.id)); return pintaSel(); }
     const l = marcadas();
-    if (!confirm(`Excluir ${l.length === 1 ? "a marca" : l.length + " marcas"}?
+    if (!await confirmar(`Excluir ${l.length === 1 ? "a marca" : l.length + " marcas"}?
 
 ${l.map((m) => "• " + m.nome).join("\n")}
 
@@ -357,7 +357,7 @@ async function renderMarcaKit(mid) {
         else if (k === "capa" || k === "semcapa") { set(await api(`${B}/itens/${i.id}`, { method: "PATCH", body: { capa: k === "capa" } })); toast(k === "capa" ? "Capa da marca trocada" : "Capa volta a ser o primeiro logo"); }
         else if (k.startsWith("mv:")) { set(await api(`${B}/itens/${i.id}`, { method: "PATCH", body: { secao: k.slice(3) } })); }
         else if (k === "vinc") { const p = (await marcaEscolher("qualquer", "Onde está o arquivo agora?"))[0]; if (p) set(await api(`${B}/itens/${i.id}/vincular`, { method: "POST", body: { para: p } })); }
-        else if (k === "rm") { if (confirm(`Tirar "${i.nome}" do kit?` + (i.copia ? " A cópia guardada no EditClau será apagada." : " O arquivo continua no computador."))) set(await api(`${B}/itens/${i.id}`, { method: "DELETE" })); }
+        else if (k === "rm") { if (await confirmar(`Tirar "${i.nome}" do kit?` + (i.copia ? " A cópia guardada no EditClau será apagada." : " O arquivo continua no computador."))) set(await api(`${B}/itens/${i.id}`, { method: "DELETE" })); }
       } catch (er) { toast(er.message); }
     });
   };
@@ -391,7 +391,7 @@ async function renderMarcaKit(mid) {
           if (cards[0]) cards[0].scrollIntoView({ block: "center", behavior: "smooth" }); cards.forEach((el) => { el.classList.add("mk-enc-novo"); setTimeout(() => el.classList.remove("mk-enc-novo"), 2600); });
           return; }
       if (t.closest("[data-ren]")) return marcaPedir("Renomear a marca", [{ k: "nome", rot: "Nome", valor: kit.nome }], "Os encerramentos desta marca acompanham o novo nome.", async (v) => set(await api(B, { method: "PATCH", body: { nome: v.nome } })));
-      if (t.closest("[data-del]")) { if (confirm(`Excluir a marca "${kit.nome}"? Só o kit some: os arquivos originais e os encerramentos continuam no computador (cópias guardadas de arquivos arrastados são apagadas).`)) { await api(B, { method: "DELETE" }); toast("Marca excluída"); location.hash = "#/marcas"; } return; }
+      if (t.closest("[data-del]")) { if (await confirmar(`Excluir a marca "${kit.nome}"? Só o kit some: os arquivos originais e os encerramentos continuam no computador (cópias guardadas de arquivos arrastados são apagadas).`)) { await api(B, { method: "DELETE" }); toast("Marca excluída"); location.hash = "#/marcas"; } return; }
     } catch (er) { toast(er.message); }
   };
 }

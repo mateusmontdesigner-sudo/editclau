@@ -981,7 +981,7 @@ function montarEdicao(id, opts = {}) {
   $e("#ed-addv").onclick = () => novaTrilha("video"); $e("#ed-adda").onclick = () => novaTrilha("audio");
   $e("#ed-desf").onclick = desfazer; $e("#ed-refaz").onclick = refazer;
   $e("#ed-voltar").onclick = () => { location.hash = "#/p/" + id; };
-  $e("#ed-atualizar").onclick = async () => { if (!confirm("Renderizar de novo as camadas que mudaram e reaplicar a sua edição sobre elas?")) return; await salvar(); preparar(); };
+  $e("#ed-atualizar").onclick = async () => { if (!await confirmar("Renderizar de novo as camadas que mudaram e reaplicar a sua edição sobre elas?")) return; await salvar(); preparar(); };
   $e("#ed-render").onclick = async () => {
     await salvar();
     try { await api(`/api/projects/${id}/render`, { method: "POST" }); toast("Renderizando a prévia a partir da edição…"); acompanharJob(true); } catch (e) { toast("Não deu: " + e.message); }

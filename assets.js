@@ -141,4 +141,14 @@ async function rotas(req, res, seg, u, { send, readBody, streamFile }) {
   return send(res, 404, { erro: "rota desconhecida" });
 }
 
-module.exports = { rotas };
+// cópia leve em WebM, para o painel do Premiere quando o navegador dele não toca MP4
+function leveWebm(f) {
+  return gerar(path.join(CACHE, chave(f) + ".painel.webm"), (tmp) => ff(["-i", f, "-vf", "scale='min(480,iw)':-2", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "900k", "-c:a", "libopus", "-b:a", "96k", tmp]));
+}
+
+// para o painel do Premiere: o que muda a lista (e a releitura na hora quando um arquivo entra ou sai das pastas)
+const invalidar = () => { varredura.t = 0; };
+const raizes = () => dados.pastas.map((p) => p.path);
+const marca = () => JSON.stringify([raizes(), dados.favoritos]);
+
+module.exports = { rotas, lista, permitido, leveWebm, invalidar, raizes, marca };

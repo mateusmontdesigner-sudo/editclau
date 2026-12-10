@@ -147,6 +147,10 @@ const idOf = (p) => Buffer.from(p).toString("base64url");
 const pathOf = (id) => Buffer.from(id, "base64url").toString("utf8");
 const quadrosEmCurso = new Map(); // rota "quadro": instantes sendo fotografados agora (um pedido espera o outro em vez de repetir)
 
+const { pastaEntrega, SUBPASTA, casaDoProjeto } = require("./faixas-core"); // mesma regra de pasta de entrega do exportar.js
+// arquivo pedido por caminho relativo ao projeto: no layout em subpasta, as gravações ("../x.mp4") ficam na pasta de cima
+const noProjeto = (dir, rel) => { const c = casaDoProjeto(dir); return safeJoin(c, path.relative(c, path.resolve(dir, String(rel))) || "."); };
+const pastaBrutos = (dir) => { const c = casaDoProjeto(dir), n = ["Bruto", "Brutos", "bruto", "brutos"].find((x) => fs.existsSync(path.join(c, x))); return n ? path.relative(dir, path.join(c, n)).split(path.sep).join("/") : undefined; };
 const isComposition = (f) => { try { return /data-composition-id/.test(fs.readFileSync(f, "utf8").slice(0, 200000)); } catch { return false; } };
 // pasta onde o CLI roda (o formato antigo guarda a composição em public/)
 function workDir(dir) {
@@ -247,14 +251,24 @@ async function resumoMaterial(dir) {
   }).filter(Boolean);
   return { texto: partes.join(" · "), ...tot };
 }
+// projeto dentro de uma pasta do editor: tudo o que o EditClau grava vai em <pasta>/EditClau, sem se misturar com o resto
+function criarNaSubpasta(pasta, nome, formato, trilho) {
+  recusarProtegida(pasta);
+  const dir = path.join(pasta, SUBPASTA);
+  criarProjeto(dir, nome, formato, trilho);
+  const fm = path.join(dir, "meta.json");
+  fs.writeFileSync(fm, JSON.stringify({ ...readJson(fm, {}), id: path.basename(pasta), subpasta: true }, null, 2), "utf8");
+  return dir;
+}
+const notaMaterial = (texto) => "As gravações e os outros arquivos do editor ficam na pasta ACIMA deste projeto (../); não mova nem altere nada lá, copie os cortes para assets/." + (texto ? " " + texto : "");
 // acrescenta o esqueleto de projeto numa pasta que já existe (nada do que está lá é tocado) e põe o resumo no briefing
 async function transformarEmProjeto(dir, formato, trilho) {
   const resumo = await resumoMaterial(dir);
-  criarProjeto(dir, path.basename(dir), formato, trilho === "animacao" ? "animacao" : "");
-  const f = path.join(dir, "MONTAGEM.json"), m = readJson(f, null);
+  const proj = criarNaSubpasta(dir, path.basename(dir), formato, trilho === "animacao" ? "animacao" : "");
+  const f = path.join(proj, "MONTAGEM.json"), m = readJson(f, null);
   // animação não tem bruto: não lista a pasta no briefing
-  if (m && trilho !== "animacao" && !m.briefing?.material && resumo.texto) { m.briefing = { ...m.briefing, material: resumo.texto }; fs.writeFileSync(f, JSON.stringify(m, null, 2), "utf8"); }
-  return resumo;
+  if (m && trilho !== "animacao" && !m.briefing?.material) { m.briefing = { ...m.briefing, material: notaMaterial(resumo.texto) }; fs.writeFileSync(f, JSON.stringify(m, null, 2), "utf8"); }
+  return proj;
 }
 // pastas novas sem projeto dentro das pastas monitoradas: raiz/X ou raiz/grupo/X, criadas nos últimos 30 dias, com material
 // (vídeo, imagem ou áudio) e sem projeto dentro. "Dispensar" guarda em CONFIG.dispensadas.
@@ -449,8 +463,8 @@ async function paraLixeira(dir, lado = "video") {
   await fecharArquivosDe(dir); // o servidor mesmo segurava os vídeos das miniaturas e a pasta não saía do lugar
   const d = new Date(), dd = (n) => String(n).padStart(2, "0");
   const lx = lixeiraDe(dir, lado), carimbo = `${d.getFullYear()}${dd(d.getMonth() + 1)}${dd(d.getDate())}-${dd(d.getHours())}${dd(d.getMinutes())}`;
-  let alvo = path.join(lx, `${path.basename(dir)} (${carimbo})`);
-  for (let i = 2; fs.existsSync(alvo); i++) alvo = path.join(lx, `${path.basename(dir)} (${carimbo}-${i})`);
+  let alvo = path.join(lx, `${path.basename(casaDoProjeto(dir))} (${carimbo})`);
+  for (let i = 2; fs.existsSync(alvo); i++) alvo = path.join(lx, `${path.basename(casaDoProjeto(dir))} (${carimbo}-${i})`);
   fs.mkdirSync(lx, { recursive: true });
   // EBUSY/EPERM: alguém está com a pasta aberta. Às vezes passa sozinho (antivírus, indexação, miniatura): tenta 3 vezes
   for (let tentativa = 1; ; tentativa++) {
@@ -1062,14 +1076,14 @@ function miniaturaDe(file) {
   return p;
 }
 // vídeos soltos no projeto (fora de assets/, renders/ etc.): sugeridos como brutos quando não existe a pasta Bruto/
-function acharBrutosSoltos(base, dir = base, prof = 0, out = []) {
+function acharBrutosSoltos(base, dir = casaDoProjeto(base), prof = 0, out = []) {
   const PULAR = new Set(["assets", "renders", "node_modules", "entrega", "backups", "cortes", "previa", "public", "dist", "build", "decupagem", "revisao-midia", "trechos", "snaps", "snaps-trecho", "storyboard", "edicao", "compositions"]);
   let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of ents) {
     if (out.length >= 40) break;
     if (e.name.startsWith(".")) continue;
     const full = path.join(dir, e.name);
-    if (e.isDirectory()) { if (prof < 3 && !PULAR.has(e.name.toLowerCase())) acharBrutosSoltos(base, full, prof + 1, out); }
+    if (e.isDirectory()) { if (prof < 3 && !PULAR.has(e.name.toLowerCase()) && !(full === base && casaDoProjeto(base) !== base)) acharBrutosSoltos(base, full, prof + 1, out); }
     else if (e.isFile() && VIDEO_EXT.includes(path.extname(e.name).toLowerCase())) out.push(path.relative(base, full).split(path.sep).join("/"));
   }
   return out;
@@ -1083,7 +1097,7 @@ const ZIP_SEMPRE_FORA = new Set(["node_modules", ".git", ".lixeira-editclau", ".
 // modo "leve" (padrão): sem o que o EditClau refaz (cópias leves, renders antigos, entregas); "completo": tudo, menos node_modules e .git.
 // brutos=false deixa de fora a pasta Bruto/. Projeto de design leva sempre o board, as referências e as artes geradas.
 function listarParaZip(dir, { modo, brutos, design }) {
-  const leve = modo !== "completo", base = path.basename(dir), itens = [];
+  const casa = design ? dir : casaDoProjeto(dir), leve = modo !== "completo", base = path.basename(casa), itens = [];
   // modo leve guarda só a prévia mais recente (o nome varia: previa.mp4, previa_2026-10-23_R4v2.mp4…)
   let previa = "";
   try { const pd = path.join(dir, "renders", "editclau"); let mt = -1; for (const n of fs.readdirSync(pd)) { if (!/.(mp4|mov|webm|m4v)$/i.test(n)) continue; const m = fs.statSync(path.join(pd, n)).mtimeMs; if (m > mt) { mt = m; previa = "renders/editclau/" + n.toLowerCase(); } } } catch {}
@@ -1093,7 +1107,7 @@ function listarParaZip(dir, { modo, brutos, design }) {
       const r = rel ? rel + "/" + e.name : e.name, baixo = r.toLowerCase(), full = path.join(d, e.name);
       // trecho isolado (trechos/<nome>/) é um projeto dentro do projeto: as regras do "leve" valem dentro dele também
       // (antes as faixas exportadas e o cache de camadas do trecho iam inteiros: vários GB)
-      const mt = /^trechos\/[^/]+\//.exec(baixo), loc = mt ? baixo.slice(mt[0].length) : baixo, topo = mt ? !loc.includes("/") : !rel;
+      const sub = casa !== dir && baixo.startsWith("editclau/") ? 9 : 0, mt = /^trechos\/[^/]+\//.exec(baixo.slice(sub)), corte = sub + (mt ? mt[0].length : 0), loc = baixo.slice(corte), topo = corte ? !loc.includes("/") : !rel;
       if (e.isDirectory()) {
         if (ZIP_SEMPRE_FORA.has(e.name.toLowerCase()) || loc === "renders/editclau/sons") continue;
         if (!brutos && topo && /^brutos?$/.test(loc)) continue;
@@ -1107,7 +1121,7 @@ function listarParaZip(dir, { modo, brutos, design }) {
       }
     }
   };
-  andar(dir, "");
+  andar(casa, "");
   if (design) { // referências vinculadas fora da pasta: entram no zip em referencias/vinculados/<noId>/ e o BOARD.json do zip aponta para elas
     const board = readJson(path.join(dir, BOARD_FILE), null);
     let mudou = false;
@@ -1128,7 +1142,8 @@ function listarParaZip(dir, { modo, brutos, design }) {
   }
   return itens;
 }
-function destinoZip(dir, escolhida) {
+function destinoZip(projeto, escolhida) {
+  const dir = casaDoProjeto(projeto);
   const nome = path.basename(dir).replace(/[<>:"|?*\\/]/g, "_");
   const pasta = escolhida ? path.resolve(escolhida) : path.dirname(dir);
   let saida = path.join(pasta, nome + ".zip");
@@ -2002,7 +2017,8 @@ function atualizacoes() {
 
 let scanCache = { t: 0, list: [] };
 function scanProjects(force) {
-  if (!force && Date.now() - scanCache.t < 30000) return scanCache.list.map((p) => projectInfo(p.dir, p.type));
+  // projeto apagado por fora (Explorador) sai na hora, sem esperar a próxima varredura
+  if (!force && Date.now() - scanCache.t < 30000) return scanCache.list.filter((p) => detectType(p.dir)).map((p) => projectInfo(p.dir, p.type));
   const out = [];
   const ignore = new Set((CONFIG.ignore || []).map((s) => s.toLowerCase()));
   const walk = (dir, depth) => {
@@ -2034,7 +2050,7 @@ function rootOf(dir) {
   const r = CONFIG.roots.find((r) => d.startsWith(rootPath(r).replace(/\\/g, "/").toLowerCase() + "/"));
   if (r) return r;
   const av = (CONFIG.avulsos || []).find((a) => dentro(dir, a));
-  return av ? { label: "Avulsos", path: path.dirname(path.resolve(av)) } : CONFIG.roots[0];
+  return av ? { label: "Avulsos", path: path.dirname(casaDoProjeto(path.resolve(av))) } : CONFIG.roots[0];
 }
 
 function listVideos(dir) {
@@ -2070,7 +2086,7 @@ function extraVideosOf(dir) {
 }
 function mediaPath(dir, rel) {
   if (extraVideosOf(dir).includes(rel)) return path.resolve(dir, rel);
-  return safeJoin(dir, rel);
+  return noProjeto(dir, rel);
 }
 
 // Exportações registradas no REVISAO.json (09/11/2026): o campo `exportacao` { mp4, faixas[], pedido } só registra o que saiu (tag e aviso),
@@ -2146,7 +2162,7 @@ function trilhoDoProjeto(dir, type) {
     const comps = path.join(workDir(dir), "compositions");
     const htmls = [path.join(workDir(dir), "index.html"), ...(fs.existsSync(comps) ? fs.readdirSync(comps).filter((f) => f.endsWith(".html")).map((f) => path.join(comps, f)) : [])];
     if (htmls.some((f) => fs.existsSync(f) && /<video\b/i.test(fs.readFileSync(f, "utf8")))) return "gravacao";
-    if (fs.existsSync(path.join(dir, "Bruto")) || acharBrutosSoltos(dir).length) return "gravacao";
+    if (pastaBrutos(dir) || acharBrutosSoltos(dir).length) return "gravacao";
   } catch {}
   if (m) return m.status === "montada" || readReview(dir) || listVideos(dir).length ? "animacao" : "gravacao";
   return type === "hyperframes" ? "animacao" : "";
@@ -2322,7 +2338,7 @@ function previaDesatualizada(dir, type, videos) {
 }
 
 // trecho isolado: nome "<projeto> · Trecho <nome>" e de onde veio; projeto: os trechos dele (para o seletor de prévia)
-const nomeDoProjeto = (dir) => { const rel = path.relative(rootPath(rootOf(dir)), dir).replace(/\\/g, "/"), p = rel.split("/"); return CONFIG.names?.[rel] || (p.length > 1 ? p.slice(-2).join(" · ") : p[0]); };
+const nomeDoProjeto = (dir) => { const rel = path.relative(rootPath(rootOf(dir)), casaDoProjeto(dir)).replace(/\\/g, "/"), p = rel.split("/"); return CONFIG.names?.[rel] || (p.length > 1 ? p.slice(-2).join(" · ") : p[0]); };
 function infoTrechos(dir) {
   const t = TRECHOS.lerTrecho(dir);
   const trecho = t ? { nome: t.nome, ini: t.ini, fim: t.fim, status: t.status || "separado", referencia: t.referencia || null, origemId: t.origem ? idOf(t.origem) : null, origemNome: t.origem ? nomeDoProjeto(t.origem) : null } : null;
@@ -2341,7 +2357,7 @@ const motorMod = () => (global.__motor ||= require("./motor")({ CONFIG, salvarCo
 const vezDoProjeto = (dir, type) => { try { const j = jobs[idOf(dir)]; return vezMod().vezDe(dir, type, { pausado: (CONFIG.pausados || []).some((o) => mesmo(o, dir)), job: j?.state === "rodando" ? j.kind : null }); } catch { return { quem: "nenhum", motivo: "" }; } };
 function projectInfo(dir, type) {
   const root = rootOf(dir);
-  const rel = path.relative(rootPath(root), dir).replace(/\\/g, "/");
+  const rel = path.relative(rootPath(root), casaDoProjeto(dir)).replace(/\\/g, "/");
   const parts = rel.split("/");
   const grupo = rootLabel(root) + (parts.length > 1 ? " · " + parts[0] : "");
   const tr = type === "hyperframes" ? infoTrechos(dir) : { trecho: null, trechos: [] };
@@ -2418,7 +2434,6 @@ const silJobs = {}; // "pasta|arquivo" -> { estado: rodando|pronto|erro, progres
 const { proporCenas, gerarCena, transcricaoDaCena, conferirUpscale, xmlSequencia, info: infoVideo } = require("./cenas"); // Decupagem › Recortar cenas
 const matJobs = {}; // "pasta|material" -> cópia leve do material que voltou de outro programa
 const cenJobs = {}; // "pasta|bruto" -> { estado, progresso, fase, feitas, total }
-const { pastaEntrega } = require("./faixas-core"); // mesma regra de pasta de entrega do exportar.js
 const TRECHOS = require("./trechos"); // trecho isolado: refazer só um pedaço do vídeo, como projeto à parte
 const AUDIO_CHECK = path.join("renders", "editclau", "audio.json");
 const audioEmAndamento = new Set();
@@ -3223,6 +3238,29 @@ function lerEstilosSonoros() {
   }).filter((e) => /^S\d+$/.test(e.code));
 }
 let audioScan = { t: 0, list: [] };
+// Arquivo que entra, sai ou muda de nome nas pastas de áudio e dos Meus assets (10/12/2026): o painel do Premiere vê na
+// hora. Só vigia enquanto o painel está aberto (ele pede o sinal a cada 2 s), para não segurar pasta à toa.
+const vigias = new Map(), mudancas = { audio: 0, assets: 0 };
+let vigiaFim = null;
+const soltarVigia = (k) => { try { vigias.get(k).close(); } catch {} vigias.delete(k); };
+function vigiarPastas() {
+  const A = require("./assets.js"), querer = new Map();
+  for (const r of audioRoots()) querer.set("audio|" + r.path, ["audio", r.path]);
+  for (const p of A.raizes()) querer.set("assets|" + p, ["assets", p]);
+  for (const k of [...vigias.keys()]) if (!querer.has(k)) soltarVigia(k);
+  for (const [k, [tipo, dir]] of querer) {
+    if (vigias.has(k) || !fs.existsSync(dir)) continue;
+    const mexeu = () => { mudancas[tipo]++; if (tipo === "audio") audioScan.t = 0; else A.invalidar(); };
+    try {
+      const w = fs.watch(dir, { recursive: true }, (ev, nome) => { if (ev === "rename" && !/\.(tmp|part|crdownload|pek|cfa|ini|db)$/i.test(String(nome || ""))) mexeu(); });
+      w.on("error", () => { soltarVigia(k); mexeu(); }); // a própria pasta saiu
+      vigias.set(k, w);
+    } catch {} // pasta de rede sem aviso de mudança: fica a releitura de tempos em tempos
+  }
+  clearTimeout(vigiaFim);
+  vigiaFim = setTimeout(() => [...vigias.keys()].forEach(soltarVigia), 30000);
+  vigiaFim.unref();
+}
 function scanAudio(force) {
   if (!force && Date.now() - audioScan.t < 60000) return audioScan.list;
   const out = [];
@@ -3558,7 +3596,7 @@ const server = http.createServer(async (req, res) => {
         if (p.type === "design") continue;
         const dir = p.dir; let ativo = null; try { const r = claudeAtivo(dir, base); if (r.ativo) ativo = r.titulo || ""; } catch {}
         if (fs.existsSync(path.join(dir, "TRECHO.json"))) continue; // trecho isolado não é projeto à parte
-        const rel = path.relative(rootPath(rootOf(dir)), dir).split(path.sep).join("/"), parts = rel.split("/");
+        const rel = path.relative(rootPath(rootOf(dir)), casaDoProjeto(dir)).split(path.sep).join("/"), parts = rel.split("/");
         const nome = CONFIG.names?.[rel] || (parts.length > 1 ? parts.slice(-2).join(" · ") : parts[0]);
         let cor = null; try { cor = capasMod().cor(rel, nome); } catch {}
         out.push({ id: idOf(dir), nome, cor: cor?.hex, marca: cor?.marca, vez: vezDoProjeto(dir, p.type), ativo });
@@ -3579,9 +3617,10 @@ const server = http.createServer(async (req, res) => {
       try { dir = b.pasta ? destino(b, nome) : path.join(rootPath(root), ...(grupo ? [grupo] : []), nome); } catch (e) { return send(res, e.code || 500, { erro: e.message }); }
       if (!b.pasta && !dentroDasRaizes(dir)) return send(res, 403, { erro: "fora das pastas de projetos" });
       if (fs.existsSync(dir) && fs.readdirSync(dir).length) return send(res, 409, { erro: "já existe uma pasta com esse nome aí" });
-      criarProjeto(dir, nome, b.formato, b.trilho === "animacao" ? "animacao" : ""); registrarAvulso(dir);
+      const proj = criarNaSubpasta(dir, nome, b.formato, b.trilho === "animacao" ? "animacao" : ""); registrarAvulso(proj);
+      if (b.trilho !== "animacao") { const fm = path.join(proj, "MONTAGEM.json"), m = readJson(fm, null); if (m) { m.briefing = { ...m.briefing, material: notaMaterial("") }; fs.writeFileSync(fm, JSON.stringify(m, null, 2), "utf8"); } }
       scanCache.t = 0;
-      return send(res, 200, { id: idOf(dir), dir });
+      return send(res, 200, { id: idOf(proj), dir: proj });
     }
 
 
@@ -3597,7 +3636,7 @@ const server = http.createServer(async (req, res) => {
       // cada projeto vai numa pasta com o nome dele; nomes repetidos ganham (2), (3)…
       const usados = new Set(), itens = [];
       for (const { lado, dir } of dirs) {
-        const base = path.basename(dir); let nome = base;
+        const base = path.basename(casaDoProjeto(dir)); let nome = base;
         for (let i = 2; usados.has(nome.toLowerCase()); i++) nome = `${base} (${i})`;
         usados.add(nome.toLowerCase());
         for (const it of listarParaZip(dir, { modo: b.modo, brutos: b.brutos !== false, design: lado === "design" })) itens.push({ ...it, nome: nome + it.nome.slice(base.length) });
@@ -3889,7 +3928,7 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 400, { erro: "o Studio só abre projetos HyperFrames" });
       }
-      if (action === "folder" && req.method === "POST") { spawn("explorer.exe", [dir], { detached: true }).unref(); return send(res, 200, { ok: true }); }
+      if (action === "folder" && req.method === "POST") { spawn("explorer.exe", [casaDoProjeto(dir)], { detached: true }).unref(); return send(res, 200, { ok: true }); }
       if (action === "abrir-entrega" && req.method === "POST") { // pasta das faixas já exportadas (mesma regra de pasta do exportar.js), ou o MP4 final
         const b = await readBody(req);
         if (b.editor === "final") { // MP4 final exportado: seleciona o arquivo no Explorer (regras/versao-final.md)
@@ -3930,7 +3969,7 @@ const server = http.createServer(async (req, res) => {
           scanCache.t = 0;
           const achados = projetosEm(dir);
           achados.forEach((p) => registrarAvulso(p.dir)); scanCache.t = 0;
-          return send(res, 200, { dir, projetos: achados.map((p) => ({ id: idOf(p.dir), nome: path.basename(p.dir), type: p.type })) });
+          return send(res, 200, { dir, projetos: achados.map((p) => ({ id: idOf(p.dir), nome: path.basename(casaDoProjeto(p.dir)), type: p.type })) });
         }
         if (seg[2] === "pasta") {
           const src = String(b.src || "");
@@ -3947,9 +3986,10 @@ const server = http.createServer(async (req, res) => {
               if (b.modo === "copiar") { dir = destino(b, b.nome || path.basename(src)); await fs.promises.cp(src, dir, { recursive: true, filter: (s) => !/[\\/](node_modules|\.git)([\\/]|$)/i.test(s) }); }
               else { CONFIG.avulsos = [...(CONFIG.avulsos || []), dir]; salvarConfig(); }
             }
-            await transformarEmProjeto(dir, b.formato, b.trilho);
+            const proj = await transformarEmProjeto(dir, b.formato, b.trilho);
+            if ((CONFIG.avulsos || []).includes(dir)) { CONFIG.avulsos = CONFIG.avulsos.map((a) => (a === dir ? proj : a)); salvarConfig(); }
             scanCache.t = 0; novasCache.t = 0;
-            return send(res, 200, { id: idOf(dir), dir });
+            return send(res, 200, { id: idOf(proj), dir: proj });
           }
           if (!achados.length) return send(res, 400, { erro: "não achei projeto HyperFrames nessa pasta" });
           if (b.modo === "lugar") { // registra só esse projeto, sem copiar
@@ -3992,8 +4032,8 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "transformar" && req.method === "POST") {
         if (!dentroDasRaizes(b.dir || "") || detectType(b.dir)) return send(res, 400, { erro: "pasta inválida" });
         if (pastaProtegida(b.dir)) return send(res, 403, { erro: pastaProtegida(b.dir) });
-        await transformarEmProjeto(b.dir, b.formato, b.trilho); scanCache.t = 0; novasCache.t = 0;
-        return send(res, 200, { id: idOf(path.resolve(b.dir)), dir: b.dir });
+        const proj = await transformarEmProjeto(path.resolve(b.dir), b.formato, b.trilho); scanCache.t = 0; novasCache.t = 0;
+        return send(res, 200, { id: idOf(proj), dir: proj });
       }
       if (seg[2] === "resumo" && req.method === "POST") return send(res, 200, dentroDasRaizes(b.dir || "") ? await resumoMaterial(b.dir) : {});
     }
@@ -4016,7 +4056,7 @@ const server = http.createServer(async (req, res) => {
       // ?lado=design (GET) ou body.lado === "design" (POST) usa os ocultos do Design; sem isso, os de vídeo (como sempre)
       if (req.method === "GET") {
         const design = u.searchParams.get("lado") === "design";
-        return send(res, 200, ((design ? CONFIG.ocultosDesign : CONFIG.ocultos) || []).map((d) => ({ dir: d, nome: path.basename(d), pai: path.basename(path.dirname(d)), existe: fs.existsSync(d), lado: design ? "design" : "video" })));
+        return send(res, 200, ((design ? CONFIG.ocultosDesign : CONFIG.ocultos) || []).map((d) => ({ dir: d, nome: path.basename(casaDoProjeto(d)), pai: path.basename(path.dirname(casaDoProjeto(d))), existe: fs.existsSync(d), lado: design ? "design" : "video" })));
       }
       if (req.method === "POST") {
         const b = await readBody(req);
@@ -4881,10 +4921,10 @@ const server = http.createServer(async (req, res) => {
             const ext = path.extname(e.name).toLowerCase(), tipo = EXT_VIDEO.has(ext) ? "video" : EXT_IMAGEM.has(ext) ? "imagem" : null;
             if (!tipo) continue;
             total++;
-            if (itens.length < 48) itens.push({ rel, nome: e.name, tipo, pasta: path.dirname(rel) === "." ? "" : path.dirname(rel), web: tipo === "video" || /\.(jpe?g|png|webp|gif|svg)$/i.test(ext) });
+            if (itens.length < 48) itens.push({ rel, nome: e.name, tipo, pasta: path.dirname(rel) === "." ? "" : path.dirname(rel).replace(/^\.\.\/?/, ""), web: tipo === "video" || /\.(jpe?g|png|webp|gif|svg)$/i.test(ext) });
           }
         };
-        walk(mdir, 0);
+        walk(casaDoProjeto(mdir), 0);
         return send(res, 200, { itens, total });
       }
       // toca uma trilha de fora do projeto, só se ela estiver listada no MONTAGEM.json deste projeto (etapa Áudio)
@@ -4903,10 +4943,10 @@ const server = http.createServer(async (req, res) => {
         if (!dentroDasRaizes(sdir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
         // só arquivos dentro da pasta do projeto, ou vídeos brutos de fora dele que o editor adicionou (guardados em brutosExtras no MONTAGEM.json)
         const extrasDe = () => (readJson(mf, {}).brutosExtras || []).map(String);
-        const arq = (r) => { r = String(r || ""); if (path.isAbsolute(r)) return extrasDe().some((x) => path.isAbsolute(x) && mesmo(x, r)) ? path.resolve(r) : null; return safeJoin(sdir, r); };
+        const arq = (r) => { r = String(r || ""); if (path.isAbsolute(r)) return extrasDe().some((x) => path.isAbsolute(x) && mesmo(x, r)) ? path.resolve(r) : null; return noProjeto(sdir, r); };
         const mf = path.join(sdir, MONTAGEM_FILE);
         if (seg[3] === undefined && req.method === "GET") { // vídeos do bruto + o que já foi limpo
-          const pasta = ["Bruto", "Brutos", "bruto", "brutos"].find((n) => fs.existsSync(path.join(sdir, n)));
+          const pasta = pastaBrutos(sdir);
           const lista = [], vistos = new Set();
           const somar = async (rel, f, extra) => {
             if (vistos.has(rel.toLowerCase()) || !VIDEO_EXT.includes(path.extname(f).toLowerCase()) || !fs.existsSync(f)) return;
@@ -4930,7 +4970,7 @@ const server = http.createServer(async (req, res) => {
           let lista = (m.brutosExtras || []).map(String);
           const norm = (p) => (path.isAbsolute(p) ? path.resolve(p) : p).replace(/\\/g, "/");
           for (const p0 of Array.isArray(b.adicionar) ? b.adicionar : []) {
-            const p = norm(String(p0 || "")), f = path.isAbsolute(p) ? p : safeJoin(sdir, p);
+            const p = norm(String(p0 || "")), f = path.isAbsolute(p) ? p : noProjeto(sdir, p);
             if (!f || !fs.existsSync(f) || !VIDEO_EXT.includes(path.extname(f).toLowerCase())) return send(res, 400, { erro: "não é um vídeo (mp4, mov, webm ou m4v) que exista: " + p0 });
             if (!lista.some((x) => x.toLowerCase() === p.toLowerCase())) lista.push(p);
           }
@@ -5044,7 +5084,7 @@ const server = http.createServer(async (req, res) => {
         if (!dentroDasRaizes(cdir)) return send(res, 403, { erro: "pasta fora das raízes do EditClau" });
         const mf = path.join(cdir, MONTAGEM_FILE);
         const extrasDe = () => (readJson(mf, {}).brutosExtras || []).map(String);
-        const arq = (r) => { r = String(r || ""); if (path.isAbsolute(r)) return extrasDe().some((x) => path.isAbsolute(x) && mesmo(x, r)) ? path.resolve(r) : null; return safeJoin(cdir, r); };
+        const arq = (r) => { r = String(r || ""); if (path.isAbsolute(r)) return extrasDe().some((x) => path.isAbsolute(x) && mesmo(x, r)) ? path.resolve(r) : null; return noProjeto(cdir, r); };
         const lerM = () => readJson(mf, null) || { versao: 1, status: "rascunho", briefing: {}, etapas: {} };
         const gravarM = (m) => { m.pasta = cdir; m.atualizado = new Date().toISOString(); fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8"); };
         const slug = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 50);
@@ -5053,7 +5093,7 @@ const server = http.createServer(async (req, res) => {
         const atualDe = (m, c) => (m.silencios || []).find((x) => x.origem === c.arquivo)?.saida || c.arquivo;
         const apagarCena = (c) => { const f = arq(c.arquivo); if (!f || !/^assets[\\/]cenas[\\/]/i.test(c.arquivo)) return; [f, f.replace(/\.[^.]+$/, ".transcript.json"), path.join(cdir, "assets", "previa", path.basename(c.arquivo))].forEach((x) => fs.rmSync(x, { force: true })); };
         if (seg[3] === undefined && req.method === "GET") {
-          const m = lerM(), pasta = ["Bruto", "Brutos", "bruto", "brutos"].find((n) => fs.existsSync(path.join(cdir, n)));
+          const m = lerM(), pasta = pastaBrutos(cdir);
           const brutos = [], vistos = new Set();
           const somar = async (rel, f, extra) => { if (vistos.has(rel.toLowerCase()) || !VIDEO_EXT.includes(path.extname(f).toLowerCase()) || !fs.existsSync(f)) return; vistos.add(rel.toLowerCase()); brutos.push({ rel, nome: path.basename(f), dur: await duracaoDe(f), extra, job: cenJobs[cdir + "|" + rel] || null }); };
           for (const nome of pasta ? fs.readdirSync(path.join(cdir, pasta)).sort() : []) await somar(pasta + "/" + nome, path.join(cdir, pasta, nome), false);
@@ -5139,7 +5179,7 @@ const server = http.createServer(async (req, res) => {
           if (!brutos.length) return send(res, 400, { erro: "marque pelo menos um vídeo" });
           const t = { cenas: b.cenas !== false, silencios: b.silencios !== false };
           if (!t.cenas && !t.silencios) return send(res, 400, { erro: "marque pelo menos uma tarefa" });
-          { const pastaB = ["Bruto", "Brutos", "bruto", "brutos"].find((n) => fs.existsSync(path.join(cdir, n))), ex = (m.brutosExtras || []).map(String);
+          { const pastaB = pastaBrutos(cdir), ex = (m.brutosExtras || []).map(String);
             for (const r of brutos) if (!path.isAbsolute(r) && !(pastaB && r.toLowerCase().startsWith(pastaB.toLowerCase() + "/")) && !ex.some((x) => x.toLowerCase() === r.toLowerCase())) ex.push(r);
             m.brutosExtras = ex; }
           m.pedidoDecupagem = { status: "aguardando", em: new Date().toISOString(), brutos, tarefas: t,
@@ -5199,7 +5239,7 @@ const server = http.createServer(async (req, res) => {
             if (fv && fs.existsSync(fv)) { alvoVoz = path.join(pasta, `${n} - ${limpaN(x.nome)} - voz limpa.wav`); try { fs.linkSync(fv, alvoVoz); } catch { fs.copyFileSync(fv, alvoVoz); } }
             itens.push({ arq: alvo, voz: alvoVoz, nome: `${n} - ${x.nome}` });
           });
-          const projeto = path.basename(cdir);
+          const projeto = path.basename(casaDoProjeto(cdir));
           if (editor === "premiere") fs.writeFileSync(path.join(pasta, `${projeto} - decupagem.xml`), await xmlSequencia(itens, `${projeto} - decupagem`), "utf8");
           fs.writeFileSync(path.join(pasta, "LEIA-ME.md"), `# ${projeto} — decupagem para o ${editor === "capcut" ? "CapCut" : "Premiere"}\n\n` + (editor === "premiere"
             ? `No Premiere: **Arquivo › Importar** e escolha \`${projeto} - decupagem.xml\`. A sequência abre com as ${itens.length} cena(s) em ordem na V1, o som original na A1${itens.some((x) => x.voz) ? " (desligado: a voz limpa está na A2, no mesmo tempo)" : ""}.\n`
@@ -5263,7 +5303,7 @@ const server = http.createServer(async (req, res) => {
           if (lista.length > 200) return send(res, 400, { erro: "arquivos demais de uma vez (máximo 200)" });
           if (!b.pasta && lista.length > 1) lista.sort((x, y) => ordemTipo[tipoMat(x)] - ordemTipo[tipoMat(y)] || natural(x, y));
           // trazer soma à lista; o mesmo arquivo de origem trazido de novo troca só a cópia dele
-          for (const p of lista) { const f = path.isAbsolute(p) ? path.resolve(p) : safeJoin(cdir, p); if (!f || !fs.existsSync(f) || !tipoMat(f)) return send(res, 400, { erro: "não é um vídeo, áudio ou imagem que exista: " + p }); } // confere tudo antes de apagar qualquer cópia antiga
+          for (const p of lista) { const f = path.isAbsolute(p) ? path.resolve(p) : noProjeto(cdir, p); if (!f || !fs.existsSync(f) || !tipoMat(f)) return send(res, 400, { erro: "não é um vídeo, áudio ou imagem que exista: " + p }); } // confere tudo antes de apagar qualquer cópia antiga
           const apagarMat = (x) => { const f0 = arq(x.arquivo); if (f0 && /^assets[\\/]material[\\/]/i.test(x.arquivo)) [f0, path.join(cdir, "assets", "previa", path.basename(x.arquivo))].forEach((y) => fs.rmSync(y, { force: true })); };
           const deDe = (p) => (path.isAbsolute(p) ? path.resolve(p) : p.replace(/\\/g, "/")).toLowerCase();
           const saem = (m.material || []).filter((x) => !b.somar || lista.some((p) => deDe(p) === String(x.de).toLowerCase() || deDe(p) === deDe(path.resolve(cdir, String(x.de)))));
@@ -5272,7 +5312,7 @@ const server = http.createServer(async (req, res) => {
           const pastaM = path.join(cdir, "assets", "material"); fs.mkdirSync(pastaM, { recursive: true });
           const novos = [];
           for (const p of lista) {
-            const f = path.isAbsolute(p) ? path.resolve(p) : safeJoin(cdir, p);
+            const f = path.isAbsolute(p) ? path.resolve(p) : noProjeto(cdir, p);
             if (!f || !fs.existsSync(f) || !tipoMat(f)) return send(res, 400, { erro: "não é um vídeo, áudio ou imagem que exista: " + p });
             const tp = tipoMat(f);
             const slugM = slug(path.basename(f, path.extname(f))).replace(/-+/g, "-") || "material";
@@ -5429,7 +5469,8 @@ const server = http.createServer(async (req, res) => {
         const pastas = JSON.stringify(CONFIG.audioRoots || []);
         const resto = JSON.stringify([(audioData.playlists || []).map(({ id, nome, itens }) => [id, nome, itens]), audioData.favoritos || []]);
         const h = (t) => require("crypto").createHash("sha1").update(t).digest("hex").slice(0, 12);
-        return cors(200, { pastas: h(pastas), banco: h(resto) });
+        vigiarPastas();
+        return cors(200, { pastas: h(pastas), banco: h(resto), audio: mudancas.audio, assets: h(require("./assets.js").marca() + mudancas.assets) });
       }
       // projetos do EditClau no painel (1.4.0): os em andamento e os com faixas do Premiere prontas (pasta e XML), mais o
       // andamento da exportação de cada um. Só HyperFrames exporta faixas.
@@ -5450,8 +5491,8 @@ const server = http.createServer(async (req, res) => {
           if (ex) try { xml = fs.readdirSync(ex.pasta).filter((n) => /\.xml$/i.test(n)).map((n) => path.join(ex.pasta, n))[0] || null; } catch {}
           const j = jobs[p.id];
           return {
-            id: p.id, nome: path.basename(p.dir), grupo: path.basename(path.dirname(p.dir)), updated: p.updated, tipo: p.type,
-            vez: p.vez ? { quem: p.vez.quem, motivo: p.vez.motivo } : null, previaDesatualizada: !!p.previaDesatualizada,
+            id: p.id, nome: path.basename(casaDoProjeto(p.dir)), grupo: path.basename(path.dirname(casaDoProjeto(p.dir))), updated: p.updated, tipo: p.type,
+            vez: p.vez ? { quem: p.vez.quem, motivo: p.vez.motivo } : null, previaDesatualizada: !!p.previaDesatualizada, capa: p.capa ? { v: p.capa.v } : null,
             faixas: ex ? { pasta: ex.pasta, xml, em: ex.em, parcial: !!ex.parcial, itens: ex.itens || null } : null,
             job: j && (j.state === "rodando" || Date.now() - (j.fim || 0) < 60000) ? resumoJob(p.id, j) : null,
           };
@@ -5467,11 +5508,34 @@ const server = http.createServer(async (req, res) => {
         const x = iniciarExportar(id, dir, type, { editor: "premiere" }, false);
         return cors(x.code, x.body);
       }
-      // abrir o projeto no EditClau (navegador padrão) a partir do painel
+      // Meus assets no painel (1.6.0): a mesma lista da aba do EditClau; miniaturas e arquivos saem pelas rotas /api/assets
+      if (seg[2] === "assets") return cors(200, require("./assets.js").lista(u.searchParams.has("atualizar")));
+      // o visor do painel: o vídeo de um projeto (?id=, a mesma fonte que a capa mostra) ou de um asset (?f=)
+      if (seg[2] === "video" || seg[2] === "asset-video") {
+        const A = require("./assets.js");
+        let f = "";
+        if (seg[2] === "asset-video") { f = u.searchParams.get("f") || ""; if (!A.permitido(f)) return cors(403, { erro: "arquivo fora das pastas dos Meus assets" }); }
+        else try {
+          const dir = pathOf(u.searchParams.get("id") || ""), type = detectType(dir);
+          if (type) {
+            const previa = path.join(dir, "renders", "editclau", "previa.mp4");
+            f = capasMod().estado(dir, type)?.file || (fs.existsSync(previa) ? previa : "");
+            if (!f) { const v = listVideos(dir).find((x) => x.playable); if (v) f = path.join(dir, v.rel); }
+          }
+        } catch {}
+        if (!f || !fs.existsSync(f)) return cors(404, { erro: "sem vídeo" });
+        if (u.searchParams.has("webm")) f = await A.leveWebm(path.resolve(f));
+        return f ? streamFile(req, res, path.resolve(f)) : cors(422, { erro: "o ffmpeg não conseguiu ler este vídeo" });
+      }
+      // abrir o projeto no app do EditClau (a janela própria; sem ela, o navegador) a partir do painel
       if (seg[2] === "abrir-editclau" && req.method === "POST") {
         const b = await readBody(req), id = String(b.id || "");
         if (!/^[A-Za-z0-9_-]{1,2000}$/.test(id)) return cors(400, { erro: "projeto inválido" });
-        spawn("explorer.exe", [`http://localhost:${PORT}/#/p/${id}`], { detached: true }).unref();
+        let tela = "p";
+        try { const dir = pathOf(id); if (!fs.existsSync(path.join(dir, "renders", "editclau", "previa.mp4")) && montagemResumo(dir)) tela = "montagem"; } catch {}
+        const exe = path.join(FERR, "janela", "electron.exe");
+        if (PORT == 4000 && fs.existsSync(exe)) spawn(exe, [path.join(APP, "janela"), `--rota=#/${tela}/${id}`], { detached: true, stdio: "ignore" }).unref();
+        else spawn("explorer.exe", [`http://localhost:${PORT}/#/${tela}/${id}`], { detached: true }).unref();
         return cors(200, { ok: true });
       }
       // instala o painel na pasta de extensões do Premiere deste usuário (só cópia de arquivos)

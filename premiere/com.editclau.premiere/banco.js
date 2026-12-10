@@ -8,17 +8,21 @@
 (function () {
   const SRV = "http://localhost:4000";
   const $ = (s) => document.querySelector(s);
-  const $lista = $("#bl"), $q = $("#bq"), $f = $("#bf"), $info = $("#binfo");
+  const $lista = $("#bl"), $q = $("#bq"), $info = $("#binfo");
   if (!$lista) return;
   const $topo = $("#topo"), $player = $("#player"), $pplay = $("#pplay"), $pant = $("#pant"), $pprox = $("#pprox"), $pnome = $("#pnome"),
     $ptempo = $("#ptempo"), $onda = $("#ponda"), $grip = $("#pgrip");
   let dados = { list: [], playlists: [] }, atual = null, picos = [], arrastandoOnda = false, sinal = null, avisoT = null;
   const audio = new Audio();
+  const IC_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg>', IC_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.3"/><rect x="13.5" y="5" width="4" height="14" rx="1.3"/></svg>';
+  const icone = (el, toc) => { const v = toc ? "1" : "0"; if (el.dataset.t !== v) { el.dataset.t = v; el.innerHTML = toc ? IC_PAUSE : IC_PLAY; } };
   const fmt = (s) => (s == null || !isFinite(s) ? "" : Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"));
   const sem = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const tocando = () => !!atual && !audio.paused && !audio.ended;
   const guardar = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const ler = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+
+  const F = ecFiltro($("#bfil"), { tipos: [["", "Tudo"], ["fav", "★ Favoritos"]], onchange: () => desenhar() });
 
   // ---- abas (Áudios | Projetos): a escolhida fica guardada
   function aba(nome) {
@@ -28,25 +32,20 @@
     document.dispatchEvent(new CustomEvent("ec-aba", { detail: nome }));
   }
   document.querySelectorAll(".abas button").forEach((b) => (b.onclick = () => aba(b.dataset.aba)));
-  if (ler("ec-aba") === "proj") aba("proj");
+  const salva = ler("ec-aba"); if (salva && salva !== "audio") aba(salva);
 
   function opcoes() {
-    const ativo = $f.value, pastas = [...new Set(dados.list.map((a) => a.pasta))].sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
-    $f.innerHTML = `<option value="">Todo o banco</option><option value="fav">★ Favoritos</option>` +
-      (dados.playlists.length ? `<optgroup label="Playlists">${dados.playlists.map((p) => `<option value="pl:${p.id}"></option>`).join("")}</optgroup>` : "") +
-      `<optgroup label="Pastas">${pastas.map((p) => `<option value="p:"></option>`).join("")}</optgroup>`;
-    // textos por textContent (nomes de pasta podem ter < & ")
-    const opts = $f.querySelectorAll("optgroup option"); let k = 0;
-    dados.playlists.forEach((p) => { opts[k].textContent = p.nome; k++; });
-    pastas.forEach((p) => { opts[k].value = "p:" + p; const pt = p.split(" › "); opts[k].textContent = "   ".repeat(pt.length - 1) + pt[pt.length - 1]; opts[k].title = p; k++; });
-    $f.value = [...$f.options].some((o) => o.value === ativo) ? ativo : "";
+    const grupos = [];
+    if (dados.playlists.length) grupos.push({ titulo: "Playlists", nos: dados.playlists.map((p) => ({ v: "pl:" + p.id, nome: p.nome, n: p.itens.length })) });
+    grupos.push({ titulo: "Pastas", nos: ecFiltro.pastas(dados.list.map((a) => String(a.pasta || "").split(" › "))) });
+    F.arvore(grupos, dados.list.length, "Todo o banco");
   }
 
   function filtrados() {
-    const q = sem($q.value).split(/\s+/).filter(Boolean), v = $f.value;
+    const q = sem($q.value).split(/\s+/).filter(Boolean), v = F.pasta;
     let l = dados.list;
-    if (v === "fav") l = l.filter((a) => a.fav);
-    else if (v.startsWith("pl:")) { const pl = dados.playlists.find((p) => p.id === v.slice(3)), s = new Set(pl ? pl.itens : []); l = l.filter((a) => s.has(a.f)); }
+    if (F.tipo === "fav") l = l.filter((a) => a.fav);
+    if (v.startsWith("pl:")) { const pl = dados.playlists.find((p) => p.id === v.slice(3)), s = new Set(pl ? pl.itens : []); l = l.filter((a) => s.has(a.f)); }
     else if (v.startsWith("p:")) { const p = v.slice(2); l = l.filter((a) => a.pasta === p || a.pasta.startsWith(p + " › ")); }
     if (q.length) l = l.filter((a) => { const t = sem(a.name + " " + a.pasta); return q.every((w) => t.includes(w)); });
     return l;
@@ -58,9 +57,9 @@
     for (const li of $lista.children) {
       const eh = !!atual && li._som && li._som.f === atual.f;
       li.classList.toggle("atual", eh); li.classList.toggle("toc", eh && toc);
-      li.querySelector(".play").textContent = eh && toc ? "❚❚" : "▶";
+      icone(li.querySelector(".play"), eh && toc);
     }
-    $pplay.textContent = toc ? "❚❚" : "▶";
+    icone($pplay, toc);
     const l = filtrados(), i = atual ? l.findIndex((a) => a.f === atual.f) : -1;
     $pant.disabled = !atual || i === 0 || !l.length; $pprox.disabled = !atual || (i >= 0 && i === l.length - 1) || !l.length;
   }
@@ -108,7 +107,7 @@
     atual = a; picos = [];
     audio.src = `${SRV}/api/premiere/ouvir?f=${encodeURIComponent(a.f)}`;
     audio.play().catch(() => {});
-    document.body.classList.add("com-player");
+    document.body.classList.remove("parado"); document.body.classList.add("com-player"); folga();
     $pnome.querySelector("b").textContent = a.name; $pnome.querySelector("span").textContent = a.pasta; $pnome.title = a.f + "\nArraste para a timeline";
     tempo(); onda(); marcar();
     // a faixa que toca fica à vista na lista (se estiver nela)
@@ -133,13 +132,13 @@
     const g = $onda.getContext("2d"); g.clearRect(0, 0, w, h);
     const d = duracao(), x = d ? Math.min(1, audio.currentTime / d) * w : 0, meio = h / 2;
     const passo = Math.max(2, Math.round(3 * dpr)), barra = Math.max(1, passo - Math.max(1, Math.round(dpr)));
-    const tocada = g.createLinearGradient(0, 0, w, 0); tocada.addColorStop(0, "#1b6cf2"); tocada.addColorStop(1, "#12b9f2");
-    if (!picos.length) { g.fillStyle = "#3a4150"; g.fillRect(0, meio - dpr / 2, w, dpr); }
+    const tocada = g.createLinearGradient(0, 0, w, 0); tocada.addColorStop(0, "#3b82f6"); tocada.addColorStop(1, "#4c8dff");
+    if (!picos.length) { g.fillStyle = "#34343b"; g.fillRect(0, meio - dpr / 2, w, dpr); }
     for (let px = 0; picos.length && px < w; px += passo) {
       const i0 = Math.floor(px / w * picos.length), i1 = Math.max(i0 + 1, Math.floor((px + passo) / w * picos.length));
       let p = 0; for (let i = i0; i < i1 && i < picos.length; i++) if (picos[i] > p) p = picos[i];
       const alt = Math.max(dpr, p * (h - 4 * dpr));
-      g.fillStyle = px + barra <= x ? tocada : "#4a5163";
+      g.fillStyle = px + barra <= x ? tocada : "#45454d";
       g.fillRect(px, meio - alt / 2, barra, alt);
     }
     if (d) { g.fillStyle = "#ffffff"; g.fillRect(Math.min(w - dpr, x), 0, Math.max(1, dpr), h); }
@@ -153,10 +152,11 @@
   audio.addEventListener("timeupdate", () => { if (!anim) { tempo(); onda(); } });
   audio.addEventListener("error", () => { if (atual) $ptempo.textContent = "não consegui tocar este som"; marcar(); });
 
-  $pplay.onclick = () => { if (atual) tocar(atual); };
+  document.addEventListener("ec-visor", () => audio.pause()); // abriu um vídeo: o som para
+  $pplay.onclick = () => { if (atual) return tocar(atual); const p = $("#bl li.som .play"); if (p) p.click(); }; // parado: toca o primeiro da lista
   $pant.onclick = () => vizinho(-1);
   $pprox.onclick = () => vizinho(1);
-  $("#pfechar").onclick = () => { audio.pause(); audio.removeAttribute("src"); atual = null; picos = []; document.body.classList.remove("com-player"); marcar(); };
+  $("#pfechar").onclick = () => { audio.pause(); audio.removeAttribute("src"); atual = null; picos = []; document.body.classList.remove("com-player", "parado"); folga(); marcar(); };
   arrastavel($pnome, () => atual);
   const irPara = (e) => {
     const r = $onda.getBoundingClientRect(), d = duracao(); if (!d) return;
@@ -164,30 +164,33 @@
   };
   $onda.addEventListener("mousedown", (e) => { if (!atual) return; arrastandoOnda = true; irPara(e); if (audio.paused) audio.play().catch(() => {}); });
 
-  // player solto: arrasta pela alça e lembra o lugar; duplo clique volta para baixo, de ponta a ponta
+  // player: sempre da largura do painel (acompanha a janela); pela alça sobe ou desce, e o lugar é lembrado
   let movendo = null;
-  function posicionar(x, y, salvar) {
-    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
-    const w = Math.min($player.offsetWidth || 300, vw - 8), h = $player.offsetHeight || 80;
-    x = Math.max(4, Math.min(vw - w - 4, x)); y = Math.max(4, Math.min(vh - h - 4, y));
-    $player.classList.add("solto"); $player.style.left = x + "px"; $player.style.top = y + "px"; $player.style.width = w + "px";
-    if (salvar) guardar("ec-player", { x, y, w }); onda();
+  // a lista ganha uma folga embaixo do tamanho do player, para o último som não ficar escondido
+  function folga() { document.body.style.paddingBottom = document.body.classList.contains("com-player") && !$player.classList.contains("solto") ? $player.offsetHeight + 18 + "px" : ""; }
+  function posicionar(y) {
+    const vh = document.documentElement.clientHeight, h = $player.offsetHeight || 100;
+    y = Math.max(4, Math.min(vh - h - 4, y));
+    $player.classList.add("solto"); $player.style.top = y + "px"; folga();
   }
-  function soltarPadrao() { $player.classList.remove("solto"); $player.style.left = $player.style.top = $player.style.width = ""; guardar("ec-player", null); onda(); }
-  $grip.addEventListener("mousedown", (e) => { const r = $player.getBoundingClientRect(); const w = $player.classList.contains("solto") ? r.width : Math.min(r.width, 460); /* solto, fica do tamanho de um player */
-    movendo = { dx: Math.min(e.clientX - r.left, w - 20), dy: e.clientY - r.top, w }; $player.style.width = w + "px"; e.preventDefault(); });
+  function soltarPadrao() { $player.classList.remove("solto"); $player.style.top = ""; guardar("ec-player", null); folga(); onda(); }
+  $grip.addEventListener("mousedown", (e) => { movendo = { dy: e.clientY - $player.getBoundingClientRect().top }; e.preventDefault(); });
   $grip.addEventListener("dblclick", soltarPadrao);
   window.addEventListener("mousemove", (e) => {
     if (arrastandoOnda) irPara(e);
-    if (movendo) posicionar(e.clientX - movendo.dx, e.clientY - movendo.dy, false);
+    if (movendo) posicionar(e.clientY - movendo.dy);
   });
   window.addEventListener("mouseup", () => {
     arrastandoOnda = false;
-    if (movendo) { movendo = null; const r = $player.getBoundingClientRect(); guardar("ec-player", { x: r.left, y: r.top, w: r.width }); }
+    if (movendo) { movendo = null; if ($player.classList.contains("solto")) guardar("ec-player", { y: $player.getBoundingClientRect().top }); }
   });
-  const pos = ler("ec-player");
-  window.addEventListener("resize", () => { const p = ler("ec-player"); if (p && $player.classList.contains("solto")) posicionar(p.x, p.y, false); onda(); });
-  if (pos && typeof pos.x === "number") requestAnimationFrame(() => posicionar(pos.x, pos.y, false));
+  guardar("ec-player", null); // ao abrir o painel o player começa sempre embaixo
+  window.addEventListener("resize", () => { const p = ler("ec-player"); if (p && $player.classList.contains("solto") && $player.offsetHeight) posicionar(p.y); folga(); onda(); });
+  // já aparece ao abrir, parado, na aba Áudios
+  document.body.classList.add("com-player", "parado");
+  $pnome.querySelector("b").textContent = "Nenhum som tocando"; $pnome.querySelector("span").textContent = "Clique num som da lista";
+  $pant.disabled = $pprox.disabled = true; $ptempo.textContent = "0:00 / 0:00";
+  folga(); onda();
 
   // sombra embaixo do topo quando ele está preso
   const sombra = () => $topo.classList.toggle("preso", document.scrollingElement.scrollTop > 0);
@@ -199,6 +202,11 @@
       const novo = await fetch(`${SRV}/api/premiere/banco${forcar ? "?atualizar=1" : ""}`, { cache: "no-store" }).then((r) => r.json());
       if (!Array.isArray(novo.list)) throw new Error();
       const assinatura = JSON.stringify(novo); if (assinatura === carregar.ultima) return; carregar.ultima = assinatura;
+      // o som que estava no player foi apagado: o player volta a ficar parado
+      if (atual && !novo.list.some((x) => x.f === atual.f)) {
+        audio.pause(); audio.removeAttribute("src"); atual = null; picos = []; document.body.classList.add("parado");
+        $pnome.querySelector("b").textContent = "Nenhum som tocando"; $pnome.querySelector("span").textContent = "Clique num som da lista"; $ptempo.textContent = "0:00 / 0:00"; onda();
+      }
       dados = novo; opcoes(); desenhar();
       if (carregar.feito) {
         if (dados.playlists.length > pls) avisar("Playlist nova no EditClau: já está no filtro");
@@ -207,16 +215,19 @@
       carregar.feito = true;
     } catch { $info.textContent = "Não consegui ler o Banco de áudio (o EditClau está ligado?)"; }
   }
-  // quase em tempo real: o sinal muda quando entra pasta, playlist ou favorito no EditClau
+  // quase em tempo real: o sinal muda quando algo entra ou sai (pasta, arquivo, playlist, favorito), no EditClau ou no PC
   async function conferirSinal() {
     if (document.hidden) return;
     try {
       const s = await fetch(`${SRV}/api/premiere/sinal`, { cache: "no-store" }).then((r) => r.json());
-      if (sinal && (s.pastas !== sinal.pastas || s.banco !== sinal.banco)) { const pasta = s.pastas !== sinal.pastas; sinal = s; await carregar(pasta); if (pasta) avisar("Pastas de áudio mudaram no EditClau: lista atualizada"); }
-      else sinal = s;
+      const antes = sinal; sinal = s;
+      document.dispatchEvent(new CustomEvent("ec-sinal", { detail: s })); // os Meus assets ouvem daqui
+      if (!antes) return;
+      if (s.pastas !== antes.pastas) { await carregar(true); avisar("Pastas de áudio mudaram no EditClau: lista atualizada"); }
+      else if (s.banco !== antes.banco || s.audio !== antes.audio) await carregar(false);
     } catch (e) {}
   }
-  $q.oninput = desenhar; $f.onchange = desenhar;
+  $q.oninput = desenhar;
   $("#batu").onclick = () => carregar(true);
   carregar(false);
   setInterval(conferirSinal, 2000); conferirSinal();

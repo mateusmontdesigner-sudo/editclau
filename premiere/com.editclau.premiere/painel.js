@@ -2,7 +2,7 @@
 // na sequência aberta (host.jsx). Sem bibliotecas: o evalScript vem direto do CEP.
 // Roda em dois lugares: na conexão invisível (conexao.html, sem janela, liga sozinha com o Premiere) e no painel
 // (index.html, opcional, mostra o status e os últimos sons). O servidor entrega cada som uma vez só.
-const SERVIDOR = "http://localhost:4000", VERSAO = "1.4.0";
+const SERVIDOR = "http://localhost:4000", VERSAO = "1.7.1";
 const $st = document.getElementById("st"), $lista = document.getElementById("lista");
 const comJanela = !!$st;
 let ocupado = false;

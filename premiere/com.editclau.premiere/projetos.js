@@ -6,9 +6,10 @@
 (function () {
   const SRV = "http://localhost:4000";
   const $ = (s) => document.querySelector(s);
-  const $pl = $("#pl"), $pq = $("#pq"), $pf = $("#pf"), $pinfo = $("#pinfo"), $pcont = $("#pcont");
+  const $pl = $("#pl"), $pq = $("#pq"), $pinfo = $("#pinfo"), $pcont = $("#pcont");
   if (!$pl) return;
   let lista = [], carregou = false;
+  const F = ecFiltro($("#pfil"), { tipos: [["", "Em andamento"], ["faixas", "Com faixas"], ["todos", "Todos"]], onchange: () => desenhar() });
   const msgs = {}; // id -> { txt, tipo } (último resultado de importar/exportar, por projeto)
   const doPainel = new Set(); // exportações começadas aqui: ao terminar, o botão de importar vem em destaque
   const sem = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -20,7 +21,7 @@
   const emAndamento = (p) => p.vez && p.vez.quem && p.vez.quem !== "nenhum";
 
   function filtrados() {
-    const q = sem($pq.value).split(/\s+/).filter(Boolean), v = $pf.value;
+    const q = sem($pq.value).split(/\s+/).filter(Boolean), v = F.tipo;
     let l = lista;
     if (v === "faixas") l = l.filter((p) => p.faixas);
     else if (!v) l = l.filter((p) => emAndamento(p) || p.faixas || (p.job && p.job.state === "rodando") || doPainel.has(p.id));
@@ -35,18 +36,48 @@
     return b;
   }
 
+  // miniatura: a mesma capa do card no EditClau (6 quadros); com o mouse em cima do projeto, os quadros passam
+  function miniatura(p, li) {
+    const t = document.createElement("div"); t.className = "thumb"; t.title = "Tocar o vídeo";
+    t.onclick = () => window.ecVisor(p.nome, `${SRV}/api/premiere/video?id=${p.id}`, "video", "Este projeto ainda não tem um vídeo pronto para tocar.");
+    const tocar = document.createElement("span"); tocar.className = "tocar"; tocar.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg>'; t.appendChild(tocar);
+    const ini = document.createElement("span"); ini.className = "ini"; ini.textContent = String(p.nome || "?").trim().slice(0, 2).toUpperCase(); t.appendChild(ini);
+    if (!p.capa) return t;
+    const url = (i) => `${SRV}/api/projects/${p.id}/capa?i=${i}&v=${encodeURIComponent(p.capa.v)}`;
+    const img = document.createElement("img"), fio = document.createElement("i"); img.alt = ""; img.draggable = false; fio.className = "fio";
+    let tentativas = 0, relogio = 0, i = 1;
+    img.onload = () => { if (!img.parentNode) t.insertBefore(img, fio); ini.style.display = "none"; };
+    img.onerror = () => { if (++tentativas < 4) setTimeout(() => { img.src = url(1) + "&t=" + tentativas; }, 5000); }; // os quadros ainda estão sendo feitos
+    t.appendChild(fio); img.src = url(1);
+    const parar = () => { clearInterval(relogio); relogio = 0; i = 1; fio.style.width = "0"; if (img.parentNode) img.src = url(1); };
+    li.addEventListener("mouseenter", () => {
+      if (relogio || !img.parentNode) return;
+      for (let n = 2; n <= 6; n++) new Image().src = url(n); // adianta os quadros
+      relogio = setInterval(() => {
+        if (!t.isConnected) return parar();
+        const n = (i % 6) + 1, q = new Image();
+        q.onload = () => { if (relogio) { i = n; img.src = q.src; fio.style.width = (n / 6) * 100 + "%"; } };
+        q.onerror = () => { i = n; };
+        q.src = url(n);
+      }, 450);
+    });
+    li.addEventListener("mouseleave", parar);
+    return t;
+  }
+
   function desenhar() {
     const l = filtrados();
     $pcont.textContent = lista.length ? `(${lista.filter((p) => p.faixas).length}/${lista.length})` : "";
     $pinfo.textContent = !carregou ? "Carregando…" : `${l.length} projeto(s) · ${lista.filter((p) => p.faixas).length} com faixas do Premiere prontas`;
     $pl.innerHTML = "";
-    if (carregou && !l.length) { const li = document.createElement("li"); li.className = "vazio"; li.textContent = $pf.value === "todos" ? "Nenhum projeto no EditClau." : "Nada aqui. Escolha \"Todos\" para ver os outros projetos."; $pl.appendChild(li); return; }
+    if (carregou && !l.length) { const li = document.createElement("li"); li.className = "vazio"; li.textContent = F.tipo === "todos" ? "Nenhum projeto no EditClau." : "Nada aqui. Escolha \"Todos\" para ver os outros projetos."; $pl.appendChild(li); return; }
     for (const p of l) {
       const rodando = p.job && p.job.state === "rodando" && p.job.kind === "exportar";
       const outroJob = p.job && p.job.state === "rodando" && p.job.kind !== "exportar";
       const li = document.createElement("li");
       li.className = "proj" + (p.faixas ? " pronto" : "") + (rodando ? " rodando" : "");
-      li.innerHTML = `<div class="l1"><b></b><time></time></div><div class="l2"></div><div class="acoes"></div>`;
+      li.innerHTML = `<div class="corpo"><div class="l1"><b></b><time></time></div><div class="l2"></div><div class="acoes"></div></div>`;
+      const corpo = li.querySelector(".corpo"); li.insertBefore(miniatura(p, li), corpo);
       li.querySelector("b").textContent = p.nome; li.querySelector("b").title = p.grupo + " › " + p.nome;
       li.querySelector("time").textContent = quando(p.updated);
       const l2 = li.querySelector(".l2");
@@ -58,8 +89,8 @@
 
       if (rodando) {
         const pct = p.job.pct == null ? 5 : Math.max(3, Math.min(100, p.job.pct));
-        const bar = document.createElement("div"); bar.className = "barra"; bar.innerHTML = `<i style="width:${pct}%"></i>`; li.appendChild(bar);
-        const m = document.createElement("div"); m.className = "msg"; m.textContent = `Exportando faixas… ${p.job.pct == null ? "" : pct + "%"}`; li.appendChild(m);
+        const bar = document.createElement("div"); bar.className = "barra"; bar.innerHTML = `<i style="width:${pct}%"></i>`; corpo.insertBefore(bar, corpo.querySelector(".acoes"));
+        const m = document.createElement("div"); m.className = "msg"; m.textContent = `Exportando faixas… ${p.job.pct == null ? "" : pct + "%"}`; corpo.insertBefore(m, corpo.querySelector(".acoes"));
       } else if (p.job && p.job.kind === "exportar" && p.job.state === "erro") {
         msgs[p.id] = { txt: "Erro na exportação: " + (p.job.erro || "veja no EditClau"), tipo: "erro" };
       } else if (p.job && p.job.kind === "exportar" && p.job.state === "ok" && doPainel.has(p.id) && p.faixas) {
@@ -76,9 +107,9 @@
       } else if (!p.faixas) {
         const m = document.createElement("span"); m.className = "msg"; m.textContent = p.tipo === "montagem" ? "Ainda em montagem: sem faixas para exportar" : "Este tipo de projeto não exporta faixas"; acoes.appendChild(m);
       }
-      acoes.appendChild(botao("EditClau", "", "Abre o projeto no EditClau (navegador)", () => abrirEditClau(p)));
+      acoes.appendChild(botao("EditClau", "", "Abre o projeto no app do EditClau", () => abrirEditClau(p)));
       if (p.previaDesatualizada && !p.faixas && p.tipo === "hyperframes" && !msgs[p.id]) msgs[p.id] = { txt: "Prévia desatualizada: renderize e confira no EditClau para exportar", tipo: "" };
-      if (msgs[p.id]) { const m = document.createElement("div"); m.className = "msg " + (msgs[p.id].tipo || ""); m.textContent = msgs[p.id].txt; li.appendChild(m); }
+      if (msgs[p.id]) { const m = document.createElement("div"); m.className = "msg " + (msgs[p.id].tipo || ""); m.textContent = msgs[p.id].txt; corpo.appendChild(m); }
       $pl.appendChild(li);
     }
   }
@@ -121,7 +152,7 @@
       if (s !== assinatura || forcar) { assinatura = s; desenhar(); }
     } catch { $pinfo.textContent = "Não consegui ler os projetos (o EditClau está ligado?)"; }
   }
-  $pq.oninput = desenhar; $pf.onchange = desenhar;
+  $pq.oninput = desenhar;
   $("#patu").onclick = () => carregar(true);
   // com a aba aberta ou exportação rodando: a cada 2 s; fechada: a cada 15 s (só a contagem da aba)
   let ultimo = 0;

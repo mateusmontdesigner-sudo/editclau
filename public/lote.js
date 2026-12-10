@@ -74,7 +74,7 @@ function selecaoLote({ lado, grid, getLista, recarregar }) {
     }
     if (erros.length) { // agrupa pelo motivo: o mesmo erro em vários projetos aparece uma vez só, com a lista dos nomes
       const porMotivo = new Map(); for (const x of erros) porMotivo.set(x.msg, [...(porMotivo.get(x.msg) || []), x.nome]);
-      alert(`${rotulo}: ${ok} ok, ${erros.length} não deu\n\n${[...porMotivo].map(([msg, nomes]) => `${nomes.map((n) => "• " + n).join("\n")}\n→ ${msg}`).join("\n\n")}`);
+      await avisar(`${rotulo}: ${ok} ok, ${erros.length} não deu\n\n${[...porMotivo].map(([msg, nomes]) => `${nomes.map((n) => "• " + n).join("\n")}\n→ ${msg}`).join("\n\n")}`);
     }
     return ok;
   }
@@ -92,7 +92,7 @@ function selecaoLote({ lado, grid, getLista, recarregar }) {
     }
     if (a === "lixeira") {
       const nomes = itens.map((x) => x.nome);
-      if (!confirm(`Mover ${nomes.length} projeto(s) para a lixeira do EditClau?\n\n${nomes.slice(0, 12).join("\n")}${nomes.length > 12 ? `\n… e mais ${nomes.length - 12}` : ""}\n\nNada é apagado: as pastas vão para ".lixeira-editclau" e dá para restaurar pelo botão Lixeira.`)) return;
+      if (!await confirmar(`Mover ${nomes.length} projeto(s) para a lixeira do EditClau?\n\n${nomes.slice(0, 12).join("\n")}${nomes.length > 12 ? `\n… e mais ${nomes.length - 12}` : ""}\n\nNada é apagado: as pastas vão para ".lixeira-editclau" e dá para restaurar pelo botão Lixeira.`)) return;
       // solta os vídeos das miniaturas desses cards: o navegador segura o arquivo e o Windows não deixa mover a pasta
       for (const c of cards()) if (sel.has(c.dataset.id)) c.querySelectorAll("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} });
       const n = await cadaUm("Movendo", (id) => api(`${rotaDe(id)}/lixeira`, { method: "POST" }));
@@ -132,7 +132,7 @@ function mudarEtapaLote(projetos, depois) {
     if (e.target === m || e.target.closest("[data-x]")) return m.remove();
     const b = e.target.closest("[data-k]"); if (b) { escolha[b.dataset.k] = b.dataset.v; return desenhar(); }
     if (!e.target.closest("[data-ok]")) return;
-    if (escolha.en === "desmarcar" && !confirm("Desmarcar a entrega desses projetos?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return;
+    if (escolha.en === "desmarcar" && !await confirmar("Desmarcar a entrega desses projetos?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return;
     m.querySelector("[data-ok]").disabled = true;
     let ok = 0; const erros = [];
     for (const p of projetos) {
@@ -155,7 +155,7 @@ function mudarEtapaLote(projetos, depois) {
       } catch (er) { erros.push(`${p.name}: ${er.message}`); }
     }
     m.remove();
-    if (erros.length) alert(`Mudar etapa: ${ok} ok, ${erros.length} com erro\n\n${erros.join("\n")}`);
+    if (erros.length) await avisar(`Mudar etapa: ${ok} ok, ${erros.length} com erro\n\n${erros.join("\n")}`);
     toast(`Etapa alterada à mão em ${ok} projeto(s)`); depois();
   };
 }

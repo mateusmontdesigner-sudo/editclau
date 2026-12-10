@@ -107,7 +107,16 @@ function faixaEfetivaBase(no, padrao = "textos-graficos") {
 // Exceção: um TRECHO isolado (tem TRECHO.json) entrega sempre na Entrega DELE, nunca na do vídeo inteiro — o trecho
 // é entregue sozinho (regra "Trecho isolado") e as duas entregas têm as mesmas subpastas ("Faixas Premiere"), que
 // se misturariam. Vale para o trecho na raiz do projeto e para o layout trechos/<nome>/.
+// Projeto em subpasta (10/12/2026): numa pasta que é do editor, o projeto mora em <pasta>/EditClau (meta.json "subpasta": true)
+// e a "casa" é a pasta de cima: dela vêm o nome, as gravações e a Entrega. Projeto antigo: a casa é a própria pasta.
+const SUBPASTA = "EditClau";
+const casaDoProjeto = (dir) => {
+  if (path.basename(dir) !== SUBPASTA) return dir;
+  try { return JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")).subpasta === true ? path.dirname(dir) : dir; } catch { return dir; }
+};
 const pastaEntrega = (dir) => {
+  const casa = casaDoProjeto(dir);
+  if (casa !== dir) return path.join(casa, "Entrega");
   if (!fs.existsSync(path.join(dir, "TRECHO.json"))) {
     const irma = path.join(path.dirname(dir), "Entrega");
     try { if (fs.statSync(irma).isDirectory()) return irma; } catch {}
@@ -115,4 +124,4 @@ const pastaEntrega = (dir) => {
   return path.join(dir, "Entrega");
 };
 
-module.exports = { faixaEfetiva, comoLegenda, tagLegenda, ALIAS, normFaixa, attr, num, ehAlpha, catSom, VAZIOS, arvore, pastaEntrega };
+module.exports = { faixaEfetiva, comoLegenda, tagLegenda, ALIAS, normFaixa, attr, num, ehAlpha, catSom, VAZIOS, arvore, pastaEntrega, SUBPASTA, casaDoProjeto };

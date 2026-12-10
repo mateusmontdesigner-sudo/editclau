@@ -6,10 +6,10 @@
        - painel: opcional (Janela → Extensões → EditClau), só para ver o status e os últimos sons inseridos.
        Não abre mais sozinho (antes tinha StartOn e aparecia flutuando ao abrir o Premiere).
      As duas buscam a mesma fila; o servidor entrega cada som uma vez só, então nunca insere duas vezes. -->
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.editclau.premiere" ExtensionBundleVersion="1.4.0" ExtensionBundleName="EditClau">
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.editclau.premiere" ExtensionBundleVersion="1.7.1" ExtensionBundleName="EditClau">
   <ExtensionList>
-    <Extension Id="com.editclau.premiere.painel" Version="1.4.0" />
-    <Extension Id="com.editclau.premiere.conexao" Version="1.4.0" />
+    <Extension Id="com.editclau.premiere.painel" Version="1.7.1" />
+    <Extension Id="com.editclau.premiere.conexao" Version="1.7.1" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>

@@ -167,7 +167,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
   --warn: #b65f00; --ok: #00806d; --err: #c0262c; --roxo: #6d32d9; --verde: #08874a; --fav: #b07d00;
   --ok-t: #00382e; --warn-t: #4a2700; --roxo-t: #4c1d95; --c1-t: #05314f; --err-t: #6b1016;
   --onda1: #1b6cf2; --onda2: #12b9f2; --onda3: #00c4b2; --onda-a: #5c6979; --agulha: #141b24; --agulha-c: #1b6cf2;
-  --shadow: none; --sombra-pri: none; --blur: blur(22px) saturate(140%); --sobe: 0px; --textura: 0; --logo: none;
+  --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(22px) saturate(140%); --sobe: 0px; --textura: 0; --logo: none;
   --fundo:
     radial-gradient(ellipse 120% 100% at 18% 0%, rgba(255, 255, 255, .18) 0%, rgba(255, 255, 255, .1) 30%, rgba(255, 255, 255, .03) 60%, rgba(255, 255, 255, 0) 85%),
     linear-gradient(165deg, #7b838d 0%, #6a727c 40%, #5a626c 72%, #4b525c 100%);
@@ -196,7 +196,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
   --warn: #f2a640; --ok: #3fcdbd; --err: #ff6b70; --roxo: #a68bff; --verde: #3fcf86; --fav: #ffcf5c;
   --ok-t: #8cebe0; --warn-t: #ffd59a; --roxo-t: #dccfff; --c1-t: #a8e2ff; --err-t: #ffa8ab;
   --onda1: #1b6cf2; --onda2: #12b9f2; --onda3: #00dcc8; --onda-a: #4a5580; --agulha: #fff; --agulha-c: #12b9f2;
-  --shadow: none; --sombra-pri: none; --blur: blur(46px) saturate(150%); --sobe: 0px; --textura: 0; --logo: none;
+  --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(46px) saturate(150%); --sobe: 0px; --textura: 0; --logo: none;
   --fundo: radial-gradient(ellipse 95% 100% at 0% 18%, rgba(60, 92, 185, 0.34) 0%, rgba(60, 92, 185, 0.238) 22%, rgba(60, 92, 185, 0.136) 42%, rgba(60, 92, 185, 0.058) 60%, rgba(60, 92, 185, 0.017) 74%, rgba(60, 92, 185, 0) 88%),
     radial-gradient(ellipse 95% 100% at 92% 105%, rgba(48, 150, 145, 0.25) 0%, rgba(48, 150, 145, 0.175) 22%, rgba(48, 150, 145, 0.100) 42%, rgba(48, 150, 145, 0.043) 60%, rgba(48, 150, 145, 0.013) 74%, rgba(48, 150, 145, 0) 88%),
     linear-gradient(170deg, #151a28 0%, #10131f 55%, #0d0f18 100%);
@@ -212,7 +212,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
   box-shadow: var(--sombra-1), var(--brilho);
 }
 :root[data-tema=vidro] :is(.lateral, .modal .in) { box-shadow: var(--sombra-2), var(--brilho); }
-:root[data-tema=vidro] .dn { background-color: rgba(22, 22, 24, .38); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+:root[data-tema=vidro] .dn { background-color: rgba(22, 22, 24, .38); }
 :root[data-tema=vidro] :is(.seg button.on, .bv-motor-btn.on) { background: rgba(255, 255, 255, .24) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
 :root[data-tema=vidro] .seg button { color: var(--mute); }
 :root[data-tema=vidro] .seg button.on { color: #fff; }
@@ -227,8 +227,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=vidro] :is(.cl-menu, .cl-sub, .and-menu, .d-menu, .toast-acao, .ed-toast, #toast) { background-color: rgba(22, 22, 24, .54); }
 /* a faixa "Sua vez" e a barra de seleção também deixam o fundo passar */
 :root[data-tema=vidro] .vez-voce:not(.card, .d-card, .h-card) { background: var(--enche); border-color: var(--fio); color: #fff; }
-/* painéis de vidro de verdade nos temas translúcidos */
-:root:is([data-tema=vidro], [data-tema=prata]) :is(.card, .box, .stage, .fside, .h-card, .d-card) { backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+/* cartões sem desfoque: atrás deles só há o degradê liso, e o desfoque grande deixava emendas e faixas na tela (placa de vídeo) */
 
 /* ---------- ajustes do tema claro (Prata; o app.css foi feito para fundo escuro) ---------- */
 :root[data-tema=prata] :is(select, input[type=search], .toolbar input[type=search]) { color-scheme: light; }
@@ -350,7 +349,9 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] #d-marquee { fill: #00b4e6; stroke: #00b4e6; filter: none; }
 /* Vidro, Board de Nós (05/12/2026): o board usa o fundo do tema (no preto puro o vidro sumia), cards num vidro claro
    com borda e sombra para soltar do fundo, e grade discreta */
-:root[data-tema=vidro] .d-canvas-wrap { background: var(--fundo); }
+:root[data-tema=vidro] .d-canvas-wrap { background: url("ruido.png"), var(--fundo); }
 :root[data-tema=vidro] .dn { background-color: rgba(255, 255, 255, .075); border-color: rgba(255, 255, 255, .2); border-top-color: rgba(255, 255, 255, .32); box-shadow: 0 10px 30px rgba(0, 0, 0, .35), var(--brilho); }
 :root[data-tema=vidro] #dots circle { fill: rgba(255, 255, 255, .09); }
 :root[data-tema=vidro] .d-no.sel .dn { box-shadow: 0 8px 28px rgba(0, 0, 0, .3), 0 0 0 1px #009dff, 0 0 11px 1px rgba(0, 157, 255, .36); }
+/* Vidro é degradê liso: a malha de pontos animada aparecia como marcas e faixas (10/12/2026) */
+:root[data-tema=vidro] #fundo-onda { display: none !important; }

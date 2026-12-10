@@ -187,7 +187,7 @@ async function desinstalarModal() {
     if (e.target.closest("[data-x]") || e.target === m) return m.remove();
     if (!e.target.closest("[data-ok]") || ok.disabled) return;
     const grupos = marcados(), salvarPerfil = c.querySelector("[data-perfil]").checked;
-    if (grupos.includes("pessoal") && !salvarPerfil && !confirm("O banco visual e o seu perfil vão ser apagados SEM cópia. Continuar mesmo assim?")) return;
+    if (grupos.includes("pessoal") && !salvarPerfil && !await confirmar("O banco visual e o seu perfil vão ser apagados SEM cópia. Continuar mesmo assim?")) return;
     c.innerHTML = `<p class="hint">Desinstalando… ${salvarPerfil ? "(salvando o perfil primeiro; pode levar um minuto)" : ""}</p>`;
     try {
       const r = await api("/api/config/desinstalar", { method: "POST", body: { grupos, salvarPerfil, confirmacao: conf.value } });
@@ -258,7 +258,7 @@ function ligarMotorCfg(raiz) {
     const b = e.target.closest("[data-motor-op]"); if (!b || b.disabled) return;
     const v = b.dataset.motorOp; if (v === motorEstado.motor) return;
     const nome = v === "opencode" ? "OpenCode" : "Claude Code";
-    if (!confirm(`Trocar o motor para o ${nome}? Os próximos pedidos do EditClau abrem nele.`)) return;
+    if (!await confirmar(`Trocar o motor para o ${nome}? Os próximos pedidos do EditClau abrem nele.`)) return;
     if (await definirMotor({ motor: v })) toast(`Motor: ${nome}. Os próximos pedidos abrem nele.`);
   });
 }
@@ -477,6 +477,7 @@ window.addEventListener("hashchange", route);
 
 // Barra lateral: recolher/expandir (fica guardado no navegador; Ctrl+B também alterna)
 function alternarLateral(fechar) {
+  if (document.body.classList.contains("lat-trabalho")) return;
   const f = fechar ?? !document.body.classList.contains("lat-fechada");
   document.body.classList.toggle("lat-fechada", f);
   try { localStorage.setItem("editclau.lateral", f ? "fechada" : "aberta"); } catch {}
@@ -509,6 +510,24 @@ document.addEventListener("fullscreenchange", () => {
   if (document.body.classList.contains("foco")) toggleFoco();
 });
 
+// quem sai da revisão ou da montagem por uma ferramenta volta ao mesmo ponto (e com a nota que estava escrevendo)
+const lateralFechada = () => { try { return localStorage.getItem("editclau.lateral") === "fechada"; } catch { return false; } };
+let rotaAtual = "", pontoRev = null, voltarPara = null;
+function botaoVoltar(h) {
+  const antes = rotaAtual; rotaAtual = h;
+  const dentro = (r) => r.startsWith("p/") || r.startsWith("montagem/");
+  if (dentro(h)) voltarPara = null;
+  else if (antes.startsWith("p/") && pontoRev) voltarPara = { hash: `#/p/${pontoRev.id}?f=${pontoRev.frame}`, rotulo: "Voltar à revisão", nome: pontoRev.nome, texto: pontoRev.texto, id: pontoRev.id };
+  else if (antes.startsWith("montagem/")) voltarPara = { hash: "#/" + antes, rotulo: "Voltar à montagem", nome: "" };
+  let el = document.getElementById("voltar-trab");
+  if (!voltarPara) return el?.remove();
+  if (!el) { el = document.createElement("div"); el.id = "voltar-trab"; document.body.appendChild(el); }
+  el.innerHTML = `<button type="button" class="primary" data-ir>← ${esc(voltarPara.rotulo)}${voltarPara.nome ? " · " + esc(voltarPara.nome) : ""}</button><button type="button" data-fechar title="Dispensar">×</button>`;
+  el.onclick = (e) => {
+    if (e.target.closest("[data-ir]")) location.hash = voltarPara.hash;
+    else if (e.target.closest("[data-fechar]")) { voltarPara = null; el.remove(); }
+  };
+}
 function route() {
   cleanup(); cleanup = () => {};
   const h = location.hash.replace(/^#\/?/, "");
@@ -516,12 +535,17 @@ function route() {
     : (h.startsWith("design") || h.startsWith("d/")) ? "design" : (h.startsWith("videos") || h.startsWith("p/") || h.startsWith("ed/") || h.startsWith("montagem/") || h.startsWith("sb/")) ? "hub" : "home";
   document.querySelectorAll(".lateral nav a, .lateral .lat-ic[data-nav]").forEach((a) => a.classList.toggle("on", aba === a.dataset.nav));
   // a barra lateral só aparece nas listagens e nos bancos; telas de trabalho ficam sem ela
-  document.body.classList.toggle("sem-lateral", !["home", "hub", "design", "banco", "audio", "marcas", "ajuda"].includes(aba) || h.startsWith("bem-vindo") || h.startsWith("d/") || h.startsWith("p/") || h.startsWith("ed/") || h.startsWith("montagem/") || h.startsWith("sb/"));
+  document.body.classList.toggle("sem-lateral", !["home", "hub", "design", "banco", "audio", "marcas", "ajuda"].includes(aba) || h.startsWith("bem-vindo") || h.startsWith("d/") || h.startsWith("ed/") || h.startsWith("sb/"));
+  // revisão e montagem (10/12/2026): a barra aparece sempre recolhida, sem mexer na preferência das outras telas
+  const trabalho = h.startsWith("p/") || h.startsWith("montagem/");
+  document.body.classList.toggle("lat-trabalho", trabalho);
+  document.body.classList.toggle("lat-fechada", trabalho || lateralFechada());
+  botaoVoltar(h);
   document.body.classList.toggle("fit", h.startsWith("p/") || h.startsWith("ed/")); // revisão e edição: tudo numa tela, sem rolar
   document.body.classList.toggle("foco", h.startsWith("p/") && focoLigado()); // modo foco (H) só vale na revisão
   document.body.classList.toggle("dfull", h.startsWith("d/")); // design: canvas ocupa toda a tela, sem bordas
   document.body.classList.toggle("d-ver", h.startsWith("d/") && /[?&]ver=1/.test(h)); // ?ver=1: só o desenho (popup dos cards)
-  document.body.classList.toggle("bg-onda", !document.body.classList.contains("sem-lateral") && ["home", "hub", "design"].includes(aba)); fundoAnimado.atualizar(); // fundo animado só nas listagens
+  document.body.classList.toggle("bg-onda", !trabalho && !document.body.classList.contains("sem-lateral") && ["home", "hub", "design"].includes(aba)); fundoAnimado.atualizar(); // fundo animado só nas listagens
   medirTopo();
   if (h.startsWith("p/")) { const [pid, q] = h.slice(2).split("?"); return renderReview(pid, new URLSearchParams(q || "")); } // ?ctx=<trecho>: abre no modo "No contexto"
   if (h.startsWith("banco")) return renderBanco(decodeURIComponent(h.slice(6) || ""));
@@ -846,7 +870,7 @@ function ligarCardsVideo(grid, getLista, recarregar) {
     if (a === "render") renderNoCard(id, card, card.querySelector('[data-a="render"]') || b);
     if (a === "ocultar") { try { await api(`/api/projects/${id}/ocultar`, { method: "POST" }); toast("Projeto ocultado (volta pelo botão Ocultos)"); recarregar(); setTimeout(() => window.__atuOcultos && window.__atuOcultos(), 300); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "lixeira") {
-      if (!confirm(`Mover "${p.name}" para a lixeira do EditClau?\n\n${p.dir}\n\nNada é apagado: a pasta vai para ".lixeira-editclau" dentro da pasta de projetos e dá para restaurar pelo botão Lixeira.`)) return;
+      if (!await confirmar(`Mover "${p.name}" para a lixeira do EditClau?\n\n${p.dir}\n\nNada é apagado: a pasta vai para ".lixeira-editclau" dentro da pasta de projetos e dá para restaurar pelo botão Lixeira.`)) return;
       try { await api(`/api/projects/${id}/lixeira`, { method: "POST" }); toast("Movido para a lixeira (restaure pelo botão Lixeira)"); recarregar(); window.__atuLixeira && window.__atuLixeira(); } catch (er) { toast("Erro: " + er.message); }
     }
     if (a === "iniciar") { await iniciarNoClaude(p); recarregar(); }
@@ -856,7 +880,7 @@ function ligarCardsVideo(grid, getLista, recarregar) {
     if (a.startsWith("etapa|")) aplicarEtapa(p, a.slice(6), () => recarregar());
     if (a === "pausa") { try { await api(`/api/projects/${id}/pausa`, { method: "POST", body: { pausado: !p.pausado } }); toast(p.pausado ? "Projeto retomado" : "Projeto pausado (continuar depois)"); recarregar(); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "semprevia") avisoSemPrevia(p, () => acao("render", b, card, id));
-    if (a === "mais") menuEm(b, CV.menuDe(p), (v) => acao(v, b, card, id));
+    if (a === "mais") menuEm(b, travarEtapa(CV.menuDe(p), card), (v) => acao(v, b, card, id));
   };
   grid.onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b) return; const card = b.closest(".card"); acao(b.dataset.a, b, card, card.dataset.id); };
   // prévia ao passar o mouse: a posição do cursor na miniatura (esquerda → direita) vira o ponto do vídeo
@@ -1946,13 +1970,13 @@ async function renderReview(id, params = new URLSearchParams()) {
         <button class="ls-add" data-add ${l.length >= MAX_LAYOUTS ? "disabled" : ""}>+ Adicionar layout <span>${l.length}/${MAX_LAYOUTS}</span></button>`;
       posiciona(); const inp = sub.querySelector("input"); if (inp) { inp.focus(); inp.select(); }
     };
-    sub.addEventListener("click", (e) => {
+    sub.addEventListener("click", async (e) => {
       e.stopPropagation();
       const t = e.target.closest("button"); if (!t) return; const l = lerPresets(), d = t.dataset;
       if (d.ap !== undefined) { menu.remove(); aplicarPreset(+d.ap); }
       else if (d.sv !== undefined) { salvarPreset(+d.sv); }
       else if (d.rn !== undefined) pinta(+d.rn);
-      else if (d.rm !== undefined) { const k = +d.rm; if (confirm(`Excluir o layout "${l[k].nome}"?`)) { l.splice(k, 1); gravarPresets(l); pinta(); } }
+      else if (d.rm !== undefined) { const k = +d.rm; if (await confirmar(`Excluir o layout "${l[k].nome}"?`)) { l.splice(k, 1); gravarPresets(l); pinta(); } }
       else if (d.add !== undefined && l.length < MAX_LAYOUTS) { l.push({ nome: "Layout " + (l.length + 1), dock: JSON.parse(JSON.stringify(dockDaTela())), alt: altFaixas, efRec: modoEd ? efRecolhido : undefined }); if (gravarPresets(l)) { toast("Layout atual adicionado: use o lápis para renomear"); pinta(l.length - 1); } }
     });
     const fim = (inp) => { const k = +inp.dataset.nome, l = lerPresets(); if (!l[k]) return; l[k].nome = inp.value.trim().slice(0, 30) || l[k].nome; gravarPresets(l); pinta(); };
@@ -3165,7 +3189,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     catch (e) { toast("Não deu: " + e.message); }
   }
   async function prepararEdicao() {
-    if (!confirm("Preparar a timeline?\n\nO EditClau renderiza cada faixa do projeto separada (leva alguns minutos, em segundo plano). Quando terminar, o editor aparece aqui, no lugar da timeline.")) return;
+    if (!await confirmar("Preparar a timeline?\n\nO EditClau renderiza cada faixa do projeto separada (leva alguns minutos, em segundo plano). Quando terminar, o editor aparece aqui, no lugar da timeline.")) return;
     try { await api(`/api/projects/${id}/edicao-preparar`, { method: "POST" }); } catch (e) { return toast("Não deu: " + e.message); }
     const be = $("#b-edicao"); be.disabled = true; toast("Preparando a timeline em segundo plano…");
     const tj = setInterval(async () => {
@@ -3323,7 +3347,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     bh.title = "Vira um projeto HyperFrames com este vídeo como base, para o Claude pôr animações, legendas e textos por cima. As notas da revisão continuam.";
     $("#b-render").insertAdjacentElement("beforebegin", bh);
     bh.onclick = async () => {
-      if (!confirm("Transformar em projeto HyperFrames?\n\nO vídeo vai para assets/video/ como base da composição e o som dele sai para assets/audio/. As notas continuam. Depois disso dá para pedir animações, legendas e textos ao Claude.")) return;
+      if (!await confirmar("Transformar em projeto HyperFrames?\n\nO vídeo vai para assets/video/ como base da composição e o som dele sai para assets/audio/. As notas continuam. Depois disso dá para pedir animações, legendas e textos ao Claude.")) return;
       bh.disabled = true; bh.textContent = "Transformando…";
       try { await api(`/api/projects/${id}/virar-hyperframes`, { method: "POST", body: {} }); toast("Agora é um projeto HyperFrames"); route(); }
       catch (e) { toast("Não deu: " + e.message); bh.disabled = false; bh.textContent = "Transformar em HyperFrames"; }
@@ -3673,7 +3697,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   const soltaCampo = (e) => { const ae = document.activeElement; if (ae && ae !== document.body && (/^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName) || ae.isContentEditable) && !e.target.closest("textarea, input, select, [contenteditable]")) ae.blur(); };
   tl.addEventListener("pointerdown", soltaCampo, true); viewport.addEventListener("pointerdown", soltaCampo, true);
   document.addEventListener("keydown", onKey);
-  cleanup = () => { try { edNaRev?.destruir(); } catch {} document.removeEventListener("keydown", onKey); document.removeEventListener("fullscreenchange", onFs); window.removeEventListener("resize", onResize); ro.disconnect(); cancelAnimationFrame(raf); pararMixer(); cancelAnimationFrame(medidor.raf); mixer.ctx?.close(); mqEmPe.removeEventListener("change", trocouTela); mqDock.removeEventListener("change", trocouTela); };
+  cleanup = () => { pontoRev = { id, nome: proj.name, frame: video ? Math.round(video.currentTime * fps) : 0, texto: $("#ntext")?.value || "" }; try { edNaRev?.destruir(); } catch {} document.removeEventListener("keydown", onKey); document.removeEventListener("fullscreenchange", onFs); window.removeEventListener("resize", onResize); ro.disconnect(); cancelAnimationFrame(raf); pararMixer(); cancelAnimationFrame(medidor.raf); mixer.ctx?.close(); mqEmPe.removeEventListener("change", trocouTela); mqDock.removeEventListener("change", trocouTela); };
 
   // checagem de áudio da prévia (medida pelo servidor a cada prévia publicada): selo no topo + marcas na timeline
   let audioCheck = null, audioSig = "";
@@ -3712,6 +3736,9 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   // veio de "No contexto" na revisão de um trecho (#/p/<projeto>?ctx=<trecho>): liga e põe a agulha 2 s antes dele
   // o ao vivo monta o tocador de forma assíncrona (`video` ainda não existe aqui): espera ele aparecer e ficar pronto
   const quandoPronto = (fn) => { let n = 0; const t = setInterval(() => { if (++n > 200 || !document.contains(player)) return clearInterval(t); if (!video) return; clearInterval(t); if (video.readyState >= 1) fn(); else video.addEventListener("loadedmetadata", fn, { once: true }); }, 100); };
+  // voltou de uma ferramenta: agulha no mesmo frame e a nota que ficou pela metade
+  if (params.has("f")) quandoPronto(() => setTimeout(() => seekFrame(+params.get("f")), 300));
+  if (pontoRev?.id === id && pontoRev.texto && $("#ntext") && !$("#ntext").value) $("#ntext").value = pontoRev.texto;
   { const t = trechosDe().find((x) => x.id === params.get("ctx"));
     if (t) quandoPronto(() => { ligarContexto(t); seekFrame(Math.max(0, t.ini - 2) * fps); });
     // padrão: projeto com trecho que já tem prévia abre no "Vídeo inteiro" com o trecho no lugar (a aba Original desliga)
@@ -3830,6 +3857,30 @@ const naPasta = (k, sel) => k === sel || k.startsWith(sel + " › ");
 // 12/11/2026: o Procurar… deixa marcar várias pastas (Ctrl/Shift + clique) e cada pasta mostra as subpastas
 // em árvore, com quantos áudios há em cada uma; clicar numa subpasta filtra o banco por ela.
 // no lugar do prompt() do navegador, que a janela própria do EditClau (Electron) não tem
+// confirmar() e avisar(): no lugar do await confirmar()/await avisar() do sistema, com o estilo do EditClau (10/12/2026). Quem chama usa await.
+function caixaAviso(texto, soOk) {
+  return new Promise((ok) => {
+    const partes = String(texto).split("\n\n"), titulo = partes.shift(), resto = partes.join("\n\n");
+    const verbo = !soOk && /^(Mover|Excluir|Apagar|Remover|Tirar|Descartar|Recusar)\b/.exec(titulo)?.[1];
+    const antes = document.activeElement;
+    const m = document.createElement("div"); m.className = "modal aviso";
+    m.innerHTML = `<div class="in" role="alertdialog" aria-modal="true"><h3>${esc(titulo)}</h3>${resto ? `<p>${esc(resto)}</p>` : ""}
+      <div class="row">${soOk ? "" : '<button type="button" class="ghost" data-nao>Cancelar</button>'}<button type="button" class="primary${verbo ? " perigo-btn" : ""}" data-sim>${verbo || (soOk ? "OK" : "Confirmar")}</button></div></div>`;
+    const fim = (v) => { window.removeEventListener("keydown", tecla, true); m.remove(); antes?.focus?.(); ok(v); };
+    // as teclas ficam no aviso: Esc não fecha a janela de baixo nem dispara atalho do programa
+    const tecla = (e) => {
+      if (m !== [...document.querySelectorAll(".modal.aviso")].pop()) return;
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); fim(false); }
+      else if (e.key === "Tab") { e.preventDefault(); const b = [...m.querySelectorAll("button")]; b[(b.indexOf(document.activeElement) + 1) % b.length].focus(); }
+    };
+    m.onclick = (e) => { e.stopPropagation(); if (e.target === m || e.target.closest("[data-nao]")) fim(false); else if (e.target.closest("[data-sim]")) fim(true); };
+    window.addEventListener("keydown", tecla, true);
+    document.body.appendChild(m); m.querySelector("[data-sim]").focus();
+  });
+}
+const confirmar = (texto) => caixaAviso(texto, false);
+const avisar = (texto) => caixaAviso(texto, true);
 function perguntarTexto(titulo, valor = "") {
   return new Promise((ok) => {
     const m = document.createElement("div"); m.className = "modal";
@@ -3903,7 +3954,7 @@ async function audioPastasModal(done) {
     const fl = e.target.closest("[data-filtra]");
     if (fl) { aud.f = { ...aud.f, pasta: [fl.dataset.filtra] }; aud.open.pasta = true; mudou = true; return fechar(); }
     const d = e.target.closest("[data-del]");
-    if (d && confirm("Tirar esta pasta do Banco de áudio? Nada é apagado do disco.")) { lerCampos(); try { await api("/api/audio/pastas/" + d.dataset.del, { method: "DELETE" }); mudou = true; await draw(); } catch (er) { toast(er.message); } return; }
+    if (d && await confirmar("Tirar esta pasta do Banco de áudio? Nada é apagado do disco.")) { lerCampos(); try { await api("/api/audio/pastas/" + d.dataset.del, { method: "DELETE" }); mudou = true; await draw(); } catch (er) { toast(er.message); } return; }
     const ft = e.target.closest("[data-ftira]");
     if (ft) { lerCampos(); fila.splice(+ft.dataset.ftira, 1); return draw(); }
     if (e.target.id === "ap-limpar") { fila = []; return draw(); }
@@ -3956,7 +4007,7 @@ function premiereModal() {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in refform">
     <h3 style="margin:0">Painel do Premiere</h3>
-    <p class="hint" style="margin:0">Com o Premiere conectado, cada áudio ganha o botão <b>Pr</b>, que põe o som na agulha da sequência aberta, numa trilha livre (e na pasta “EditClau · Áudio” do projeto).</p>
+    <p class="hint" style="margin:0">${window.editclauJanela ? "Para levar um som daqui, <b>arraste a linha do áudio</b> para a timeline ou o painel Projeto (não precisa deste painel). O painel do EditClau, dentro do Premiere, tem também os sons e os vídeos feitos aqui, sem sair do programa." : "Com o Premiere conectado, cada áudio ganha o botão <b>Pr</b>, que põe o som na agulha da sequência aberta, numa trilha livre (e na pasta “EditClau · Áudio” do projeto)."}</p>
     <div class="box cfg-box"><h3>Conexão <span class="chip" id="pr-st">verificando…</span></h3>
       <ol class="aviso-passos" style="margin:4px 0 0">
         <li>O EditClau instala e atualiza o painel sozinho quando liga <span class="chip" id="pr-inst">…</span></li>
@@ -4259,14 +4310,14 @@ function cliqueCardDesign(e, getLista, recarregar) {
     if (dm) {
       e.stopPropagation();
       const pid = dm.dataset.dmais, proj = getLista().find((x) => x.id === pid);
-      menuEm(dm, [
+      menuEm(dm, travarEtapa([
         ["etapa", "Mudar etapa", "Ajustar à mão de quem é a vez e a etapa mostrada", false, subEtapaBoard(proj)],
         ["folder", "Abrir pasta", "No Explorador"],
         ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"],
         ["copias", "Usar os originais da pasta", "Troca as cópias das referências pelos arquivos iguais da pasta do projeto"],
         ["ocultar", "Ocultar da lista", "Nada muda no disco"],
         ["lixeira", "Mover para a lixeira…", "Dá para restaurar pelo botão Lixeira"],
-      ], async (v) => {
+      ], dm.closest(".d-card")), async (v) => {
         try {
           if (v === "copias") {
             toast("Procurando os originais na pasta do projeto…");
@@ -4280,7 +4331,7 @@ function cliqueCardDesign(e, getLista, recarregar) {
           if (v === "folder") { await api(`/api/design/projects/${pid}/folder`, { method: "POST" }); toast("Abrindo a pasta do projeto…"); return; }
           if (v === "ocultar") { await api(`/api/design/projects/${pid}/ocultar`, { method: "POST" }); toast("Projeto escondido da lista (volta pelo botão Ocultos)"); recarregar(); setTimeout(() => window.__atuOcultos && window.__atuOcultos(), 300); return; }
           if (v === "lixeira") {
-            if (!confirm(`Mover "${proj?.name || "este projeto"}" para a lixeira? Dá para restaurar pelo botão Lixeira.`)) return;
+            if (!await confirmar(`Mover "${proj?.name || "este projeto"}" para a lixeira? Dá para restaurar pelo botão Lixeira.`)) return;
             await api(`/api/design/projects/${pid}/lixeira`, { method: "POST" }); toast("Projeto movido para a lixeira"); recarregar(); window.__atuLixeira && window.__atuLixeira();
           }
         } catch (err) { toast("Erro: " + err.message); }
@@ -4567,7 +4618,7 @@ async function salvarRascunhoModal(r) {
       return;
     }
     if (e.target.closest("[data-descartar]")) {
-      if (!confirm("Descartar este board? Ele vai para a lixeira do EditClau (dá para recuperar de lá).")) return;
+      if (!await confirmar("Descartar este board? Ele vai para a lixeira do EditClau (dá para recuperar de lá).")) return;
       try { await api(`/api/design/projects/${r.id}/descartar`, { method: "POST" }); m.remove(); toast("Board descartado"); if (location.hash.startsWith("#/design")) route(); }
       catch (er) { job.hidden = false; job.textContent = "Erro: " + er.message; }
     }
@@ -4875,6 +4926,8 @@ async function renderDesignProjeto(id) {
   const aplicarView = () => {
     const w = svg.clientWidth, h = svg.clientHeight;
     svg.setAttribute("viewBox", `${-view.x / view.z} ${-view.y / view.z} ${w / view.z} ${h / view.z}`);
+    posicionarBarra();
+    $("#d-bg").style.opacity = Math.max(0, Math.min(1, (view.z - 0.3) / 0.3)); // afastado, os pontos viram manchas
   };
   const paraBoard = (clientX, clientY) => {
     const rect = svg.getBoundingClientRect();
@@ -4965,7 +5018,8 @@ async function renderDesignProjeto(id) {
     // texto/nota/corrido: enquanto não arrastam, a altura segue o conteúdo; ao arrastar a alça, trava em hMin
     // (o box de escrita preenche e rola se precisar). Sem mais barra interna de formatação, o respiro é pequeno.
     if (n.tipo === "texto" || n.tipo === "nota" || n.tipo === "corrido") {
-      if (n.hMin) return Math.max(90, n.hMin);
+      if (n.hMin && n.tipo !== "corrido") return Math.max(90, n.hMin);
+      if (n.tipo === "corrido") return Math.max(48, (n.altTexto || 40) + 8); // sem box: sem sobra embaixo
       return Math.max(120, (n.altTexto || 90) + 24);
     }
     // título: só o texto grande (sem título de topo nem rolagem)
@@ -5184,7 +5238,7 @@ async function renderDesignProjeto(id) {
     } else if (n.tipo === "corrido") {
       // Texto corrido: mesmo editor do texto/nota, mas sem box (fica como o título — ver classes dn-corridoNo).
       corpo = `<div class="dn-rico" contenteditable="true" data-texto="${n.id}" data-vazio="Texto corrido…">${n.html || ""}</div>
-        <div class="dn-resize" data-resize="${n.id}" title="Arraste para mudar o tamanho"></div>`;
+        <div class="dn-resize" data-resize="${n.id}" title="Arraste para mudar a largura"></div>`;
     } else if (n.tipo === "texto" || n.tipo === "nota") {
       // Formatação e cor ficam na barra inferior (aparece ao selecionar o nó ou ao editar o texto).
       corpo = `<div class="dn-rico" contenteditable="true" data-texto="${n.id}" data-vazio="Escreva aqui: tema, mensagem, estilo, chamadas…">${n.html || ""}</div>
@@ -5307,7 +5361,7 @@ async function renderDesignProjeto(id) {
     // Nós com altura travada pelo arraste (hMin) não entram: lá o box de escrita preenche e rola sozinho.
     let mudouTexto = false;
     for (const el of svg.querySelectorAll(".dn-rico")) {
-      const n = board.nos.find((x) => x.id === el.dataset.texto); if (!n || n.hMin) continue;
+      const n = board.nos.find((x) => x.id === el.dataset.texto); if (!n || (n.hMin && n.tipo !== "corrido")) continue;
       const h = Math.max(44, el.scrollHeight);
       if (Math.abs((n.altTexto || 0) - h) > 3) { n.altTexto = h; mudouTexto = true; }
     }
@@ -5400,9 +5454,9 @@ async function renderDesignProjeto(id) {
     let x = ns[0].x;
     for (const n of ns) { n.x = x; n.y = y; x += noLarg(n) + 28; }
   }
-  function apagarSelecionados() {
+  async function apagarSelecionados() {
     const ids = [...selecao]; if (!ids.length) return;
-    if (!confirm(`Remover ${ids.length} nó(s)? Os arquivos ficam no disco.`)) return;
+    if (!await confirmar(`Remover ${ids.length} nó(s)? Os arquivos ficam no disco.`)) return;
     board.nos = board.nos.filter((n) => !ids.includes(n.id));
     board.ligacoes = board.ligacoes.filter((l) => !ids.includes(String(l.de).split("#")[0]) && !ids.includes(String(l.para).split("#")[0]));
     board.grupos = (board.grupos || []).map((g) => ({ ...g, nos: g.nos.filter((x) => !ids.includes(x)) })).filter((g) => g.nos.length > 1);
@@ -5515,7 +5569,8 @@ async function renderDesignProjeto(id) {
       } else {
         // texto/nota: largura e altura livres; ao arrastar, a altura trava (hMin) e o box de escrita preenche
         n.w = Math.max(180, Math.min(1100, Math.round(drag.w0 + (e.clientX - drag.x0) / view.z)));
-        n.hMin = Math.max(90, Math.min(1600, Math.round(drag.h0 + (e.clientY - drag.y0) / view.z)));
+        // texto corrido não tem caixa: só a largura muda, a altura acompanha o texto
+        n.hMin = n.tipo === "corrido" ? 0 : Math.max(90, Math.min(1600, Math.round(drag.h0 + (e.clientY - drag.y0) / view.z)));
       }
       drag.mudou = true; desenhar();
     }
@@ -5587,7 +5642,7 @@ async function renderDesignProjeto(id) {
     const m = document.createElement("div"); m.className = "d-menu";
     m.style.left = Math.min(clientX - wr.left, wr.width - 170) + "px";
     m.style.top = Math.min(clientY - wr.top, wr.height - 250) + "px";
-    m.innerHTML = `<div class="d-menu-tit">Criar e ligar</div>
+    m.innerHTML = `<div class="d-menu-tit">${origemId ? "Criar e ligar" : "Inserir nó"}</div>
       <button data-novo="referencia">${ic("imagem")}<span>Imagem</span></button>
       <button data-novo="texto">${ic("texto")}<span>Texto</span></button>
       <button data-novo="personagem">${ic("pessoa")}<span>Personagem</span></button>
@@ -5595,13 +5650,18 @@ async function renderDesignProjeto(id) {
       <button data-novo="refvideo">${ic("play")}<span>Vídeo</span></button>
       <button data-novo="video">${ic("filme")}<span>Vídeo IA</span></button>
       <button data-novo="saidaUnica">${ic("saida1")}<span>Saída única</span></button>
-      <button data-novo="saida">${ic("saidaN")}<span>Carrossel</span></button>`;
+      <button data-novo="saida">${ic("saidaN")}<span>Carrossel</span></button>${origemId ? "" : `
+      <button data-novo="titulo">${ic("titulo")}<span>Título</span></button>
+      <button data-novo="corrido">${ic("corrido")}<span>Texto corrido</span></button>
+      <button data-novo="nota">${ic("nota")}<span>Nota</span></button>`}`;
     wrap.appendChild(m); menuAberto = m;
+    m.style.top = Math.max(8, Math.min(clientY - wr.top, wr.height - m.offsetHeight - 8)) + "px";
     m.onclick = (ev) => {
       const b = ev.target.closest("[data-novo]"); if (!b) return;
       const tipo = b.dataset.novo;
       // ao puxar da entrada, o nó novo nasce à esquerda; da saída, à direita
-      const nid = criarNo(tipo, lado === "in" ? pos.x - 240 : pos.x, pos.y - 60);
+      const nid = criarNo(tipo, lado === "in" ? pos.x - 240 : pos.x, origemId ? pos.y - 60 : pos.y);
+      if (!origemId) { fecharMenu(); desenhar(); salvar(); marcar(); return; } // inserido pelo botão direito: sem ligação
       if (lado === "out") board.ligacoes.push({ de: origemId, para: nid });
       else board.ligacoes.push({ de: nid, para: origemId });
       fecharMenu(); desenhar(); salvar(); marcar();
@@ -5610,6 +5670,12 @@ async function renderDesignProjeto(id) {
       if (menuAberto && !menuAberto.contains(ev.target)) { fecharMenu(); document.removeEventListener("mousedown", fora); }
     }), 0);
   }
+  // botão direito no quadro vazio: inserir um nó ali (sobre nó ou ligação, nada muda)
+  svg.addEventListener("contextmenu", (e) => {
+    if (e.target.closest(".d-no, .d-lig-hitg, .d-soq-par, foreignObject")) return;
+    e.preventDefault();
+    menuNovoNo(e.clientX, e.clientY);
+  });
   // zoom centrado num ponto da tela (mx, my em pixels do viewport do svg); mult > 1 aproxima, < 1 afasta
   function zoomPara(mult, mx, my) {
     const z0 = view.z, z = Math.max(0.02, Math.min(2, z0 * mult));
@@ -5711,7 +5777,22 @@ async function renderDesignProjeto(id) {
     // Desagrupar só aparece quando a seleção inclui um grupo
     const temGrupo = [...selecao].some((id) => { const g = grupoDe(id); return g && g.tipo === "grupo"; });
     b.querySelectorAll("[data-grupo]").forEach((el) => (el.hidden = !temGrupo));
+    posicionarBarra();
   }
+  // Um nó só: a barra fica em cima dele (embaixo, se não couber). Vários: no rodapé, como sempre.
+  function posicionarBarra() {
+    const b = $("#d-selbar"); if (!b || b.hidden) return;
+    const fo = selecao.size > 1 ? null : selecao.size === 1 ? gNos.querySelector(`foreignObject[data-id="${[...selecao][0]}"]`) : document.activeElement?.closest?.("foreignObject");
+    b.classList.toggle("no-no", !!fo);
+    if (!fo) { b.style.left = b.style.top = ""; return; }
+    const r = fo.getBoundingClientRect(), p = b.offsetParent.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+    const TOPO = 72, FOLGA = 14; // TOPO: abaixo dos botões do alto da tela
+    let y = r.top - p.top - h - FOLGA;
+    if (y < TOPO) y = r.bottom - p.top + FOLGA;
+    b.style.left = Math.max(8, Math.min(p.width - w - 8, r.left - p.left + r.width / 2 - w / 2)) + "px";
+    b.style.top = Math.max(TOPO, Math.min(p.height - h - 8, y)) + "px";
+  }
+  ouvir(window, "mousemove", () => { if (drag) posicionarBarra(); }); // a barra acompanha o nó arrastado
   // Campo de texto onde a formatação/cor vai cair: o focado agora, senão o último, senão o do único nó selecionado.
   const ricoAlvo = () => {
     const foc = document.activeElement?.closest?.(".dn-rico, .dn-rico-titulo");
@@ -5881,7 +5962,7 @@ async function renderDesignProjeto(id) {
     const iaCancelar = e.target.closest("[data-ia-cancelar]");
     if (iaCancelar) {
       clearInterval(pollIA); pollIA = 0;
-      if (board.pedidoIA?.no === iaCancelar.dataset.iaCancelar) board.pedidoIA = { ...board.pedidoIA, status: "cancelado" };
+      if (board.pedidoIA?.no === iaCancelar.dataset.iaCancelar) board.pedidoIA = { ...board.pedidoIA, status: "cancelado" }; window.vigiaCancelou?.();
       desenhar(); salvar(); marcar(); toast("Espera cancelada"); return;
     }
     // nó de Vídeo IA: gerar, cancelar a espera, abrir o clipe em tamanho grande
@@ -5890,7 +5971,7 @@ async function renderDesignProjeto(id) {
     const videoCancelar = e.target.closest("[data-video-cancelar]");
     if (videoCancelar) {
       clearInterval(pollVideo); pollVideo = 0;
-      if (board.pedidoVideo?.no === videoCancelar.dataset.videoCancelar) board.pedidoVideo = { ...board.pedidoVideo, status: "cancelado" };
+      if (board.pedidoVideo?.no === videoCancelar.dataset.videoCancelar) board.pedidoVideo = { ...board.pedidoVideo, status: "cancelado" }; window.vigiaCancelou?.();
       desenhar(); salvar(); marcar(); toast("Espera cancelada"); return;
     }
     const durLista = e.target.closest("[data-dur-lista]");
@@ -5924,7 +6005,7 @@ async function renderDesignProjeto(id) {
     if (ap) {
       e.stopPropagation();
       const nid = ap.dataset.apagarNo;
-      if (!confirm("Remover este nó? Os arquivos ficam no disco.")) return;
+      if (!await confirmar("Remover este nó? Os arquivos ficam no disco.")) return;
       board.nos = board.nos.filter((n) => n.id !== nid);
       board.ligacoes = board.ligacoes.filter((l) => String(l.de).split("#")[0] !== nid && String(l.para).split("#")[0] !== nid);
       desenhar(); salvar(); marcar(); return;
@@ -6168,7 +6249,7 @@ async function renderDesignProjeto(id) {
     const rem = e.target.closest("[data-rem]"); if (!rem) return;
     e.preventDefault();
     const nid = rem.dataset.no, ehVid = board.nos.find((x) => x.id === nid)?.tipo === "refvideo";
-    if (!confirm(ehVid ? "Remover este vídeo do nó?" : "Remover esta imagem do nó?")) return;
+    if (!await confirmar(ehVid ? "Remover este vídeo do nó?" : "Remover esta imagem do nó?")) return;
     try { await api(`/api/design/projects/${id}/refs?no=${nid}&f=${encodeURIComponent(rem.dataset.rem)}`, { method: "DELETE" });
       const n = board.nos.find((x) => x.id === nid); if (n) n.arquivo = null;
       desenhar(); salvar(); marcar(); toast(ehVid ? "Vídeo removido" : "Imagem removida");
@@ -6178,13 +6259,14 @@ async function renderDesignProjeto(id) {
   // Cresce o box de texto conforme o conteúdo, sem recriar o DOM (o cursor do contenteditable se perderia).
   // Só muda a altura do <foreignObject> e repinta ligações e soquetes.
   function ajustarAlturaTexto(el) {
-    const n = board.nos.find((x) => x.id === el.dataset.texto); if (!n || n.hMin) return; // altura travada: não cresce
+    const n = board.nos.find((x) => x.id === el.dataset.texto); if (!n || (n.hMin && n.tipo !== "corrido")) return; // altura travada: não cresce
     const h = Math.max(44, el.scrollHeight);
     if (Math.abs((n.altTexto || 0) - h) < 3) return;
     n.altTexto = h;
     const fo = el.closest("foreignObject");
     if (fo) {
       fo.setAttribute("height", noAlt(n));
+      fo.closest(".d-no")?.querySelector(".d-sel-halo")?.setAttribute("height", noAlt(n) + 10); // o contorno da seleção acompanha
       // os soquetes vivem no mesmo <g> do nó: refaz só os dele, para acompanharem a altura nova
       const g = fo.closest(".d-no");
       if (g) { g.querySelectorAll(".d-soq-par").forEach((s) => s.remove()); g.insertAdjacentHTML("beforeend", soqDoNo(n)); }
@@ -6435,7 +6517,7 @@ async function renderDesignProjeto(id) {
         if (r.abandonado) semClaude++; else semClaude = 0;
         if (semClaude >= 2) {
           clearInterval(pollT); pollT = 0;
-          if (board.pedido?.no === noId) board.pedido = { ...board.pedido, status: "cancelado" };
+          if (board.pedido?.no === noId) board.pedido = { ...board.pedido, status: "cancelado" }; window.vigiaCancelou?.();
           desenhar(); salvar();
           toast(`"${alvo.titulo}": a sessão do ${nomeMotor()} foi fechada — pedido cancelado`);
           return;
@@ -6799,7 +6881,7 @@ async function encAbrirViewer(gid, aoMudar) {
         toast("Salvo"); md.remove(); aoMudar && aoMudar(); return;
       }
       if (t.closest("[data-rm]")) {
-        if (!confirm(`Tirar "${gr.titulo}" da marca? O arquivo continua no computador, só deixa de aparecer aqui e na Montagem.`)) return;
+        if (!await confirmar(`Tirar "${gr.titulo}" da marca? O arquivo continua no computador, só deixa de aparecer aqui e na Montagem.`)) return;
         for (const x of gr.versoes.filter((q) => q.avulso)) await api("/api/encerramentos/avulso?caminho=" + encodeURIComponent(x.caminho), { method: "DELETE" });
         md.remove(); toast("Encerramento tirado da marca"); aoMudar && aoMudar();
       }
@@ -6948,7 +7030,7 @@ async function renderAudio(force) {
 
   // ---- lista (em páginas de 120) com forma de onda carregada quando a linha aparece
   let shown = 120, vis = [];
-  const row = (a) => `<div class="arow ${cur?.f === a.f ? "cur" : ""}" data-f="${esc(a.f)}">
+  const row = (a) => `<div class="arow ${cur?.f === a.f ? "cur" : ""}" data-f="${esc(a.f)}"${window.editclauJanela ? ' draggable="true" title="Arraste para o Premiere, o CapCut ou outro programa"' : ""}>
       <button class="a-play" data-act="play" title="Ouvir">${ic(cur?.f === a.f && !au.paused ? "pause" : "play")}</button>
       <div class="a-info"><b title="${esc(a.name)}">${esc(a.name)}</b><span>${esc(a.root)} › ${esc(a.cat)}${a.sub ? " › " + esc(a.sub) : ""} · ${a.ext.toUpperCase()}</span></div>
       <div class="a-wave" data-act="seek"><canvas></canvas><i class="a-prog"></i></div>
@@ -6957,8 +7039,8 @@ async function renderAudio(force) {
         <button class="a-fav ${a.fav ? "on" : ""}" data-act="fav" title="${a.fav ? "Tirar dos favoritos" : "Favoritar"}">${ic(a.fav ? "estrelacheia" : "estrela")}</button>
         <button class="ico ${pls.some((p) => p.itens.includes(a.f)) ? "on" : ""}" data-act="pl" title="Pôr numa playlist${pls.filter((p) => p.itens.includes(a.f)).map((p, k) => (k ? ", " : ": ") + p.nome).join("")}">${ic("lista")}</button>
         <button data-act="copy" class="ico" title="Copiar caminho: ${esc(a.f)}">${ic("copiar")}</button>
-        <button class="ghost ico" data-act="folder" title="Mostrar no Explorer (dá para arrastar de lá para o Premiere)">${ic("pasta")}</button>
-        <button class="ico premiere" data-act="premiere" title="Inserir na agulha do Premiere (trilha de áudio livre)">${rot("inserir", "Pr")}</button>
+        <button class="ghost ico" data-act="folder" title="Mostrar no Explorer${window.editclauJanela ? "" : " (dá para arrastar de lá para o Premiere)"}">${ic("pasta")}</button>
+        ${window.editclauJanela ? "" : `<button class="ico premiere" data-act="premiere" title="Inserir na agulha do Premiere (trilha de áudio livre)">${rot("inserir", "Pr")}</button>`}
       </div>
     </div>`;
   const draw = () => {
@@ -7032,6 +7114,8 @@ async function renderAudio(force) {
   });
   $("#ap-bar").addEventListener("pointerdown", (e) => { if (e.button !== 0 || !cur) return; irPara(posX(e.currentTarget, e)); if (au.paused) au.play().catch(() => {}); arrastar(e.currentTarget, e, irPara); });
 
+  // na janela própria a linha inteira sai arrastada como o arquivo de verdade (10/12/2026), no lugar do botão Pr
+  $("#alist").ondragstart = (e) => { const r = e.target.closest(".arow"); if (!r || !window.editclauJanela) return; e.preventDefault(); window.editclauJanela.arrastar(r.dataset.f); };
   $("#alist").onclick = async (e) => {
     if (e.target.id === "a-more") { shown += 120; draw(); return; }
     const b = e.target.closest("[data-act]"); if (!b) return;
@@ -7044,12 +7128,12 @@ async function renderAudio(force) {
     if (act === "folder") api("/api/audio/folder", { method: "POST", body: { f: a.f } });
     if (act === "premiere") inserirNoPremiere(a, b);
   };
-  $("#afiltros").onclick = (e) => {
+  $("#afiltros").onclick = async (e) => {
     if (e.target.closest("[data-fclear]")) { aud.f = {}; aud.fav = false; aud.pl = null; saveAud(); shown = 120; drawFiltros(); draw(); return; }
     const plMuda = async (body) => { try { const r = await api("/api/audio/playlists", { method: "POST", body }); pls.splice(0, pls.length, ...r.playlists); if (aud.pl && !pls.some((p) => p.id === aud.pl)) aud.pl = null; saveAud(); drawFiltros(); draw(); } catch (er) { toast(er.message); } };
     if (e.target.closest("[data-plnova]")) { perguntarTexto("Nome da playlist nova:").then((nome) => { if (nome?.trim()) plMuda({ acao: "criar", nome }); }); return; }
     const pr = e.target.closest("[data-plren]"); if (pr) { const p = pls.find((x) => x.id === pr.dataset.plren), pronto = perguntarTexto("Novo nome da playlist:", p?.nome || "").then((nome) => { if (nome?.trim()) plMuda({ acao: "renomear", id: p.id, nome }); }); return; }
-    const pd = e.target.closest("[data-pldel]"); if (pd) { const p = pls.find((x) => x.id === pd.dataset.pldel); if (p && confirm(`Apagar a playlist "${p.nome}"? Os áudios continuam no banco.`)) plMuda({ acao: "apagar", id: p.id }); return; }
+    const pd = e.target.closest("[data-pldel]"); if (pd) { const p = pls.find((x) => x.id === pd.dataset.pldel); if (p && await confirmar(`Apagar a playlist "${p.nome}"? Os áudios continuam no banco.`)) plMuda({ acao: "apagar", id: p.id }); return; }
     const t = e.target.closest("[data-topen]");
     if (t) { aud.tOpen = { ...aud.tOpen, [t.dataset.topen]: !aud.tOpen[t.dataset.topen] }; if (!aud.tOpen[t.dataset.topen]) delete aud.tOpen[t.dataset.topen]; saveAud(); drawFiltros(); return; }
     const h = e.target.closest("[data-fopen]"); if (!h) return;
@@ -7163,7 +7247,6 @@ async function renderBanco(rota) {
         <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}${motor === "design" ? `<span><b>${artes.total}</b> estilo${artes.total === 1 ? "" : "s"} de arte</span>` : ""}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span>${recads.length ? `<span class="bv-recad-n"><b>${recads.length}</b> recadastro${recads.length === 1 ? "" : "s"} para aprovar</span>` : ""}</div>
       </div>
       <div class="row">
-        ${idx.menu ? `<a href="${esc(idx.menu)}" target="_blank"><button title="Abrir o menu visual no claude.ai">${rot("abrir", "Menu visual")}</button></a>` : ""}
         ${pendTodos ? `<button id="b-cad" title="Pede à IA o cadastro de todas as referências que aguardam (de qualquer motor)">${rot("claude", "Pedir cadastro (" + pendTodos + ")")}</button>` : ""}
         <button class="primary" id="b-addref" title="Adicionar referência">${rot("novo", "Referência")}</button>
       </div>
@@ -7346,7 +7429,7 @@ async function renderBanco(rota) {
       const acao = b.dataset.rc;
       if (acao === "ajuste") { $("#rc-nota", m).hidden = false; $("#rc-txt", m).focus(); return; }
       if (acao === "cancelar") { $("#rc-nota", m).hidden = true; return; }
-      if (acao === "recusar" && !confirm(`Recusar o recadastro da ${r.codigo}? A ficha continua como está hoje.`)) return;
+      if (acao === "recusar" && !await confirmar(`Recusar o recadastro da ${r.codigo}? A ficha continua como está hoje.`)) return;
       const rota2 = acao === "enviar-ajuste" ? "ajuste" : acao, texto = acao === "enviar-ajuste" ? $("#rc-txt", m).value.trim() : "";
       if (rota2 === "ajuste" && !texto) return toast("Escreva o que ajustar");
       b.disabled = true;
@@ -7615,7 +7698,7 @@ async function renderBanco(rota) {
       } catch (er) { erros.push(`${c}: ${er.message}`); }
     }
     const txt = `${acao === "excluir" ? "Excluídas" : acao === "copiar" ? "Copiadas" : "Movidas"}: ${feitos.join(", ") || "nenhuma"}${citou ? ` · também tirei de ${[...onde].join(", ")}` : ""}${erros.length ? ` · ${erros.length} com erro` : ""}`;
-    if (erros.length) alert(txt + "\n\n" + erros.join("\n")); else toast(txt);
+    if (erros.length) await avisar(txt + "\n\n" + erros.join("\n")); else toast(txt);
     if (acao === "mover" && cat) { try { localStorage.setItem("editclau.banco.motor", (B.CATS.find((x) => x.key === cat) || {}).motor || "video"); } catch {} }
     bancoData = null; setTimeout(() => location.reload(), erros.length ? 0 : 700);
   }
@@ -7889,6 +7972,9 @@ function linhasEtapa(p) {
   if (p.review) linhas.push(["Revisão (última rodada)", [["rv:aberta", "Em revisão"], ["rv:finalizada", "Pronta para a IA"], ["rv:aplicada", "Aplicada pela IA"]], "rv:" + p.review.status]);
   return linhas;
 }
+// com o Claude trabalhando no projeto (o card brilha), a etapa não se muda à mão: ele grava por cima
+const travarEtapa = (itens, card) => card?.classList.contains("claude-on")
+  ? itens.map((i) => (i[0] === "etapa" || i[0] === "pausa" ? [i[0], i[1], `Indisponível enquanto o ${nomeMotor()} trabalha neste projeto`, true] : i)) : itens;
 const subEtapa = (p) => linhasEtapa(p).map(([titulo, ops, atual]) => ({ titulo, ops: ops.map(([v, l]) => ["etapa|" + v, l, v.split(":")[1], v === atual]) }));
 async function aplicarEtapa(p, v, depois) {
   const agora = () => new Date().toISOString();
@@ -7898,7 +7984,7 @@ async function aplicarEtapa(p, v, depois) {
   // entregue: grava (ou tira) o registro de entrega na revisão; sair de "Entregue" desmarca
   const marcarEntrega = async (sim) => { const r = (await api(`/api/projects/${p.id}/review`)) || {}; r.rodadas = r.rodadas || []; if (sim) { const ex = expDe(r); r.exportacao = { mp4: { em: agora(), arquivo: "", manual: true }, faixas: ex.faixas }; } else if (r.exportacao) delete r.exportacao.mp4; if (r.aprovacao) delete r.aprovacao.exportado; await gravarRev(r); };
   const desmarca = tipo === "pr" && val === "ativo" && !!p.exportacao?.mp4;
-  if (desmarca && !confirm("Voltar para Em andamento e desmarcar a entrega?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return false;
+  if (desmarca && !await confirmar("Voltar para Em andamento e desmarcar a entrega?\n\nNenhum arquivo é apagado: só some o registro \"entregue\" do EditClau.")) return false;
   try {
     if (tipo === "pr") {
       const pausado = val === "pausado";
@@ -8135,14 +8221,14 @@ function editarAtalhosNota(atual, CORES, aplicar) {
     try { const x = await api("/api/atalhos-nota", { method: "PUT", body: corpo }); aplicar(x.atalhos); fechar(); toast("Atalhos salvos ✔"); }
     catch (er) { toast("Não salvou: " + er.message); }
   };
-  f.onclick = (e) => {
+  f.onclick = async (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.aba) { f.querySelectorAll(".at-aba").forEach((x) => x.classList.toggle("on", x === b)); f.querySelectorAll(".at-lista").forEach((l) => (l.hidden = l.dataset.grupo !== b.dataset.aba)); previa(); }
     else if (b.classList.contains("at-cor")) { const li = b.closest(".at-linha"); li.dataset.cor = b.dataset.cor; li.querySelectorAll(".at-cor").forEach((x) => x.classList.toggle("on", x === b)); previa(); }
     else if (b.hasAttribute("data-novo")) { lista().insertAdjacentHTML("beforeend", linha()); const li = lista().lastElementChild; li.scrollIntoView({ block: "nearest" }); li.querySelector("[data-r]").focus(); }
     else if (b.hasAttribute("data-tira")) { b.closest(".at-linha").remove(); previa(); }
     else if (b.hasAttribute("data-x")) fechar();
-    else if (b.hasAttribute("data-padrao") && confirm("Voltar aos atalhos padrão? Os que você criou ou mudou saem.")) gravar({ padrao: true });
+    else if (b.hasAttribute("data-padrao") && await confirmar("Voltar aos atalhos padrão? Os que você criou ou mudou saem.")) gravar({ padrao: true });
   };
   f.addEventListener("input", previa);
   // arrastar pela alça para mudar a ordem
@@ -8701,7 +8787,7 @@ function configModal(done) {
       cx.querySelector("h3").textContent = "Arquivos sem uso: " + fmtBytes(total);
       cx.querySelector("p").textContent = `${nomes.join(", ")}. O EditClau usa só o Medium e não precisa destes. Se outro programa deste PC usar algum, ele baixa de novo.`;
       $("#cfg-modelos-remover", m).onclick = async () => {
-        if (!confirm(`Apagar de vez ${nomes.join(", ")}?
+        if (!await confirmar(`Apagar de vez ${nomes.join(", ")}?
 
 Não vai para a Lixeira.`)) return;
         try { const r = await api("/api/config/modelos", { method: "POST", body: {} }); toast(r.falhas?.length ? "Não saiu (em uso): " + r.falhas.join(", ") : `${fmtBytes(r.liberado)} liberados`); await carregar(); }
@@ -8714,7 +8800,7 @@ Não vai para a Lixeira.`)) return;
     const btn = e.currentTarget, ids = limpa.itens.filter((i) => $(`#cfg-lp-${i.id}`, m)?.checked).map((i) => i.id);
     if (!ids.length) return;
     const lx = limpa.itens.find((i) => i.id === "lixeira" && ids.includes(i.id));
-    if (lx && !confirm(`Apagar de vez ${lx.projetos?.length || ""} projeto(s) da lixeira do EditClau (${fmtBytes(lx.tamanho)})?\n\n${(lx.projetos || []).join("\n")}\n\nNão tem volta: não dá para restaurar depois.`)) return;
+    if (lx && !await confirmar(`Apagar de vez ${lx.projetos?.length || ""} projeto(s) da lixeira do EditClau (${fmtBytes(lx.tamanho)})?\n\n${(lx.projetos || []).join("\n")}\n\nNão tem volta: não dá para restaurar depois.`)) return;
     btn.disabled = true; btn.querySelector("span").textContent = "Limpando…";
     try {
       const r = await api("/api/config/cache", { method: "POST", body: { itens: ids } });
@@ -9040,7 +9126,7 @@ function ligarLixeira(btn, lado, done) {
         try {
           const r = await api("/api/lixeira/esvaziar", { method: "POST", body: { dirs: aApagar } });
           mudou = true; toast(r.apagados === 1 ? "1 projeto apagado de vez" : r.apagados + " projetos apagados de vez");
-          if (r.falhas.length) alert(["Não consegui apagar:", "", ...r.falhas].join(String.fromCharCode(10)));
+          if (r.falhas.length) await avisar(["Não consegui apagar:", "", ...r.falhas].join(String.fromCharCode(10)));
         } catch (er) { toast("Erro: " + er.message); }
         return draw();
       }
@@ -9085,7 +9171,7 @@ async function pastasModal(done) {
     const mo = e.target.closest("[data-mostrar]");
     if (mo) { try { await api("/api/ocultos", { method: "POST", body: { dir: mo.dataset.mostrar } }); mudou = true; await draw(); } catch (er) { toast(er.message); } return; }
     const d = e.target.closest("[data-del]");
-    if (d && confirm("Tirar esta pasta da lista? Nada é apagado do disco; os projetos dela só deixam de aparecer.")) { try { await api("/api/pastas/" + d.dataset.del, { method: "DELETE" }); mudou = true; await draw(); } catch (er) { toast(er.message); } }
+    if (d && await confirmar("Tirar esta pasta da lista? Nada é apagado do disco; os projetos dela só deixam de aparecer.")) { try { await api("/api/pastas/" + d.dataset.del, { method: "DELETE" }); mudou = true; await draw(); } catch (er) { toast(er.message); } }
     const rs = e.target.closest("[data-restaurar]");
     if (rs) {
       try { await api("/api/lixeira/restaurar", { method: "POST", body: { dir: rs.dataset.restaurar } }); mudou = true; toast("Projeto restaurado"); await draw(); }

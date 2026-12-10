@@ -10,7 +10,7 @@
   --warn: #ff9f1c; --ok: #00b8a6; --err: #e5484d; --roxo: #8f4bff; --verde: #00b864; --fav: #ffc94d;
   --ok-t: #4ff0dd; --warn-t: #ffd08a; --roxo-t: #d7c6ff; --c1-t: #8fd8ff; --err-t: #ff9a9d;
   --onda1: #1b6cf2; --onda2: #12b9f2; --onda3: #00dcc8; --onda-a: #4a64b8; --agulha: #fff; --agulha-c: #1b6cf2;
-  --shadow: none; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; /* sem sombra nem "subir" no hover, como nos outros temas (21/11/2026) */
+  --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; /* sem sombra nem "subir" no hover, como nos outros temas (21/11/2026) */
   --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(10, 42, 214, .14), transparent 60%),
     radial-gradient(ellipse 50% 40% at 100% 8%, rgba(18, 185, 242, .05), transparent 60%),
     radial-gradient(ellipse 60% 45% at 85% 100%, rgba(0, 220, 200, .05), transparent 65%),
@@ -28,7 +28,7 @@
   --warn: #e3a33b; --ok: #34b37e; --err: #e5484d; --roxo: #9b87f5; --verde: #34b37e; --fav: #e8b949;
   --ok-t: #7fd1aa; --warn-t: #f0c27a; --roxo-t: #c3b6f7; --c1-t: #9cc6ff; --err-t: #f19a9d;
   --onda1: #4a4a52; --onda2: #6b6b75; --onda3: #8a8a94; --onda-a: #3a3a42; --agulha: #e5484d; --agulha-c: #e5484d;
-  --shadow: none; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(96, 165, 250, .07), transparent 60%), radial-gradient(ellipse 60% 45% at 100% 100%, rgba(96, 165, 250, .04), transparent 65%); --textura: 0; --logo: none;
+  --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(96, 165, 250, .07), transparent 60%), radial-gradient(ellipse 60% 45% at 100% 100%, rgba(96, 165, 250, .04), transparent 65%); --textura: 0; --logo: none;
   --fonte: "Inter", "Segoe UI", system-ui, sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
   --rk: .55; --rp: 4px;
 }
@@ -40,7 +40,7 @@
   --warn: #e0a23a; --ok: #3fb27f; --err: #e5484d; --roxo: #a78bfa; --verde: #3fb27f; --fav: #e8b949;
   --ok-t: #8fd3b2; --warn-t: #f0c27a; --roxo-t: #c9b8f8; --c1-t: #a9c8ff; --err-t: #f19a9d;
   --onda1: #5b6170; --onda2: #6f7586; --onda3: #8a90a0; --onda-a: #4a4f5c; --agulha: #e5484d; --agulha-c: #e5484d;
-  --shadow: none; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(76, 141, 255, .08), transparent 60%), radial-gradient(ellipse 60% 45% at 100% 100%, rgba(76, 141, 255, .04), transparent 65%); --textura: 0; --logo: none;
+  --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(76, 141, 255, .08), transparent 60%), radial-gradient(ellipse 60% 45% at 100% 100%, rgba(76, 141, 255, .04), transparent 65%); --textura: 0; --logo: none;
   --fonte: "Inter", "Segoe UI", system-ui, sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
   --rk: .55; --rp: 4px;
 }
@@ -59,7 +59,10 @@
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
-body { min-height: 100vh; background: var(--fundo), var(--bg); background-attachment: fixed; }
+/* o degradê é uma camada fixa, não background-attachment: fixed, que repintava a tela a cada rolagem e piscava (10/12/2026) */
+body { min-height: 100vh; }
+/* ruido.png: grão quase invisível que desmancha as faixas do degradê escuro */
+html::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url("ruido.png"), var(--fundo); }
 /* textura: granulado fino + malha de pontos (só no Original) */
 body::before {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: var(--textura);
@@ -101,7 +104,8 @@ button:disabled { opacity: .45; cursor: default; }
 nav { display: flex; gap: 6px; }
 nav a { padding: 8px 14px; border-radius: calc(10px * var(--rk)); color: var(--mute); font-weight: 600; }
 nav a.on { color: var(--ink); background: var(--panel2); }
-main { padding: 26px 28px 60px; max-width: 1500px; margin: 0 auto; }
+/* sem largura máxima (10/12/2026): em tela cheia as listagens usam a tela toda, com mais cartões por linha */
+main { padding: 26px 28px 60px; margin: 0 auto; }
 h1 { font-size: 26px; margin: 0 0 4px; }
 .sub { color: var(--mute); margin: 0 0 22px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--rp); font-size: 12px; font-weight: 600; background: var(--panel2); border: 1px solid var(--line); color: var(--mute); white-space: nowrap; }
@@ -1319,7 +1323,6 @@ nav a svg.ic { margin-right: 6px; opacity: .85; }
 .dn-wrap { position: relative; overflow: visible; }
 
 /* Nó de "Título": só o texto grande, visível sempre, sem box. Arrasta pelo corpo; redimensiona no canto (ambos no hover) */
-.dn-tituloNo .dn-titulo[data-head] { display: none !important; }
 .dn-tituloNo .dn { background: transparent !important; box-shadow: none !important; border: none !important; padding: 2px !important; overflow: visible !important; cursor: grab; }
 .dn-tituloNo:hover .dn { outline: 1.5px dashed var(--dn-cor); outline-offset: 6px; border-radius: 8px; }
 .dn-tituloNo .dn-resize { opacity: 0; }
@@ -1329,7 +1332,6 @@ nav a svg.ic { margin-right: 6px; opacity: .85; }
 .dn-rico-titulo:focus { background: rgba(0,0,0,.18) !important; box-shadow: 0 0 0 1.5px var(--dn-cor) !important; }
 
 /* Nó de "Texto corrido": mesmo editor do nó de Texto, mas sem box (igual ao Título) — parágrafo longo solto */
-.dn-corridoNo .dn-titulo[data-head] { display: none !important; }
 .dn-corridoNo .dn { background: transparent !important; box-shadow: none !important; border: none !important; padding: 2px !important; overflow: visible !important; cursor: grab; }
 .dn-corridoNo:hover .dn { outline: 1.5px dashed var(--dn-cor); outline-offset: 6px; border-radius: 8px; }
 .dn-corridoNo .dn-resize { opacity: 0; }
@@ -2048,8 +2050,8 @@ body.sem-lateral .aplayer, body.sem-lateral .bv-tray { left: var(--lat-gap); }
 @keyframes dn-novo { 0% { box-shadow: 0 0 40px 14px color-mix(in srgb, var(--c1) 65%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .d-no.novo .dn { animation: dn-novo 1.4s ease-out; }
 /* título e texto corrido não têm box (sem sombra pra acender): o brilho sai do texto, como um halo solto */
-@keyframes dn-novo-contorno { 0% { filter: drop-shadow(0 0 16px color-mix(in srgb, var(--c1) 80%, transparent)); } 100% { filter: drop-shadow(0 0 0 transparent); } }
-.d-no.novo .dn-tituloNo .dn, .d-no.novo .dn-corridoNo .dn { animation: dn-novo-contorno 1.4s ease-out; }
+.d-no.novo .dn-tituloNo .dn, .d-no.novo .dn-corridoNo .dn { animation: none; position: relative; }
+.d-no.novo .dn-tituloNo .dn::before, .d-no.novo .dn-corridoNo .dn::before { content: ""; position: absolute; inset: 0; border-radius: 16px; pointer-events: none; animation: dn-novo 1.4s ease-out forwards; } /* mesmo pulso dos outros nós */
 @media (prefers-reduced-motion: reduce) { .d-no.novo .dn { animation: none; box-shadow: 0 0 24px 6px color-mix(in srgb, var(--c1) 55%, transparent); } .d-no.novo .dn-tituloNo .dn, .d-no.novo .dn-corridoNo .dn { animation: none; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c1) 55%, transparent)); } }
 .d-no.sel .dn { box-shadow: 0 8px 28px rgba(0,0,0,.45), 0 0 0 1px var(--c1), 0 0 16px 2px color-mix(in srgb, var(--c1) 45%, transparent); }
 
@@ -2855,7 +2857,8 @@ i.pst-seta { cursor: default; }
 .tl-corpo:focus { outline: none; } .tl-corpo:focus-visible { outline: 1px solid color-mix(in srgb, var(--c1) 45%, transparent); outline-offset: -1px; }
 
 /* cards (Vídeo, Design, Início): o que fica por trás é desfocado; vale para todos os temas (21/11/2026). */
-:root { --blur-card: blur(22px) saturate(1.15); }
+/* sem desfoque atrás dos cartões (10/12/2026): com o fundo animado, desfocar dezenas deles a cada quadro fazia a tela piscar ao rolar */
+:root { --blur-card: none; }
 .card, .d-card, .h-card { background: color-mix(in srgb, var(--panel3) 88%, transparent); backdrop-filter: var(--blur-card); -webkit-backdrop-filter: var(--blur-card); }
 
 /* botões e campos com a mesma altura em todos os temas (21/11/2026): o Original usa a fonte Poppins, de entrelinha maior, e
@@ -3273,3 +3276,35 @@ body.fit .review.dock-on .notecol .nf-atalhos { flex: 0 1 auto; min-height: 0; o
 .modal .in.ma-ver { width: min(900px, 94vw); display: flex; flex-direction: column; gap: 8px; }
 .ma-ver .ma-thumb { border-radius: 10px; max-height: 66vh; }
 @media (max-width: 760px) { .ma { grid-template-columns: 1fr; } .ma-pastas { position: static; max-height: 220px; } }
+
+/* avisos e confirmações do programa (caixaAviso, app.js): no lugar das janelas do sistema */
+.modal.aviso { z-index: 400; }
+.modal.aviso .in { width: min(460px, 92vw); max-height: 86vh; overflow: auto; box-shadow: 0 16px 48px rgba(0, 0, 0, .45); }
+.modal.aviso h3 { margin: 0; font-size: 16px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+.modal.aviso p { margin: 10px 0 0; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+.modal.aviso .row { justify-content: flex-end; margin-top: 18px; }
+.modal.aviso button { min-width: 96px; }
+
+/* a lista aberta de um select segue o tema, mesmo quando o campo fechado é transparente (10/12/2026) */
+select option, select optgroup { background-color: var(--pop); color: var(--ink); }
+/* com o balão "Novo" no canto, as etiquetas da miniatura descem uma linha em vez de passar por baixo dele */
+.card:has(> .card-nova) .thumb .th-tags, .d-card:has(> .card-nova) .d-capa .th-tags { top: 34px; }
+/* cantos dos cartões piscando ao rolar (10/12/2026): a capa e a imagem têm o próprio canto arredondado, sem depender só do
+   recorte do cartão, que o navegador refaz atrasado nas camadas com transição */
+:not(.list) > .card > .thumb, :not(.list) > .d-card > .d-capa { border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; isolation: isolate; }
+:not(.list) > .card.tem-cor > .thumb { border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0 / calc(var(--r) - 4px) calc(var(--r) - 4px) 0 0; }
+.thumb > img, .thumb > video, .d-capa > img, .d-capa > video { border-radius: inherit; }
+/* menu do botão direito (direito.js): estreito, um item por linha */
+.cl-menu.cl-direito { width: auto; min-width: 210px; max-width: 320px; z-index: 420; }
+/* barra lateral na revisão e na montagem (10/12/2026): sempre recolhida; some no modo foco */
+body.lat-trabalho #lat-toggle { display: none; }
+body.foco .lateral { display: none; }
+body.foco:not(.sem-lateral) main { margin-left: 0; }
+#voltar-trab { position: fixed; right: 18px; bottom: 92px; z-index: 65; display: flex; gap: 4px; }
+#voltar-trab button { box-shadow: 0 8px 28px rgba(0,0,0,.4); max-width: min(420px, 70vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#voltar-trab [data-fechar] { background: var(--pop); }
+/* montagem: voltar antes do título, como na revisão */
+.mg-head .mg-volta { align-self: flex-start; flex: none; margin-top: 4px; }
+/* texto corrido: a caixa do tamanho do texto */
+.dn-wrap.dn-corridoNo .dn-rico { min-height: 40px; margin-bottom: 0; }
+.d-selbar.no-no { bottom: auto; transform: none; width: max-content; } /* um nó só: a barra fica junto dele */

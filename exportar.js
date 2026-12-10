@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const os = require("os");
-const { attr, num, normFaixa, ehAlpha, catSom, arvore, pastaEntrega, faixaEfetiva } = require("./faixas-core"); // fonte única da regra de faixas
+const { attr, num, normFaixa, ehAlpha, catSom, arvore, pastaEntrega, casaDoProjeto, faixaEfetiva } = require("./faixas-core"); // fonte única da regra de faixas
 
 const dir = path.resolve(process.argv[2] || process.cwd()).replace(/[\\/]+$/, "");
 const editor = (process.argv[3] || "premiere").toLowerCase();
@@ -610,7 +610,7 @@ if (emUso.length) {
   process.exit(3);
 }
 for (const f of fs.readdirSync(destino)) fs.rmSync(path.join(destino, f), { recursive: true, force: true });
-const projeto = path.basename(dir);
+const projeto = path.basename(casaDoProjeto(dir));
 const tc = (s) => { const m = Math.floor(s / 60), r = s - m * 60; return `${String(m).padStart(2, "0")}m${r.toFixed(2).padStart(5, "0").replace(".", "s")}`; };
 const limpa = (s) => String(s).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim();
 // nome relevante de cada material trazido de outro programa ("Apresentador", "Apoio - tags na mão"…): o `rotulo` do MONTAGEM.json

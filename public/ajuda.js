@@ -109,8 +109,9 @@ const AJ_SECOES = [
     <p>Um painel do EditClau <b>dentro do Adobe Premiere</b>: leva os sons do Banco de áudio e os vídeos feitos aqui para a sua sequência, sem procurar arquivo em pasta. O EditClau precisa estar ligado no mesmo computador.</p>` +
     ajCards([
       ["audio", "Aba Áudios", "Busque, filtre por playlist, favorito ou pasta e ouça. Arraste o som (ou o nome dele) para a timeline."],
-      ["enviar", "Botão Pr", "Aparece no Banco de áudio do EditClau só com o Premiere conectado: põe o som na agulha, numa trilha de áudio livre."],
-      ["faixas", "Aba Projetos", "<i>Importar no Premiere</i> monta a sequência com as faixas separadas; <i>Exportar faixas</i> gera essas faixas; <i>EditClau</i> abre o projeto no navegador."],
+      ["enviar", "Do Banco de áudio", "Na janela do EditClau, arraste a linha do áudio para a timeline. Pelo navegador, com o Premiere conectado, o botão <b>Pr</b> põe o som na agulha."],
+      ["faixas", "Aba Projetos", "Cada projeto mostra a miniatura (passe o mouse para vê-la andar e clique para tocar o vídeo ali mesmo). <i>Importar no Premiere</i> monta a sequência com as faixas separadas; <i>Exportar faixas</i> gera essas faixas; <i>EditClau</i> abre o projeto no app do EditClau."],
+      ["faixas", "Aba Meus assets", "Os mesmos elementos da aba <i>Meus assets</i> do Banco visual: <b>arraste</b> o cartão para a timeline ou clique para ver grande."],
     ], "tres") },
   { id: "premiere-instalar", titulo: "Como instalar", html: `<p>Não há instalador separado: com o Premiere no computador, o EditClau copia o painel sozinho ao ligar (e também na instalação num PC novo).</p>` },
   { id: "premiere-passos", titulo: "Passo a passo", html: `<ol class="aj-passos">
