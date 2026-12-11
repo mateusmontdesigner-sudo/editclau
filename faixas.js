@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Faixas do projeto para a timeline da revisão (só visualização): cada corte, som e elemento com tempo próprio vira um
 // bloco na faixa dele, como no Premiere. Mesma regra de faixas do exportar.js (data-faixa, herdada do ancestral;
 // <video> é filmagem, ou recorte se tiver alfa; sons por data-faixa ou pelo nome do arquivo).

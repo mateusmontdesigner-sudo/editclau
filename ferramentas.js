@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Ferramentas portáteis que faltam no PC (30/11/2026): baixa cada item de ferramentas.json (fonte oficial ou Release do
 // repositório do EditClau), confere o SHA256 quando há, e descompacta em <ferramentas>\<destino> sem administrador.
 // Execução externa: só o tar.exe do Windows (liberado na regra do antivírus), para o .tar.bz2 do Git; o resto é Node

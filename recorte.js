@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Recorta a pessoa (ou outro objeto) de um trecho de gravação e entrega um WebM VP9 com fundo
 // transparente, para pôr por cima da filmagem no HyperFrames (ex.: título atrás da pessoa).
 // Usa o EffectCraft portátil (recorte por IA com o SAM 2.1, tudo local, sem créditos) e o ffmpeg.

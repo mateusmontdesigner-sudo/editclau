@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Transcrição única do EditClau (05/12/2026): mapa do vídeo, separador de voz e decupagem usam esta, com o faster-whisper
 // medium. Uso: node transcrever.js "<vídeo ou áudio>" [--saida arquivo.json]
 // grava <arquivo sem extensão>.transcript.json = [{ text, start, end }] (o que a Montagem lê).

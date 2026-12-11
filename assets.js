@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Meus assets (10/12/2026): elementos do PC que o editor usa nos vídeos (fundos, transições, texturas, efeitos, packs).
 // Os arquivos ficam onde estão; aqui só se guarda a lista de pastas e os favoritos (meus-assets.json, de cada PC) e as
 // miniaturas e prévias leves (.miniaturas/assets). Só Node e ffmpeg.
@@ -13,24 +14,31 @@ const VIDEO = [".mp4", ".mov", ".webm", ".m4v", ".mkv", ".avi", ".mxf", ".gif"];
 const IMAGEM = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"];
 const tipoDe = (f) => { const e = path.extname(f).toLowerCase(); return VIDEO.includes(e) ? "video" : IMAGEM.includes(e) ? "imagem" : null; };
 
-let dados = { pastas: [], favoritos: [] };
+let dados = { pastas: [], favoritos: [], ocultas: [] }; // ocultas: subpastas que o editor removeu (o disco não muda)
 try { dados = { ...dados, ...JSON.parse(fs.readFileSync(ARQ, "utf8")) }; } catch {}
 const salvar = () => fs.writeFileSync(ARQ, JSON.stringify(dados, null, 2), "utf8");
 const norm = (p) => path.resolve(p).toLowerCase().replace(/[\\/]+$/, "");
 const permitido = (f) => !!f && !!tipoDe(f) && dados.pastas.some((p) => norm(f).startsWith(norm(p.path) + path.sep));
 
+const dentro = (a, b) => a === b || a.startsWith(b + path.sep); // a é a própria b ou está dentro dela
+const pular = (e) => e.name.startsWith(".") || e.name === "__MACOSX";
+function temElemento(d, nivel = 0) {
+  let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return false; }
+  return es.some((e) => !pular(e) && (e.isDirectory() ? nivel < 8 && temElemento(path.join(d, e.name), nivel + 1) : !!tipoDe(e.name)));
+}
+
 let varredura = { t: 0, itens: [] };
 function varrer(forcar) {
   if (!forcar && Date.now() - varredura.t < 60000) return varredura.itens;
-  const itens = [];
+  const itens = [], fora = new Set(dados.ocultas.map(norm));
   for (const raiz of dados.pastas) {
     const andar = (d, nivel) => {
       if (nivel > 8 || itens.length >= 20000) return;
       let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
       for (const e of es) {
-        if (e.name.startsWith(".") || e.name === "__MACOSX") continue;
+        if (pular(e)) continue;
         const full = path.join(d, e.name);
-        if (e.isDirectory()) { andar(full, nivel + 1); continue; }
+        if (e.isDirectory()) { if (!fora.has(norm(full))) andar(full, nivel + 1); continue; }
         const tipo = tipoDe(e.name); if (!tipo) continue;
         let st; try { st = fs.statSync(full); } catch { continue; }
         const rel = path.relative(raiz.path, path.dirname(full)).split(path.sep).filter(Boolean);
@@ -49,20 +57,43 @@ const lista = (forcar) => {
   return { pastas: dados.pastas.map((p, i) => ({ i, ...p, existe: fs.existsSync(p.path) })), itens: varrer(forcar).map((x) => ({ ...x, fav: fav.has(x.f) })) };
 };
 
-// pasta dentro de outra já cadastrada: recusa; pasta que contém cadastradas: entra no lugar delas
+// pasta dentro de outra já cadastrada: recusa (ou devolve o que tinha sido removido dela); pasta que contém cadastradas:
+// entra no lugar delas; pasta sem nenhuma imagem ou vídeo que se reconheça: não entra
 function juntarPasta(p) {
   p = String(p || "").trim().replace(/[\\/]+$/, "");
-  let st; try { st = fs.statSync(p); } catch { return { erro: "pasta não encontrada" }; }
-  if (!st.isDirectory()) return { erro: "isso não é uma pasta" };
-  const n = norm(p);
-  if (dados.pastas.some((r) => n === norm(r.path) || n.startsWith(norm(r.path) + path.sep))) return { erro: "essa pasta já está nos Meus assets" };
-  dados.pastas = dados.pastas.filter((r) => !norm(r.path).startsWith(n + path.sep));
-  const base = path.basename(p) || p; let label = base, k = 2;
-  while (dados.pastas.some((r) => r.label === label)) label = `${base} (${k++})`;
-  dados.pastas.push({ label, path: p }); salvar(); varredura.t = 0;
+  let st; try { st = fs.statSync(p); } catch { return { erro: "pasta não encontrada: " + p }; }
+  if (!st.isDirectory()) return { erro: "isso não é uma pasta: " + p };
+  const n = norm(p), base = path.basename(p) || p;
+  const raiz = dados.pastas.find((r) => dentro(n, norm(r.path)));
+  const voltam = new Set(dados.ocultas.filter((o) => dentro(norm(o), n) || (raiz && dentro(n, norm(o)))));
+  if (raiz && !voltam.size) return { erro: `"${base}" já está nos Meus assets` };
+  if (!temElemento(p)) return { erro: `"${base}" não tem imagens nem vídeos que o EditClau reconheça` };
+  dados.ocultas = dados.ocultas.filter((o) => !voltam.has(o));
+  let label = raiz?.label;
+  if (!raiz) {
+    dados.pastas = dados.pastas.filter((r) => !dentro(norm(r.path), n));
+    label = base; let k = 2;
+    while (dados.pastas.some((r) => r.label === label)) label = `${base} (${k++})`;
+    dados.pastas.push({ label, path: p });
+  }
+  salvar(); varredura.t = 0;
   return { ok: true, label };
 }
-const tirarPasta = (i) => { dados.pastas.splice(i, 1); salvar(); varredura.t = 0; };
+// a chave de uma pasta da árvore é "rótulo/sub/subsub"
+function daChave(chave) {
+  const [label, ...rel] = String(chave).split("/");
+  const r = dados.pastas.find((x) => x.label === label); if (!r) return null;
+  const p = rel.length ? path.join(r.path, ...rel) : r.path;
+  return dentro(norm(p), norm(r.path)) ? { r, p, raiz: !rel.length } : null;
+}
+// remover: a pasta de cima sai da lista; a subpasta fica anotada em "ocultas". Nada é apagado do disco.
+function tirarPastas(chaves) {
+  const alvos = (Array.isArray(chaves) ? chaves : []).map(daChave).filter(Boolean);
+  for (const a of alvos) if (!a.raiz && !dados.ocultas.includes(a.p)) dados.ocultas.push(a.p);
+  for (const a of alvos) if (a.raiz) { dados.pastas = dados.pastas.filter((r) => r !== a.r); dados.ocultas = dados.ocultas.filter((o) => !dentro(norm(o), norm(a.p))); }
+  salvar(); varredura.t = 0;
+  return alvos.length;
+}
 function favorito(f, ligado) {
   if (!permitido(f)) return false;
   dados.favoritos = dados.favoritos.filter((x) => x !== f); if (ligado) dados.favoritos.push(f); salvar(); return true;
@@ -123,8 +154,14 @@ async function previa(f) {
 async function rotas(req, res, seg, u, { send, readBody, streamFile }) {
   const acao = seg[2], f = u.searchParams.get("f") || "";
   if (!acao && req.method === "GET") return send(res, 200, lista(u.searchParams.has("atualizar")));
+  if (acao === "pastas" && req.method === "POST" && seg[3] === "tirar") return send(res, 200, { ok: true, n: tirarPastas((await readBody(req)).chaves) });
+  if (acao === "pastas" && req.method === "POST" && seg[3] === "mostrar") {
+    const a = daChave((await readBody(req)).chave);
+    if (!a || !fs.existsSync(a.p)) return send(res, 404, { erro: "pasta não encontrada" });
+    spawn("explorer.exe", [path.resolve(a.p)], { detached: true }).unref();
+    return send(res, 200, { ok: true });
+  }
   if (acao === "pastas" && req.method === "POST") { const r = juntarPasta((await readBody(req)).path); return send(res, r.erro ? 400 : 200, r); }
-  if (acao === "pastas" && req.method === "DELETE" && seg[3] != null) { tirarPasta(+seg[3]); return send(res, 200, { ok: true }); }
   if (req.method === "POST" && (acao === "fav" || acao === "mostrar")) {
     const b = await readBody(req);
     if (!permitido(b.f)) return send(res, 403, { erro: "arquivo fora das pastas dos Meus assets" });
@@ -149,6 +186,6 @@ function leveWebm(f) {
 // para o painel do Premiere: o que muda a lista (e a releitura na hora quando um arquivo entra ou sai das pastas)
 const invalidar = () => { varredura.t = 0; };
 const raizes = () => dados.pastas.map((p) => p.path);
-const marca = () => JSON.stringify([raizes(), dados.favoritos]);
+const marca = () => JSON.stringify([raizes(), dados.favoritos, dados.ocultas]);
 
 module.exports = { rotas, lista, permitido, leveWebm, invalidar, raizes, marca };

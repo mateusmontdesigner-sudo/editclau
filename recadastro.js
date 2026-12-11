@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// EditClau - Criado por Mateus Silva, 2026
 // recadastro.js — envia uma ficha refeita pelo método de escaneamento (regras/escanear-referencia.md) para o editor
 // aprovar no Banco visual do EditClau. Só Node + ffmpeg (spawn direto; nada que o antivírus barre).
 //

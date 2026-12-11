@@ -1,3 +1,4 @@
+/* EditClau - Criado por Mateus Silva, 2026 */
 /* Editor de edição (#/ed/<id>, public/edicao.js): monitor + controles de efeito em cima, timeline embaixo, tela inteira */
 .ed { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(200px, 1fr) minmax(220px, 42%); gap: 8px; padding: 8px 12px 10px; background: var(--bg); color: var(--fg); z-index: 5; }
 .ed-topo { display: flex; align-items: center; gap: 10px; min-width: 0; }

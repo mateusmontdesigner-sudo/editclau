@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Prende uma arte (PNG) ou um texto a uma superfície da cena filmada (chão, parede, mesa) com o
 // rastreador de câmera 3D do EffectCraft portátil: a arte fica "no lugar" enquanto a câmera anda.
 // Entrega a arte sozinha em vídeo com fundo transparente (WebM VP9 com alfa, que o navegador e o

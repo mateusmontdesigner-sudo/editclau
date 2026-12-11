@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Editar uma ficha do banco visual (10/11/2026). Uma ficha mora em dois lugares que precisam andar juntos:
 //   fichas/<categoria>.md   o bloco "## CÓDIGO · Nome" com as regras completas (é o que o Claude lê para montar)
 //   catalogo.js (ITEMS)     o card resumido que o EditClau mostra (name, tom, cores, fontes, tipo, bullets…)

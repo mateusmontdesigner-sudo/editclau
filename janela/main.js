@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Janela própria do EditClau (10/12/2026): as mesmas telas do navegador (o servidor continua o mesmo), mais o arraste de
 // arquivos para o Premiere, o CapCut etc. (só dos Meus assets). Aberta pelo "EditClau (janela).vbs".
 const { app, BrowserWindow, ipcMain, nativeImage, shell, screen } = require("electron");
@@ -41,6 +42,9 @@ app.whenReady().then(() => {
   janela = new BrowserWindow({
     ...p, minWidth: 900, minHeight: 600, backgroundColor: "#0b1022", title: "EditClau", autoHideMenuBar: true,
     icon: path.join(EDITCLAU, "public", "app-512.png"),
+    // sem barra de título (11/12/2026): só os botões de minimizar, maximizar e fechar, com fundo transparente;
+    // a página desce o conteúdo e cria a área de arrastar (aplicativo.js + app.css)
+    titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: "#eef2ff", height: 32 },
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, spellcheck: true },
   });
   // fixar na barra de tarefas fixa o EditClau (e nao o electron.exe sem a pasta)
@@ -58,7 +62,7 @@ app.whenReady().then(() => {
   wc.on("did-fail-load", (e, cod, desc, url, principal) => {
     if (!principal || cod === -3) return;
     if (!religou) { religou = true; shell.openPath(path.join(EDITCLAU, "Religar EditClau.vbs")); }
-    wc.loadURL("data:text/html;charset=utf-8," + encodeURIComponent("<body style='background:#0b1022;color:#eef2ff;font:16px Segoe UI;display:grid;place-items:center;height:100vh;margin:0'>Ligando o EditClau…</body>"));
+    wc.loadURL("data:text/html;charset=utf-8," + encodeURIComponent("<body style='-webkit-app-region:drag;background:#0b1022;color:#eef2ff;font:16px Segoe UI;display:grid;place-items:center;height:100vh;margin:0'>Ligando o EditClau…</body>"));
     setTimeout(() => janela && !janela.isDestroyed() && janela.loadURL(ENDERECO), 2000);
   });
 
@@ -75,6 +79,11 @@ app.whenReady().then(() => {
     if (cmd === "cut" || cmd === "copy" || cmd === "paste" || cmd === "selectAll") w[cmd]();
     else if (cmd === "corrigir" && typeof v === "string") w.replaceMisspelling(v);
     else if (cmd === "aprender" && typeof v === "string") w.session.addWordToSpellCheckerDictionary(v);
+  });
+
+  ipcMain.on("controles", (e, cor) => {
+    if (!doEditClau(e.senderFrame.url) || typeof cor !== "string" || !/^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(cor)) return;
+    try { janela.setTitleBarOverlay({ color: "#00000000", symbolColor: cor, height: 32 }); } catch {}
   });
 
   ipcMain.on("arrastar", (e, arq) => {

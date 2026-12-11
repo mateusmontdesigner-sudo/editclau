@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Editor de edição do EditClau ("Preparar timeline"): transforma o projeto HyperFrames em trilhas renderizadas e separadas que o
 // editor mexe como num Premiere básico (tela #/ed/<id>, public/edicao.js). O HTML do Claude (index.html) continua sendo a fonte do
 // conteúdo; a edição do editor fica em EDICAO.json e vira um HTML próprio (edicao.html) para a prévia e o vídeo final.

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Editor de edição do EditClau (#/ed/<id>): um "Premiere básico" sobre as camadas renderizadas do projeto (botão "Preparar
 // timeline" na revisão; servidor: edicao-core.js). Trilhas de vídeo (filmagem, textos, gráficos, cada tipo de efeito…) e de
 // áudio; clipes que se movem, aparam, dividem, duplicam e trocam de trilha; propriedades (posição, escala, rotação, opacidade,

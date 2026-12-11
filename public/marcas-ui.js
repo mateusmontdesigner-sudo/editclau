@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Marcas (13/11/2026; montar pela pasta: 04/12/2026): kits das empresas — logos, ícones, cores, fontes, encerramentos e outros arquivos.
 // Carregado antes do app.js (o route() já desenha a tela ao carregar); usa $, app, api, esc, ic, rot, toast, cleanup e
 // escolherCaminho(s) do app.js só em tempo de chamada. Rotas: /api/marcas… (marcas.js no servidor).
@@ -31,26 +32,19 @@ async function renderMarcas(mid) {
       <button class="primary" id="m-nova">${rot("mais1", "Nova marca")}</button></div>
     <div id="m-lista"><div class="empty">Carregando as marcas…</div></div>`;
   let dados = null, busca = "", vivo = true, ultimo = null;
-  // seleção de várias marcas para excluir (05/12/2026): mesma caixinha e barra dos cards de projeto
+  // seleção de várias marcas (05/12/2026): caixinha no card; o que fazer com elas fica no botão direito (sem barra embaixo)
   const sel = new Set();
-  const barra = document.createElement("div"); barra.className = "lote-barra"; barra.hidden = true; document.body.appendChild(barra);
   const marcadas = () => (dados?.marcas || []).filter((m) => sel.has(String(m.id)));
   const pintaSel = () => {
     const n = marcadas().length;
     $("#m-lista")?.classList.toggle("lote-on", n > 0);
     document.querySelectorAll("#m-lista .mk-card").forEach((c) => { const on = sel.has(c.dataset.id); c.classList.toggle("lote-sel", on); c.querySelector(".lote-chk")?.setAttribute("aria-checked", on); });
-    barra.hidden = !n;
-    barra.innerHTML = n ? `<span class="lote-n"><b>${n}</b> selecionada${n === 1 ? "" : "s"}</span><button class="ghost" data-l="todas">Todas</button><span class="lote-sep"></span><button class="perigo" data-l="excluir">${rot("lixo", "Excluir")}</button><span class="lote-sep"></span><button class="ghost ico" data-l="limpar" title="Desmarcar tudo (Esc)">${ic("x")}</button>` : "";
   };
   const onKey = (e) => { if (e.key === "Escape" && sel.size && !document.querySelector(".modal")) { sel.clear(); pintaSel(); } };
-  const sair = () => { vivo = false; barra.remove(); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", sair); };
+  const sair = () => { vivo = false; document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", sair); };
   document.addEventListener("keydown", onKey); window.addEventListener("hashchange", sair); cleanup = sair;
-  barra.onclick = async (e) => {
-    const k = e.target.closest("[data-l]")?.dataset.l; if (!k) return;
-    if (k === "limpar") { sel.clear(); return pintaSel(); }
-    if (k === "todas") { document.querySelectorAll("#m-lista .mk-card").forEach((c) => sel.add(c.dataset.id)); return pintaSel(); }
-    const l = marcadas();
-    if (!await confirmar(`Excluir ${l.length === 1 ? "a marca" : l.length + " marcas"}?
+  const excluir = async (l) => {
+    if (!l.length || !await confirmar(`Excluir ${l.length === 1 ? "a marca" : l.length + " marcas"}?
 
 ${l.map((m) => "• " + m.nome).join("\n")}
 
@@ -84,6 +78,37 @@ Só os kits somem: os arquivos originais e os encerramentos continuam no computa
     if (e.shiftKey && a >= 0) cards.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => sel.add(x.dataset.id));
     else if (sel.has(c.dataset.id)) sel.delete(c.dataset.id); else sel.add(c.dataset.id);
     ultimo = c.dataset.id; pintaSel();
+  });
+  // botão direito na marca (10/12/2026); em cima de uma das selecionadas, vale para todas elas
+  $("#m-lista").addEventListener("contextmenu", (e) => {
+    const c = e.target.closest(".mk-card"); if (!c) return;
+    e.preventDefault();
+    const id = c.dataset.id, marca = (dados?.marcas || []).find((m) => String(m.id) === id); if (!marca) return;
+    if (sel.size && !sel.has(id)) { sel.clear(); pintaSel(); }
+    const varias = sel.size > 1;
+    const itens = varias
+      ? [["excluir", `Excluir ${sel.size} marcas`], ["todas", "Selecionar todas"], ["limpar", "Desmarcar tudo"]]
+      : [["abrir", "Abrir"], ["renomear", "Renomear"], ...(marca.n.logos || marca.n.icones || marca.n.outros ? [["pasta", "Mostrar arquivos na pasta"]] : []),
+        sel.has(id) ? ["limpar", "Desmarcar"] : ["selecionar", "Selecionar"], ["excluir", "Excluir"]];
+    const ponto = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY - 6 }) };
+    menuEm(ponto, itens, async (v) => {
+      if (v === "abrir") location.hash = "#/marcas/" + id;
+      else if (v === "selecionar") { sel.add(id); ultimo = id; pintaSel(); }
+      else if (v === "limpar") { sel.clear(); pintaSel(); }
+      else if (v === "todas") { document.querySelectorAll("#m-lista .mk-card").forEach((x) => sel.add(x.dataset.id)); pintaSel(); }
+      else if (v === "excluir") excluir(varias ? marcadas() : [marca]);
+      else if (v === "renomear") marcaPedir("Renomear marca", [{ k: "nome", rot: "Nome do kit", valor: marca.nome }], "Os encerramentos com o nome antigo passam para o novo.", async (x) => {
+        await api("/api/marcas/" + id, { method: "PATCH", body: { nome: x.nome } }); dados = await api("/api/marcas"); if (vivo) pinta(); toast("Marca renomeada");
+      });
+      else if (v === "pasta") {
+        try {
+          const kit = await api("/api/marcas/" + id), tem = kit.itens.filter((i) => i.existe);
+          const it = tem.find((i) => i.id === kit.capa) || tem.find((i) => i.secao === "logos") || tem[0];
+          if (!it) return toast("Os arquivos desta marca não foram encontrados");
+          await api(`/api/marcas/${id}/abrir`, { method: "POST", body: { item: it.id } });
+        } catch (er) { toast(er.message); }
+      }
+    });
   });
   try { dados = await api("/api/marcas"); } catch (er) { dados = { marcas: [], erro: er.message }; }
   if (!vivo) return; pinta(); semMarca();

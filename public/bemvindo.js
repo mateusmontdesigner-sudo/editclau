@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau — Bem-vindo (15/11/2026): assistente da primeira abertura num PC novo, passo a passo, só com cliques.
 // O "Instalar EditClau.cmd" deixa CONFIG.instalacao.pendente; a abertura do app traz para #/bem-vindo e o editor
 // segue em Próximo: perfil (novo ou trazido de outro PC), conferência, pastas, opcionais e o resumo. Também mostra o aviso

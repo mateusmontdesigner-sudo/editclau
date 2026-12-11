@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Motor do agente (26/11/2026): quem faz o trabalho que o EditClau pede. Claude Code é o principal (app do Claude,
 // links claude://, feito no server.js); o OpenCode é o secundário. Este módulo cuida só do OpenCode:
 //  - acha a CLI (app de desktop do OpenCode, ~/.opencode/bin ou PATH);

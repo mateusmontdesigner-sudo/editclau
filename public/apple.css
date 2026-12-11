@@ -1,3 +1,4 @@
+/* EditClau - Criado por Mateus Silva, 2026 */
 /* ================= Estilo Apple (04/12/2026)
    Camada por cima do app.css e do edicao.css: cantos grandes, botões e abas em pílula,
    vidro fosco na barra lateral, janelas e menus, sombras macias e tipografia do sistema.
@@ -225,6 +226,8 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 /* janelas e menus: o mesmo vidro, bem mais denso, para o texto nunca brigar com o que está atrás */
 :root[data-tema=vidro] .modal .in { background-color: rgba(22, 22, 24, .5); }
 :root[data-tema=vidro] :is(.cl-menu, .cl-sub, .and-menu, .d-menu, .toast-acao, .ed-toast, #toast) { background-color: rgba(22, 22, 24, .54); }
+/* "Voltar à revisão/montagem" flutua sobre os cards: precisa de fundo quase fechado para ler */
+:root[data-tema=vidro] #voltar-trab button { background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .09)), rgba(22, 22, 26, .88); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
 /* a faixa "Sua vez" e a barra de seleção também deixam o fundo passar */
 :root[data-tema=vidro] .vez-voce:not(.card, .d-card, .h-card) { background: var(--enche); border-color: var(--fio); color: #fff; }
 /* cartões sem desfoque: atrás deles só há o degradê liso, e o desfoque grande deixava emendas e faixas na tela (placa de vídeo) */

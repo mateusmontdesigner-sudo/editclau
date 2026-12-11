@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Projetos em andamento (17/11/2026): vigia global de "de quem é a vez" (GET /api/vez a cada 8 s, só com a janela à vista).
 // 1) Pílula fixa no topo ("Em andamento"): troca de projeto sem voltar à lista; abre na revisão ou na montagem, conforme a etapa.
 // 2) Aviso no topo quando o Claude (ou o render) termina algo em OUTRO projeto, para o editor saber que a vez voltou para ele.

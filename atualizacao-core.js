@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Quem mudou o quê no Atualizar aplicativo (03/12/2026). Antes, "este PC é mais novo" era decidido pela DATA do arquivo,
 // e dava conflito falso. Agora compara o CONTEÚDO em três pontas: aqui, a versão do GitHub que este PC tem (base, de
 // editclau-versao.json) e a versão nova. A base vem como a árvore do git (sha de cada arquivo), sem precisar do git.

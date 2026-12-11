@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Publicar o programa padrão no GitHub (30/11/2026), no PC onde se programa o EditClau.
 //   node publicar.js "mensagem do commit"     gera os modelos, confere, faz o commit e envia (git push)
 //   node publicar.js --teste                  só gera os modelos e confere (não mexe no git)
@@ -104,6 +105,7 @@ escreve("modelos/banco-visual/fichas/LEIA-ME.md", "# Fichas\n\nAs fichas de esti
 escreve("modelos/banco-visual/marcas/LEIA-ME.md", "# Marcas\n\nUm arquivo `<marca>.md` por cliente deste editor (ver `../clientes.md`).\n");
 
 // 3. conferência: nada de editor, usuário, marca ou e-mail no que vai subir
+const ASSINATURA = "Criado por Mateus Silva, 2026";
 const termos = new Set();
 const soma = (t) => { t = String(t || "").trim(); if (t.length >= 4) termos.add(t.toLowerCase()); };
 for (const p of String(CONFIG.editor?.nome || "").split(/\s+/)) soma(p);
@@ -117,7 +119,7 @@ for (const rel of lista) {
   let t; try { t = fs.readFileSync(path.join(APP, rel)); } catch { continue; }
   if (t.includes(0)) continue; // binário
   const linhas = t.toString("utf8").split("\n");
-  linhas.forEach((l, i) => { const m = l.match(proibido); if (m) achados.push(`${rel}:${i + 1}  «${m[0]}»`); });
+  linhas.forEach((l, i) => { const m = l.split(ASSINATURA).join("").match(proibido); if (m) achados.push(`${rel}:${i + 1}  «${m[0]}»`); }); // a assinatura de autoria é a única menção permitida
   if (proibido.test(rel)) achados.push(`${rel} (nome do arquivo)`);
 }
 if (achados.length) {

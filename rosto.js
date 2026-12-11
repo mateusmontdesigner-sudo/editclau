@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Rastreia o ROSTO de quem fala num trecho da gravação e entrega, quadro a quadro, em JSON:
 //   - 26 pontos do rosto (sobrancelhas, olhos, pupilas, nariz, boca, queixo, mandíbula);
 //   - medidas (posição, tamanho e giro da cabeça, abertura dos olhos e da boca, sobrancelhas);

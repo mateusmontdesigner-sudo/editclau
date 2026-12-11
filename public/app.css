@@ -1,3 +1,4 @@
+/* EditClau - Criado por Mateus Silva, 2026 */
 /* ================= temas (Configuração → Aparência)
    <html data-tema="original|escuro|grafite|misto" >
    Original é o padrão. Cantos suaves em todos os temas (sem opção de escolha, 21/11/2026). */
@@ -348,7 +349,8 @@ button.pick.on { background: color-mix(in srgb, var(--c1) 16%, transparent); bor
 .pchip button { padding: 0 7px; border-radius: var(--rp); font-size: 14px; line-height: 20px; }
 .hint.bad { color: var(--warn); font-weight: 600; }
 .bv-dlg { width: min(860px, 94vw) !important; max-height: 90vh; overflow: auto; }
-.bv-dlg-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; } .bv-dlg-head h2 { margin: 8px 0 14px; font-size: 22px; } .bv-dlg-head button { font-size: 20px; padding: 2px 12px; }
+.bv-dlg-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; } .bv-dlg-head h2 { margin: 8px 0 14px; font-size: 22px; } .bv-dlg-head > button { font-size: 20px; padding: 2px 12px; }
+.bv-dlg-head .bv-acts { margin: -4px 0 14px; } /* ações da ficha logo abaixo do título (11/12/2026) */
 .bv-meta { display: grid; grid-template-columns: 130px 1fr; gap: 6px 14px; margin: 0 0 14px; font-size: 14px; } .bv-meta dt { color: var(--mute); font-weight: 600; } .bv-meta dd { margin: 0; }
 .bv-dlg code { background: var(--panel2); padding: 1px 5px; border-radius: calc(5px * var(--rk)); font-size: 12.5px; }
 .bv-bullets { margin: 0 0 14px; padding-left: 20px; line-height: 1.55; } .bv-bullets li { margin-bottom: 6px; }
@@ -2366,6 +2368,7 @@ body.bg-onda::before { background-size: 180px 180px, 0 0; } /* a malha estática
 /* caixinha no canto: aparece ao passar o mouse e fica sempre à mostra quando há algo selecionado */
 .lote-chk {
   position: absolute; top: 9px; left: 9px; z-index: 7; width: 22px; height: 22px; border-radius: 7px; cursor: pointer;
+  padding: 0; min-width: 0; box-sizing: border-box; /* é um <button> no banco: sem isso herda o respiro e fica larga */
   border: 2px solid color-mix(in srgb, #fff 80%, transparent); background: rgba(10, 14, 22, .55); box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
   opacity: 0; transition: opacity .12s, transform .12s;
 }
@@ -2482,12 +2485,17 @@ body.bg-onda::before { background-size: 180px 180px, 0 0; } /* a malha estática
 /* banco: etiqueta de ficha nova (10/11/2026) */
 .chip.novo-tag { background: color-mix(in srgb, var(--ok, #3fb37f) 18%, transparent); color: var(--ok-t, var(--ok, #3fb37f)); border-color: color-mix(in srgb, var(--ok, #3fb37f) 45%, transparent); font-weight: 700; }
 
+#bq { width: 300px; max-width: 100%; } /* o texto "Buscar: vermelho, tutorial, R08…" inteiro */
+
 /* ---- banco visual: seleção de várias fichas (11/11/2026), mesma caixinha e barra das ações em lote dos projetos ---- */
 .bv-card[data-code] { position: relative; }
 .bv-card[data-code]:hover > .lote-chk, #bmain.lote-on .bv-card > .lote-chk { opacity: 1; }
 #bmain.lote-on .bv-card[data-code] { cursor: pointer; }
 #bmain.lote-on .bv-card[data-code] > :not(.lote-chk) { pointer-events: none; }
-button.primary.perigo { background: var(--err-t); border-color: var(--err-t); color: #fff; }
+/* a ficha abre pela prévia ou pelo título (11/12/2026) */
+.bv-card .bv-thumb:is([data-item], [data-ref], [data-novo], [data-recad], [data-ds-ver]), .bv-card :is(h3, .bv-abre):is([data-item], [data-ref], [data-novo], [data-recad], [data-ds-ver]) { cursor: pointer; }
+.bv-card h3:is([data-item], [data-novo], [data-recad], [data-ds-ver]):hover, .bv-card .bv-abre:hover { text-decoration: underline; text-underline-offset: 3px; }
+button.primary.perigo { background: var(--err, #e5484d); border-color: var(--err, #e5484d); color: #fff; }
 .bv-acts button.perigo { color: var(--err-t); }
 
 /* ---- Montagem: Estilo completo no fim do Briefing (11/11/2026) ---- */
@@ -2722,23 +2730,26 @@ i.pst-seta { cursor: default; }
    desce a altura dela. Fora desse modo (navegador comum, app com barra) nada muda.
    FICA NO FIM DO ARQUIVO: tem a mesma força das regras normais (.lateral, body.dfull…) e só vence por vir depois. */
 #barra-janela { display: none; }
-@media (display-mode: window-controls-overlay) {
-  :root { --barra-h: env(titlebar-area-height, 33px); }
-  /* sem logo nem nome: só o fundo do programa (o mesmo do body, fixo, para emendar sem costura) e a área de arrastar */
-  #barra-janela { display: block; position: fixed; z-index: 9000; top: env(titlebar-area-y, 0); left: env(titlebar-area-x, 0); width: env(titlebar-area-width, 100%); height: var(--barra-h); -webkit-app-region: drag; app-region: drag; user-select: none; background: var(--fundo), var(--bg); background-attachment: fixed; }
-  body { padding-top: var(--barra-h); }
-  .lateral { top: calc(var(--lat-gap) + var(--barra-h)); }
-  .top, .bv-bar { top: var(--barra-h); }
-  .bv-abertura, .modal { top: var(--barra-h) !important; }
-  /* telas de altura total (revisão, board, foco): descontam a faixa */
-  body.fit, body.dfull { height: 100vh; box-sizing: border-box; }
-  body.fit main, body.dfull main { height: calc(100vh - var(--toph, 71px) - var(--barra-h)); }
-  body.fit.foco main { height: calc(100vh - var(--barra-h)); }
-  .sb-wrap2 { height: calc(100vh - var(--barra-h)); }
-  .fside { top: calc(86px + var(--barra-h)); }
-  /* 08/12/2026: card de trabalhos (render, exportação) abaixo da faixa da janela, que fica por cima de tudo */
-  #trabalhos { top: calc(var(--barra-h) + 14px); }
-}
+/* .sem-barra é posta pelo aplicativo.js (app instalado pelo navegador ou janela própria) */
+html.sem-barra { --barra-h: env(titlebar-area-height, 33px); }
+/* sem logo nem nome: só o fundo do programa (o mesmo do body, fixo, para emendar sem costura) e a área de arrastar */
+html.sem-barra #barra-janela { display: block; position: fixed; z-index: 9000; top: env(titlebar-area-y, 0); left: env(titlebar-area-x, 0); width: env(titlebar-area-width, 100%); height: var(--barra-h); -webkit-app-region: drag; app-region: drag; user-select: none; background: var(--fundo), var(--bg); background-attachment: fixed; }
+/* janela própria: a faixa é toda transparente, como o canto dos botões (só serve para arrastar). No app instalado pelo
+   navegador os botões têm cor própria, então lá ela continua com o fundo do programa */
+html.sem-barra.janela-propria #barra-janela { background: none; }
+html.sem-barra body { padding-top: var(--barra-h); }
+html.sem-barra .lateral { top: calc(var(--lat-gap) + var(--barra-h)); }
+html.sem-barra .top, html.sem-barra .bv-bar { top: var(--barra-h); }
+html.sem-barra .bv-abertura, html.sem-barra .modal { top: var(--barra-h) !important; }
+/* telas de altura total (revisão, board, foco): descontam a faixa */
+html.sem-barra body.fit, html.sem-barra body.dfull { height: 100vh; box-sizing: border-box; }
+html.sem-barra body.fit main, html.sem-barra body.dfull main { height: calc(100vh - var(--toph, 71px) - var(--barra-h)); }
+html.sem-barra body.fit.foco main { height: calc(100vh - var(--barra-h)); }
+html.sem-barra .sb-wrap2 { height: calc(100vh - var(--barra-h)); }
+html.sem-barra .fside { top: calc(86px + var(--barra-h)); }
+/* 08/12/2026: card de trabalhos (render, exportação) abaixo da faixa da janela, que fica por cima de tudo */
+html.sem-barra #trabalhos { top: calc(var(--barra-h) + 14px); }
+html.sem-barra .modal .in, html.sem-barra .cl-menu { -webkit-app-region: no-drag; app-region: no-drag; }
 
 /* cor dos controles do aplicativo (15/11/2026): o Chrome pinta o fundo da setinha e dos botões de minimizar/maximizar/
    fechar com a "cor do tema" (meta theme-color) e não aceita transparência. aplicativo.js copia esta variável para lá:
@@ -3246,15 +3257,17 @@ body.fit .review.dock-on .notecol .nf-atalhos { flex: 0 1 auto; min-height: 0; o
 
 /* Meus assets (10/12/2026) */
 .ma { display: grid; grid-template-columns: 230px 1fr; gap: 14px; align-items: start; }
-.ma-pastas { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow: auto; }
+.ma-pastas { user-select: none; position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow: auto; }
 .ma-no { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px calc(var(--nv) * 12px); border-radius: 8px; }
 .ma-no.on { background: color-mix(in srgb, var(--c1) 18%, transparent); }
 .ma-no > span { font-size: 11px; color: var(--mute); }
 .ma-no button { border: 0; background: transparent; color: var(--ink); cursor: pointer; padding: 3px 2px; }
-.ma-seta { width: 16px; flex: none; font-size: 11px; display: inline-block; }
-.ma-seta.on { transform: rotate(90deg); }
+.ma-seta { width: 18px; height: 18px; flex: none; font-size: 11px; line-height: 18px; text-align: center; display: inline-block; }
+.ma-no button.ma-seta { padding: 0; } /* quadrada: girada não passa da borda da lista */
+.ma-seta.aberta { transform: rotate(90deg); } /* sem a classe "on": o tema vidro pinta todo button.on */
 .ma-no .ma-nome { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ma-no .ma-tira { opacity: 0; font-size: 15px; } .ma-no:hover .ma-tira { opacity: .7; }
+.ma-no.sel { background: color-mix(in srgb, var(--c1) 30%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 60%, transparent); }
+#ma-q { width: 300px; max-width: 100%; } /* o texto "Buscar pelo nome ou pela pasta" inteiro */
 .ma-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .ma-grade > .empty { grid-column: 1 / -1; }
 .ma-card { margin: 0; border: 1px solid var(--line); border-radius: calc(12px * var(--rk)); overflow: hidden; cursor: pointer; user-select: none; }

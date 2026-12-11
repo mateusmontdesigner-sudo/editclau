@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Revisão ao vivo: o <hyperframes-player> (vendor/hyperframes, servido pelo EditClau em /hf/player.js) toca o HTML do projeto
 // direto, sem render. criarTocadorVivo() devolve um objeto que se comporta como o <video> da revisão (currentTime, duration,
 // paused, play/pause, playbackRate, muted, eventos play/pause/seeking/seeked/timeupdate/loadedmetadata/ended), para a revisão

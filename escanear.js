@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// EditClau - Criado por Mateus Silva, 2026
 // escanear.js — medição quadro a quadro de uma referência (método em regras/escanear-referencia.md).
 // Só Node + ffmpeg/ffprobe (spawn direto, sem shell; nada que o antivírus barre).
 //

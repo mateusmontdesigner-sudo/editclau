@@ -1,3 +1,4 @@
+' EditClau - Criado por Mateus Silva, 2026
 ' Desliga o servidor do EditClau que roda escondido (so o desta pasta) e o vigia dele (senao o
 ' vigia religaria o servidor sozinho logo depois, achando que foi uma queda).
 Option Explicit

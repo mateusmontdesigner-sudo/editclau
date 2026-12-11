@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Câmera lenta suave de um trecho da gravação: o EffectCraft portátil (Pixel Motion, fluxo óptico)
 // inventa os quadros que faltam em vez de repetir, e o resultado sai como um MP4 novo do trecho para
 // entrar na composição. Tudo local, sem créditos. O vídeo original não é tocado e a cor não muda.

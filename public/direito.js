@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Botão direito (10/12/2026): menus no estilo do EditClau. Cada item aciona o botão que a tela já tem, para não haver dois
 // caminhos para a mesma ação. Nos campos de texto o menu é o da janela própria (recortar, colar, corretor); no navegador,
 // o dele continua. Telas com menu próprio (timeline, editor, Board de Nós) chamam preventDefault antes e ficam como estão.

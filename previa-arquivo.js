@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // previa-arquivo.js — miniatura PNG de arquivos que o navegador não mostra: AI, EPS, PDF, PSD/PSB e TIFF (01/12/2026).
 // Usado pelo banco de Marcas. Nada novo para instalar; cada formato tem um caminho e uma reserva:
 //  - PDF e AI (o AI do Illustrator desde o CS guarda um PDF dentro): página 1 renderizada com fundo transparente pelo

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Trecho isolado: refazer só um pedaço do vídeo (ex.: entrou uma fala nova num ponto) sem mexer no vídeo inteiro.
 //
 // O trecho é um projeto HyperFrames próprio em <projeto>/trechos/<nome>/, com TRECHO.json dizendo de onde veio:

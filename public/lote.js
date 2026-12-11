@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau — ações em lote nos cards (Início, Vídeo e Design; 09/11/2026).
 // Cada card tem uma caixinha no canto: marcar uma liga a seleção, e a barra flutuante embaixo só aparece com pelo menos um
 // marcado. Com algo marcado, clicar em qualquer card marca/desmarca (sem abrir); Ctrl+clique também marca; Shift+clique marca

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Checagem de áudio da prévia (medida, não "ouvida"): volume geral (LUFS), pico, silêncios no meio, final cortado
 // e, nos projetos HyperFrames, trilha competindo com a voz (mixa voz e trilha separadas a partir das tags <audio>).
 // Uso no servidor: checarAudio(dir, arquivoDaPrevia) -> { em, lufs, pico, avisos: [{ ini, fim, nivel, texto }] }

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Juntar o perfil de outro PC com o daqui (05/12/2026). O arquivo de perfil só leva o que é do editor; ao importar, nada é
 // trocado por algo mais antigo: arquivo novo entra, lições dos dois lados se somam e, nos demais, fica o mais recente.
 const norm = (t) => String(t || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");

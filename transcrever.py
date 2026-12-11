@@ -1,3 +1,4 @@
+# EditClau - Criado por Mateus Silva, 2026
 # Transcrição única do EditClau (05/12/2026): faster-whisper com o modelo medium, na placa NVIDIA quando dá, senão no
 # processador. Imprime uma linha JSON {onde, segmentos:[{ini,fim,texto,palavras:[{t,fim,p}]}]}. Local; nada sai do PC.
 import sys, os, json, glob, site, subprocess

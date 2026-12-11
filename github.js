@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Atualizar pelo GitHub (30/11/2026): o programa padrão mora num repositório público do GitHub. Este módulo confere a
 // versão mais nova, baixa o zip daquele commit e devolve os arquivos para o server.js aplicar (mesma regra do Importar).
 // Só Node (https + zipper.js), nenhum programa externo (regra do antivírus). Repositório público: sem login.

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau — aba Guia e ajuda: visão geral, como funciona (painelSkills, no app.js), guia em texto e (tutoriais.js) os tutoriais, em abas no topo.
 // Carregado antes do app.js; o conteúdo é estático; cada seção entra numa aba (AJ_ABAS).
 // Ao mudar uma tela ou um fluxo, atualize a seção daqui que fala dele (e o tutorial, se houver).
@@ -63,9 +64,11 @@ const AJ_SECOES = [
   ], "tres") },
   { id: "bancos", titulo: "Banco visual", html: ajCards([
     ["banco", "Estilos", "Fichas de <i>Vídeo</i> e <i>Motion</i>, com prévia ao passar o mouse. Cada uma tem um código para citar no pedido."],
-    ["olho", "Ficha e combinação", "<i>Ver ficha</i> mostra as regras do estilo; <i>+ Combinar</i> junta vários e copia o pedido."],
+    ["olho", "Ficha e combinação", "Clicar na prévia ou no título do card mostra as regras do estilo; <i>+ Combinar</i> junta vários e copia o pedido."],
     ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo, com uma tela para cada aba: <i>Vídeo</i>, <i>Motion</i> ou <i>Design</i>; <i>Pedir cadastro</i> transforma em ficha. Só para ideias ou entender um estilo, mande o link na conversa: a IA analisa sem cadastrar."],
-    ["rabisco", "Desenho animado", "Em <i>Vídeo</i>, os estilos de desenho que você aprovou (DS01, DS02…), com a prévia tocando. <i>Ficha</i> mostra a receita e <i>Usar</i> copia o pedido de uma história nova."],
+    ["rabisco", "Desenho animado", "Em <i>Motion</i>, os estilos de desenho que você aprovou (DS01, DS02…), com a prévia tocando. Clicar na prévia ou no título mostra a receita e <i>Usar</i> copia o pedido de uma história nova."],
+    ["ajustar", "Botão direito no card", "Ver, editar, mover, copiar, marcar como Meu estilo, selecionar ou excluir a ficha. Em Meus assets: ver maior, favoritar, copiar o caminho ou mostrar na pasta."],
+    ["pasta", "Meus assets", "Os elementos do seu PC. <i>+ Pasta</i> só inclui o que tem imagem ou vídeo. Na lista, <b>Ctrl</b> ou <b>Shift + clique</b> marca várias e o <b>botão direito</b> remove, mostra no Explorer ou expande (remover não apaga nada do disco)."],
     ["saidaN", "Design", "Os estilos de arte que você aprovou (AD01, AD02…). <i>+ Referência</i> guarda uma arte (anexe imagem, PDF, PSD ou AI, ou cole um print com Ctrl+V; do PSD o Claude lê camadas, textos e efeitos com os números) e <i>Pedir cadastro</i> manda a IA medir e refazer o jeito. <i>Usar</i> copia a frase para colar num nó de texto ligado à saída do Board."],
     ["olho", "Conhecimento de arte", "Em <i>Design</i>, a pesquisa da equipe e o que você ensina. Mande uma arte ou dica na conversa e peça <i>anota no conhecimento de arte</i>."],
   ], "tres") },
@@ -76,9 +79,10 @@ const AJ_SECOES = [
   ], "tres") + `<p class="hint">Para levar um som ao Premiere, veja a aba <i>Premiere</i>.</p>` },
   { id: "marcas", titulo: "Marcas", html: ajCards([
     ["marca", "Kit de marca", "Logos, cores e fontes de qualquer identidade."],
+    ["ajustar", "Botão direito na marca", "Abrir, renomear, mostrar os arquivos na pasta, selecionar ou excluir."],
     ["pasta", "Montar pela pasta", "Aponte uma pasta com os arquivos: o EditClau propõe o kit e você confere antes de salvar."],
     ["filme", "Encerramentos", "Vídeos de fecho prontos, guardados na marca e escolhidos na etapa Fechamento da Montagem."],
-    ["lixo", "Excluir várias", "Marque a caixinha dos cards e use <i>Excluir</i>. Os arquivos originais ficam no computador."],
+    ["lixo", "Excluir várias", "Marque a caixinha dos cards e escolha <i>Excluir</i> no <b>botão direito</b>. Os arquivos originais ficam no computador."],
   ]) },
   { id: "design", titulo: "Como funciona", html:
     `<p>Um quadro livre para artes paradas (post, carrossel, capa, thumbnail): você coloca o material em <b>nós</b>, liga na saída e a IA monta a arte.</p>` +
@@ -138,7 +142,7 @@ const AJ_SECOES = [
     `<h3 class="aj-sub">Timeline</h3>` + ajTeclas([["Roda", "Deslizar"], ["Alt + Roda", "Zoom"], ["Shift + Roda", "Altura das faixas"]]) +
     `<h3 class="aj-sub">Board e geral</h3>` + ajTeclas([["V · H", "Selecionar e deslizar"], ["Ctrl + A", "Selecionar tudo"], ["Ctrl + G", "Agrupar"], ["Ctrl + S", "Salvar"], ["Ctrl + B", "Recolher a barra lateral"]]) },
   { id: "antes", titulo: "O que o PC precisa", html: ajCards([
-    ["casa", "Windows", "O servidor liga sozinho e roda escondido."],
+    ["casa", "Windows", "O servidor liga sozinho e roda escondido. Na lista de Inicialização do Windows ele aparece como <i>EditClau (servidor)</i> (a partir da primeira vez que abrir o EditClau depois de instalar ou atualizar)."],
     ["config", "Node.js e FFmpeg", "Motor do programa e do vídeo."],
     ["versao", "Git", "Usado pelos scripts."],
     ["texto", "Python", "Baixar e transcrever vídeos."],

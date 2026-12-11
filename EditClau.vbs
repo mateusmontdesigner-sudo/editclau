@@ -1,3 +1,4 @@
+' EditClau - Criado por Mateus Silva, 2026
 ' Abre o EditClau sem janela do Node: liga o servidor escondido (se ainda nao estiver
 ' rodando) e abre o navegador. A saida do servidor vai para editclau.log nesta pasta.
 Option Explicit
@@ -30,6 +31,9 @@ End If
 ' Vigia: religa sozinho se o servidor cair no meio do trabalho (sem o editor precisar notar e clicar
 ' em nada). So liga um; se ja tiver um rodando (de uma sessao anterior), nao duplica.
 If Not VigiaRodando() Then sh.Run "wscript.exe """ & pasta & "\vigia.vbs""", 0, False
+
+' nome proprio do item na Inicializacao do Windows (arquivo a parte: se o antivirus o tirar, o resto segue)
+If fso.FileExists(pasta & "\nome-inicio.vbs") Then sh.Run "wscript.exe """ & pasta & "\nome-inicio.vbs""", 0, False
 
 ' "/servidor" (usado na inicializacao do Windows) so liga o servidor, sem abrir o navegador
 ' abre o EditClau instalado como aplicativo (Chrome/Edge, janela propria sem a barra do navegador); sem ele, no navegador

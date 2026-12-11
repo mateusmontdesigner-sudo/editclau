@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // vez.js — "de quem é a vez" em cada projeto de Vídeo (17/11/2026): o Claude está trabalhando, o editor precisa agir ou nada pendente.
 // Lê só REVISAO.json, MONTAGEM.json e a pasta do projeto (barato: roda na lista e no vigia global). Devolve
 //   { quem: "claude" | "app" | "voce" | "externo" | "nenhum", motivo, desde? }

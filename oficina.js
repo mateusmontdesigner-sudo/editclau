@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Oficina do designer: PhotoCraft (PSD, efeitos de pixel) e VectorCraft (AI, PDF, formas), os portáteis da
 // mesma família do EffectCraft. Tudo local, sem créditos e sem abrir janela. O motor da arte continua sendo o arte.js (SVG).
 // Quem roda é o Claude (pelo terminal), nunca o server.js. Os arquivos do editor são só lidos.

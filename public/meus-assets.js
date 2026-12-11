@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Meus assets (10/12/2026): a galeria dos elementos do PC dentro do Banco visual (#/banco/assets). Os arquivos não saem
 // do lugar. Arrastar para outro programa só funciona na janela própria do EditClau (janela/main.js expõe
 // window.editclauJanela); no navegador fica o "Mostrar na pasta". Carregado antes do app.js; usa api, esc, toast etc. de lá.
@@ -25,6 +26,7 @@ async function renderMeusAssets() {
   const abertas = new Set(d.pastas.map((p) => p.label));
   let vistos = [], postos = 0;
   const chaveDe = (x) => x.pasta.join("/");
+  const marcadas = new Set(); let ancora = ""; // pastas marcadas na árvore (Ctrl e Shift + clique)
 
   const arvore = () => {
     const topo = new Map();
@@ -37,12 +39,13 @@ async function renderMeusAssets() {
         no = m.get(parte); no.n++; m = no.filhos;
       }
     }
-    const html = (m, nivel) => [...m.values()].map((no) => `<div class="ma-no ${ma.pasta === no.k ? "on" : ""}" style="--nv:${nivel}">
-        ${no.filhos.size ? `<button type="button" class="ma-seta ${abertas.has(no.k) ? "on" : ""}" data-abre="${esc(no.k)}">▸</button>` : `<i class="ma-seta"></i>`}
+    const classe = (k) => (marcadas.size ? (marcadas.has(k) ? "sel" : "") : ma.pasta === k ? "on" : "");
+    const html = (m, nivel) => [...m.values()].map((no) => `<div class="ma-no ${classe(no.k)}" data-k="${esc(no.k)}" style="--nv:${nivel}">
+        ${no.filhos.size ? `<button type="button" class="ma-seta ${abertas.has(no.k) ? "aberta" : ""}" data-abre="${esc(no.k)}">▸</button>` : `<i class="ma-seta"></i>`}
         <button type="button" class="ma-nome" data-pasta="${esc(no.k)}" title="${esc(no.nome)}">${esc(no.nome)}${no.existe === false ? " (não encontrada)" : ""}</button>
-        <span>${no.n}</span>${no.i != null ? `<button type="button" class="ma-tira" data-tirar="${no.i}" title="Tirar da lista (não apaga nada do disco)">×</button>` : ""}</div>
+        <span>${no.n}</span></div>
       ${no.filhos.size && abertas.has(no.k) ? html(no.filhos, nivel + 1) : ""}`).join("");
-    lado.innerHTML = `<div class="ma-no ${ma.pasta ? "" : "on"}" style="--nv:0"><i class="ma-seta"></i><button type="button" class="ma-nome" data-pasta="">Todas as pastas</button><span>${d.itens.length}</span></div>` + html(topo, 0);
+    lado.innerHTML = `<div class="ma-no ${ma.pasta || marcadas.size ? "" : "on"}" style="--nv:0"><i class="ma-seta"></i><button type="button" class="ma-nome" data-pasta="">Todas as pastas</button><span>${d.itens.length}</span></div>` + html(topo, 0);
   };
 
   const card = (x) => `<figure class="ma-card" data-i="${x.i}" data-f="${esc(x.f)}" ${arrasta ? `draggable="true"` : ""} title="${esc(x.pasta.join(" › "))}">
@@ -104,21 +107,71 @@ async function renderMeusAssets() {
     const t = $(".ma-thumb", el), v = $("video", t); if (!v) return;
     v.removeAttribute("src"); v.load(); v.remove(); t.classList.remove("carregando", "tocando");
   });
-  lado.addEventListener("click", async (e) => {
+  const visiveis = () => [...lado.querySelectorAll(".ma-no[data-k]")].map((el) => el.dataset.k);
+  const tirar = async (chaves) => {
+    if (!chaves.length) return;
+    const nomes = chaves.map((k) => k.split("/").pop()).join(", ");
+    if (!await confirmar(`Remover ${chaves.length > 1 ? chaves.length + " pastas" : "a pasta"} dos Meus assets?\n\n${nomes}\n\nNada é apagado do disco. Para trazer de volta, use + Pasta.`)) return;
+    try { await api("/api/assets/pastas/tirar", { method: "POST", body: { chaves } }); } catch (er) { return toast(er.message); }
+    if (chaves.some((k) => (ma.pasta + "/").startsWith(k + "/"))) ma.pasta = "";
+    marcadas.clear(); recarregar(true);
+  };
+  const adicionar = async () => {
+    const pastas = await escolherPastas("Escolher pastas dos seus elementos (Ctrl ou Shift + clique para marcar várias)");
+    const fora = [];
+    for (const p of pastas) { try { const r = await api("/api/assets/pastas", { method: "POST", body: { path: p } }); abertas.add(r.label); } catch (er) { fora.push(er.message); } }
+    if (pastas.length) recarregar(true);
+    if (fora.length) avisar(`${fora.length > 1 ? fora.length + " pastas não foram incluídas" : "A pasta não foi incluída"}\n\n${fora.join("\n")}`);
+  };
+  lado.addEventListener("click", (e) => {
     const ab = e.target.closest("[data-abre]");
     if (ab) { const k = ab.dataset.abre; abertas.has(k) ? abertas.delete(k) : abertas.add(k); return arvore(); }
-    const p = e.target.closest("[data-pasta]");
-    if (p) { ma.pasta = p.dataset.pasta; return desenhar(); }
-    const t = e.target.closest("[data-tirar]");
-    if (t && await confirmar("Tirar esta pasta dos Meus assets? Nada é apagado do disco.")) { try { await api("/api/assets/pastas/" + t.dataset.tirar, { method: "DELETE" }); } catch (er) { toast(er.message); } ma.pasta = ""; recarregar(); }
+    const p = e.target.closest("[data-pasta]") || e.target.closest(".ma-no[data-k]");
+    if (!p) return;
+    const k = p.dataset.pasta ?? p.dataset.k;
+    if (k && (e.ctrlKey || e.metaKey)) {
+      if (!marcadas.size && ma.pasta) marcadas.add(ma.pasta); // a pasta já aberta entra na seleção, como no Explorer
+      marcadas.has(k) ? marcadas.delete(k) : marcadas.add(k); ancora = k; return arvore();
+    }
+    if (k && e.shiftKey) {
+      const v = visiveis(), de = v.indexOf(ancora || ma.pasta), ate = v.indexOf(k);
+      marcadas.clear(); v.slice(Math.min(de < 0 ? ate : de, ate), Math.max(de, ate) + 1).forEach((x) => marcadas.add(x)); return arvore();
+    }
+    marcadas.clear(); ancora = k; ma.pasta = k; desenhar();
+  });
+  // botão direito na lista de pastas
+  lado.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const k = e.target.closest(".ma-no[data-k]")?.dataset.k;
+    if (k && !marcadas.has(k)) { marcadas.clear(); marcadas.add(k); ancora = k; arvore(); }
+    if (!k && marcadas.size) { marcadas.clear(); arvore(); }
+    const alvos = [...marcadas], um = alvos.length === 1;
+    const itens = [
+      ...(um ? [["abrir", "Ver só esta pasta"], ["explorer", "Mostrar no Explorer"]] : []),
+      ...(alvos.length ? [["tirar", um ? "Remover dos Meus assets" : `Remover ${alvos.length} pastas`, "Nada é apagado do disco"]] : []),
+      ["add", "Adicionar pasta…"], ["atualizar", "Atualizar"], ["expandir", "Expandir todas"], ["recolher", "Recolher todas"],
+    ];
+    const ponto = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY - 6 }) };
+    menuEm(ponto, itens, (v) => {
+      if (v === "abrir") { ma.pasta = alvos[0]; marcadas.clear(); desenhar(); }
+      else if (v === "explorer") api("/api/assets/pastas/mostrar", { method: "POST", body: { chave: alvos[0] } }).catch((er) => toast(er.message));
+      else if (v === "tirar") tirar(alvos);
+      else if (v === "add") adicionar();
+      else if (v === "atualizar") recarregar(true);
+      else {
+        abertas.clear();
+        if (v === "expandir") for (const x of d.itens) x.pasta.forEach((_, i) => abertas.add(x.pasta.slice(0, i + 1).join("/")));
+        arvore();
+      }
+    });
+  });
+  lado.addEventListener("keydown", (e) => {
+    if (e.key === "Delete") { e.preventDefault(); tirar(marcadas.size ? [...marcadas] : ma.pasta ? [ma.pasta] : []); }
+    else if (e.key === "Escape" && marcadas.size) { marcadas.clear(); arvore(); }
   });
   app.querySelectorAll(".ma-tipo").forEach((b) => (b.onclick = () => { ma.tipo = b.dataset.tipo; desenhar(); }));
   $("#ma-q", app).oninput = (e) => { ma.busca = e.target.value; desenhar(); };
   $("[data-atualizar]", app).onclick = () => recarregar(true);
-  $("[data-add]", app).onclick = async () => {
-    const pastas = await escolherPastas("Escolher pastas dos seus elementos (Ctrl ou Shift + clique para marcar várias)");
-    for (const p of pastas) { try { const r = await api("/api/assets/pastas", { method: "POST", body: { path: p } }); abertas.add(r.label); } catch (er) { toast(er.message); } }
-    if (pastas.length) recarregar(true);
-  };
+  $("[data-add]", app).onclick = adicionar;
   desenhar();
 }

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Estabiliza um trecho tremido da gravação com o Warp Stabilizer do EffectCraft portátil (tudo local,
 // sem créditos) e entrega um MP4 novo do trecho, já com o som original, para entrar no lugar da
 // filmagem tremida na composição. O vídeo original não é tocado.

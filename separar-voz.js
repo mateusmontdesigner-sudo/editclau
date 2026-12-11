@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Separa a VOZ de um vídeo ou áudio: tira música de fundo e ruído (rua, trânsito, ar-condicionado) e grava
 // um WAV só com a fala, no mesmo tempo do original (dá para pôr no lugar do áudio da gravação sem ressincronizar).
 // Usa modelos abertos de separação (Roformer, pelo audio-separator) no ambiente portátil

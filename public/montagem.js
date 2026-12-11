@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau — aba Montagem: passo a passo da montagem visual inicial de um vídeo.
 // Briefing → ritmo → legendas → transições → layouts/efeitos → cores → áudio → fechamento → resumo.
 // As escolhas ficam no MONTAGEM.json da pasta do projeto; o pedido para o Claude é curto e aponta para ele.

@@ -1,3 +1,4 @@
+# EditClau - Criado por Mateus Silva, 2026
 """Assistir um vídeo de qualquer site sem créditos: baixa (yt-dlp), tira quadros (ffmpeg)
 e transcreve a fala (legenda do site ou faster-whisper local).
 

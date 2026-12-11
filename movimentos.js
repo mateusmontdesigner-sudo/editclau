@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // movimentos.js — lê o movimento de câmera de cada <video> do projeto HyperFrames, sem render e sem o Studio.
 // Abre o HTML num Chrome headless (o mesmo que o "hyperframes render" usa), anda a timeline quadro a quadro e mede a
 // transformação REAL de cada <video> (escala, deslocamento, rotação, em pixels do quadro da composição), com todos os

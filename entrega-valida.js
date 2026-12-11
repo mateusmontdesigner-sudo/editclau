@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Confere se uma exportação registrada no REVISAO.json ainda existe e está completa (01/12/2026).
 // O registro (exportacao.mp4 / faixas / parciais) diz o que saiu, mas a pasta pode ter sido esvaziada por uma exportação
 // nova cancelada ou com erro (o exportador limpa a pasta "Faixas …" ao começar), e o MP4 final pode ter sido regravado

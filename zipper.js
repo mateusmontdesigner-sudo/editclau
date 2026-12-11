@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 "use strict";
 // Zip em Node puro (sem tar.exe, sem PowerShell): grava e lê .zip com nomes UTF-8 (acento, emoji) e ZIP64 (arquivos e pacotes
 // acima de 4 GB, comum em brutos). O tar do Windows trava com nomes fora do ANSI e não dá progresso; este dá os dois.

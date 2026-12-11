@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Exporta um projeto HyperFrames em faixas totalmente separadas, sem tratamento de cor,
 // pronto para o Premiere (XML que monta a sequência com cada corte e cada som como clipe) ou para o CapCut (arquivos + guia).
 //

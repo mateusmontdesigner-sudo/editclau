@@ -1,4 +1,5 @@
 @echo off
+rem EditClau - Criado por Mateus Silva, 2026
 rem Instalador do EditClau. Pensado para os PCs da empresa (sem administrador, com antivirus):
 rem  1) usa o que o PC ja tem (inclusive Node/Python portateis que ja estejam no PATH);
 rem  2) senao, a versao PORTATIL que veio no kit (pasta ferramentas\), descompactada com o tar.exe do Windows em

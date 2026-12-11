@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Confere se a gravação original sai limpa: nada por cima da filmagem fora do trecho em que um efeito
 // ou gráfico pedido aparece. Pega grão, vinheta, escurecimento, overlays, HUD de cantos, filtros e
 // blends que ficam ligados o vídeo inteiro (ou quase), que é o que suja o vídeo e obriga o editor a

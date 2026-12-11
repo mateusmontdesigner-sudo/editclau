@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Colorista: mede a cor e trata vídeo ou imagem com o Color Grading do EffectCraft (o Lumetri dele), tudo
 // local e sem créditos. O original nunca é tocado: grava uma cópia tratada (prévia da revisão, quadro de
 // prova, entrega tratada) e a mesma receita vai para o Lumetri de cada clipe no XML do Premiere (exportar.js).

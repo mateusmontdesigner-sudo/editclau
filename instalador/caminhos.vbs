@@ -1,3 +1,4 @@
+' EditClau - Criado por Mateus Silva, 2026
 ' Poe as pastas das ferramentas portateis do EditClau no PATH do USUARIO (chamado pelo "Instalar EditClau.cmd").
 ' Sem administrador: so a chave do usuario (HKCU\Environment), mantendo o tipo REG_EXPAND_SZ para nao quebrar
 ' entradas como %USERPROFILE%\...\WindowsApps. Pastas que ja estao no PATH nao se repetem.

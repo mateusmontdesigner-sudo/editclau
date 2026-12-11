@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Timeline editável da revisão: aplica no HTML do projeto (index.html ou a cena) o que o editor faz na timeline do EditClau
 // e registra cada mudança em AJUSTES-TIMELINE.json, que o Claude lê como "feito pelo editor, não desfazer" (regras/revisao.md).
 //

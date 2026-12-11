@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Abre o picker nativo de pastas do Windows direto via FFI (shell32.dll + ole32.dll).
 // Sem powershell/wscript/mshta/rundll32 — Node chama a DLL do Windows direto, sem acionar antivirus.
 //

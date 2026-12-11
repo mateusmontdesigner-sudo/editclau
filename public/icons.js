@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Ícones de traço (24×24, cor do texto). ic("play") devolve o <svg> para usar dentro de botões e rótulos.
 const IC = {
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Rastreia um ponto de um trecho da gravação (rosto, mão, objeto) e entrega o caminho dele quadro a
 // quadro em JSON, para um elemento do HyperFrames (etiqueta, seta, ícone, círculo) acompanhar o
 // movimento. Usa o rastreador de movimento do EffectCraft portátil (tudo local, sem créditos) e o ffmpeg.

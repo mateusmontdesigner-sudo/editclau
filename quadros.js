@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Quadros das notas da revisão, para o Claude VER o que está aplicando (ele enxerga imagens, não assiste vídeo).
 // Uso: node quadros.js "<pasta do projeto>" antes  [r2]   -> o quadro de cada nota como o projeto está agora (antes de mexer)
 //      node quadros.js "<pasta do projeto>" depois [r2]   -> os mesmos quadros depois de mexer, e o antes | depois lado a lado

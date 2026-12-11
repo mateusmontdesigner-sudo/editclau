@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Ditado das notas (05/12/2026): mantém o ditado.py carregado enquanto há uso e o desliga depois de 10 min parado.
 "use strict";
 const { spawn } = require("child_process");

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Mapa do vídeo (04/12/2026): a linha do tempo que todos os papéis da equipe leem — editor, motion, designer e
 // sonorizador. Junta num arquivo só, no relógio do vídeo:
 //   - fala: cada palavra e frase da voz (transcrição local, faster-whisper) e as pausas entre elas;

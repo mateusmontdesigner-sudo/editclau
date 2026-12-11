@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Transição de luz entre dois takes: um anel de luz abre do ponto escolhido e revela o take B, que assenta.
 // Sai em MP4 só do trecho da transição (a filmagem é lida, nunca alterada).
 module.exports = {

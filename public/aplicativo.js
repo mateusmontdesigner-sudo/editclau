@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau como aplicativo (15/11/2026): instalado pelo Chrome/Edge, abre numa janela própria sem a barra do navegador
 // (manifest.webmanifest com display_override "window-controls-overlay": só ficam os botões de minimizar, maximizar e
 // fechar no canto, e a faixa invisível #barra-janela serve para arrastar a janela). Aqui: o service worker mínimo (sem cache), o
@@ -12,6 +13,18 @@
     for (const t of [3000, 12000]) setTimeout(() => fetch("/api/aplicativo/atalhos", { method: "POST" }).catch(() => {}), t);
   });
   // "navegador" (aba comum), "aplicativo" (janela própria) ou "sem-barra" (janela própria sem a barra do navegador)
+  const semBarra = () => { try { return !!navigator.windowControlsOverlay?.visible || matchMedia("(display-mode: window-controls-overlay)").matches; } catch { return false; } };
+  // só os botões do Windows (11/12/2026): marca a página (app.css desce o conteúdo e cria a área de arrastar) e
+  // diz à janela própria a cor dos botões, que é a do texto do tema
+  const faixa = () => {
+    document.documentElement.classList.toggle("sem-barra", semBarra());
+    document.documentElement.classList.toggle("janela-propria", !!window.editclauJanela);
+    if (document.body) window.editclauJanela?.controles?.(getComputedStyle(document.body).color);
+  };
+  faixa();
+  document.addEventListener("DOMContentLoaded", faixa);
+  navigator.windowControlsOverlay?.addEventListener("geometrychange", faixa);
+  new MutationObserver(() => setTimeout(faixa, 50)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
   window.modoJanela = () => {
     if (window.editclauJanela) return "aplicativo"; // janela própria do EditClau (janela/main.js)
     try {

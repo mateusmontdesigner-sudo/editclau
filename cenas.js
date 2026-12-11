@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Decupagem › Recortar cenas: o primeiro corte do vídeo. Propõe as cenas de um bruto (proporCenas), gera cada cena como um
 // arquivo próprio (gerarCena) e confere o arquivo que volta do upscale (conferirUpscale).
 // Regras (regras/montagem.md, "Decupagem"): o bruto nunca é alterado; a cena sai SEM recodificar por padrão (mesmo codec, cor,

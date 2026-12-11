@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Gera o storyboard de um projeto HyperFrames: PNGs leves (1 fps, qualidade "draft") num grid que o editor
 // aprova ANTES de renderizar a prévia. Enquanto o storyboard não for aprovado, o botão "Renderizar prévia"
 // fica travado — essa é a regra do fluxo (storyboard obrigatório).

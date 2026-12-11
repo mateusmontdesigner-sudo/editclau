@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau — Ajuda: tutoriais guiados por telas (Montagem, Revisão, Board de Nós).
 // Cada tutorial é uma lista de passos; cada passo tem um desenho (SVG simples, ilustrativo: a interface pode mudar)
 // e um texto. Passos "conceito" explicam a ideia (esquema); passos "prática" mostram a tela e o que clicar.
@@ -194,7 +195,7 @@ const TUTORIAIS = [
           ["Legendas", "Layouts", "Transições", "Efeitos", "Paletas", "Ritmo"].map((l, i) => TS.box(20 + (i % 3) * 152, 110 + Math.floor(i / 3) * 64, 136, 46, { f: "var(--panel)" }) + TS.t(88 + (i % 3) * 152, 138 + Math.floor(i / 3) * 64, l, { a: "middle", b: 1 })).join("") +
           TS.seta(240, 70, 88, 106, { dash: 1 }) + TS.seta(240, 70, 240, 106, { dash: 1 }) + TS.seta(240, 70, 392, 106, { dash: 1 }) +
           TS.t(240, 258, "cada estilo = uma ficha com código (L02, T03, R08…)", { a: "middle", c: "var(--mute)", z: 10.5 })) },
-      { tipo: "pratica", titulo: "Escolha o motor e a categoria", texto: `<p>No topo, escolha o <b>motor</b>: <b>Vídeo</b>, <b>Design</b> (estilos de arte parada que você aprovou e o conhecimento de arte) ou <b>Motion</b> (<i>Estilos</i>: um vídeo inteiro de referência por ficha; <i>Prompts</i>: 240 motions da galeria prompt-motion.com com o resumo do prompt). Abaixo ficam as <b>categorias</b> (cada uma com a quantidade de fichas). Em Vídeo, <b>Desenho animado</b> guarda os estilos de desenho que você aprovou.</p><p>Use a busca (<i>vermelho, tutorial, R08…</i>) e o filtro <b>Sem recorte</b> para esconder estilos que exigem recortar a pessoa em todos os quadros (pesam no render).</p>`,
+      { tipo: "pratica", titulo: "Escolha o motor e a categoria", texto: `<p>No topo, escolha o <b>motor</b>: <b>Vídeo</b>, <b>Design</b> (estilos de arte parada que você aprovou e o conhecimento de arte) ou <b>Motion</b> (<i>Estilos</i>: um vídeo inteiro de referência por ficha; <i>Prompts</i>: 240 motions da galeria prompt-motion.com com o resumo do prompt). Abaixo ficam as <b>categorias</b> (cada uma com a quantidade de fichas). Em Motion, <b>Desenho animado</b> guarda os estilos de desenho que você aprovou.</p><p>Use a busca (<i>vermelho, tutorial, R08…</i>) e o filtro <b>Sem recorte</b> para esconder estilos que exigem recortar a pessoa em todos os quadros (pesam no render).</p>`,
         cena: () => TS.svg(
           TS.janela(14, 14, 452, 262, "Banco visual") +
           TS.t(34, 52, "Vídeo", { b: 1, z: 13 }) + TS.line(28, 60, 90, 60, { c: "var(--c1)", w: 3 }) + TS.t(110, 52, "Motion", { c: "var(--mute)", z: 13 }) + TS.t(180, 52, "Design", { c: "var(--mute)", z: 13 }) + TS.hl(28, 40, 70, 24) +

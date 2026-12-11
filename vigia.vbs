@@ -1,3 +1,4 @@
+' EditClau - Criado por Mateus Silva, 2026
 ' Vigia do EditClau: roda escondido o tempo todo, confere o servidor a cada 10 s e religa sozinho
 ' se ele cair (sem precisar o editor notar e clicar em nada). "Parar EditClau.vbs" encerra este
 ' vigia tambem (senao ele religaria o servidor que o editor quis desligar de proposito).

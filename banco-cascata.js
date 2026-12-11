@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Apagar uma ficha do banco apaga também o que cita a ficha fora dela (19/11/2026, pedido do editor: "sempre que eu
 // apagar um cadastro do banco ele deve deixar de existir em outros locais").
 // Vale para Excluir (banco-ficha.excluirFicha) e Desfazer cadastro (banco-desfazer.desfazer). Depois da ficha sair:

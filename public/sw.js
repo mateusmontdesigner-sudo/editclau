@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau como aplicativo (15/11/2026): service worker mínimo, para o Chrome/Edge aceitarem instalar o EditClau
 // como aplicativo. Não guarda nada em cache: tudo continua vindo do servidor local.
 // Tela "Ligando o EditClau…" (08/12/2026): logo depois de ligar o PC, o Windows só roda o atalho de inicialização

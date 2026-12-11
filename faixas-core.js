@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Núcleo da leitura de faixas: a MESMA regra usada para exportar faixas (exportar.js), para a timeline da revisão
 // (faixas.js) e para a checagem de áudio (audiocheck.js). Antes cada um tinha sua cópia e elas divergiram — p.ex.
 // o audiocheck classificava o som só pelo nome do arquivo e ignorava o data-faixa, então um som data-faixa="trilha"

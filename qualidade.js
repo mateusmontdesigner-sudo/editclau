@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Qualidade da montagem (editor-base/qualidade.md): mede o que dá para medir, em vez de só "olhar".
 // - Texto, medido com a composição rodando (sem render): tempo de cada bloco na tela, caracteres por segundo, linhas por bloco,
 //   palavrinha sozinha na linha, margem lateral de 100 px e, em 9:16, as áreas seguras de rede social (y entre 250 e 1580).

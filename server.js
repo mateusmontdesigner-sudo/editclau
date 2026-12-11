@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau — hub local dos projetos HyperFrames, com revisão por frame. (O Remotion saiu do fluxo em 08/11/2026.)
 // Sem dependências: só Node. Uso: node server.js  (ou o atalho EditClau na área de trabalho)
 const http = require("http");
@@ -792,7 +793,7 @@ const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch
 // mesmo botão, sem gerar kit. Vão os arquivos da pasta do EditClau como estão (sem trocar caminhos), menos os
 // que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
 // servidor se reinicia sozinho (node abre uma cópia nova de si: nada de cmd/wscript/PowerShell, ver antivírus).
-const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json"]);
+const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json", "editclau-servidor.exe", "editclau-servidor.falhou"]);
 // os únicos arquivos com "." que são do programa (os mesmos que o GitHub leva); qualquer outro oculto é do PC
 const OCULTOS_DO_PROGRAMA = new Set([".claude/CLAUDE.md", ".gitattributes", ".gitignore"]);
 const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|pessoal)\/|(^|\/)node_modules\//i.test(rel) && !/(^|\/)\./.test(rel);

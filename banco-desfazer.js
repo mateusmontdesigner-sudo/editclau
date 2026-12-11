@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Desfazer o cadastro de uma referência nova do banco visual (09/11/2026).
 // Uma referência cadastrada pelo Claude deixa rastros em vários arquivos do banco (skill banco-visual):
 //   fichas/<categoria>.md  (blocos "## L18 · …")    catalogo.js  (REFS: R22 e ITEMS: cada ficha)    referencias.md  (linha | R22 |)

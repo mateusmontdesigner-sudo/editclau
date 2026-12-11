@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Oficina de efeitos do motion: monta uma composição no EffectCraft portátil a partir de uma receita
 // (efeitos/<nome>.js), renderiza e entrega o efeito pronto para entrar no HyperFrames. Tudo local, sem créditos.
 // O HyperFrames continua montando o vídeo; aqui sai só o que ele não faz bem: partículas, estilhaços, luz,

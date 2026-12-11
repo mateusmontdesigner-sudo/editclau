@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Batida da trilha (04/12/2026): acha o andamento (BPM), cada batida, o começo de cada compasso e as viradas
 // de energia da música (onde ela cresce ou cai), para os cortes, transições e revelações caírem no tempo da música.
 // Grátis e local: só Node + o ffmpeg que o EditClau já usa (sem Python, sem serviço pago).

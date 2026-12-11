@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau Design — medidor de arte parada (modo Arte da skill analista-de-referencia): lê uma imagem (post, slide, capa,
 // banner, print) e dá em número o que o olho estima mal. Tudo na base 1080 de largura, a mesma do motor design/arte.js.
 // Sem dependências: Node + ffmpeg. Não altera a imagem.

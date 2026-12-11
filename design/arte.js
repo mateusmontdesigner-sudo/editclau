@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // EditClau Design — motor de arte: SVG (canvas contínuo) → imagens por slide, renderizadas no Chrome headless.
 // Sem dependências: só Node + Chrome/Edge + ffmpeg (este só para jpg/webp/tiff/gif).
 // Quem roda é o Claude (pelo terminal), nunca o server.js.

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Modelos de transcrição sem uso (05/12/2026). O EditClau usa só o faster-whisper medium. Com o medium inteiro no PC:
 // o small (que o próprio EditClau instalava) sai sozinho, uma vez; os outros (base, large…, Parakeet do HyperFrames)
 // podem ser de outro programa e só saem pelo botão Remover da Configuração.

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Cortes de silêncio: mede e propõe (proporCortes) e gera o clipe limpo a partir do bruto (aplicarCortes).
 // Regra da equipe "corte de fala" (regras/montagem.md): pausa maior que 0,2 s fica com no máximo 0,2 s.
 // O bruto nunca é alterado: o clipe limpo é um arquivo novo, no mesmo codec, espaço de cor, fps e resolução do bruto (sem LUT,

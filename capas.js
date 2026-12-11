@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // capas.js — capa de cada card de Vídeo que acompanha a ETAPA do projeto (17/11/2026).
 // A capa mostra o estado mais recente do vídeo, sem esperar a prévia: o bruto, o material que voltou de outro programa, a decupagem,
 // a montagem ao vivo (quadros tirados do código, sem render), a prévia renderizada ou o MP4 final exportado, o que for mais novo.

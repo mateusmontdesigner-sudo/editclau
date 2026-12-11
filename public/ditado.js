@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Ditado por voz nas notas da revisão (05/12/2026): botão #b-ditar grava o microfone e põe o texto em #ntext.
 "use strict";
 (() => {

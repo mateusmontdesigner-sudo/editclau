@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Abre o seletor nativo de ARQUIVOS do Windows via FFI (comdlg32.dll).
 // Sem powershell/wscript/mshta/rundll32 — Node chama a DLL do Windows direto, sem acionar antivirus.
 // Irmão do escolher-pasta.js, mesma receita (koffi + janela dona invisível).

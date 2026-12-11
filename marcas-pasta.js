@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // marcas-pasta.js — montar o kit de uma marca a partir de uma pasta (04/12/2026).
 // O editor aponta a pasta mãe do marketing (arquivos misturados: vídeos, vendas, planilhas, artes…). O EditClau varre
 // tudo sozinho, grátis e local, e monta uma PROPOSTA: logos, ícones e elementos, cores (tiradas dos logos), fontes (arquivos

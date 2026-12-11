@@ -1,3 +1,4 @@
+' EditClau - Criado por Mateus Silva, 2026
 ' Cria os atalhos do EditClau (chamado pelo "Instalar EditClau.cmd"):
 '  - "EditClau" na Area de Trabalho: liga o servidor (se preciso) e abre o navegador
 '  - "EditClau (servidor)" na Inicializacao do Windows: liga o servidor escondido ao entrar no Windows

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // marcas.js — banco de MARCAS (kits das empresas): logos, ícones, cores, fontes, encerramentos e outros arquivos.
 // Cada marca é um kit que o editor monta ESCOLHENDO os arquivos (clicando em "Adicionar" ou arrastando para a seção); nada é
 // escaneado. Arquivo escolhido pelo seletor do Windows é só apontado (o original fica onde está). Arquivo arrastado do Explorer

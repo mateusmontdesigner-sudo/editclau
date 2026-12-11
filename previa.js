@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Publica a prévia de um projeto no EditClau: renderiza pelo servidor (o mesmo do botão "Renderizar prévia"),
 // substitui a prévia antiga e o reprodutor aberto no EditClau troca sozinho para a nova.
 // Uso: node previa.js "<pasta do projeto>"     (sem argumento: a pasta atual)

@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Título que entra, segura para leitura e se desfaz em pedaços brilhantes (Pixel Shatter + Glow). Sai transparente.
 module.exports = {
   descricao: "Título entra desacelerando, fica parado para leitura e se desfaz em pedaços brilhantes que caem.",

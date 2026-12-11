@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Título em 3D de verdade (extrusão + chanfro), luz com sombra numa parede e câmera que se aproxima girando e para.
 // Sai em MP4 com o fundo da cena. É pesado: ~50 s de render por segundo de vídeo (use --rascunho para conferir).
 module.exports = {

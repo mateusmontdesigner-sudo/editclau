@@ -1,3 +1,4 @@
+// EditClau - Criado por Mateus Silva, 2026
 // Instalador do EditClau (15/11/2026). Roda pelo "Instalar EditClau.cmd" do kit gerado em Configuração → Gerar instalador.
 // Só Node, sem dependências, e sem chamar programas do sistema (antivírus): copia o programa que vem no kit
 // para a pasta de destino, prepara a configuração e marca a instalação como pendente. O resto (banco visual, regras,

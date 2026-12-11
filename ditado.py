@@ -1,3 +1,4 @@
+# EditClau - Criado por Mateus Silva, 2026
 # Ditado das notas (05/12/2026): fica carregado enquanto o editor revisa. Lê um caminho de áudio por linha e devolve
 # uma linha JSON {texto} ou {erro}. Local (faster-whisper); nada sai do computador. Chamado pelo ditado.js.
 import sys, os, json, subprocess, glob, site
