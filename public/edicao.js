@@ -182,7 +182,7 @@ function montarEdicao(id, opts = {}) {
     largAnt = area.clientWidth; ajustarPalco(); zoomCaber(); desenhar(); pintarProps();
   }
   function telaPreparar() {
-    $e(".ed-meio").innerHTML = `<div class="ed-prep"><h2>Timeline ainda não preparada</h2><p>Preparar renderiza cada faixa do projeto separada (filmagem, textos, gráficos, cada efeito, fundos) para você mexer como no Premiere. Leva alguns minutos e roda em segundo plano.</p><button class="primary" id="ed-prep-ok">Preparar timeline</button><pre id="ed-prep-log"></pre></div>`;
+    $e(".ed-meio").innerHTML = `<div class="ed-prep"><h2>Timeline ainda não preparada</h2><p>Preparar renderiza cada faixa do projeto separada (filmagem, textos, gráficos, cada efeito, fundos) para você mexer como num programa de edição. Leva alguns minutos e roda em segundo plano.</p><button class="primary" id="ed-prep-ok">Preparar timeline</button><pre id="ed-prep-log"></pre></div>`;
     $e(".ed-tl").hidden = true;
     $e("#ed-prep-ok").onclick = preparar;
     acompanharJob();
@@ -455,14 +455,14 @@ function montarEdicao(id, opts = {}) {
     e.preventDefault();
     const px1 = e.deltaMode === 1 ? 16 : 1, rx = e.clientX - area.getBoundingClientRect().left, pinca = (e.ctrlKey || e.metaKey) && !Number.isInteger(e.deltaY);
     if (pinca) return rodaZoom(Math.exp(-Math.max(-30, Math.min(30, e.deltaY)) * 0.01), rx);
-    if (e.ctrlKey || e.metaKey) return;
+    if (e.ctrlKey || e.metaKey) { area.scrollTop += e.deltaY * px1; return; } // Ctrl + roda: sobe e desce nas trilhas, mesmo com zoom
     if (e.altKey) { const d = e.deltaY || e.deltaX; if (d) rodaZoom(d < 0 ? 1.25 : 0.8, rx); return; }
     if (e.shiftKey) { const d = e.deltaY || e.deltaX; if (d) rodaAltura(d < 0 ? 1 : -1); return; } // o Windows manda Shift + roda como deltaX
     if (pps > PPS_MIN() * 1.01) area.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * px1;
     else area.scrollTop += e.deltaY * px1;
   }, { passive: false });
   $e("#ed-cab").addEventListener("wheel", (e) => { // na coluna dos nomes: sobe e desce nas trilhas; Shift muda a altura
-    e.preventDefault(); if (e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
     if (e.shiftKey) { const d = e.deltaY || e.deltaX; if (d) rodaAltura(d < 0 ? 1 : -1); } else area.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
   }, { passive: false });
   area.addEventListener("scroll", () => { $e("#ed-cab-in").style.transform = `translateY(${-area.scrollTop}px)`; desenharRegua(); });

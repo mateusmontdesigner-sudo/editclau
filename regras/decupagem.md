@@ -24,6 +24,21 @@ Leia também `regras/montagem.md` (corte de fala, cor intocada, puro × cópia l
    - **J/L entre planos diferentes** (troca de pessoa, de lugar, entrada ou saída de b-roll): 6–12 quadros (0,2–0,4 s) é o usual; J para entrar num assunto novo (o som chega antes), L para segurar a reação ou o fim de uma frase forte. O limite de ~0,12 s acima vale só para o mesmo plano falando.
 5. **Fechar o pedido**: no `MONTAGEM.json`, `pedidoDecupagem.status = "pronto"`, `fim` = agora (ISO) e `resumo` (uma linha: quantas cenas, quanto de silêncio saiu). Erro que impede seguir: `status = "erro"` e `erro` com o motivo. Não mexa em outros campos. A tela atualiza sozinha.
 
+## Comentários por cena (ajuste com ponto marcado)
+
+No *Resultado*, cada cena é um card: o vídeo e os dados de um lado e, do outro, um mini chat com o seu comentário ("por que esta cena"), os comentários do editor e a caixa de texto. O editor pausa o vídeo no ponto, escreve e clica em *Marcar ponto* (o botão só vale com texto): o comentário fica preso ao tempo do vídeo e aparece como marca na onda dele. Comentário da cena toda só vem pelo campo geral (`obs`). O *Pedir o ajuste* manda tudo junto, com `refazer: true` e a lista em `pedidoDecupagem.comentarios`; o campo geral continua em `obs` (pode vir vazio):
+
+```json
+"comentarios": [{ "cena": "assets/cenas/…-cena-02-bloco-1.mp4", "nome": "bloco 1 - onde encontrar", "clipe": "assets/cenas/….mp4",
+  "semSilencios": false, "bruto": "Bruto/C0856.MP4", "cenaIni": 83.2, "cenaFim": 120.0, "t": 5.3, "texto": "cortou o fim da frase" }]
+```
+
+- **`t`** são segundos **dentro de `clipe`**, o arquivo que o editor estava vendo; `t: null` só aparece em comentários antigos (cena toda). Com `semSilencios: false`, `clipe` é a própria cena: o ponto no bruto é `cenaIni + t` (a cena pode começar até `entrada` s antes de `cenaIni`, por causa do keyframe: confira em `cenas[]` do `MONTAGEM.json`). Com `semSilencios: true`, `clipe` é o clipe sem silêncios (`silencios[].saida`): some a duração dos cortes de `silencios[]` (o que tem `origem` = `cena`, campo `cortes`) que caem antes do ponto para achar o mesmo instante na cena, e depois some `cenaIni`.
+- **Antes de mexer**, olhe o quadro e escute o áudio naquele ponto (`ffmpeg`/transcrição do bruto) para entender o que o editor viu; o comentário é sobre aquele instante, não sobre a cena inteira.
+- Mude **só** o que cada comentário pede, pelas mesmas rotas (`cenas/gerar` com os `ini`/`fim` novos da cena; `silencios/aplicar` para pausas), e depois de refazer uma cena confira de novo o fim das palavras. Diga no `resumo` o que foi feito por comentário (ex.: "cena 2, 0:05: fim da frase devolvido, +0,3 s"); o que não deu para atender vai no `resumo` com o motivo.
+- **Frases prontas** do botão direito da caixa de comentário (o editor escolhe e a frase entra no texto; ele também cria as próprias; entenda assim): *remover respiração* = tirar a respiração naquele ponto (corte curto, com `fade`); *remover silêncio* = cortar a pausa longa que começa naquele ponto (`silencios/aplicar`, deixando só a pausa natural de respiro entre frases); *suavizar corte de áudio* = emenda com crossfade curto (`xfade` 50–80 ms); *adicionar J-Cut* = o som da próxima fala entra antes da imagem trocar (`jl` positivo); *adicionar L-Cut* = o som da fala continua por cima da imagem seguinte (`jl` negativo); *corte na fala* = a emenda está perceptível ou brusca no meio de uma fala (refazer o ponto do corte e/ou suavizar); *palavra cortada* = o corte comeu o começo ou o fim da palavra (devolver a margem). J/L só dentro do silêncio da emenda, como na regra de cortar silêncios.
+- Os comentários só ficam no pedido; a tela os guarda no computador do editor até o envio e depois os limpa.
+
 ## Cuidados
 
 - O bruto nunca é alterado; a cor nunca é mexida (as rotas já cuidam). Cada cena sai sem recodificar e pode começar `entrada` s antes do ponto (keyframe): normal.

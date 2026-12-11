@@ -80,6 +80,37 @@ async function cancelarEspera(p) {
 // Sempre mostra a janela com o pedido (09/11/2026): o link não cola texto numa sessão já aberta e o app pode não vir
 // para a frente, então o editor precisa ver e copiar o que foi enviado. Mesma janela da "Revisão finalizada".
 // Sem id (11/12/2026): pedido do banco visual (Pedir cadastro), que não é de um projeto: abre na pasta do EditClau.
+// Ícones dos programas de edição (11/12/2026, pedido do editor): os logos oficiais (public/programas/, fontes no
+// FONTES.md) mostram onde cada entrega abre. lista = chaves de PROG_IC; outros = "+" de "e outros programas".
+const PROG_IC = { premiere: ["Adobe Premiere Pro", "premiere.svg"], davinci: ["DaVinci Resolve", "davinci.svg"], capcut: ["CapCut", "capcut.svg"] };
+// Montagem com cabeçalho parado (11/12/2026, pedido do editor): a página não rola; só a área de baixo (.mg-rola: etapas,
+// etapa aberta e resumo) rola, numa altura que vai até o fim da janela. O cabeçalho fica igual a sempre, sem fundo por cima.
+function mgAjustarRola() {
+  const w = document.querySelector(".mg-rola"); if (!w) return;
+  if (scrollY) scrollTo(0, 0);
+  w.style.height = Math.max(260, Math.floor(innerHeight - w.getBoundingClientRect().top - 14)) + "px";
+}
+addEventListener("resize", mgAjustarRola);
+function mgRolarPara(y) {
+  const w = document.querySelector(".mg-rola"); if (w) w.scrollTop = y === "fim" ? w.scrollHeight : y;
+  else scrollTo(0, y === "fim" ? document.documentElement.scrollHeight : y);
+}
+function progIcones(lista, outros = true) {
+  return `<span class="prog-ics">${lista.map((k) => `<img src="/static/programas/${PROG_IC[k][1]}" alt="${PROG_IC[k][0]}" title="${PROG_IC[k][0]}" draggable="false" />`).join("")}${outros ? `<span class="prog-mais" title="e outros programas de edição">+</span>` : ""}</span>`;
+}
+// Comentário da IA (11/12/2026, pedido do editor): todo texto que a IA deixa para o editor sobre um pedido (resposta
+// da nota na revisão, resumo da decupagem, do material, do recadastro e da marca, motivo de cada cena) aparece num
+// balão de conversa, com a menção de que foi a IA. texto = texto puro (escapado aqui); o.html = HTML já pronto
+// (markdown); o.quando = data do comentário; o.mini = balão menor (listas); o.erro = o pedido falhou; o.cls = classe a mais.
+function balaoIA(texto, o = {}) {
+  const bruto = o.html != null ? o.html : texto;
+  if (!String(bruto ?? "").trim()) return "";
+  const corpo = o.html != null ? o.html : esc(String(texto));
+  let quando = ""; try { if (o.quando) quando = " · " + new Date(o.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch {}
+  return `<div class="ia-balao${o.mini ? " mini" : ""}${o.erro ? " erro" : ""}${o.cls ? " " + o.cls : ""}"><span class="ia-av" title="Comentário deixado pela IA">${ic("faisca")}</span>`
+    + `<div class="ia-bolha"><span class="ia-quem">${o.erro ? "A IA não conseguiu terminar" : "Comentário da IA"}${o.titulo ? " · " + esc(o.titulo) : ""}${esc(quando)}</span>`
+    + `<div class="ia-txt${o.html != null ? " md" : ""}">${corpo}</div></div></div>`;
+}
 async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido à IA") {
   const desde = Date.now(), rotaSes = id ? `/api/projects/${id}/sessions` : `/api/banco/sessions?desde=${desde}`, rotaCl = id ? `/api/projects/${id}/claude` : "/api/banco/claude";
   const onde = id ? "na sessão do projeto" : "numa sessão do " + nomeMotor();
@@ -188,7 +219,7 @@ async function renderMontagem(rotaId) {
       if (!aguardando()) { clearInterval(espera); espera = 0; }
       const fase = faseMontagem();
       drawSteps(); drawSum();
-      if (etapa === "mapa") { drawMapa(); $("#mg-main").scrollTop = 0; window.scrollTo(0, 0); } else if (etapa === "resumo") drawRev();
+      if (etapa === "mapa") { drawMapa(); $("#mg-main").scrollTop = 0; mgRolarPara(0); } else if (etapa === "resumo") drawRev();
     }, 3000);
   };
   // abre o Claude com o pedido, grava "enviada" na hora e fica na etapa Andamento acompanhando
@@ -255,11 +286,12 @@ async function renderMontagem(rotaId) {
       <div class="row"><span class="hint" id="mg-salvo" style="margin:0"></span><button class="ghost" onclick="menuRecentes(this,'${rotaId}')" title="Trocar de projeto: os últimos que você abriu">${ic("lista")} Recentes ▾</button><button class="ghost ico" id="mg-hist" title="Histórico: recuperar uma versão anterior desta montagem">${ic("historico")}</button><button class="ghost ico" id="mg-limpar" title="Recomeçar a montagem do zero">${ic("reabrir")}</button>
         <button id="mg-revtop" data-revisar ${temPrevia() ? "" : "hidden"}>${rot("olho", "Revisar")}</button></div>
     </div>
-    <div class="mg-wrap">
+    <div class="mg-wrap mg-rola">
       <nav class="mg-steps" id="mg-steps"></nav>
       <section class="mg-main" id="mg-main"></section>
       <aside class="mg-sum" id="mg-sum"></aside>
     </div>`;
+  mgAjustarRola(); new ResizeObserver(mgAjustarRola).observe($(".mg-head", app));
 
   const status = (k) => {
     if (k === "briefing") return m.briefing.duracaoAuto || ["objetivo", "publico", "tom", "duracao", "material", "roteiro", "roteiroArquivo", "obs"].some((c) => (m.briefing[c] || "").trim()) ? "ok" : "";
@@ -952,7 +984,7 @@ async function renderMontagem(rotaId) {
     const anim = mgTrilho(m) === "animacao";
     const bl = [["Trilho", anim ? "Animação (sem bruto)" : "Com gravação"], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o IA escolhe" : b.duracao], ["Material bruto", anim ? "" : b.material], ["Arquivo do roteiro", b.roteiroArquivo], ["Roteiro", b.roteiro], ["Observações", b.obs]].filter((x) => x[1]);
     const blocoGrav = `<h3>Decupagem <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
-        ${m.decupagem?.pulada ? `<p class="mute">Decupagem pulada: a IA monta direto dos brutos.</p>` : (m.cenas || []).length ? `<ul>${m.cenas.map((c) => `<li><b>${esc(c.nome)}</b> <span class="mute">(de ${esc(String(c.origem).split("/").pop())}: ${c.ini.toFixed(2)}–${c.fim.toFixed(2)} s)${c.motivo ? " · " + esc(c.motivo) : ""}</span></li>`).join("")}</ul>${(m.decupagem?.origem || "cenas") === "brutos" ? `<p class="mute">Origem escolhida: os brutos inteiros.</p>` : ""}` : `<p class="mute">Nenhuma.</p>`}
+        ${m.decupagem?.pulada ? `<p class="mute">Decupagem pulada: a IA monta direto dos brutos.</p>` : (m.cenas || []).length ? `<ul>${m.cenas.map((c) => `<li><b>${esc(c.nome)}</b> <span class="mute">(de ${esc(String(c.origem).split("/").pop())}: ${c.ini.toFixed(2)}–${c.fim.toFixed(2)} s)</span>${balaoIA(c.motivo, { mini: true })}</li>`).join("")}</ul>${(m.decupagem?.origem || "cenas") === "brutos" ? `<p class="mute">Origem escolhida: os brutos inteiros.</p>` : ""}` : `<p class="mute">Nenhuma.</p>`}
         <h3>Cortar silêncios <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
         ${(m.silencios || []).length ? `<ul>${m.silencios.map((x) => `<li><b>${esc(x.saida.split("/").pop())}</b> <span class="mute">(de ${esc(x.origem.split("/").pop())}: tirou ${x.removido} s em ${x.cortes} cortes)</span></li>`).join("")}</ul>` : `<p class="mute">Nenhum corte de silêncio aplicado: a IA monta com os takes inteiros.</p>`}`;
     $("#mg-main").innerHTML = `
@@ -1042,6 +1074,186 @@ async function renderMontagem(rotaId) {
     }
     cen.form.obs = ta.value; dcAtMarcar();
   }
+  // ---- comentários por cena, com o ponto exato (11/12/2026), no estilo de um mini chat: cada cena é um card com o vídeo e os dados de um lado
+  // e, do outro, o comentário da IA, os comentários do editor (cada um preso a um ponto do vídeo, com marca na onda) e a caixa de texto.
+  // "Marcar ponto" só vale com texto: pega o segundo em que o vídeo está e guarda o comentário ali. Ficam neste computador até o pedido ser enviado;
+  // vão em pedidoDecupagem.comentarios.
+  const cnComChave = () => "editclau.dcCom:" + dir;
+  const cnComLer = () => { try { return JSON.parse(localStorage.getItem(cnComChave()) || "{}") || {}; } catch { return {}; } };
+  const cnComGravar = () => { const o = cen?.com || {}; try { if (Object.values(o).some((l) => l.length)) localStorage.setItem(cnComChave(), JSON.stringify(o)); else localStorage.removeItem(cnComChave()); } catch {} };
+  // desfazer e refazer (Ctrl+Z, Ctrl+Y ou Ctrl+Shift+Z): cada mudança nos comentários guarda como estavam antes
+  let cnHist = [], cnRefaz = [];
+  const cnComSnap = () => { cnHist.push(JSON.stringify(cen.com || {})); if (cnHist.length > 60) cnHist.shift(); cnRefaz = []; };
+  function cnComTroca(de, para, rot) {
+    if (!de.length) { toast(rot === "Refeito" ? "Nada para refazer" : "Nada para desfazer"); return; }
+    para.push(JSON.stringify(cen.com || {})); cen.com = JSON.parse(de.pop()); cnComGravar();
+    document.querySelectorAll("#cn-body .cn-com").forEach((b) => cnComRedesenha(b)); toast(rot);
+  }
+  const cnComApagou = () => toastAcao("Comentário apagado", "Desfazer (Ctrl+Z)", () => cnComTroca(cnHist, cnRefaz, "Desfeito"));
+  const cnComTotal = () => (cen?.cenas || []).reduce((n, c) => n + (cen.com?.[c.arquivo]?.length || 0), 0);
+  const cnComLista = (c, dis) => (cen.com?.[c.arquivo] || []).map((x, i) => `<div class="cn-com-it" data-i="${i}"><div class="cn-com-cab">${x.t == null ? "" : `<span class="cn-com-n">${i + 1}</span>`}<button type="button" class="cn-com-tc${x.t == null ? " todo" : ""}" data-cn-com-ir="${i}" title="${x.t == null ? "Comentário da cena toda" : "Ir até este ponto do vídeo"}">${x.t == null ? "cena toda" : cnFmt(x.t)}</button><span class="cn-com-quem">Você</span><button type="button" class="ghost mini ico" data-cn-com-del="${i}" title="Apagar este comentário" ${dis ? "disabled" : ""}>${ic("x")}</button></div><div class="cn-com-tx">${esc(x.texto)}</div></div>`).join("");
+  // micro-atalhos dos comentários (11/12/2026): frases prontas no botão direito das caixas de texto, abaixo de Cortar/Copiar/Colar/Selecionar tudo.
+  // Os padrões ficam aqui, no programa (vão em toda atualização e instalação); os que o editor cria (menu: "Adicionar novo atalho…") ficam no perfil dele,
+  // em pessoal/atalhos-comentario.json (rota /api/atalhos-comentario), e vão no "Meu perfil", como os atalhos da nota da Revisão.
+  const CN_ATALHOS = [
+    ["remover respiração", "Remover a respiração aqui."],
+    ["remover silêncio", "Remover silêncio longo aqui."],
+    ["suavizar corte de áudio", "Suavizar o corte de áudio aqui (crossfade curto)."],
+    ["adicionar J-Cut", "Adicionar J-Cut aqui: o som da próxima fala entra antes da imagem trocar."],
+    ["adicionar L-Cut", "Adicionar L-Cut aqui: o som da fala continua um pouco por cima da imagem seguinte."],
+    ["corte na fala", "Corte no meio da fala: a emenda está perceptível ou brusca."],
+    ["palavra cortada", "Palavra cortada: o corte comeu o começo ou o fim da palavra."],
+  ];
+  let cnAtCache = null;
+  const cnAtalhosProprios = () => cnAtCache || [];
+  async function cnAtCarregar() {
+    if (cnAtCache) return cnAtCache;
+    let l = []; try { l = (await api("/api/atalhos-comentario")).atalhos || []; } catch {}
+    try { // os que o editor criou na primeira versão ficavam só no navegador: sobem uma vez para o perfil
+      const velho = JSON.parse(localStorage.getItem("editclau.dcAtalhos") || "[]");
+      if (Array.isArray(velho) && velho.length) {
+        const tem = new Set(l.map((x) => x[0] + "|" + x[1])), novos = velho.filter((x) => Array.isArray(x) && x[0] && x[1] && !tem.has(x[0] + "|" + x[1]));
+        if (novos.length) { l = [...l, ...novos]; await api("/api/atalhos-comentario", { method: "PUT", body: { atalhos: l } }); }
+        localStorage.removeItem("editclau.dcAtalhos");
+      }
+    } catch {}
+    return (cnAtCache = l);
+  }
+  async function cnAtalhosGravar(l) { cnAtCache = l; try { await api("/api/atalhos-comentario", { method: "PUT", body: { atalhos: l } }); } catch { toast("Não consegui salvar o atalho no disco"); } }
+  // põe a frase no lugar do cursor da caixa (ou no fim) e avisa a tela com o evento input (liga o Marcar ponto, guarda o texto geral)
+  function cnAtalhoInserir(ta, t, i, f) {
+    const v = ta.value; i ??= v.length; f ??= i;
+    const antes = v.slice(0, i), depois = v.slice(f), pre = antes && !/\s$/.test(antes) ? " " : "", pos = depois && !/^\s/.test(depois) ? " " : "";
+    ta.value = antes + pre + t + pos + depois; const c = (antes + pre + t + pos).length;
+    ta.focus(); ta.setSelectionRange(c, c); ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  // janela de "Adicionar novo atalho": nome no menu + frase (já vem com o texto selecionado na caixa, se houver)
+  function cnAtalhoNovo(frase) {
+    return new Promise((ok) => {
+      const m = document.createElement("div"); m.className = "modal";
+      m.innerHTML = `<form class="in" style="max-width:460px"><h3 style="margin:0 0 4px">Novo atalho de frase</h3><p class="sub" style="margin:0 0 10px">Aparece no botão direito das caixas de comentário e põe a frase onde está o cursor.</p>
+        <label>Nome no menu<input data-r maxlength="40" placeholder="ex.: tirar pigarro" style="width:100%" /></label>
+        <label style="display:block;margin-top:8px">Frase que entra no texto<textarea data-t rows="3" maxlength="300" placeholder="ex.: Tirar o pigarro aqui." style="width:100%">${esc(frase || "")}</textarea></label>
+        <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary">Salvar atalho</button></div></form>`;
+      const fim = (v) => { m.remove(); ok(v); };
+      m.querySelector("form").onsubmit = (e) => { e.preventDefault(); const r = m.querySelector("[data-r]").value.trim(), t = m.querySelector("[data-t]").value.trim(); if (!r || !t) { toast("Escreva o nome e a frase"); return; } fim([r, t]); };
+      m.onclick = (e) => { if (e.target === m || e.target.closest("[data-x]")) fim(null); };
+      m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") fim(null); });
+      document.body.appendChild(m); m.querySelector("[data-r]").focus();
+    });
+  }
+  // botão direito numa caixa de texto da Decupagem: o que o menu do navegador tinha + as frases prontas + novo atalho
+  function cnTextoMenu(ev, ta) {
+    ev.preventDefault(); document.querySelectorAll(".cn-menu").forEach((x) => x.remove());
+    ta.focus(); const s = ta.selectionStart, e = ta.selectionEnd, sel = s !== e, pro = cnAtalhosProprios(), todos = [...CN_ATALHOS, ...pro];
+    const m = document.createElement("div"); m.className = "cl-menu cn-menu cn-menu-c";
+    const op = (id, rot, off) => `<button type="button" data-op="${id}" ${off ? "disabled" : ""}><b>${rot}</b></button>`;
+    m.innerHTML = op("cortar", "Cortar", !sel) + op("copiar", "Copiar", !sel) + op("colar", "Colar", false) + op("todos", "Selecionar tudo", !ta.value)
+      + `<div class="cn-menu-sep"></div><div class="cl-h">Frases prontas</div>`
+      + todos.map(([r, t], i) => `<button type="button" data-at="${i}" title="${esc(t)}"><b>${esc(r)}</b>${i >= CN_ATALHOS.length ? `<span class="cn-menu-x" data-rm="${i - CN_ATALHOS.length}" title="Apagar este atalho">×</span>` : ""}</button>`).join("")
+      + `<div class="cn-menu-sep"></div>` + op("novo", "+ Adicionar novo atalho…", false);
+    document.body.appendChild(m);
+    m.style.top = Math.max(8, Math.min(ev.clientY, innerHeight - m.offsetHeight - 8)) + "px"; m.style.left = Math.max(8, Math.min(ev.clientX, innerWidth - m.offsetWidth - 8)) + "px";
+    m.addEventListener("pointerdown", (x) => x.preventDefault()); // o clique no menu não tira o foco nem a seleção da caixa
+    const fecha = () => { m.remove(); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla, true); };
+    const fora = (x) => { if (!m.contains(x.target)) fecha(); }, tecla = (x) => { if (x.key === "Escape") { x.stopPropagation(); fecha(); } };
+    setTimeout(() => { document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla, true); });
+    m.onclick = async (x) => {
+      const rm = x.target.closest("[data-rm]"), b = x.target.closest("button"); if (!b || b.disabled) return;
+      fecha(); ta.focus(); ta.setSelectionRange(s, e);
+      if (rm) { const l = [...cnAtalhosProprios()]; l.splice(+rm.dataset.rm, 1); cnAtalhosGravar(l); toast("Atalho apagado"); return; }
+      if (b.dataset.at != null) { cnAtalhoInserir(ta, todos[+b.dataset.at][1], s, e); return; }
+      const o = b.dataset.op;
+      if (o === "cortar") document.execCommand("cut");
+      else if (o === "copiar") document.execCommand("copy");
+      else if (o === "todos") ta.select();
+      else if (o === "colar") { try { const t = await navigator.clipboard.readText(); ta.setRangeText(t, s, e, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); } catch { toast("Não consegui colar por aqui; use Ctrl+V"); } }
+      else if (o === "novo") { const r = await cnAtalhoNovo(ta.value.slice(s, e).trim()); if (r) { cnAtalhosGravar([...cnAtalhosProprios(), r]); toast("Atalho criado: " + r[0] + " (botão direito na caixa)"); } }
+    };
+  }
+  const cnComHtml = (c, dis, iaHtml) => `<div class="cn-chat cn-com" data-cn-com="${esc(c.arquivo)}"><div class="cn-chat-msgs">${iaHtml || ""}<div class="cn-com-lista">${cnComLista(c, dis)}</div></div><div class="cn-com-novo"><textarea class="cn-com-txt" data-cn-com-txt rows="3" maxlength="1500" placeholder="Comente este vídeo: pause no momento, escreva aqui e clique em Marcar ponto (Ctrl+Enter também marca). Botão direito: frases prontas" ${dis ? "disabled" : ""}></textarea><div class="cn-com-acao"><button type="button" class="primary mini" data-cn-ponto disabled title="Escreva o comentário primeiro: o ponto marcado é o tempo em que o vídeo está">${ic("novo")}<span>Marcar ponto</span><b>0:00</b></button></div></div></div>`;
+  const cnComVideo = (box) => box.closest(".cn-item")?.querySelector("video");
+  function cnComTempo(box) { const v = cnComVideo(box), b = $("[data-cn-ponto] b", box); if (v && b) b.textContent = cnFmt(v.currentTime); }
+  // as marcas do vídeo na onda: um traço por comentário com ponto (reprodutor.js: v.maMarcas)
+  function cnComMarcas(item) {
+    const itens = item ? [item] : [...document.querySelectorAll("#cn-body .cn-item")];
+    for (const it of itens) {
+      const box = $(".cn-com", it), v = $("video", it); if (!box || !v) continue;
+      v.maMarcas = (cen.com?.[box.dataset.cnCom] || []).map((x) => ({ t: x.t, texto: x.texto }));
+      v.dispatchEvent(new Event("ma-marcas"));
+    }
+  }
+  function cnComRedesenha(box) {
+    const c = cen.cenas.find((x) => x.arquivo === box.dataset.cnCom); if (!c) return;
+    $(".cn-com-lista", box).innerHTML = cnComLista(c, false); cnComMarcas(box.closest(".cn-item")); cnComAtualizaBotao();
+  }
+  function cnComAtualizaBotao() { const n = cnComTotal(), sp = $("[data-dc-refazer-n]"); if (sp) sp.textContent = n ? `Pedir o ajuste (${n} comentário${n > 1 ? "s" : ""})` : "Pedir o ajuste"; }
+  function cnComAdd(box) {
+    const c = cen.cenas.find((x) => x.arquivo === box.dataset.cnCom), inp = $("[data-cn-com-txt]", box), v = cnComVideo(box), txt = (inp.value || "").trim();
+    if (!c || !v || !txt) return;
+    v.pause();
+    cnComSnap();
+    const lista = (cen.com ||= {})[c.arquivo] ||= [];
+    lista.push({ t: +v.currentTime.toFixed(2), texto: txt });
+    lista.sort((a, b) => (a.t ?? -1) - (b.t ?? -1));
+    cnComGravar(); inp.value = ""; $("[data-cn-ponto]", box).disabled = true; cnComRedesenha(box);
+    const msgs = $(".cn-chat-msgs", box); if (msgs) msgs.scrollTop = msgs.scrollHeight; inp.focus();
+  }
+  function cnComClique(ev) {
+    const t = (s) => ev.target.closest(s); let a;
+    if ((a = t("[data-cn-ponto]"))) { if (!a.disabled) cnComAdd(a.closest(".cn-com")); return true; }
+    if ((a = t("[data-cn-com-del]"))) { const box = a.closest(".cn-com"); cnComSnap(); (cen.com[box.dataset.cnCom] || []).splice(+a.dataset.cnComDel, 1); cnComGravar(); cnComRedesenha(box); cnComApagou(); return true; }
+    if ((a = t("[data-cn-edit-ok]"))) { cnComEditSalvar(a.closest(".cn-com"), a.closest(".cn-com-it")); return true; }
+    if ((a = t("[data-cn-edit-cancel]"))) { cnComRedesenha(a.closest(".cn-com")); return true; }
+    if ((a = t("[data-cn-com-ir]"))) { const box = a.closest(".cn-com"), x = (cen.com[box.dataset.cnCom] || [])[+a.dataset.cnComIr], v = cnComVideo(box); if (x && x.t != null && v) { v.pause(); v.currentTime = x.t; } return true; }
+    return false;
+  }
+  // edição do texto no próprio balão (Ctrl+Enter salva, Esc cancela)
+  function cnComEditar(box, it) {
+    const x = cen.com?.[box.dataset.cnCom]?.[+it.dataset.i]; if (!x) return;
+    $(".cn-com-tx", it).innerHTML = `<textarea class="cn-com-edit" rows="3" maxlength="1500">${esc(x.texto)}</textarea><div class="cn-com-edit-bt"><button type="button" class="ghost mini" data-cn-edit-cancel>Cancelar</button><button type="button" class="primary mini" data-cn-edit-ok>Salvar</button></div>`;
+    const ta = $(".cn-com-edit", it); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  function cnComEditSalvar(box, it) {
+    const x = cen.com?.[box.dataset.cnCom]?.[+it.dataset.i], txt = ($(".cn-com-edit", it)?.value || "").trim(); if (!x) return;
+    if (!txt) { toast("O comentário não pode ficar vazio (para tirar, use Apagar)"); return; }
+    cnComSnap(); x.texto = txt; cnComGravar(); cnComRedesenha(box);
+  }
+  // botão direito num comentário: editar, ir ao ponto, copiar, apagar (o ponto se move arrastando a marca na onda)
+  function cnComMenu(ev, it) {
+    const box = it.closest(".cn-com"), arq = box.dataset.cnCom, x = cen.com?.[arq]?.[+it.dataset.i], v = cnComVideo(box); if (!x) return;
+    ev.preventDefault(); document.querySelectorAll(".cn-menu").forEach((m) => m.remove());
+    const dis = decAguardando(), pt = x.t == null ? "cena toda" : cnFmt(x.t);
+    const itens = [
+      ["editar", "Editar comentário", "Muda o texto; o ponto continua", dis],
+      ["ir", "Ir até o ponto", x.t == null ? "Este comentário é da cena toda" : pt, x.t == null || !v],
+      ["copiar", "Copiar o texto", "", false],
+      ["apagar", "Apagar comentário", "Tira também a marca da onda", dis],
+    ];
+    const m = document.createElement("div"); m.className = "cl-menu cn-menu";
+    m.innerHTML = `<div class="cl-h">Comentário · ${esc(pt)}</div>` + itens.map(([op, rot, sub, off], i) => `<button data-i="${i}" class="${op === "apagar" ? "perigo" : ""}" ${off ? "disabled" : ""}><b>${esc(rot)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</button>`).join("");
+    document.body.appendChild(m);
+    m.style.top = Math.max(8, Math.min(ev.clientY, innerHeight - m.offsetHeight - 8)) + "px"; m.style.left = Math.max(8, Math.min(ev.clientX, innerWidth - m.offsetWidth - 8)) + "px";
+    const fecha = () => { m.remove(); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla, true); };
+    const fora = (e) => { if (!m.contains(e.target)) fecha(); }, tecla = (e) => { if (e.key === "Escape") { e.stopPropagation(); fecha(); } };
+    setTimeout(() => { document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla, true); });
+    m.onclick = (e) => {
+      const bt = e.target.closest("[data-i]"); if (!bt || bt.disabled) return; const op = itens[+bt.dataset.i][0]; fecha();
+      if (op === "editar") cnComEditar(box, it);
+      else if (op === "ir") { v.pause(); v.currentTime = x.t; }
+      else if (op === "copiar") { navigator.clipboard?.writeText(x.texto).then(() => toast("Texto copiado"), () => toast("Não deu para copiar")); }
+      else if (op === "apagar") { cnComSnap(); cen.com[arq].splice(+it.dataset.i, 1); cnComGravar(); cnComRedesenha(box); cnComApagou(); }
+    };
+  }
+  // o que vai para a IA: por comentário, a cena, o clipe que o editor via (a cena ou a cena sem silêncios) e o ponto nele
+  function cnComEnvio() {
+    const out = [];
+    for (const c of cen.cenas) {
+      const s2 = (cen.silencios || []).find((x) => x.origem === c.arquivo);
+      for (const x of cen.com?.[c.arquivo] || []) out.push({ cena: c.arquivo, nome: c.nome, clipe: s2?.saida || c.arquivo, semSilencios: !!s2, bruto: c.origem, cenaIni: c.ini, cenaFim: c.fim, t: x.t, texto: x.texto });
+    }
+    return out;
+  }
   function cnPintar() {
 
     const body = $("#cn-body"); if (!body || !cen) return;
@@ -1055,7 +1267,7 @@ async function renderMontagem(rotaId) {
         <div class="nf-atalhos cn-atalhos">${dcAtHtml(f.obs, dis)}</div>
         <p class="hint" style="margin:4px 0 0">${temRoteiro ? `${ic("lista")} O roteiro do Briefing vai junto: a IA corta seguindo o roteiro. Clique num atalho para pôr a frase nas instruções; de novo, para tirar.` : `Clique num atalho para pôr a frase nas instruções; de novo, para tirar. Sem roteiro no <button class="ghost mini" data-go="briefing">Briefing</button>: a IA decide pela própria fala.`}</p></div>
       <div class="row${ag ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${ag ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está decupando… esta tela atualiza sozinha.</span><button class="ghost" data-dc-cancelar>Cancelar pedido</button>` : `<button class="primary" data-dc-pedir>${ic("claude")} ${cen.cenas.length || cen.silencios?.length ? "Pedir de novo" : "Enviar pedido"}</button>`}</div>
-      ${p && p.status !== "aguardando" ? `<p class="hint" style="margin:6px 0 0">Último pedido: ${esc(p.status)}${p.fim ? " em " + new Date(p.fim).toLocaleString("pt-BR") : ""}${p.resumo ? " · " + esc(p.resumo) : ""}${p.erro ? ` · <span class="erro">${esc(p.erro)}</span>` : ""}</p>` : ""}
+      ${p && p.status !== "aguardando" ? `<p class="hint" style="margin:6px 0 0">Último pedido: ${esc(p.status)}${p.fim ? " em " + new Date(p.fim).toLocaleString("pt-BR") : ""}${p.comentarios?.length ? ` · ${p.comentarios.length} comentário(s)` : ""}</p>${balaoIA(p.resumo, { titulo: "decupagem" })}${balaoIA(p.erro, { erro: true })}` : ""}
     </div>`;
     // resultado: cenas por bruto (com o motivo) e o que sobrou sem silêncios
     const origem = cen.decupagem?.origem || "cenas", up = cen.decupagem?.upscale || {}, nUp = Object.values(up).filter((x) => x.ok).length;
@@ -1071,26 +1283,26 @@ async function renderMontagem(rotaId) {
           ${cs.length ? `<div class="cn-lista">${cs.map((c) => { const s2 = silDe(c.arquivo), atual = s2?.saida || c.arquivo;
             // o player mostra o arquivo atual da cena: o clipe sem silêncios (cópia leve dele), se houver; senão a cena
             const ver = s2 ? (s2.previa || s2.saida) : (c.previa || c.arquivo), marca = s2?.em ? `&v=${encodeURIComponent(s2.em)}` : "";
-            return `<div class="cn-item${c.levar === false ? " cn-fora" : ""}"><video src="${tocar(ver)}${marca}" preload="metadata" controls></video><div><label class="cn-levar" title="Desmarcada, a cena fica fora do Levar para o Premiere/CapCut (continua na montagem)"><input type="checkbox" data-cn-levar-cena="${esc(c.arquivo)}" ${c.levar === false ? "" : "checked"} ${ag ? "disabled" : ""}/> levar para o Premiere/CapCut</label><b>${esc(c.nome)}</b> <span class="mute">${cnFmt(c.ini)} → ${cnFmt(c.fim)} do bruto · ${c.dur.toFixed(1)} s${s2 ? ` · sem silêncios −${s2.removido} s → ${(s2.durNova ?? c.dur - s2.removido).toFixed(1)} s` : ""}${up[atual]?.ok ? " · upscale ligado" : ""}</span>${c.motivo ? `<p class="cn-motivo">${esc(c.motivo)}</p>` : ""}</div></div>`; }).join("")}</div>` : ""}
+            return `<div class="cn-item cn-card${c.levar === false ? " cn-fora" : ""}"><div class="cn-prev"><video src="${tocar(ver)}${marca}" preload="metadata" playsinline controls></video><div class="cn-info"><label class="cn-levar" title="Desmarcada, a cena fica fora do Levar para outro programa (continua na montagem)"><input type="checkbox" data-cn-levar-cena="${esc(c.arquivo)}" ${c.levar === false ? "" : "checked"} ${ag ? "disabled" : ""}/> levar para outro programa</label><b>${esc(c.nome)}</b> <span class="mute">${cnFmt(c.ini)} → ${cnFmt(c.fim)} do bruto · ${c.dur.toFixed(1)} s${s2 ? ` · sem silêncios −${s2.removido} s → ${(s2.durNova ?? c.dur - s2.removido).toFixed(1)} s` : ""}${up[atual]?.ok ? " · upscale ligado" : ""}</span></div></div>${cnComHtml(c, ag, balaoIA(c.motivo, { mini: true, titulo: "por que esta cena" }))}</div>`; }).join("")}</div>` : ""}
         </div>`; }).join("")}
-      <div class="cn-g"><b>Refazer com comentário</b><textarea data-dc-refazer rows="2" placeholder="ex.: a cena 3 cortou o fim da frase; troque o take da abertura pelo primeiro" ${ag ? "disabled" : ""}>${esc(cen.refazerTxt || "")}</textarea>
-        <div class="row" style="justify-content:flex-end"><button class="ghost" data-dc-refazer-ir ${ag ? "disabled" : ""}>${ic("claude")} Pedir o ajuste</button></div></div>
+      <div class="cn-g"><b>Ajustar com comentários</b><p class="hint" style="margin:0 0 6px">Comente cada vídeo no chat do card dele: pause no momento, escreva e clique em <b>Marcar ponto</b>. A IA recebe o comentário com o tempo exato, e o ponto fica marcado na onda do vídeo (Ctrl+Z desfaz, Ctrl+Y refaz). Botão direito na caixa traz frases prontas (remover respiração, J-Cut…) e deixa criar as suas. Aqui embaixo vai o que vale para tudo (opcional).</p><textarea data-dc-refazer rows="2" placeholder="comentário geral, ex.: troque o take da abertura pelo primeiro; deixe as pausas mais curtas" ${ag ? "disabled" : ""}>${esc(cen.refazerTxt || "")}</textarea>
+        <div class="row" style="justify-content:flex-end"><button class="primary cn-pedir" data-dc-refazer-ir ${ag ? "disabled" : ""}>${ic("claude")} <span data-dc-refazer-n>${cnComTotal() ? `Pedir o ajuste (${cnComTotal()} comentário${cnComTotal() > 1 ? "s" : ""})` : "Pedir o ajuste"}</span></button></div></div>
     </div>` : "";
     // ida e volta: levar para o Premiere/CapCut e trazer de volta o que foi feito lá (uma faixa só, o bruto refeito ou já composto)
     const nLevar = cen.cenas.filter((c) => c.levar !== false).length;
     const temLevar = (cen.cenas.length ? nLevar : 0) || (!cen.cenas.length && (cen.silencios || []).length), mats = cen.material || [], pm = cen.pedidoMaterial, agM = pm?.status === "aguardando", mb = cen.mtBusy || null, busy = !!mb && !mb.erro;
     const upHtml = `<div class="box cn-io">
-      <div class="cn-io-l"><div class="cn-io-t"><b>Levar para outro programa</b>${dicaI(temLevar ? "As cenas (já sem silêncios, se tiver) em ordem, em Decupagem/Para o Premiere ou Para o CapCut. No Premiere vai um XML com a sequência montada. Só vão as cenas marcadas em \"levar\" no Resultado." : cen.cenas.length ? "Nenhuma cena marcada em \"levar\" no Resultado." : "Depois da decupagem, leve as cenas para tratar cor, tirar fundo ou fazer upscale.")}${cen.cenas.length ? ` <span class="mute">${nLevar} de ${cen.cenas.length} cena(s)</span>` : ""}</div>
-        <div class="row" style="gap:8px"><button class="ghost" data-cn-levar="premiere" ${temLevar ? "" : "disabled"}>${ic("exportar")} Premiere (com XML)</button><button class="ghost" data-cn-levar="capcut" ${temLevar ? "" : "disabled"}>${ic("exportar")} CapCut</button></div></div>
-      <div class="cn-io-l"><div class="cn-io-t"><b>Trazer material de outro programa</b>${dicaI(`Exportou do Premiere ou do CapCut? Traga vídeos, áudios e imagens (um ou vários, ou uma pasta inteira): o bruto refeito ou já com inserções e elementos, locução, trilha, logos. Cada vez que trouxer, soma ao que já está na lista, e o ✕ tira um. Eles viram o material do vídeo, na ordem da lista: pode ter outra duração, cortes, cor tratada ou fundo removido. A IA segue a partir daí${cen.montada ? " e ajusta a montagem já feita" : ""}. Para vários arquivos: Ctrl ou Shift + clique na janela de escolher.`)}</div>
+      <div class="cn-io-l"><div class="cn-io-t"><b>Levar para outro programa</b>${dicaI(temLevar ? "As cenas (já sem silêncios, se tiver) em ordem, na pasta Decupagem. Em \"Com XML\" vai também a sequência montada, que abre no Premiere, no DaVinci e em outros programas que leem XML; \"Só as cenas\" serve para qualquer programa (CapCut e outros). Só vão as cenas marcadas em \"levar\" no Resultado." : cen.cenas.length ? "Nenhuma cena marcada em \"levar\" no Resultado." : "Depois da decupagem, leve as cenas para tratar cor, tirar fundo ou fazer upscale.")}${cen.cenas.length ? ` <span class="mute">${nLevar} de ${cen.cenas.length} cena(s)</span>` : ""}</div>
+        <div class="row" style="gap:8px"><button class="ghost" data-cn-levar="premiere" ${temLevar ? "" : "disabled"} title="Cenas + XML com a sequência montada (Premiere, DaVinci e outros programas que abrem XML)">${ic("exportar")} Com XML ${progIcones(["premiere", "davinci"])}</button><button class="ghost" data-cn-levar="capcut" ${temLevar ? "" : "disabled"} title="Só as cenas, numeradas em ordem, para qualquer programa (CapCut e outros)">${ic("exportar")} Só as cenas ${progIcones(["capcut"])}</button></div></div>
+      <div class="cn-io-l"><div class="cn-io-t"><b>Trazer material de outro programa ${progIcones(["premiere", "davinci", "capcut"])}</b>${dicaI(`Exportou do seu programa de edição? Traga vídeos, áudios e imagens (um ou vários, ou uma pasta inteira): o bruto refeito ou já com inserções e elementos, locução, trilha, logos. Cada vez que trouxer, soma ao que já está na lista, e o ✕ tira um. Eles viram o material do vídeo, na ordem da lista: pode ter outra duração, cortes, cor tratada ou fundo removido. A IA segue a partir daí${cen.montada ? " e ajusta a montagem já feita" : ""}. Para vários arquivos: Ctrl ou Shift + clique na janela de escolher.`)}</div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="${mats.length ? "ghost" : "primary"}" data-mt-add ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens. Marque um ou vários (Ctrl ou Shift + clique). Cada vez que trouxer, soma ao que já está na lista">${ic("importar")} ${mats.length ? "Trazer mais arquivos" : "Trazer arquivos"}</button><button class="ghost" data-mt-pasta ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens de uma pasta (cada tipo em ordem de nome). Soma ao que já está na lista">${ic("pasta")} ${mats.length ? "Trazer mais de uma pasta" : "Trazer uma pasta"}</button>${mats.length ? `<button class="ghost" data-mt-limpar ${agM || busy ? "disabled" : ""} title="Tira todos da lista (apaga só as cópias no projeto)">${ic("lixo")} Limpar a lista</button>` : ""}</div>
         ${mb ? `<div class="cn-mats-busy${mb.erro ? " erro" : ""}"><div class="cn-mats-t"><b>${mb.erro ? "Não consegui trazer" : "Trazendo… " + (mb.nomes.length > 1 ? mb.nomes.length + " arquivos" : "1 arquivo")}</b> <span class="mute">${mb.erro ? "" : "copio para o projeto e faço a cópia leve; arquivo grande leva um tempo e a lista abaixo se atualiza sozinha"}</span></div><ol class="cn-mats">${mb.nomes.map((n) => `<li>${mb.erro ? "✕" : "⏳"} <b>${esc(n)}</b></li>`).join("")}</ol>${mb.erro ? `<p class="erro" style="margin:4px 0">${esc(mb.erro)}</p><button class="ghost mini" data-mt-fechar>Fechar</button>` : ""}</div>` : ""}
-        ${mats.length ? `<div class="cn-mats-t"><b>Trazido</b> <span class="mute">${[["video", "vídeo(s)"], ["audio", "áudio(s)"], ["imagem", "imagem(ns)"]].map(([t, n]) => [mats.filter((x) => (x.tipo || "video") === t).length, n]).filter((a) => a[0]).map((a) => a[0] + " " + a[1]).join(" · ")} · vídeo: ${cnFmt(mats.filter((x) => (x.tipo || "video") === "video").reduce((a, x) => a + (x.dur || 0), 0))}${mats.length > 1 ? " · a montagem segue esta ordem" : ""}</span></div><ol class="cn-mats">${mats.map((x, k) => `<li>${mats.length > 1 ? `<span class="cn-ord"><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="-1" ${k === 0 || agM ? "disabled" : ""} title="Subir">▲</button><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="1" ${k === mats.length - 1 || agM ? "disabled" : ""} title="Descer">▼</button></span>` : ""}<b>${esc(x.arquivo.split("/").pop())}</b> <input class="cn-rot" data-mt-rot="${esc(x.arquivo)}" list="mt-rotulos" maxlength="60" value="${esc(x.rotulo || "")}" placeholder="O que é? ex.: Apresentador, Apoio, B-roll" title="Nome relevante: sai nos nomes dos arquivos e dos clipes quando exportar para o Premiere/CapCut" ${agM ? "disabled" : ""} /> <span class="mute">${x.tipo === "audio" ? "áudio · " + cnFmt(x.dur) : x.tipo === "imagem" ? "imagem · " + x.w + "×" + x.h : cnFmt(x.dur) + " · " + x.w + "×" + x.h}${x.alpha ? " · com transparência" : ""}${x.job?.estado === "rodando" ? ` · cópia leve ${Math.round((x.job.progresso || 0) * 100)}%` : x.job?.estado === "erro" ? " · cópia leve falhou" : ""} · de ${esc(String(x.de).split(/[\\/]/).slice(-2).join("/"))}</span> <button class="ghost mini ico" data-mt-rm="${esc(x.arquivo)}" title="Tirar (apaga só a cópia no projeto)" ${agM ? "disabled" : ""}>✕</button></li>`).join("")}</ol><datalist id="mt-rotulos"><option value="Apresentador"><option value="Entrevistado"><option value="Take de apoio"><option value="B-roll"><option value="Produto"><option value="Locução"><option value="Trilha"><option value="Logo"></datalist>` : ""}
+        ${mats.length ? `<div class="cn-mats-t"><b>Trazido</b> <span class="mute">${[["video", "vídeo(s)"], ["audio", "áudio(s)"], ["imagem", "imagem(ns)"]].map(([t, n]) => [mats.filter((x) => (x.tipo || "video") === t).length, n]).filter((a) => a[0]).map((a) => a[0] + " " + a[1]).join(" · ")} · vídeo: ${cnFmt(mats.filter((x) => (x.tipo || "video") === "video").reduce((a, x) => a + (x.dur || 0), 0))}${mats.length > 1 ? " · a montagem segue esta ordem" : ""}</span></div><ol class="cn-mats">${mats.map((x, k) => `<li>${mats.length > 1 ? `<span class="cn-ord"><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="-1" ${k === 0 || agM ? "disabled" : ""} title="Subir">▲</button><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="1" ${k === mats.length - 1 || agM ? "disabled" : ""} title="Descer">▼</button></span>` : ""}<b>${esc(x.arquivo.split("/").pop())}</b> <input class="cn-rot" data-mt-rot="${esc(x.arquivo)}" list="mt-rotulos" maxlength="60" value="${esc(x.rotulo || "")}" placeholder="O que é? ex.: Apresentador, Apoio, B-roll" title="Nome relevante: sai nos nomes dos arquivos e dos clipes quando levar para outro programa" ${agM ? "disabled" : ""} /> <span class="mute">${x.tipo === "audio" ? "áudio · " + cnFmt(x.dur) : x.tipo === "imagem" ? "imagem · " + x.w + "×" + x.h : cnFmt(x.dur) + " · " + x.w + "×" + x.h}${x.alpha ? " · com transparência" : ""}${x.job?.estado === "rodando" ? ` · cópia leve ${Math.round((x.job.progresso || 0) * 100)}%` : x.job?.estado === "erro" ? " · cópia leve falhou" : ""} · de ${esc(String(x.de).split(/[\\/]/).slice(-2).join("/"))}</span> <button class="ghost mini ico" data-mt-rm="${esc(x.arquivo)}" title="Tirar (apaga só a cópia no projeto)" ${agM ? "disabled" : ""}>✕</button></li>`).join("")}</ol><datalist id="mt-rotulos"><option value="Apresentador"><option value="Entrevistado"><option value="Take de apoio"><option value="B-roll"><option value="Produto"><option value="Locução"><option value="Trilha"><option value="Logo"></datalist>` : ""}
         ${mats.length ? `<div class="cn-g" style="margin-top:8px"><b>Direcionamento para a IA</b><textarea data-mt-obs rows="3" placeholder="opcional: ex.: o vídeo já tem os textos da abertura e o logo; adicione só legendas e os cards de preço; não cubra a parte de baixo" ${agM ? "disabled" : ""}>${esc(cen.mtObs ?? cen.materialObs ?? "")}</textarea>
           <div class="row${agM ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${agM ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está ${pm.montada ? "atualizando a montagem" : "seguindo"} com o material… esta tela atualiza sozinha.</span><button class="ghost" data-mt-cancelar>Cancelar pedido</button>` : `<button class="primary" data-mt-pedir>${ic("claude")} ${cen.montada ? "Pedir para atualizar a montagem" : (mats.length > 1 ? "Pedir para montar a partir deles" : "Pedir para montar a partir dele")}</button>`}</div>
-          ${pm && !agM ? `<p class="hint" style="margin:4px 0 0">Último pedido: ${esc(pm.status)}${pm.fim ? " em " + new Date(pm.fim).toLocaleString("pt-BR") : ""}${pm.resumo ? " · " + esc(pm.resumo) : ""}</p>` : ""}</div>` : ""}
+          ${pm && !agM ? `<p class="hint" style="margin:4px 0 0">Último pedido: ${esc(pm.status)}${pm.fim ? " em " + new Date(pm.fim).toLocaleString("pt-BR") : ""}</p>${balaoIA(pm.resumo, { titulo: "material" })}${balaoIA(pm.erro, { erro: true })}` : ""}</div>` : ""}
       </div></div>`;
-    body.innerHTML = pedidoHtml + res + upHtml;
+    body.innerHTML = pedidoHtml + res + upHtml; cnComMarcas(); cnAtCarregar();
   }
   function cnAcompanhar() {
     clearInterval(cnT);
@@ -1124,7 +1336,7 @@ async function renderMontagem(rotaId) {
     const r = await api("/api/montagem/cenas/pedido", { method: "POST", body: corpo });
     cen.pedidoDecupagem = m.pedidoDecupagem = r.pedidoDecupagem;
     const t = r.pedidoDecupagem.tarefas, tarefas = [t.cenas && "recortar cenas", t.silencios && "cortar silêncios"].filter(Boolean).join(", ");
-    const prompt = `EditClau Decupagem: ${extra.refazer ? "ajustar a decupagem" : "decupar"} os vídeos do projeto ${dir} (${tarefas}). O pedido está em pedidoDecupagem no MONTAGEM.json. Leia antes regras/decupagem.md (pasta do EditClau).`;
+    const prompt = `EditClau Decupagem: ${extra.refazer ? "ajustar a decupagem" : "decupar"} os vídeos do projeto ${dir} (${tarefas}). O pedido está em pedidoDecupagem no MONTAGEM.json${extra.comentarios?.length ? ` (com ${extra.comentarios.length} comentário(s) por cena, cada um com o ponto exato, em pedidoDecupagem.comentarios)` : ""}. Leia antes regras/decupagem.md (pasta do EditClau).`;
     cnPintar(); drawSteps(); cnAcompanhar();
     try { await abrirSessaoDoProjeto(rotaId, prompt, extra.refazer ? "Ajuste da decupagem pedido à IA" : "Decupagem pedida à IA"); }
     catch (e) { if (!avisoSemClaude(e)) toast(`Pedido gravado, mas não abri o ${nomeMotor()}: ` + e.message); }
@@ -1136,7 +1348,7 @@ async function renderMontagem(rotaId) {
     try {
       const r = await api(`/api/montagem/cenas?${sQ()}`), p = r.pedidoDecupagem;
       const form = cen?.form || { brutos: p?.brutos || r.brutos.map((v) => v.rel), obs: p && !p.refazer ? p.obs || "" : "" };
-      cen = { ...r, form, rel: cen?.rel || null, refazerTxt: cen?.refazerTxt || "" };
+      cen = { ...r, form, rel: cen?.rel || null, refazerTxt: cen?.refazerTxt || "", com: cen?.com || cnComLer() };
       Object.assign(m, { cenas: r.cenas, decupagem: r.decupagem, pedidoDecupagem: r.pedidoDecupagem, silencios: r.silencios, voz: r.voz });
     } catch (e) { $("#cn-body").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
     cnPintar(); drawSteps(); drawSum(); cnAcompanhar();
@@ -1159,14 +1371,47 @@ async function renderMontagem(rotaId) {
       if (!f) return;
       if (d.dcBruto !== undefined) { f.brutos = el.checked ? [...new Set([...f.brutos, d.dcBruto])] : f.brutos.filter((x) => x !== d.dcBruto); return; }
     };
-    mm.oninput = (ev) => { const d = ev.target.dataset; if (!cen) return; if (d.mtObs !== undefined) { cen.mtObs = ev.target.value; return; } if (d.dcObs !== undefined) { cen.form.obs = ev.target.value; dcAtMarcar(); } else if (d.dcRefazer !== undefined) cen.refazerTxt = ev.target.value; };
+    mm.oninput = (ev) => { const d = ev.target.dataset; if (!cen) return; if (d.cnComTxt !== undefined) { const bt = $("[data-cn-ponto]", ev.target.closest(".cn-com")); if (bt) { bt.disabled = !ev.target.value.trim() || decAguardando(); cnComTempo(ev.target.closest(".cn-com")); } return; } if (d.mtObs !== undefined) { cen.mtObs = ev.target.value; return; } if (d.dcObs !== undefined) { cen.form.obs = ev.target.value; dcAtMarcar(); } else if (d.dcRefazer !== undefined) cen.refazerTxt = ev.target.value; };
+    mm.onkeydown = (ev) => {
+      if (etapa !== "cenas" || !cen) return;
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.matches?.("[data-cn-com-txt]")) { ev.preventDefault(); cnComAdd(ev.target.closest(".cn-com")); }
+      else if (ev.target.matches?.(".cn-com-edit")) { const box = ev.target.closest(".cn-com"), it = ev.target.closest(".cn-com-it");
+        if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); cnComEditSalvar(box, it); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cnComRedesenha(box); } }
+    };
+    // Ctrl+Z / Ctrl+Y: nos comentários, em qualquer lugar da tela; digitando num campo vale o desfazer do próprio campo (a caixa de comentário vazia deixa passar)
+    if (document._cnZ) document.removeEventListener("keydown", document._cnZ, true);
+    document._cnZ = (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !/^[zy]$/i.test(ev.key) || etapa !== "cenas" || !cen || !document.querySelector("#cn-body .cn-com")) return;
+      const campo = ev.target.closest?.("input, textarea, select, [contenteditable]");
+      if (campo && !(campo.matches("[data-cn-com-txt]") && !campo.value)) return;
+      ev.preventDefault();
+      if (ev.key.toLowerCase() === "y" || ev.shiftKey) cnComTroca(cnRefaz, cnHist, "Refeito"); else cnComTroca(cnHist, cnRefaz, "Desfeito");
+    };
+    document.addEventListener("keydown", document._cnZ, true);
+    if (!mm._cnComOuve) { mm._cnComOuve = true;
+      mm.addEventListener("contextmenu", (ev) => { if (etapa !== "cenas" || !cen) return;
+        const cx = ev.target.closest?.("[data-cn-com-txt], .cn-com-edit, [data-dc-refazer]"); if (cx && cx.tagName === "TEXTAREA" && !cx.disabled) { ev.preventDefault(); cnAtCarregar().then(() => cnTextoMenu(ev, cx)); return; }
+        const it = ev.target.closest?.(".cn-com-it"); if (it && !ev.target.closest(".cn-com-edit")) cnComMenu(ev, it); });
+      // o tempo no botão acompanha o vídeo da cena (timeupdate não borbulha: captura)
+      for (const nome of ["timeupdate", "seeked", "pause"]) mm.addEventListener(nome, (ev) => { if (etapa !== "cenas" || !cen || ev.target.tagName !== "VIDEO") return; const box = ev.target.closest(".cn-item")?.querySelector(".cn-com"); if (box) cnComTempo(box); }, true);
+      // clique numa marca da onda: destaca o comentário daquele ponto no chat
+      // marca arrastada pela onda: o comentário passa para o novo tempo (a lista se reordena e os números acompanham)
+      mm.addEventListener("ma-marca-mover", (ev) => { if (etapa !== "cenas" || !cen) return; const box = ev.target.closest(".cn-item")?.querySelector(".cn-com"); if (!box) return;
+        const i = (ev.target.maMarcas || []).indexOf(ev.detail.marca), x = cen.com?.[box.dataset.cnCom]?.[i];
+        if (!x || decAguardando()) { cnComMarcas(box.closest(".cn-item")); return; }
+        cnComSnap(); x.t = ev.detail.t; cen.com[box.dataset.cnCom].sort((a, b) => (a.t ?? -1) - (b.t ?? -1)); cnComGravar(); cnComRedesenha(box); toast("Ponto movido para " + cnFmt(x.t)); });
+      mm.addEventListener("ma-marca", (ev) => { if (etapa !== "cenas" || !cen) return; const box = ev.target.closest(".cn-item")?.querySelector(".cn-com"); if (!box) return;
+        const i = (ev.target.maMarcas || []).indexOf(ev.detail), it = $(`.cn-com-it[data-i="${i}"]`, box); if (!it) return;
+        box.querySelectorAll(".cn-com-it.sel").forEach((x) => x.classList.remove("sel")); it.classList.add("sel"); it.scrollIntoView({ block: "nearest", behavior: "smooth" }); setTimeout(() => it.classList.remove("sel"), 1800); });
+    }
     mm.onclick = async (ev) => {
       if (etapa !== "cenas" || !cen) return;
       const t = (s) => ev.target.closest(s);
       try {
+        if (cnComClique(ev)) return;
         if (t("[data-dec-pular]")) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, pulada: true } }); m.decupagem = r.decupagem; etapa = "ritmo"; draw(); return; }
         if (t("[data-dec-retomar]")) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, pulada: false } }); m.decupagem = r.decupagem; draw(); return; }
-        const lv = t("[data-cn-levar]"); if (lv) { const r = await api("/api/montagem/cenas/levar", { method: "POST", body: { dir, editor: lv.dataset.cnLevar } }); toast(`${r.arquivos} arquivo(s) prontos para o ${lv.dataset.cnLevar === "capcut" ? "CapCut" : "Premiere"}: abrindo a pasta`); return; }
+        const lv = t("[data-cn-levar]"); if (lv) { const r = await api("/api/montagem/cenas/levar", { method: "POST", body: { dir, editor: lv.dataset.cnLevar } }); toast(`${r.arquivos} arquivo(s) prontos (${lv.dataset.cnLevar === "capcut" ? "só as cenas" : "com XML"}): abrindo a pasta`); return; }
         if (t("[data-mt-fechar]")) { cen.mtBusy = null; cnPintar(); return; }
         const ma = t("[data-mt-add]"); if (ma) {
           if (cen.mtBusy && !cen.mtBusy.erro) return;
@@ -1211,8 +1456,8 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
           await pedirDecupagem(); return;
         }
         if (t("[data-dc-refazer-ir]")) {
-          const txt = (cen.refazerTxt || "").trim(); if (!txt) return toast("Escreva o que ajustar");
-          await pedirDecupagem({ obs: txt, refazer: true }); cen.refazerTxt = ""; return;
+          const txt = (cen.refazerTxt || "").trim(), coms = cnComEnvio(); if (!txt && !coms.length) return toast("Comente uma cena (com o ponto marcado) ou escreva o ajuste geral");
+          await pedirDecupagem({ obs: txt, refazer: true, comentarios: coms }); cen.refazerTxt = ""; cen.com = {}; cnHist = []; cnRefaz = []; cnComGravar(); cnPintar(); return;
         }
         if (t("[data-dc-cancelar]")) { if (!await confirmar("Cancelar o pedido? Se a IA já começou, avise também na sessão.")) return; window.vigiaCancelou?.(); const r = await api("/api/montagem/cenas/pedido", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoDecupagem = m.pedidoDecupagem = r.pedidoDecupagem; clearInterval(cnT); cnPintar(); drawSteps(); return; }
         const og = t("[data-cn-origem]"); if (og) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, origem: og.dataset.cnOrigem } }); cen.decupagem = m.decupagem = r.decupagem; cnPintar(); drawSum(); return; }
@@ -1279,7 +1524,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     else drawOpcoes(etapa);
     if (etapa !== "briefing" && etapa !== "resumo") { bannerEstilo(); }
     drawSteps(); drawSum();
-    $("#mg-main").scrollTop = 0; window.scrollTo(0, 0);
+    $("#mg-main").scrollTop = 0; mgRolarPara(0);
   }
 
   // ---- eventos gerais (delegados na tela inteira)
@@ -1306,12 +1551,12 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     const mo = ev.target.closest("[data-modo]"); if (mo) {
       E(etapa).modo = mo.dataset.modo;
       // "Pular" já leva para a etapa seguinte
-      if (mo.dataset.modo === "pular") { const l = ETP(), prox = l.slice(l.findIndex((s) => s.key === etapa) + 1).find((s) => !s.oculta); if (prox) { etapa = prox.key; scrollTo(0, 0); } }
+      if (mo.dataset.modo === "pular") { const l = ETP(), prox = l.slice(l.findIndex((s) => s.key === etapa) + 1).find((s) => !s.oculta); if (prox) { etapa = prox.key; mgRolarPara(0); } }
       draw(); recalc(); return; }
     const rc = ev.target.closest("[data-rec]"); if (rc) { const r = receitas.find((x) => x.id === rc.dataset.rec); const minhas = mgRefs(m.etapas.estilo); m.etapas = JSON.parse(JSON.stringify(r.etapas)); if (minhas.length) { (m.etapas.estilo ||= { modo: "escolher", itens: [], obs: "" }).referencias = minhas; delete m.etapas.estilo.avulso; } m.receita = { id: r.id, nome: r.nome }; salvar(); toast(`Receita "${r.nome}" aplicada`); recalc();
       // receita aplicada: vai direto ao resumo, rolado até o fim, com "Abrir no Claude" pronto
       etapa = "resumo"; draw();
-      setTimeout(() => { const mm = $("#mg-main"); mm.scrollTop = mm.scrollHeight; window.scrollTo(0, document.documentElement.scrollHeight); $("#mg-enviar")?.focus({ preventScroll: true }); }, 30);
+      setTimeout(() => { const mm = $("#mg-main"); mm.scrollTop = mm.scrollHeight; mgRolarPara("fim"); $("#mg-enviar")?.focus({ preventScroll: true }); }, 30);
       return; }
     const rd = ev.target.closest("[data-recdel]"); if (rd && await confirmar("Apagar esta receita?")) { api("/api/montagem/receitas/" + rd.dataset.recdel, { method: "DELETE" }).then(() => { receitas = receitas.filter((x) => x.id !== rd.dataset.recdel); drawBriefing(); }); return; }
     if (ev.target.closest("#mg-hist")) { historicoMontagem(); return; }

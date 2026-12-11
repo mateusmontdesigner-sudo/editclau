@@ -217,7 +217,7 @@ const TUTORIAIS = [
 
   // ================================================================================== BANCO DE ÁUDIO
   { id: "audio", titulo: "Banco de áudio", cor: "var(--ok)", tempo: "5 passos",
-    resumo: "Ouça músicas e efeitos, favorite e mande direto para a sequência do Premiere.",
+    resumo: "Ouça músicas e efeitos, favorite e mande direto para o seu programa de edição.",
     passos: [
       { tipo: "conceito", titulo: "Para que serve", texto: `<p>O Banco de áudio junta as <b>músicas e efeitos sonoros</b> das pastas que você configurou, num lugar só, com busca e player.</p><p>É o mesmo banco usado pela etapa <b>Áudio</b> da Montagem: o que você favorita aqui a IA também enxerga. A aba <b>Estilos sonoros</b> traz conjuntos prontos de som, que você escolhe na etapa Áudio.</p>`,
         cena: () => TS.svg(
@@ -241,7 +241,7 @@ const TUTORIAIS = [
         cena: () => TS.svg(
           TS.janela(14, 14, 452, 262, "Banco de áudio") +
           [["whoosh-rapido.wav", 0], ["trilha-corporativa.mp3", 1], ["batida-impacto.wav", 0]].map((a, i) => TS.box(28, 48 + i * 52, 424, 42, { f: "var(--panel2)" }) + TS.t(42, 74 + i * 52, a[0], { z: 11, b: a[1] }) + TS.t(298, 74 + i * 52, a[1] ? "★" : "☆", { z: 16, c: a[1] ? "var(--fav)" : "var(--mute)", a: "middle" }) + TS.chip(324, 58 + i * 52, 56, "caminho") + TS.chip(386, 58 + i * 52, 56, "pasta")).join("") + TS.hl(284, 94, 28, 36) + TS.t(240, 236, "favoritos ficam salvos e valem também na Montagem", { a: "middle", c: "var(--mute)", z: 10 })) },
-      { tipo: "pratica", titulo: "Arraste direto para o Premiere", texto: `<p>Na janela do EditClau, <b>arraste a linha do áudio</b> para a timeline ou o painel Projeto do Premiere (vale também para o CapCut). Não precisa do painel.</p><p>O botão <b>Premiere</b>, no topo, mostra se o painel do EditClau está aberto no Premiere (<b>luz verde</b>) e o reinstala se precisar. Para abrir o painel: <i>Janela → Extensões → EditClau</i>.</p><p>Abrindo o EditClau pelo navegador, o arraste não existe: com o painel conectado, use o botão <b>Pr</b> de cada áudio.</p>`,
+      { tipo: "pratica", titulo: "Arraste direto para o seu programa de edição", texto: `<p>Na janela do EditClau, <b>arraste a linha do áudio</b> para a timeline do seu programa de edição (Premiere, DaVinci, CapCut ou outro). Não precisa do painel.</p><p>O botão <b>Premiere</b>, no topo, mostra se o painel do EditClau está aberto no Premiere (<b>luz verde</b>) e o reinstala se precisar. Para abrir o painel: <i>Janela → Extensões → EditClau</i>.</p><p>Abrindo o EditClau pelo navegador, o arraste não existe: com o painel conectado, use o botão <b>Pr</b> de cada áudio.</p>`,
         cena: () => TS.svg(
           TS.janela(14, 14, 214, 262, "Banco de áudio") + TS.btn(28, 40, 86, "Premiere") + `<circle cx="104" cy="52" r="4" style="fill:var(--verde)"/>` + TS.t(120, 56, "conectado", { z: 9.5, c: "var(--ok-t)" }) +
           TS.box(28, 86, 186, 40, { f: "var(--panel2)" }) + TS.t(40, 110, "trilha-corporativa.mp3", { z: 10 }) + TS.hl(28, 86, 186, 40) +

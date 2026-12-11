@@ -287,7 +287,8 @@ function toastAcao(texto, rotulo, fn) {
   el.querySelector("button").onclick = () => { el.remove(); fn(); };
   document.body.appendChild(el); setTimeout(() => el.remove(), 7000);
 }
-const toast = (t) => { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), 2200); };
+// ms: quanto tempo o aviso fica na tela (padrão 2,2 s; aviso longo de ler pede mais)
+const toast = (t, ms = 2200) => { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), ms); };
 // aparência (Configuração): paleta e cantos ficam no navegador; o index.html aplica antes de pintar a página
 const TEMAS = [["original", "Original"], ["escuro", "Escuro"], ["grafite", "Grafite"], ["misto", "Misto"], ["vidro", "Vidro"], ["prata", "Prata"]]; // os 2 últimos são do apple.css (04/12/2026; Claro e Areia saíram no mesmo dia)
 const temaAtual = () => { let t = {}; try { t = JSON.parse(localStorage.getItem("editclau.tema") || "{}"); } catch {} return { tema: t.tema || "original" }; };
@@ -501,24 +502,9 @@ document.addEventListener("fullscreenchange", () => {
   if (document.body.classList.contains("foco")) toggleFoco();
 });
 
-// quem sai da revisão ou da montagem por uma ferramenta volta ao mesmo ponto (e com a nota que estava escrevendo)
+// ao voltar para a revisão, a nota que estava sendo escrita continua lá (pontoRev)
 const lateralFechada = () => { try { return localStorage.getItem("editclau.lateral") === "fechada"; } catch { return false; } };
-let rotaAtual = "", pontoRev = null, voltarPara = null;
-function botaoVoltar(h) {
-  const antes = rotaAtual; rotaAtual = h;
-  const dentro = (r) => r.startsWith("p/") || r.startsWith("montagem/");
-  if (dentro(h)) voltarPara = null;
-  else if (antes.startsWith("p/") && pontoRev) voltarPara = { hash: `#/p/${pontoRev.id}?f=${pontoRev.frame}`, rotulo: "Voltar à revisão", nome: pontoRev.nome, texto: pontoRev.texto, id: pontoRev.id };
-  else if (antes.startsWith("montagem/")) voltarPara = { hash: "#/" + antes, rotulo: "Voltar à montagem", nome: "" };
-  let el = document.getElementById("voltar-trab");
-  if (!voltarPara) return el?.remove();
-  if (!el) { el = document.createElement("div"); el.id = "voltar-trab"; document.body.appendChild(el); }
-  el.innerHTML = `<button type="button" class="primary" data-ir>← ${esc(voltarPara.rotulo)}${voltarPara.nome ? " · " + esc(voltarPara.nome) : ""}</button><button type="button" data-fechar title="Dispensar">×</button>`;
-  el.onclick = (e) => {
-    if (e.target.closest("[data-ir]")) location.hash = voltarPara.hash;
-    else if (e.target.closest("[data-fechar]")) { voltarPara = null; el.remove(); }
-  };
-}
+let pontoRev = null;
 function route() {
   cleanup(); cleanup = () => {};
   const h = location.hash.replace(/^#\/?/, "");
@@ -531,7 +517,6 @@ function route() {
   const trabalho = h.startsWith("p/") || h.startsWith("montagem/");
   document.body.classList.toggle("lat-trabalho", trabalho);
   document.body.classList.toggle("lat-fechada", trabalho || lateralFechada());
-  botaoVoltar(h);
   document.body.classList.toggle("fit", h.startsWith("p/") || h.startsWith("ed/")); // revisão e edição: tudo numa tela, sem rolar
   document.body.classList.toggle("foco", h.startsWith("p/") && focoLigado()); // modo foco (H) só vale na revisão
   document.body.classList.toggle("dfull", h.startsWith("d/")); // design: canvas ocupa toda a tela, sem bordas
@@ -710,8 +695,8 @@ function criarCardsVideo() {
       ${p.capa && !esperandoClaude(p) ? thumbCapa(p) : thumbSemPrevia(p)}
       <div class="body"><div class="info">
         ${marcadorCor(p, corTitulo(p))}<div class="name">${esc(p.name)}</div>
-        <div class="meta">${vezSelo(p)}${tagTrilho(p)}${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">${ic("pause")} Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
-        <div class="meta meta-data">Atualizado ${fmtDate(p.updated || Date.parse(p.montagem?.atualizado))}</div></div>
+        <div class="meta">${vezSelo(p) || `${p.pausado ? `<span class="chip pausado">${ic("pause")} Pausado</span> ` : ""}<span class="chip mgc">Em montagem</span>`}</div>
+        ${linhaInfo(p.formato, [tipoTrilho(p), vezSelo(p) ? "Em montagem" : "", p.montagem?.codigos?.length ? `<span title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""], p.updated || Date.parse(p.montagem?.atualizado))}</div>
         <div class="acts">${botoesDe(p)}</div>
       </div></article>`;
   // card enxuto: à mostra só a ação principal (e a segunda mais provável); o resto fica no "⋯"
@@ -759,7 +744,7 @@ function criarCardsVideo() {
     const dica = abre === "rev" ? "Abrir para revisar" : "Abrir a montagem";
     return `<div class="thumb capa" data-a="${abre}" data-capa="${esc(p.id)}" data-v="${esc(c.v)}" title="${dica} · mostrando: ${esc(c.rotulo)}">
       <img class="capa-img" src="/api/projects/${esc(p.id)}/capa?i=1&v=${encodeURIComponent(c.v)}" alt="" data-i="1" draggable="false" />
-      <span class="capa-et" title="O que a capa mostra agora">${esc(c.rotulo)}</span><div class="scrub"><i></i></div>
+      <div class="scrub"><i></i></div>
       <span class="th-tags">${p.previaDesatualizada ? `<span class="desat" title="Algum arquivo do projeto mudou depois da prévia">Prévia desatualizada</span>` : ""}</span></div>`;
   };
   // faixa de "de quem é a vez" entre a capa e os dados: o editor vê de relance o que precisa dele e o que o Claude está fazendo
@@ -770,8 +755,8 @@ function criarCardsVideo() {
     const mk = vezMarca(v);
     return `<div class="vez vez-${v.quem}${mk.cls}" title="${esc(VEZ_ROT[v.quem] || "")}${esc(desde)}">${mk.ico}${rot ? `<b>${rot}</b>` : ""}<span>${esc(mk.texto)}</span></div>`;
   };
-  // tipo de vídeo (07/12/2026): Motion ou Com gravação, vindo do servidor (p.trilho)
-  const tagTrilho = (p) => p.trilho ? `<span class="chip trilho ${p.trilho}" title="Tipo de vídeo: ${p.trilho === "animacao" ? "animação, sem filmagem" : "com filmagem"}">${p.trilho === "animacao" ? "Motion" : "Com gravação"}</span> ` : "";
+  // tipo de vídeo (07/12/2026): Motion ou gravação, vindo do servidor (p.trilho)
+  const tipoTrilho = (p) => (p.trilho ? (p.trilho === "animacao" ? "Motion" : "Gravação") : "");
   const corAttr = (p) => (p.cor ? ` style="--pc:${esc(p.cor)}"` : "");
   const corTitulo = (p) => (p.marca ? `Cor da marca ${p.marca}` : "Cor do projeto");
   const ICA = { rev: "olho", trava: "trava", montar: "montagem", iniciar: "claude", versao: "versao", render: "render", folder: "pasta" };
@@ -784,9 +769,9 @@ function criarCardsVideo() {
     return base + `<button class="ghost mais ico" data-a="mais" title="Mais ações">${ic("mais")}</button>`;
   };
   // uma etiqueta só por card: a etapa mais avançada (exportado → revisão → montagem); o resto vai na dica do mouse
-  const etiqueta = (p) => {
+  const etiqueta = (p, temVez) => {
     const a = p.exportacao, r = p.review, mg = p.montagem;
-    const entregas = a ? [a.mp4 && (a.mp4.manual ? "entregue" : "MP4 final"), ...(a.faixas || []).map((x) => "faixas " + (x.editor === "capcut" ? "CapCut" : "Premiere"))].filter(Boolean) : [];
+    const entregas = a ? [a.mp4 && (a.mp4.manual ? "entregue" : "MP4 final"), ...(a.faixas || []).map((x) => "faixas " + (x.editor === "capcut" ? "numeradas" : "com XML"))].filter(Boolean) : [];
     const dica = [a && (entregas.length ? "Exportado: " + entregas.map((x) => x === "entregue" ? "entregue fora do EditClau" : x).join(", ") : "MP4 final pedido à IA, aguardando a exportação"),
       r && `Revisão: ${STATUS[r.status] || r.status} · ${r.notas} nota(s)${r.pendentes ? `, ${r.pendentes} pendente(s)` : ""}`,
       mg && `Montagem${mg.status === "montada" ? " ✓" : mg.status === "enviada" ? " enviada à IA" : " (rascunho)"}${mg.codigos.length ? ": " + mg.codigos.join(" · ") : ""}`,
@@ -798,7 +783,10 @@ function criarCardsVideo() {
     else if (mg) [cls, txt] = ["mgc", mg.status === "montada" ? "Montagem ✓" : mg.status === "enviada" ? (temPrevia(p) ? "Montagem enviada à IA" : `Aguardando o ${nomeMotor()}`) : "Montagem: rascunho"];
     else [cls, txt] = ["", "Sem revisão"];
     const pausa = p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia. É só uma marca; nada no disco muda.">${ic("pause")} Pausado</span> ` : "";
-    return pausa + `<span class="chip ${cls}" title="${esc(dica || txt)}">${txt}</span>`;
+    if (!temVez) return { chip: pausa + `<span class="chip ${cls}" title="${esc(dica || txt)}">${txt}</span>`, texto: "" };
+    if (a && !r?.pendentes && entregas.length && /^(Exportado|Entregue)/.test(p.vez.motivo || "")) txt = entregas.filter((x) => x.startsWith("faixas ")).join(" + ").replace(/^f/, "F");
+    else if (!r && !mg && !a) txt = "";
+    return { chip: /^Pausado/.test(p.vez.motivo || "") ? "" : pausa, texto: txt ? `<span title="${esc(dica || txt)}">${txt}</span>` : "" };
   };
   // "↩ Montagem · Decupagem": onde o editor parou neste projeto; um clique abre direto lá
   const parouEm = (p) => { const r = exportadoP(p) ? null : lerRecentes().find((x) => x.id === p.id); return r ? ` <button class="ghost mini rec-parou" data-a="${r.tela === "p" ? "rev" : "montar"}" title="Continuar de onde você parou">↩ ${esc(rotuloRecente(r))}</button>` : ""; };
@@ -806,7 +794,8 @@ function criarCardsVideo() {
     if (p.type === "montagem") return cardMontagem(p);
     const v = p.videos.find((x) => x.playable);
     const acoes = botoesDe(p);
-    const tipo = p.type === "hyperframes" ? "HyperFrames" : p.type === "video" ? "Vídeo importado" : "Em montagem";
+    const selo = vezSelo(p), etapa = etiqueta(p, !!selo);
+    const tipo = p.type === "video" ? "Importado" : tipoTrilho(p);
     // prévia pronta e é a fonte mais recente: o vídeo de sempre; fonte mais nova (ao vivo, MP4 final) ou ainda sem prévia: a capa
     const usaCapa = p.capa && !esperandoClaude(p) && (!v || (p.capa.fonte !== "previa" && p.capa.pronta));
     if (p.capa && !usaCapa && v && !p.capa.pronta && p.capa.fonte !== "previa" && !capaPedida.has(p.id + p.capa.v)) { capaPedida.add(p.id + p.capa.v); fetch(`/api/projects/${p.id}/capa?i=1&v=${encodeURIComponent(p.capa.v)}`).catch(() => {}); } // pede os quadros em segundo plano
@@ -817,8 +806,8 @@ function criarCardsVideo() {
       <div class="body">
         <div class="info">
           ${marcadorCor(p, corTitulo(p))}<div class="name">${esc(p.name)}</div>
-          <div class="meta">${vezSelo(p)}${tagTrilho(p)}${etiqueta(p)}${parouEm(p)}</div>
-          <div class="meta meta-data"><span class="md-resto">${tipo}${p.grupo.startsWith("Avulsos") ? ` · <span title="${esc(p.dir)}">avulso</span>` : ""} · </span>atualizado ${fmtDate(p.updated)}</div>
+          <div class="meta">${selo}${etapa.chip}${parouEm(p)}</div>
+          ${linhaInfo(p.formato, [tipo, p.grupo.startsWith("Avulsos") ? `<span title="${esc(p.dir)}">avulso</span>` : "", etapa.texto], p.updated)}
           <div class="job" hidden></div>
         </div>
         <div class="acts">${acoes}</div>
@@ -913,7 +902,7 @@ function ligarCardsVideo(grid, getLista, recarregar) {
 async function renderHub(force) {
   clearInterval(esperaHub);
   app.innerHTML = `
-    <div class="hero"><h1>Vídeo</h1></div>
+    <div class="topo-fixo"><div class="hero"><h1>Vídeo</h1></div>
     <div class="toolbar">
       <input id="q" type="search" placeholder="Buscar projeto…" />
       <div class="seg" role="group" aria-label="Visualização">
@@ -928,12 +917,13 @@ async function renderHub(force) {
       <button class="ghost ico" id="b-pastas" title="Pastas de projetos (onde o EditClau procura)">${ic("pasta")}</button>
       <button class="primary" id="b-importar" title="Escolher uma pasta que já tem o material do vídeo">${rot("novo", "Começar projeto")}</button>
       <button class="ghost ico" id="b-mais-novo" title="Mais formas de criar: projeto do zero, vídeo para revisar ou projeto .zip">${ic("mais")}</button>
-    </div>
+    </div></div>
+    <div class="area-rola">
     <div id="novas"></div>
     <div class="hub-wrap">
       <div id="grupos"><div class="empty">Procurando projetos…</div></div>
       <aside class="fside" id="filtros"></aside>
-    </div>`;
+    </div></div>`;
   const vista = vistaCards("video", $("#grupos"), app.querySelector(".toolbar .seg"));
   vista(hub.view);
   $("#b-importar").onclick = async () => {
@@ -942,7 +932,7 @@ async function renderHub(force) {
   };
   $("#b-mais-novo").onclick = (e) => menuEm(e.currentTarget, [
     ["novo", "Projeto do zero", "Cria a pasta e abre a Montagem (HyperFrames)"],
-    ["video", "Importar vídeo para revisar", "Export do Premiere, DaVinci ou de cliente: revisão por frame, e o Claude põe animações, legendas e textos por cima"],
+    ["video", "Importar vídeo para revisar", "Export de qualquer programa de edição ou do cliente: revisão por frame, e o Claude põe animações, legendas e textos por cima"],
     ["zip", "Importar projeto compactado (.zip)", "Ex.: projeto enviado por um colega ou por outro computador"],
   ], (tipo) => tipo === "novo" ? novoProjetoModal() : importarModal(tipo));
   $("#b-pastas").onclick = () => pastasModal(() => renderHub(true));
@@ -1327,13 +1317,8 @@ function openMidiaPicker(id, onAdd) {
     const dpr = (window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
     cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
     if (!picosAtual?.length) { g.fillStyle = "rgba(142,154,198,.35)"; g.fillRect(0, h / 2, w, 1); return; }
-    const d = durAtual(), bars = Math.floor(w / 3), a = d && ent != null ? ent / d : null, b = d && sai != null ? sai / d : null;
-    const cor = corTema("--onda-a"), corSel = corTema("--onda2");
-    for (let x = 0; x < bars; x++) {
-      const v = picosAtual[Math.floor((x / bars) * picosAtual.length)] || 0, bh = Math.max(1, v * (h - 4)), p = x / bars;
-      g.fillStyle = (a != null || b != null) && p >= (a ?? 0) && p <= (b ?? 1) ? corSel : cor;
-      g.fillRect(x * 3, (h - bh) / 2, 2, bh);
-    }
+    const d = durAtual(), a = d && ent != null ? ent / d : null, b = d && sai != null ? sai / d : null;
+    maOnda(g, picosAtual, w, h, { dpr, ativo: a != null || b != null ? [(a ?? 0) * w, (b ?? 1) * w] : null }); // o trecho marcado fica aceso, o resto apagado
   };
   const marcas = () => {
     const d = durAtual(), sel = $("#mpp-sel", m), tem = ent != null || sai != null;
@@ -1590,8 +1575,8 @@ async function renderReview(id, params = new URLSearchParams()) {
         <button id="b-render" class="ico" title="Renderizar uma prévia nova">${ic("render")}</button>
         <button id="b-aprovar" class="aprovar" title="Pedir para exportar o MP4 final desta prévia (não aprova nem finaliza o vídeo)">${rot("ok", "Exportar MP4")}</button>
         <button id="b-estilo" title="Guardar o jeito deste vídeo (ou só uma legenda, transição, efeito…) no seu banco visual">${rot("mais1", "Guardar no banco")}</button>
-        <button id="b-edicao" hidden title="Edição: as faixas do projeto renderizadas e separadas para mexer como no Premiere (mover, aparar, dividir, posição, escala, opacidade, keyframes…). Prepare quando precisar mexer na timeline.">✎ Edição</button>
-        <button id="b-exportar" title="Exportar faixas por camada (sem tratamento de cor) para o Premiere ou o CapCut">${rot("faixas", "Faixas")}</button>
+        <button id="b-edicao" hidden title="Edição: as faixas do projeto renderizadas e separadas para mexer como num programa de edição (mover, aparar, dividir, posição, escala, opacidade, keyframes…). Prepare quando precisar mexer na timeline.">✎ Edição</button>
+        <button id="b-exportar" title="Exportar faixas por camada (sem tratamento de cor) para o seu programa de edição">${rot("faixas", "Faixas")}</button>
         <button id="b-exportar-zip" class="ghost ico" title="Exportar o projeto em .zip">${ic("exportar")}</button>
         <button id="b-mais" class="ghost mais ico" title="Mais ações: Claude, timeline, pasta, foco">${ic("mais")}</button>
         <!-- ações raras: ficam escondidas e guardam o estado (desativado/oculto); o menu ⋯ usa elas -->
@@ -2153,10 +2138,9 @@ async function renderReview(id, params = new URLSearchParams()) {
   tl.addEventListener("scroll", () => { $("#tlcabin").style.transform = `translateY(${-tl.scrollTop}px)`; });
   // pinça do touchpad: chega como roda com Ctrl e valores quebrados (a roda do mouse com Ctrl vem em passos inteiros)
   const ehPinca = (e) => (e.ctrlKey || e.metaKey) && !Number.isInteger(e.deltaY);
-  // na coluna de nomes a roda sobe e desce nas faixas; Shift + roda muda a altura (Ctrl + roda não faz nada: nem zoom da página)
+  // na coluna de nomes a roda (com ou sem Ctrl) sobe e desce nas faixas; Shift + roda muda a altura
   $("#tlcab").addEventListener("wheel", (e) => {
     e.preventDefault();
-    if (e.ctrlKey || e.metaKey) return;
     if (e.shiftKey) { const d = e.deltaY || e.deltaX; if (d) mudarAltura(d < 0 ? 1 : -1); }
     else tl.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
   }, { passive: false });
@@ -2600,16 +2584,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       if (peaks) { g.font = "600 11px " + corTema("--fonte"); g.fillStyle = "rgba(142,154,198,.8)"; g.fillText("prévia sem áudio", 8, h / 2 - 6); }
       return;
     }
-    const grad = g.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, corTema("--onda1")); grad.addColorStop(0.6, corTema("--onda2")); grad.addColorStop(1, corTema("--onda3"));
-    g.fillStyle = grad;
-    const bars = Math.max(1, Math.floor(w / 2)), mid = h / 2;
-    for (let x = 0; x < bars; x++) {
-      const a = Math.floor((x / bars) * peaks.length), b = Math.max(a + 1, Math.floor(((x + 1) / bars) * peaks.length));
-      let v = 0; for (let k = a; k < b; k++) v = Math.max(v, peaks[k] || 0);
-      const bh = Math.max(1, v * (h - 4));
-      g.fillRect(x * 2, mid - bh / 2, 1.4, bh);
-    }
+    maOnda(g, peaks, w, h, { dpr, passo: 2, larg: 1.4, brilho: 0, folga: 2 }); // timeline da revisão: larga, sem brilho para desenhar leve
   }
   function drawMarks() {
     const tot = Math.max(1, duration * fps);
@@ -2637,7 +2612,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           ${n.midias?.length ? `<div class="nf-chips" data-nmd="${n.id}">${midiaChips(n.midias)}</div>` : ""}
           ${n.marcacao ? `<div class="nf-chips"><span class="chip md mc" data-mc="${n.id}" title="Abrir o quadro com o rabisco (vai junto para a IA)">${ic("rabisco")} marcação</span></div>` : ""}
         </div>
-          ${n.resposta ?`<div class="resp">IA: ${esc(n.resposta)}</div>` : ""}
+          ${n.resposta ? balaoIA(n.resposta, { cls: "resp" }) : ""}
           <div class="na">
             ${n.status === "feito"
               ? `<button data-st="${n.id}" class="ico" title="Reabrir: o resultado não ficou bom, a nota volta a pendente para a IA refazer">${ic("reabrir")}</button>`
@@ -2823,13 +2798,13 @@ async function renderReview(id, params = new URLSearchParams()) {
   [sZoom, sAlt].forEach((s) => { s.onchange = () => s.blur(); s.onkeydown = (e) => e.stopPropagation(); });
   // roda sobre a timeline, como no Premiere: sozinha desliza para os lados (sem zoom, sobe e desce nas faixas que
   // passam da janela); Alt + roda: zoom centrado no mouse; Shift + roda: altura das faixas; pinça do touchpad: zoom.
-  // Ctrl + roda não faz nada (nem o zoom da página)
+  // Ctrl + roda: sobe e desce nas faixas, mesmo com zoom (e não dá zoom na página)
   let altRoda = 0;
   tl.addEventListener("wheel", (e) => {
     e.preventDefault();
     const px1 = e.deltaMode === 1 ? 16 : 1, r = tl.getBoundingClientRect();
     if (ehPinca(e)) setZoom(zoom * Math.exp(-Math.max(-30, Math.min(30, e.deltaY)) * 0.01), e.clientX - r.left);
-    else if (e.ctrlKey || e.metaKey) return;
+    else if (e.ctrlKey || e.metaKey) tl.scrollTop += e.deltaY * px1; // Ctrl + roda: sobe e desce nas faixas (mesmo com zoom)
     else if (e.altKey) { altRoda = Date.now(); const d = e.deltaY || e.deltaX; if (d) setZoom(zoom * (d < 0 ? 1.25 : 0.8), e.clientX - r.left); }
     // o Windows manda a roda com Shift como deltaX
     else if (e.shiftKey) { const d = e.deltaY || e.deltaX; if (d) mudarAltura(d < 0 ? 1 : -1); }
@@ -3099,10 +3074,10 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (!b) return;
     // o próprio botão mostra o que já foi exportado (MP4 final pelo Claude, faixas Premiere/CapCut)
     const faixas = ex.faixas;
-    const entregas = [ex.mp4 && (ex.mp4.manual ? "entregue" : "MP4 final"), ...faixas.map((x) => "faixas " + (x.editor === "capcut" ? "CapCut" : "Premiere"))].filter(Boolean);
+    const entregas = [ex.mp4 && (ex.mp4.manual ? "entregue" : "MP4 final"), ...faixas.map((x) => "faixas " + (x.editor === "capcut" ? "numeradas" : "com XML"))].filter(Boolean);
     b.innerHTML = rot("ok", entregas.length ? `Exportado · ${entregas.join(" + ")}` : ex.pedido ? "Exportando MP4…" : "Exportar MP4");
     b.title = entregas.length ? [ex.mp4 && (ex.mp4.manual ? `Entregue (marcado à mão em ${fmtDate(Date.parse(ex.mp4.em))})` : `MP4 final: ${ex.mp4.arquivo || ""} (${fmtDate(Date.parse(ex.mp4.em))})`),
-        ...faixas.map((x) => `Faixas ${x.editor === "capcut" ? "CapCut" : "Premiere"}: ${x.pasta || ""} (${fmtDate(Date.parse(x.em))})`), "Clique para exportar o MP4 de novo"].filter(Boolean).join("\n")
+        ...faixas.map((x) => `Faixas ${x.editor === "capcut" ? "numeradas" : "com XML"}: ${x.pasta || ""} (${fmtDate(Date.parse(x.em))})`), "Clique para exportar o MP4 de novo"].filter(Boolean).join("\n")
       : "Pedir para exportar o MP4 final desta prévia (não aprova nem finaliza o vídeo)";
     b.classList.toggle("on", entregas.length > 0);
     b.disabled = !previaAtual();
@@ -3216,8 +3191,8 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
     const m = document.createElement("div"); m.className = "cl-menu";
     m.innerHTML = `<div class="cl-h">Exportar faixas separadas (sem cor)</div>
-      <button data-ed="premiere"><b>Premiere</b><span>Faixas + XML que monta a sequência sozinho</span></button>
-      <button data-ed="capcut"><b>CapCut</b><span>Faixas numeradas na ordem das trilhas + guia</span></button>`;
+      <button data-ed="premiere"><b>Com XML ${progIcones(["premiere", "davinci"])}</b><span>Faixas + XML que monta a sequência sozinho (Premiere, DaVinci e outros programas que abrem XML)</span></button>
+      <button data-ed="capcut"><b>Só as faixas ${progIcones(["capcut"])}</b><span>Faixas numeradas na ordem das trilhas + guia (CapCut ou qualquer outro programa)</span></button>`;
     document.body.appendChild(m);
     const r = btn.getBoundingClientRect();
     m.style.top = Math.min(r.bottom + 6, window.innerHeight - m.offsetHeight - 8) + "px";
@@ -3233,17 +3208,17 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   // "o que exportar": tudo, só uma faixa (cortes dos brutos, textos, efeitos, voz…) ou o que marcar. Tudo marcado = a entrega
   // completa de sempre; parcial vai para uma pasta própria ("Faixas Premiere - Efeitos…") e não mexe na entrega completa.
   async function escolherFaixas(editor) {
-    const nomeEd = editor === "capcut" ? "CapCut" : "Premiere";
+    const nomeEd = editor === "capcut" ? "só as faixas" : "com XML"; // o tipo de entrega, não o programa (cada editor usa o seu)
     let it; try { it = await api(`/api/projects/${id}/exportar-itens`); } catch (e) { return toast("Erro: " + e.message); }
     const nomesSom = { voz: "Voz", trilha: "Trilha", vinheta: "Som da abertura e do encerramento", sfx: "Efeitos sonoros" };
     const grupos = [
-      ["Filmagem", [...(it.cortes ? [["cortes", `Cortes dos brutos (${it.cortes})`]] : []), ["montada", "Filmagem com movimentos (zoom e câmera aplicados; no Premiere, trilha ligada)"]]],
+      ["Filmagem", [...(it.cortes ? [["cortes", `Cortes dos brutos (${it.cortes})`]] : []), ["montada", "Filmagem com movimentos (zoom e câmera aplicados; no XML, trilha ligada)"]]],
       ["Camadas com transparência", (it.camadas || []).map((c) => [c.id, c.nome])],
       ["Áudio", Object.keys(nomesSom).filter((k) => it.sons?.[k]).map((k) => [k, `${nomesSom[k]} (${it.sons[k]})`])],
     ].filter(([, l]) => l.length);
     const todos = grupos.flatMap(([, l]) => l.map(([k]) => k));
     const m = document.createElement("div"); m.className = "modal";
-    m.innerHTML = `<div class="in"><h3 style="margin-top:0">O que exportar para o ${nomeEd}?</h3>
+    m.innerHTML = `<div class="in"><h3 style="margin-top:0">O que exportar (${nomeEd})?</h3>
       <p class="sub">Marque o que quiser levar. Tudo marcado é a entrega completa; menos que isso sai numa pasta separada, sem apagar a completa.</p>
       ${editor === "premiere" ? `<div class="ex-sel-g"><b>Formato da entrega</b>
         <label class="ex-sel-i"><input type="radio" name="ex-fmt" value="unica" checked/><span>Uma faixa por tipo (recomendado): a filmagem em um arquivo por trecho contínuo do bruto, voz, trilha e efeitos sonoros em um arquivo cada</span></label>
@@ -3254,7 +3229,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
       <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Exportar</button></div></div>`;
     document.body.appendChild(m);
     const caixas = () => [...m.querySelectorAll("[data-it]")], marcadas = () => caixas().filter((c) => c.checked).map((c) => c.dataset.it);
-    const atualiza = () => { const n = marcadas().length, b = m.querySelector("[data-ok]"); b.disabled = !n; b.textContent = !n ? "Marque algo" : n === todos.length ? `Exportar tudo para o ${nomeEd}` : `Exportar ${n} de ${todos.length} para o ${nomeEd}`; };
+    const atualiza = () => { const n = marcadas().length, b = m.querySelector("[data-ok]"); b.disabled = !n; b.textContent = !n ? "Marque algo" : n === todos.length ? `Exportar tudo (${nomeEd})` : `Exportar ${n} de ${todos.length} (${nomeEd})`; };
     m.onchange = atualiza; atualiza();
     m.onclick = (e) => {
       if (e.target.closest("[data-x]") || e.target === m) return m.remove();
@@ -3267,7 +3242,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   // exportar faixas: só exporta e registra (tag e aviso); não aprova nada, porque o editor costuma continuar em outro programa.
   // Com a prévia desatualizada não exporta: as faixas sairiam de arquivos que ninguém revisou.
   async function exportarFaixas(editor, faixas) {
-    const nomeEd = editor === "capcut" ? "CapCut" : "Premiere", v = previaAtual();
+    const nomeEd = editor === "capcut" ? "só as faixas" : "com XML", v = previaAtual();
     const dialogo = (html) => { const m = document.createElement("div"); m.className = "modal"; m.innerHTML = `<div class="in">${html}</div>`; document.body.appendChild(m); return m; };
     if (proj.previaDesatualizada) {
       const m = dialogo(`<h3 style="margin-top:0">Renderize a prévia antes de exportar</h3>
@@ -3281,7 +3256,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     const feita = !faixas && expDe(rev).faixas.find((x) => x.editor === editor && v.mtime <= Date.parse(x.em) + 5000);
     if (feita && !exportarFaixas.deNovo) {
       const m = dialogo(`<h3 style="margin-top:0">Faixas já exportadas</h3>
-        <p class="sub">As faixas desta versão para o ${nomeEd} já foram exportadas em ${fmtDate(Date.parse(feita.em))}.<br/><span style="word-break:break-all">${esc(feita.pasta || "")}</span><br/><br/>Exportar de novo substitui os arquivos dessa pasta (feche o ${nomeEd} antes, se ele estiver com eles abertos).</p>
+        <p class="sub">As faixas desta versão (${nomeEd}) já foram exportadas em ${fmtDate(Date.parse(feita.em))}.<br/><span style="word-break:break-all">${esc(feita.pasta || "")}</span><br/><br/>Exportar de novo substitui os arquivos dessa pasta (feche o programa de edição antes, se ele estiver com eles abertos).</p>
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="ghost" data-de-novo>Exportar de novo</button><button class="primary" data-abrir>Abrir a pasta</button></div>`);
       m.onclick = async (e) => {
         if (e.target.closest("[data-x]") || e.target === m) return m.remove();
@@ -3296,7 +3271,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     const enviar = async () => {
       try { await api(`/api/projects/${id}/exportar`, { method: "POST", body: { editor, ...(faixas ? { faixas } : {}), ...(editor === "premiere" && exportarFaixas.separado ? { formato: "separado" } : {}) } }); }
       catch (err) { return toast("Erro: " + err.message); }
-      toast(`Exportando ${faixas ? faixas.length + " faixa(s)" : "as faixas"} para o ${nomeEd}… a pasta abre quando terminar`);
+      toast(`Exportando ${faixas ? faixas.length + " faixa(s)" : "as faixas"} (${nomeEd})… a pasta abre quando terminar`);
       vigiarJob();
     };
     return enviar();
@@ -3598,7 +3573,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
       <p class="sub" style="margin:0"><b>${fmtSeg(ini)} – ${fmtSeg(fim)}</b> (${(fim - ini).toFixed(2)} s). Vira um projeto à parte em <code>trechos/</code>: o vídeo inteiro não muda e nada é juntado a ele. A prévia, a revisão e as faixas saem só deste pedaço, no tempo dele.</p>
       <label>Nome do trecho<input name="nome" required value="trecho ${trechosDe().length + 1}" /></label>
       <label>O que mudar neste trecho<textarea name="pedido" rows="4" placeholder="Ex.: entrou a fala nova “de receituário” (ElevenLabs); complete a animação com uma imagem de receituário e ponha o CONSTANTEMENTE no tempo novo."></textarea></label>
-      <div class="row" style="align-items:center"><button type="button" id="tr-ref">${rot("midia", "Referência")}</button><span class="hint" id="tr-ref-nome" style="margin:0">Opcional: vídeo ou áudio com a mudança (ex.: o trecho exportado do Premiere com a fala nova). Vai copiado para o trecho.</span></div>
+      <div class="row" style="align-items:center"><button type="button" id="tr-ref">${rot("midia", "Referência")}</button><span class="hint" id="tr-ref-nome" style="margin:0">Opcional: vídeo ou áudio com a mudança (ex.: o trecho exportado do seu programa de edição com a fala nova). Vai copiado para o trecho.</span></div>
       <div class="job" hidden></div>
       <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">${rot("enviar", "Criar e enviar o pedido")}</button></div>
     </form>`;
@@ -4028,7 +4003,7 @@ function premiereModal() {
 // Lista os projetos mais recentes dos dois lados — vídeo e design — juntos, do mais novo para o mais antigo.
 async function renderInicio() {
   app.innerHTML = `
-    <div class="hero"><h1>Início</h1></div>
+    <div class="topo-fixo"><div class="hero"><h1>Início</h1></div>
     <div class="toolbar">
       <input id="hq" type="search" placeholder="Buscar em tudo…" />
       <div class="seg" role="group" aria-label="Lado">
@@ -4042,7 +4017,8 @@ async function renderInicio() {
       <span style="flex:1"></span>
       <button class="ghost" id="h-ocultos" hidden></button>
       <button class="ghost" id="h-lixeira" hidden></button>
-    </div>
+    </div></div>
+    <div class="area-rola">
     <section class="ini-criar" aria-label="Criar projeto">
       <button type="button" class="ini-big ini-video" id="ini-video" title="Escolha como começar um projeto de vídeo">
         <span class="ini-ic">${ic("filme")}</span><span class="ini-mais">${ic("mais1")}</span>
@@ -4055,7 +4031,7 @@ async function renderInicio() {
     </section>
     <div id="h-continuar"></div>
     <div class="ini-sec"><h2>Projetos recentes</h2></div>
-    <div id="h-lista"><div class="empty">Procurando…</div></div>`;
+    <div id="h-lista"><div class="empty">Procurando…</div></div></div>`;
 
   let lado = "", termo = "";
   let hview = "grade"; try { hview = localStorage.getItem("editclau.home.view") || "grade"; } catch {}
@@ -4074,7 +4050,8 @@ async function renderInicio() {
     $("#h-count").textContent = vis.length + (vis.length === 1 ? " projeto" : " projetos");
     { // "Continuar de onde parei": os últimos projetos de vídeo abertos, na tela e etapa em que estavam
       const ids = new Set(videos.filter((v) => !exportadoP(v)).map((v) => v.id)), rec =lerRecentes().filter((r) => ids.has(r.id)).slice(0, 5);
-      $("#h-continuar").innerHTML = rec.length ? `<div class="ini-sec"><h2>Continuar de onde parei</h2></div><div class="rec-fila">${rec.map((r) => `<a class="rec-cont" href="${hashRecente(r)}"><b>${esc(r.nome || "Projeto")}</b><span>↩ ${esc(rotuloRecente(r))}</span></a>`).join("")}</div>` : "";
+      $("#h-continuar").innerHTML = rec.length ? `<div class="ini-sec"><h2>Continuar de onde parei</h2></div><div class="rec-fila">${rec.map((r) => { const pj = videos.find((v) => v.id === r.id), cp = pj?.capa;
+        return `<a class="rec-cont" href="${hashRecente(r)}"><span class="rec-ic">${cp ? `<img src="/api/projects/${esc(r.id)}/capa?i=1&v=${encodeURIComponent(cp.v)}" alt="" draggable="false" />` : ""}${ic("play")}</span><span class="rec-txt"><i class="rec-ctx">Retomar</i><b>${esc(r.nome || "Projeto")}</b><span class="rec-etapa">${ic("voltar")}${esc(rotuloRecente(r))}</span></span><span class="rec-seta">${ic("seta")}</span></a>`; }).join("")}</div>` : "";
     }
     if (!videos.length && !designs.length) { $("#h-lista").innerHTML = `<div class="empty">Nenhum projeto ainda.<br/><br/><button onclick="location.hash='#/videos'">Projetos de vídeo</button> <button onclick="location.hash='#/design'">Projetos do Board de Nós</button></div>`; return; }
     if (!vis.length) { $("#h-lista").innerHTML = `<div class="empty">Nada bateu com a busca.</div>`; return; }
@@ -4114,7 +4091,7 @@ async function renderInicio() {
   $("#ini-video").onclick = (e) => menuEm(e.currentTarget, [
     ["pasta", "Começar de uma pasta", "Escolha a pasta que já tem o material do vídeo"],
     ["novo", "Projeto do zero", "Cria a pasta e abre a Montagem (HyperFrames)"],
-    ["video", "Importar vídeo para revisar", "Export do Premiere, DaVinci ou de cliente: revisão por frame, com animações, legendas e textos por cima"],
+    ["video", "Importar vídeo para revisar", "Export de qualquer programa de edição ou do cliente: revisão por frame, com animações, legendas e textos por cima"],
     ["zip", "Importar projeto compactado (.zip)", "Projeto enviado por um colega ou por outro computador"],
   ], async (v) => {
     if (v === "pasta") { const p = await escolherCaminho("pasta", "Escolher pasta do projeto"); if (p) comecarProjetoDireto(p); }
@@ -4280,15 +4257,14 @@ const cardDesign = (p) => {
   // mesmo esquema dos cards de Vídeo: cor no topo, etiqueta da etapa na capa e selo de quem tem a vez
   let vz = p.vez; if (vz?.conferir && !temNovidade(p)) vz = { quem: "nenhum", motivo: "Arte pronta ✓" }; // já viu o que chegou: não cobra de novo
   const mkD = vezMarca(vz), vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}${mkD.cls}" title="${esc(VEZ_ROT[vz.quem] || "")}">${mkD.ico}${{ voce: "<b>Sua vez</b>", claude: "<b>IA</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando</b>", nenhum: "" }[vz.quem] || ""}<span>${esc(mkD.texto)}</span></div>` : "";
-  const comp = `${p.formato || "1:1"}${p.slots ? ` · ${p.slots} slide(s)` : ""}${p.saidas > 1 ? ` · ${p.saidas} saídas` : ""}`;
+  const comp = [p.slots ? `${p.slots} slide(s)` : "", p.saidas > 1 ? `${p.saidas} saídas` : "", p.grupo?.startsWith("Avulsos") ? "avulso" : ""];
   return `<article class="d-card${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""} vez-${vz?.quem || "nenhum"}${vz?.quem === "claude" ? " claude-on" : ""}"${p.cor ? ` style="--pc:${esc(p.cor)}"` : ""} data-id="${p.id}" data-vezq="${vz?.quem || ""}" title="${esc(p.dir)}">
     ${olhoCard(p.id)}${balaoNova(p)}
-    <div class="d-capa">${capa}<span class="h-tag h-tag-design">${esc(p.formato || "1:1")}</span>${p.capaRotulo ? `<span class="capa-et" title="O que a capa mostra agora">${esc(p.capaRotulo)}</span>` : ""}</div>
+    <div class="d-capa">${capa}</div>
     <div class="d-info">
       ${marcadorCor(p, p.marca ? "Cor da marca " + p.marca : "Cor do projeto")}<div class="name">${esc(p.name)}</div>
-      <div class="meta">${vezSeloD}${etapa}</div>
-      <div class="meta">${esc(comp)}${p.grupo?.startsWith("Avulsos") ? " · avulso" : ""}</div>
-      <div class="meta meta-data">atualizado ${p.atualizado ? fmtDate(p.atualizado) : "—"}</div>
+      <div class="meta">${vezSeloD || etapa}</div>
+      ${linhaInfo(p.formato || "1:1", [...comp, vezSeloD ? etapa.replace(/ class="[^"]*"/, "") : ""], p.atualizado)}
     </div>
     <div class="d-rodape">
       <button class="d-card-ico" data-dfolder="${p.id}" title="Abrir a pasta do projeto no Explorer">${ic("pasta")}</button>
@@ -4364,7 +4340,7 @@ async function criarBoardVazio() { try { const r = await api("/api/design/rascun
 
 async function renderDesignHub(force) {
   app.innerHTML = `
-    <div class="hero"><h1>Board de Nós</h1><p class="sub" style="margin:4px 0 0">Carrosséis, capas, posts e vídeos por IA. A IA monta a arte em código (SVG) ou gera imagem/vídeo pelo Magnific, direto nos nós do board.</p></div>
+    <div class="topo-fixo"><div class="hero"><h1>Board de Nós</h1><p class="sub" style="margin:4px 0 0">Carrosséis, capas, posts e vídeos por IA. A IA monta a arte em código (SVG) ou gera imagem/vídeo pelo Magnific, direto nos nós do board.</p></div>
     <div class="toolbar">
       <input id="dq" type="search" placeholder="Buscar projeto…" />
       <div class="seg" role="group" aria-label="Visualização">
@@ -4381,11 +4357,11 @@ async function renderDesignHub(force) {
       <button class="ghost" id="d-vazio" title="Abrir um board em branco agora, sem escolher pasta; ao sair do canvas o EditClau pergunta onde guardar">${rot("novo", "Board vazio")}</button>
       <button class="ghost ico" id="d-novo" title="Criar pasta nova para um projeto do board">${ic("novo")}</button>
       <button class="ghost ico" id="d-zip" title="Importar um projeto do board compactado (.zip)">${ic("importar")}</button>
-    </div>
-    <div class="hub-wrap">
+    </div></div>
+    <div class="area-rola"><div class="hub-wrap">
       <div id="d-grupos"><div class="empty">Procurando projetos do board…</div></div>
       <aside class="fside" id="d-filtros"></aside>
-    </div>`;
+    </div></div>`;
 
   let lista = [];
   const vista = vistaCards("design", $("#d-grupos"), app.querySelector("[data-dview]").parentElement);
@@ -4488,16 +4464,8 @@ function miniConfirmComecarDesign(src, materialTexto) {
     <div class="mc-topo">${ic("imagem")}<b>${esc(nome)}</b></div>
     <div class="mc-caminho" title="${esc(src)}">${esc(src)}</div>
     ${materialTexto ? `<div class="sub mc-material">${esc(materialTexto)}</div>` : ""}
+    ${formatoEscolhaHtml(FORMATOS_BOARD)}
     <div class="mc-acoes">
-      <label>Formato
-        <select name="formato">
-          <option value="1:1">1:1 — post quadrado</option>
-          <option value="4:5">4:5 — feed vertical</option>
-          <option value="9:16">9:16 — stories/reels</option>
-          <option value="16:9">16:9 — capa YouTube</option>
-          <option value="3:4">3:4 — Pinterest</option>
-        </select>
-      </label>
       <div class="mc-bts">
         <button type="button" class="ghost" data-x>Cancelar</button>
         <button class="primary" type="submit">${rot("novo", "Começar")}</button>
@@ -4527,13 +4495,8 @@ async function novoDesignModal(onFim) {
     <h3 style="margin-top:0">Novo projeto do board</h3>
     <p class="sub" style="margin:0">Cria a pasta e abre o board (canvas de referências e saída).</p>
     <label>Nome<input name="nome" required placeholder="ex.: Carrossel 3 motivos aula gratuita" /></label>
-    <div class="dois">
-      <label>Pasta do board<select name="root">${pastas.map((p) => `<option value="${p.i}">${esc(p.label)}</option>`).join("")}</select></label>
-      <label>Formato<select name="formato">
-        <option value="1:1">1:1 — post quadrado</option><option value="4:5">4:5 — feed vertical</option>
-        <option value="9:16">9:16 — stories/reels</option><option value="16:9">16:9 — capa YouTube</option>
-        <option value="3:4">3:4 — Pinterest</option></select></label>
-    </div>
+    <label>Pasta do board<select name="root">${pastas.map((p) => `<option value="${p.i}">${esc(p.label)}</option>`).join("")}</select></label>
+    ${formatoEscolhaHtml(FORMATOS_BOARD, "Formato")}
     <label>Subpasta (opcional)<input name="grupo" placeholder="ex.: Cliente X, Instagram, Capa YouTube" /></label>
     <div class="job" hidden></div>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Criar</button></div>
@@ -6923,15 +6886,22 @@ document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.t
 document.addEventListener("keydown", (ev) => { const b = ev.target.closest && ev.target.closest("[data-esplay]"); if (!b || (ev.key !== "Enter" && ev.key !== " ")) return; ev.preventDefault(); ev.stopPropagation(); esTocar(b.dataset.esplay); }, true);
 window.addEventListener("hashchange", esParar);
 async function renderEstilosSom() {
-  app.innerHTML = `<div class="hero"><h1>Banco de áudio</h1></div>${abasAudio("estilos")}<div id="es-lista"><div class="empty">Carregando…</div></div>`;
+  app.innerHTML = `<div class="topo-fixo"><div class="hero"><h1>Banco de áudio</h1></div>${abasAudio("estilos")}</div><div class="area-rola"><div id="es-lista"><div class="empty">Carregando…</div></div></div>`;
   let r; try { r = await api("/api/audio/estilos"); } catch (e) { $("#es-lista").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
   const tira = (t) => esc(String(t).split(String.fromCharCode(96)).join("")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
   $("#es-lista").innerHTML = `<p class="sub" style="margin:0 0 14px;max-width:820px">O jeito do som do vídeo inteiro: quantos efeitos entram, de que tipo, em que volume, que trilha e quanto seguir a batida. Um por vídeo, para o som não virar mistura. Escolha na etapa <b>Áudio</b> da Montagem ou peça numa nota da revisão (ex.: "som no estilo S53"). Para mudar ou criar um estilo, peça à IA: eles ficam no <code>estilos-sonoros.md</code> do EditClau. O ${ic("play")} na capa toca um exemplo curto de cada estilo (trilha e efeitos do banco gratuito; a voz é de locutor de IA, só para mostrar como a trilha abaixa na fala).</p>
-    <div class="es-grid">${(r.estilos || []).map((e) => `<div class="box es-card">${e.capa ? `<div class="es-capa" style="background-image:url('${esc(e.capa)}')"><span class="es-selo">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}</div>` : ""}<div class="es-top">${e.capa ? "" : `<span class="es-code">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}`}<b>${esc(e.name)}</b></div><p class="es-tom">${esc(e.tom)}</p><ul>${e.bullets.map((x) => `<li>${tira(x)}</li>`).join("")}</ul></div>`).join("") || `<div class="empty">Nenhum estilo sonoro encontrado.</div>`}</div>`;
+    <div class="es-barra"><button type="button" class="ghost mini" id="es-todos" data-aberto="0">Mostrar todos os detalhes</button></div>
+    <div class="es-grid">${(r.estilos || []).map((e) => `<div class="box es-card">${e.capa ? `<div class="es-capa" style="background-image:url('${esc(e.capa)}')"><span class="es-selo">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}</div>` : ""}<div class="es-top">${e.capa ? "" : `<span class="es-code">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}`}<b>${esc(e.name)}</b></div><p class="es-tom">${esc(e.tom)}</p><div class="es-det" hidden><ul>${e.bullets.map((x) => `<li>${tira(x)}</li>`).join("")}</ul></div><button type="button" class="ghost mini es-ver" data-esver aria-expanded="false"><span>Ver detalhes</span>${ic("seta")}</button></div>`).join("") || `<div class="empty">Nenhum estilo sonoro encontrado.</div>`}</div>`;
+  // detalhes de cada estilo: recolhidos por padrão (11/12/2026); o botão de cima abre ou fecha todos
+  const alterna = (card, abrir) => { const d = $(".es-det", card), b = $(".es-ver", card); if (!d || !b) return; d.hidden = !abrir; b.setAttribute("aria-expanded", String(abrir)); b.classList.toggle("aberto", abrir); $("span", b).textContent = abrir ? "Ocultar detalhes" : "Ver detalhes"; };
+  $("#es-lista").addEventListener("click", (e) => {
+    const bt = e.target.closest("[data-esver]"); if (bt) { const c = bt.closest(".es-card"); alterna(c, $(".es-det", c).hidden); return; }
+    const todos = e.target.closest("#es-todos"); if (todos) { const abrir = todos.dataset.aberto !== "1"; todos.dataset.aberto = abrir ? "1" : "0"; todos.textContent = abrir ? "Recolher todos os detalhes" : "Mostrar todos os detalhes"; $("#es-lista").querySelectorAll(".es-card").forEach((c) => alterna(c, abrir)); }
+  });
 }
 async function renderAudio(force) {
   app.innerHTML = `
-    <div class="hero">
+    <div class="topo-fixo"><div class="hero">
       <h1>Banco de áudio</h1>
     </div>
     ${abasAudio("sons")}
@@ -6941,25 +6911,29 @@ async function renderAudio(force) {
       <button id="a-atualizar" class="ico" title="Atualizar lista">${ic("atualizar")}</button>
       <span class="hint" id="acount" style="margin:0"></span>
       <span style="flex:1"></span>
-      <button class="ghost" id="a-premiere" title="Painel do EditClau no Premiere: instalar ou ver a conexão">${rot("inserir", "Premiere")}<i class="pr-luz"></i></button>
+      <label class="ap-vol ap-vol-topo" title="Volume dos sons do banco">${ic("som")}<input type="range" id="ap-vol" min="0" max="1" step="0.05" value="${(() => { const v = parseFloat(localStorage.getItem("editclau.audioVol")); return isFinite(v) ? v : 0.9; })()}" /></label>
+      <button class="ghost prog-bt" id="a-premiere" title="Painel do EditClau no Premiere: instalar ou ver a conexão"><img class="prog-logo" src="/static/programas/premiere.svg" alt="" draggable="false" /><span>Premiere</span><i class="pr-luz"></i></button>
+      <button class="ghost prog-bt breve" id="a-davinci" title="Painel do EditClau no DaVinci Resolve: em desenvolvimento"><img class="prog-logo" src="/static/programas/davinci.svg" alt="" draggable="false" /><span>DaVinci</span><i class="prog-breve">em breve</i></button>
       <button class="ghost" id="a-extrair" title="Escolher uma pasta com vídeos e tirar o som de cada um para o Banco de áudio">${rot("filme", "Extrair som de vídeos")}</button>
       <button class="ghost ico" id="a-pastas" title="Pastas de áudio (onde o banco procura músicas e efeitos)">${ic("pasta")}</button>
-    </div>
-    <div class="hub-wrap">
+    </div></div>
+    <div class="area-rola"><div class="hub-wrap">
       <div id="alist"><div class="empty">Procurando áudios…</div></div>
       <aside class="fside" id="afiltros"></aside>
     </div>
+    </div>
     <div class="aplayer" id="aplayer" hidden>
       <button class="primary ico" id="ap-play" title="Play / pause">${ic("play")}</button>
-      <div class="ap-info"><b id="ap-name"></b><span id="ap-path"></span></div>
+      <div class="ap-info" id="ap-ir" title="Ir até este áudio na lista"><b id="ap-name"></b><span id="ap-path"></span></div>
       <span class="ap-t" id="ap-t">0:00 / 0:00</span>
       <div class="ap-bar" id="ap-bar"><i id="ap-fill"></i></div>
-      <label class="ap-vol" title="Volume">${ic("som")}<input type="range" id="ap-vol" min="0" max="1" step="0.05" value="0.9" /></label>
       <button class="ghost ico" id="ap-close" title="Parar">${ic("x")}</button>
     </div>`;
   const recarregar = () => { cleanup(); cleanup = () => {}; renderAudio(true); };
   $("#a-pastas").onclick = () => audioPastasModal(recarregar);
   $("#a-premiere").onclick = () => premiereModal();
+  // DaVinci (11/12/2026): o painel ainda não existe; o botão avisa e lembra que arrastar o áudio já funciona
+  $("#a-davinci").onclick = () => toast("Painel do DaVinci Resolve em desenvolvimento: em breve no EditClau. Por enquanto, arraste o áudio daqui direto para a timeline do DaVinci.", 9000);
   // luz do botão Premiere (verde com o Premiere conectado); o botão Pr de cada áudio só aparece nesse caso
   const luzPr = () => api("/api/premiere/estado").then((r) => { $("#a-premiere")?.classList.toggle("on", !!r.painel); $("#alist")?.classList.toggle("pr-on", !!r.painel); }).catch(() => {});
   luzPr(); const tPr = setInterval(luzPr, 3000);
@@ -7029,7 +7003,7 @@ async function renderAudio(force) {
 
   // ---- lista (em páginas de 120) com forma de onda carregada quando a linha aparece
   let shown = 120, vis = [];
-  const row = (a) => `<div class="arow ${cur?.f === a.f ? "cur" : ""}" data-f="${esc(a.f)}"${window.editclauJanela ? ' draggable="true" title="Arraste para o Premiere, o CapCut ou outro programa"' : ""}>
+  const row = (a) => `<div class="arow ${cur?.f === a.f ? "cur" : ""}" data-f="${esc(a.f)}"${window.editclauJanela ? ' draggable="true" title="Arraste para o seu programa de edição"' : ""}>
       <button class="a-play" data-act="play" title="Ouvir">${ic(cur?.f === a.f && !au.paused ? "pause" : "play")}</button>
       <div class="a-info"><b title="${esc(a.name)}">${esc(a.name)}</b><span>${esc(a.root)} › ${esc(a.cat)}${a.sub ? " › " + esc(a.sub) : ""} · ${a.ext.toUpperCase()}</span></div>
       <div class="a-wave" data-act="seek"><canvas></canvas><i class="a-prog"></i></div>
@@ -7038,7 +7012,7 @@ async function renderAudio(force) {
         <button class="a-fav ${a.fav ? "on" : ""}" data-act="fav" title="${a.fav ? "Tirar dos favoritos" : "Favoritar"}">${ic(a.fav ? "estrelacheia" : "estrela")}</button>
         <button class="ico ${pls.some((p) => p.itens.includes(a.f)) ? "on" : ""}" data-act="pl" title="Pôr numa playlist${pls.filter((p) => p.itens.includes(a.f)).map((p, k) => (k ? ", " : ": ") + p.nome).join("")}">${ic("lista")}</button>
         <button data-act="copy" class="ico" title="Copiar caminho: ${esc(a.f)}">${ic("copiar")}</button>
-        <button class="ghost ico" data-act="folder" title="Mostrar no Explorer${window.editclauJanela ? "" : " (dá para arrastar de lá para o Premiere)"}">${ic("pasta")}</button>
+        <button class="ghost ico" data-act="folder" title="Mostrar no Explorer${window.editclauJanela ? "" : " (dá para arrastar de lá para o seu programa de edição)"}">${ic("pasta")}</button>
         ${window.editclauJanela ? "" : `<button class="ico premiere" data-act="premiere" title="Inserir na agulha do Premiere (trilha de áudio livre)">${rot("inserir", "Pr")}</button>`}
       </div>
     </div>`;
@@ -7056,9 +7030,8 @@ async function renderAudio(force) {
     const dpr = (window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
     cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
     if (!pk?.length) { g.fillStyle = "rgba(142,154,198,.35)"; g.fillRect(0, h / 2, w, 1); return; }
-    g.fillStyle = corTema(r.classList.contains("cur") ? "--onda2" : "--onda-a");
-    const bars = Math.floor(w / 3);
-    for (let x = 0; x < bars; x++) { const v = pk[Math.floor((x / bars) * pk.length)] || 0, bh = Math.max(1, v * (h - 2)); g.fillRect(x * 3, (h - bh) / 2, 2, bh); }
+    const cur = r.classList.contains("cur"); // a linha que está tocando fica acesa com brilho; as outras, mais suaves e sem brilho (lista longa)
+    maOnda(g, pk, w, h, { dpr, alfa: cur ? 1 : 0.6, brilho: cur ? 7 : 0, folga: 1 });
   };
   const pump = () => {
     while (running < 4 && queue.length) {
@@ -7083,20 +7056,35 @@ async function renderAudio(force) {
     document.querySelectorAll(".arow").forEach((r) => { const on = cur && r.dataset.f === cur.f; if (r.classList.contains("cur") !== !!on) { r.classList.toggle("cur", !!on); paintWave(r); } $(".a-play", r).innerHTML = ic(on && !au.paused ? "pause" : "play"); if (!on) $(".a-prog", r).style.width = "0"; });
     $("#ap-play").innerHTML = ic(au.paused ? "play" : "pause");
   };
+  // Barra de baixo (11/12/2026, pedido do editor): com a linha que toca à vista, a onda dela já mostra tudo e a barra
+  // repetia; ela só aparece quando a linha sai da tela (rolou a lista, filtro). Clicar no nome volta até a linha.
+  const barra = () => {
+    const bar = $("#aplayer"); if (!bar) return;
+    let mostra = !!cur;
+    if (mostra) { const r = curRow(); if (r) { const b = r.getBoundingClientRect(), topo = document.querySelector("#app > .topo-fixo")?.getBoundingClientRect().bottom || 0; mostra = b.bottom < topo + b.height * 0.5 || b.top > innerHeight - b.height * 0.5; } /* embaixo do topo fixo conta como fora */ }
+    if (bar.hidden === !mostra) return;
+    bar.hidden = !mostra; app.style.paddingBottom = mostra ? "90px" : "";
+  };
+  if (window.__apBarra) { document.removeEventListener("scroll", window.__apBarra, true); removeEventListener("resize", window.__apBarra); }
+  window.__apBarra = () => { if (!document.body.contains($("#aplayer"))) { document.removeEventListener("scroll", window.__apBarra, true); removeEventListener("resize", window.__apBarra); return; } barra(); };
+  document.addEventListener("scroll", window.__apBarra, true); addEventListener("resize", window.__apBarra);
   const tick = () => {
     const d = au.duration || cur?.dur || 0, p = d ? (au.currentTime / d) * 100 : 0;
     $("#ap-t").textContent = `${fmtDur(au.currentTime)} / ${fmtDur(d)}`; $("#ap-fill").style.width = p + "%";
     const r = curRow(); if (r) $(".a-prog", r).style.width = p + "%";
+    barra();
   };
   const play = (a, at) => {
-    if (cur?.f !== a.f) { cur = a; au.src = audioUrl(a.f); $("#ap-name").textContent = a.name; $("#ap-path").textContent = `${a.root} › ${a.cat}${a.sub ? " › " + a.sub : ""}`; $("#aplayer").hidden = false; app.style.paddingBottom = "90px"; }
+    if (cur?.f !== a.f) { cur = a; au.src = audioUrl(a.f); $("#ap-name").textContent = a.name; $("#ap-path").textContent = `${a.root} › ${a.cat}${a.sub ? " › " + a.sub : ""}`; }
+    barra();
     if (at != null) { const go = () => { au.currentTime = at * (au.duration || 0); }; au.readyState >= 1 ? go() : au.addEventListener("loadedmetadata", go, { once: true }); }
     au.play().catch(() => {});
   };
   au.addEventListener("timeupdate", tick); au.addEventListener("play", sync); au.addEventListener("pause", sync); au.addEventListener("ended", sync);
   $("#ap-play").onclick = () => cur && (au.paused ? au.play() : au.pause());
   $("#ap-close").onclick = () => { au.pause(); cur = null; $("#aplayer").hidden = true; app.style.paddingBottom = ""; sync(); };
-  $("#ap-vol").oninput = (e) => (au.volume = +e.target.value);
+  $("#ap-vol").oninput = (e) => { au.volume = +e.target.value; try { localStorage.setItem("editclau.audioVol", e.target.value); } catch {} };
+  $("#ap-ir").onclick = () => { const r = curRow(); if (r) r.scrollIntoView({ block: "center", behavior: "smooth" }); else toast("Este áudio não aparece na lista com a busca ou o filtro de agora"); };
   // arrastar na forma de onda (ou na barra do player) percorre o áudio tocando, como no reprodutor de um editor
   const posX = (el, e) => { const r = el.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
   const arrastar = (el, e, aoMover) => {
@@ -7246,7 +7234,7 @@ async function renderBanco(rota) {
   };
 
   app.innerHTML = `
-    <div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
+    <div class="topo-fixo"><div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
       <div><h1>Banco visual</h1>
         <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}${motor === "design" ? `<span><b>${artes.total}</b> estilo${artes.total === 1 ? "" : "s"} de arte</span>` : ""}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span>${recads.length ? `<span class="bv-recad-n"><b>${recads.length}</b> recadastro${recads.length === 1 ? "" : "s"} para aprovar</span>` : ""}</div>
       </div>
@@ -7265,8 +7253,8 @@ async function renderBanco(rota) {
         ${motor !== "design" ? `<label class="bv-check" title="Só fichas que não precisam de recorte"><input type="checkbox" id="bnocut" ${bv.noCut ? "checked" : ""}/> Sem recorte</label>` : ""}
         ${motor !== "design" ? `<label class="bv-check" title="Só as fichas do Meu estilo (as pessoais, tiradas de projetos seus)"><input type="checkbox" id="bpessoal" ${bv.soPessoal ? "checked" : ""}/> Só meu estilo</label>` : ""}
       </div>
-    </div>
-    <div id="bmain"></div>`;
+    </div></div>
+    <div class="area-rola"><div id="bmain"></div></div>`;
 
   // seleção de várias fichas (11/11/2026): caixinha no canto do card; com algo marcado, clicar no card marca/desmarca e Shift marca o intervalo
   const sel = new Set(); let ultimoSel = null;
@@ -7434,7 +7422,7 @@ async function renderBanco(rota) {
           + (cu ? `<figure class="bv-clip"><video data-duo src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "") + `</div>`)
       + `<div class="bv-duo-acts">${a.real && cu ? `<button type="button" data-duo-sync>Tocar juntos do início</button>` : ""}${r.medidas ? `<a class="bv-med" href="/api/banco/${esc(r.medidas)}" target="_blank" rel="noopener">Ver medidas (${esc(r.medidas.replace("medidas/", ""))})</a>` : ""}${a.tira ? `<a class="bv-med" href="${u(a.tira)}" target="_blank" rel="noopener">Ver tira quadro a quadro</a>` : ""}</div>`
       + (r.primeiro && i?.bullets ? `<ul class="bv-bullets">${i.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>` : "")
-      + (r.resumo ? `<div class="md bv-recad-resumo">${md(r.resumo)}</div>` : "")
+      + (r.resumo ? balaoIA("", { html: md(r.resumo), cls: "bv-recad-resumo", titulo: "recadastro" }) : "")
       + (arte && r.texto ? `<details class="bv-analise"><summary>Ficha do estilo</summary><div class="md">${md(r.texto)}</div></details>` : "")
       + (r.primeiro && !arte ? sheets(i.refs || []) : "")
       + ((r.notas || []).length ? `<details class="bv-analise"><summary>Notas anteriores (${r.notas.length})</summary><ul>${r.notas.map((n) => `<li><b>v${n.versao || 1}</b> · ${fmtDate(Date.parse(n.em))}${n.recusa ? " · recusa" : ""}: ${esc(n.texto)}</li>`).join("")}</ul></details>` : "")
@@ -8003,7 +7991,7 @@ async function transformarModal(dir) {
     <p class="sub" style="margin:0"><b>${esc(dir.split(/[\\/]/).pop())}</b> — o EditClau só acrescenta os arquivos do projeto nesta pasta (nada do que está lá é tocado) e abre a Montagem com o material no briefing.</p>
     <div class="hint" id="tr-mat" style="margin:0">Lendo o material…</div>
     ${trilhoEscolhaHtml()}
-    <label>Formato do vídeo<select name="formato"><option value="9:16">9:16 — vertical</option><option value="16:9">16:9 — horizontal</option><option value="1:1">1:1 — quadrado</option><option value="4:5">4:5 — feed</option></select></label>
+    ${formatoEscolhaHtml(FORMATOS_VIDEO, "Formato do vídeo")}
     <div class="job" hidden></div>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Transformar e montar</button></div></form>`;
   document.body.appendChild(m);
@@ -8365,7 +8353,7 @@ async function importarModal(tipo, caminhoInicial) {
   let pastas = [];
   try { pastas = await api("/api/pastas"); } catch (e) { return toast(e.message); }
   const T = {
-    video: ["Importar vídeo para revisar", "Um vídeo de qualquer programa (Premiere, DaVinci, cliente). O EditClau cria um projeto HyperFrames com ele como base: você revisa por frame e o Claude põe animações, legendas e textos por cima.", "Escolher vídeo…", "Importar e revisar"],
+    video: ["Importar vídeo para revisar", "Um vídeo de qualquer programa de edição ou do cliente. O EditClau cria um projeto HyperFrames com ele como base: você revisa por frame e o Claude põe animações, legendas e textos por cima.", "Escolher vídeo…", "Importar e revisar"],
     zip: ["Importar projeto compactado", "Extrai o .zip numa pasta nova dentro da pasta que você escolher. Nada do que vem dentro é executado.", "Escolher .zip…", "Extrair"],
     pasta: ["Começar projeto", "Escolha a pasta que você já criou com o material do vídeo (brutos, referências). Ela entra como projeto no lugar — nada é copiado nem movido.", "Escolher pasta…", "Começar"],
   }[tipo];
@@ -8379,7 +8367,7 @@ async function importarModal(tipo, caminhoInicial) {
       <div class="im-col"><label>${tipo === "zip" ? "Extrair em" : "Salvar em"}<input name="pasta" required placeholder="C:\\…\\pasta onde fica o projeto" /></label><button type="button" data-escolher-dest>${ic("pasta")} Escolher pasta…</button>${tipo === "zip" ? `<label class="ck-lado" style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" name="aoLado" style="width:auto" /> Extrair ao lado do zip</label>` : ""}</div>
     </div><span class="dica-caminho">${DICA_CAMINHO}</span>`}
     <div class="hint" id="im-info" style="margin:0"></div>
-    ${simples ? `<div class="im-trans" hidden>${trilhoEscolhaHtml()}<label>Formato do vídeo<select name="formato"><option value="9:16">9:16 — vertical</option><option value="16:9">16:9 — horizontal</option><option value="1:1">1:1 — quadrado</option><option value="4:5">4:5 — feed</option></select></label></div>` : `
+    ${simples ? `<div class="im-trans" hidden>${trilhoEscolhaHtml()}${formatoEscolhaHtml(FORMATOS_VIDEO, "Formato do vídeo")}</div>` : `
     <div class="im-dest">
       <label>Nome${tipo === "video" ? " do projeto de revisão" : " da pasta"}<input name="nome" placeholder="(o nome do arquivo, se deixar vazio)" /></label>
       <div class="hint" id="im-onde" style="margin:0"></div>
@@ -8482,6 +8470,59 @@ async function comecarProjetoDireto(src) {
 
 function mesmoCaminho(a, b) { return String(a || "").replace(/[\\/]+/g, "/").toLowerCase().replace(/\/$/, "") === String(b || "").replace(/[\\/]+/g, "/").toLowerCase().replace(/\/$/, ""); }
 
+// Escolha do formato (11/12/2026): botões com o desenho da proporção no lugar da lista; o valor sai em form.formato.value
+const FORMATOS_VIDEO = [["9:16", "vertical"], ["16:9", "horizontal"], ["1:1", "quadrado"], ["4:5", "feed"]];
+const FORMATOS_BOARD = [["1:1", "post"], ["4:5", "feed"], ["9:16", "stories/reels"], ["16:9", "capa YouTube"], ["3:4", "Pinterest"]];
+function iconeFormato(v, tam = 24) {
+  const [a, b] = v.split(":").map(Number), k = 20 / Math.max(a, b), w = a * k, h = b * k;
+  return `<svg viewBox="0 0 24 24" width="${tam}" height="${tam}" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="${(24 - w) / 2}" y="${(24 - h) / 2}" width="${w}" height="${h}" rx="2.5"/></svg>`;
+}
+const NOME_FORMATO = { "9:16": "Vertical", "16:9": "Horizontal", "1:1": "Quadrado" };
+// linha discreta do card (11/12/2026): só o estado é etiqueta; formato, tipo e dia vêm em texto
+function linhaInfo(formato, partes, quando) {
+  const f = /^\d+:\d+$/.test(formato || "") ? `<span class="mi-fmt" title="Formato: ${formato}">${iconeFormato(formato, 14)}${NOME_FORMATO[formato] || formato}</span>` : "";
+  const dia = quando ? `<span title="Atualizado ${fmtDate(quando)}">${new Date(quando).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</span>` : "";
+  return `<div class="meta meta-info">${[f, ...partes, dia].filter(Boolean).join('<i aria-hidden="true">·</i>')}</div>`;
+}
+// prévia deitada ou quadrada aparece inteira no card, sem cortar os lados (a proporção é a da própria imagem)
+function marcarPrevia(e) {
+  const el = e.target, caixa = el.closest?.(".thumb, .d-capa"); if (!caixa) return;
+  const w = el.videoWidth || el.naturalWidth, h = el.videoHeight || el.naturalHeight;
+  if (w && h) { caixa.classList.toggle("inteira", w >= h); if (w >= h) { if (el.tagName === "IMG") pintarFundoPrevia(caixa, el); else fundoInsiste(el); } }
+}
+// fundo da prévia deitada (11/12/2026): o mesmo quadro, recortado no centro, ampliado e desfocado, atrás da imagem inteira.
+// Um canvas pequeno (36×48) recebe o quadro a cada carga ou busca; o desfoque vem do CSS e não pesa (sem segundo vídeo tocando)
+function pintarFundoPrevia(caixa, el) {
+  const w = el.videoWidth || el.naturalWidth, h = el.videoHeight || el.naturalHeight; if (!w || !h) return;
+  let cv = caixa.querySelector(":scope > canvas.fundo");
+  if (!cv) { cv = document.createElement("canvas"); cv.className = "fundo"; cv.width = 36; cv.height = 48; cv.setAttribute("aria-hidden", "true"); caixa.prepend(cv); }
+  const alvo = cv.width / cv.height; let sw = w, sh = h; if (w / h > alvo) sw = h * alvo; else sh = w / alvo;
+  try { const g = cv.getContext("2d"); g.drawImage(el, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, cv.width, cv.height); return g.getImageData(18, 24, 1, 1).data[3] > 0; } catch { return false; }
+}
+// o vídeo da prévia só entrega o primeiro quadro quando o navegador quer (preload leve): tenta de novo, a cada meio segundo, até pintar de verdade;
+// pelo quadro apresentado (requestVideoFrameCallback), ou empurrando o vídeo para o ponto da prévia se ele ficou parado antes do quadro
+function fundoInsiste(v) {
+  if (v._fundoT) return; let n = 0;
+  const caixa = () => v.closest(".thumb.inteira, .d-capa.inteira");
+  const tenta = () => {
+    const c = caixa(); if (!v.isConnected || !c || ++n > 24) { v._fundoT = 0; return; }
+    if (v.readyState >= 2 && v.videoWidth && pintarFundoPrevia(c, v)) { v._fundoT = 0; return; }
+    if (n === 3 && v.readyState < 2 && v.duration && v.currentTime < 0.1) { try { v.currentTime = Math.min(1.2, v.duration / 2); } catch {} }
+    v._fundoT = setTimeout(tenta, 500);
+  };
+  v._fundoT = setTimeout(tenta, 0);
+  v.requestVideoFrameCallback?.(() => { const c = caixa(); if (c && v.readyState >= 2) pintarFundoPrevia(c, v); });
+}
+document.addEventListener("load", marcarPrevia, true);
+document.addEventListener("loadedmetadata", marcarPrevia, true);
+for (const ev of ["loadeddata", "seeked"]) document.addEventListener(ev, (e) => {
+  const v = e.target, caixa = v.closest?.(".thumb.inteira, .d-capa.inteira"); if (caixa && v.tagName === "VIDEO" && v.readyState >= 2) pintarFundoPrevia(caixa, v);
+}, true);
+function formatoEscolhaHtml(lista = FORMATOS_VIDEO, titulo = "Formato") {
+  return `<div class="fmt-escolha" role="radiogroup" aria-label="${titulo}"><b>${titulo}</b><div class="fmt-ops">${lista.map(([v, nome], i) =>
+    `<label class="fmt-op"><input type="radio" name="formato" value="${v}" ${i ? "" : "checked"} />${iconeFormato(v)}<span><b>${v}</b><small>${nome}</small></span></label>`).join("")}</div></div>`;
+}
+
 // Escolha do trilho (04/12/2026) ao criar o projeto: Com gravação × Animação (sem bruto). Só aqui: depois não muda.
 // compacto = só os dois botões, sem a explicação (mini-caixa Começar)
 function trilhoEscolhaHtml(compacto) {
@@ -8501,15 +8542,8 @@ function miniConfirmComecar(src, materialTexto) {
     <div class="mc-caminho" title="${esc(src)}">${esc(src)}</div>
     ${materialTexto ? `<div class="sub mc-material">${esc(materialTexto)}</div>` : ""}
     ${trilhoEscolhaHtml(true)}
+    ${formatoEscolhaHtml()}
     <div class="mc-acoes">
-      <label>Formato
-        <select name="formato">
-          <option value="9:16">9:16 — vertical</option>
-          <option value="16:9">16:9 — horizontal</option>
-          <option value="1:1">1:1 — quadrado</option>
-          <option value="4:5">4:5 — feed</option>
-        </select>
-      </label>
       <div class="mc-bts">
         <button type="button" class="ghost" data-x>Cancelar</button>
         <button class="primary" type="submit">${rot("novo", "Começar")}</button>
@@ -8554,7 +8588,7 @@ async function novoProjetoModal() {
     <label>Nome do vídeo<input name="nome" required placeholder="ex.: Campanha de lançamento — vídeo 1" /></label>
     ${trilhoEscolhaHtml()}
     <div class="im-col"><label>Salvar em<input name="pasta" required placeholder="C:\\…\\pasta onde fica o projeto" /></label><button type="button" data-escolher-dest>${ic("pasta")} Escolher pasta…</button></div>
-    <label>Formato<select name="formato"><option value="9:16">9:16 — vertical (Reels, Shorts, Stories)</option><option value="16:9">16:9 — horizontal (YouTube)</option><option value="1:1">1:1 — quadrado</option><option value="4:5">4:5 — feed</option></select></label>
+    ${formatoEscolhaHtml(FORMATOS_VIDEO, "Formato")}
     <div class="hint" id="np-onde" style="margin:0"></div>
     <div class="job" hidden></div>
     <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Criar e montar</button></div>
@@ -8687,7 +8721,7 @@ async function painelSkills(el) {
     ["imagem", "4. Imagem e movimento", "Animação, arte e efeitos na filmagem.", [["Motion designer", "Animação, curvas e transições", "papel", "motion"], ["Colorista", "Cor de takes, vídeos e imagens, só com pedido", "papel", "colorista"], ["Cor", "Mede e trata a cor pelo EffectCraft (o Lumetri dele)", "ferr", "cor.js"], ["Designer", "Capas, telas e artes", "papel", "designer"], ["Oficina", "Lê PSD e AI por dentro e entrega PSD com camadas", "ferr", "oficina.js"], ["Desenhista", "Desenho animado de história, em traço ou em 3D de papel", "skill", "desenhista"], ["Recorte", "Separa a pessoa do fundo", "ferr", "recorte.js"], ["Rastreio", "Prende elementos ao movimento", "ferr", "rastreio.js"], ["Rosto", "Segue o rosto", "ferr", "rosto.js"], ["Estabilizar", "Tira o tremido da filmagem", "ferr", "estabilizar.js"], ["Câmera lenta", "Câmera lenta suave", "ferr", "camera-lenta.js"], ["Câmera 3D", "Arte presa à cena", "ferr", "camera3d.js"], ["Efeitos", "Partículas, luz e 3D para o motion", "ferr", "efeito.js"]]],
     ["som", "5. Som", "Voz, trilha e ritmo.", [["Sonorizador", "Voz, trilha, efeitos e níveis", "papel", "sonorizador"], ["Mapa do vídeo", "Fala, cortes, batida e efeitos no tempo", "ferr", "mapa.js"], ["Batidas", "Mede o ritmo da trilha", "ferr", "batidas.js"], ["Separar voz", "Tira música e ruído da fala", "ferr", "separar-voz.js"]]],
     ["conferir", "6. Conferir", "Antes de entregar.", [["Quadros antes e depois", "Mostra o que a nota mudou", "ferr", "quadros.js"], ["Qualidade", "Mede texto, margens, contraste e áudio", "ferr", "qualidade.js"], ["Gravação limpa", "Nada por cima da filmagem sem querer", "ferr", "limpeza.js"]]],
-    ["entregar", "7. Entregar", "O vídeo pronto.", [["Prévia", "O MP4 para revisar e aprovar", "ferr", "previa.js"], ["Exportar", "MP4 final e faixas para Premiere e CapCut", "ferr", "exportar.js"]]]];
+    ["entregar", "7. Entregar", "O vídeo pronto.", [["Prévia", "O MP4 para revisar e aprovar", "ferr", "previa.js"], ["Exportar", "MP4 final e faixas para qualquer programa de edição", "ferr", "exportar.js"]]]];
   const itens = [];
   const busca = (t) => (t || "").toLowerCase();
   const cartao = ([nome, frase, tipo, origem, texto]) => {
@@ -9374,16 +9408,7 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
       if (msg) { g.font = "600 11px " + corTema("--fonte"); g.fillStyle = "rgba(142,154,198,.8)"; g.fillText(msg, 8, h / 2 - 6); }
       return;
     }
-    const grad = g.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, corTema("--onda1")); grad.addColorStop(0.6, corTema("--onda2")); grad.addColorStop(1, corTema("--onda3"));
-    g.fillStyle = grad;
-    const bars = Math.max(1, Math.floor(w / 2));
-    for (let x = 0; x < bars; x++) {
-      const a = Math.floor((x / bars) * picos.length), b = Math.max(a + 1, Math.floor(((x + 1) / bars) * picos.length));
-      let v = 0; for (let k = a; k < b; k++) v = Math.max(v, picos[k] || 0);
-      const bh = Math.max(1, v * (h - 4));
-      g.fillRect(x * 2, h / 2 - bh / 2, 1.4, bh);
-    }
+    maOnda(g, picos, w, h, { dpr, passo: 2, larg: 1.4, folga: 2 });
   };
   const lerOnda = async (arq) => {
     const id = ++ondaId; picos = null; ondaMsg = ""; desenharOnda();
@@ -9739,3 +9764,35 @@ async function avisarVersaoNova() {
     }, 300);
   };
 }
+
+
+// Topo parado (11/12/2026, pedido do editor): em Início, Vídeo, Board de Nós, Banco visual, Banco de áudio, Marcas e Ajuda
+// o título, as abas e a barra ficam no .topo-fixo, parado; só a .area-rola embaixo rola (CSS no app.css). --topo-h guarda
+// a altura do topo (usada na árvore de pastas dos Meus assets).
+(() => {
+  let atual = null, ro = null;
+  const medir = () => document.documentElement.style.setProperty("--topo-h", atual?.isConnected ? atual.offsetHeight + "px" : "0px");
+  const pegar = () => {
+    const t = document.querySelector("#app > .topo-fixo");
+    if (t === atual) return t;
+    atual = t; ro?.disconnect(); ro = null;
+    if (t) { ro = new ResizeObserver(medir); ro.observe(t); }
+    medir(); return t;
+  };
+  // a página não rola: quem rola é a .area-rola embaixo do topo. Redesenhar a mesma tela (atualização, marcar item) trocava
+  // a área por uma nova lá no começo; volta à posição de antes se a rota é a mesma.
+  let memo = { rota: "", y: 0 }, areaAtual = null;
+  document.addEventListener("scroll", (e) => {
+    const a = e.target; if (!a?.classList) return;
+    if (a.classList.contains("area-rola") || a.classList.contains("mg-rola")) a.classList.toggle("rolada", a.scrollTop > 2); // esmaece sob o topo
+    if (a.classList.contains("area-rola")) memo = { rota: location.hash, y: a.scrollTop };
+  }, true);
+  const mudou = () => {
+    pegar();
+    const a = document.querySelector("#app > .area-rola");
+    if (a && a !== areaAtual) { areaAtual = a; if (memo.rota === location.hash && memo.y) a.scrollTop = memo.y; else memo = { rota: location.hash, y: 0 }; }
+    if (!a) areaAtual = null;
+  };
+  const raiz = document.getElementById("app");
+  if (raiz) new MutationObserver(mudou).observe(raiz, { childList: true });
+})();

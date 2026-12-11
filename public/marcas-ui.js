@@ -27,10 +27,10 @@ async function renderMarcas(mid) {
   if (mid && mid.startsWith("pasta/")) return renderMarcaProposta(mid.slice(6));
   if (mid) return renderMarcaKit(mid);
   app.innerHTML = `
-    <div class="hero"><h1>Marcas</h1><span class="sub">Kits de identidade (de empresa, canal, projeto ou um estilo seu): logos, ícones, cores, fontes e encerramentos</span></div>
+    <div class="topo-fixo"><div class="hero"><h1>Marcas</h1><span class="sub">Kits de identidade (de empresa, canal, projeto ou um estilo seu): logos, ícones, cores, fontes e encerramentos</span></div>
     <div class="toolbar"><input id="m-q" type="search" placeholder="Buscar marca…" /><span class="hint" id="m-count" style="margin:0"></span><span style="flex:1"></span>
-      <button class="primary" id="m-nova">${rot("mais1", "Nova marca")}</button></div>
-    <div id="m-lista"><div class="empty">Carregando as marcas…</div></div>`;
+      <button class="primary" id="m-nova">${rot("mais1", "Nova marca")}</button></div></div>
+    <div class="area-rola"><div id="m-lista"><div class="empty">Carregando as marcas…</div></div></div>`;
   let dados = null, busca = "", vivo = true, ultimo = null;
   // seleção de várias marcas (05/12/2026): caixinha no card; o que fazer com elas fica no botão direito (sem barra embaixo)
   const sel = new Set();
@@ -178,28 +178,28 @@ async function renderMarcaProposta(pid) {
   const pedido = () => {
     const pd = P.pedido; if (!pd) return "";
     if (pd.status === "aguardando") return `<div class="mg-tipoaviso mp-aviso"><b>O ${nomeMotor()} está classificando a pasta…</b> Esta tela atualiza sozinha quando ele terminar. <button class="ghost mini" data-cancelar>Cancelar o pedido</button></div>`;
-    if (pd.status === "pronta") return `<div class="mg-tipoaviso mp-aviso ok"><b>O ${nomeMotor()} terminou.</b> ${esc(pd.resumo || "")}</div>`;
-    if (pd.status === "erro") return `<div class="mg-tipoaviso mp-aviso"><b>O ${nomeMotor()} não conseguiu terminar:</b> ${esc(pd.resumo || "")}</div>`;
+    if (pd.status === "pronta") return `<div class="mg-tipoaviso mp-aviso ok"><b>O ${nomeMotor()} terminou.</b>${balaoIA(pd.resumo, { titulo: "marca" })}</div>`;
+    if (pd.status === "erro") return `<div class="mg-tipoaviso mp-aviso"><b>O ${nomeMotor()} não conseguiu terminar.</b>${balaoIA(pd.resumo, { erro: true })}</div>`;
     return "";
   };
   const pinta = () => {
-    const y = window.scrollY;
+    const y = $("#app > .area-rola")?.scrollTop || 0; // a área de baixo é quem rola (11/12/2026)
     document.querySelectorAll(".mp-fontes-css").forEach((s) => s.remove());
     const css = P.fontes.filter((f) => f.url).map((f) => `@font-face{font-family:'mpf-${f.i}';src:url('${f.url}')}`).join("");
     if (css) { const s = document.createElement("style"); s.className = "mp-fontes-css"; s.textContent = css; document.head.appendChild(s); }
     const ig = P.ignorados || {}, fora = [ig.videos && `${ig.videos} vídeo${ig.videos > 1 ? "s" : ""}`, ig.audios && `${ig.audios} áudio${ig.audios > 1 ? "s" : ""}`, ig.planilhas && `${ig.planilhas} planilha${ig.planilhas > 1 ? "s" : ""}`, ig.documentos && `${ig.documentos} documento${ig.documentos > 1 ? "s" : ""}`, ig.quadros && `${ig.quadros} quadros de animação`, ig.compactados && `${ig.compactados} compactado${ig.compactados > 1 ? "s" : ""}`, ig.outros && `${ig.outros} outro${ig.outros > 1 ? "s" : ""}`].filter(Boolean).join(", ");
     const n = P.itens.filter((x) => x.marcado && x.secao !== "duvida" && x.secao !== "ignorado").length + P.cores.filter((c) => c.marcado).length + P.fontes.filter((f) => f.marcado).length;
     const aguardando = P.pedido?.status === "aguardando";
-    app.innerHTML = `<div class="hero mk-hero"><a class="ghost btn mini" href="#/marcas">${ic("voltar") || "←"} Marcas</a><h1>Nova marca pela pasta</h1></div>
-      <div class="mp-topo"><label class="mp-nome">Nome da marca<input id="mp-nome" value="${esc(P.nome)}" /></label>
+    app.innerHTML = `<div class="topo-fixo"><div class="hero mk-hero"><a class="ghost btn mini" href="#/marcas">${ic("voltar") || "←"} Marcas</a><h1>Nova marca pela pasta</h1></div></div>
+      <div class="area-rola"><div class="mp-topo"><label class="mp-nome">Nome da marca<input id="mp-nome" value="${esc(P.nome)}" /></label>
         <div class="mp-resumo mute"><span style="word-break:break-all">${esc(P.raiz)}</span><span>${P.total} arquivo${P.total === 1 ? "" : "s"} vistos${fora ? ` · fora da proposta: ${fora}` : ""}${P.cortado ? " · <b>pasta grande: a busca parou no limite</b>" : ""}${P.sobra ? ` · ${P.sobra} imagens a mais não couberam na lista` : ""}</span></div>
         <span style="flex:1"></span>
         <button class="ghost" data-claude ${aguardando ? "disabled" : ""} title="O ${nomeMotor()} olha as imagens em dúvida, confere as classificadas e lê o manual da marca (cores e fontes)">${rot("claude", "Pedir ao " + nomeMotor())}</button>
         <button class="primary" data-salvar ${aguardando ? "disabled" : ""}>${rot("ok", `Salvar marca (${n})`)}</button></div>
       ${pedido()}
       <p class="hint mp-dica">Clique num item para marcar ou desmarcar. Só o que estiver marcado entra no kit; os arquivos continuam onde estão. Use o <b>⋯</b> para mudar de seção ou renomear.</p>
-      ${MP_SECOES.slice(0, 2).map(secao).join("")}${secCores()}${secFontes()}${MP_SECOES.slice(2).map(secao).join("")}`;
-    window.scrollTo(0, y);
+      ${MP_SECOES.slice(0, 2).map(secao).join("")}${secCores()}${secFontes()}${MP_SECOES.slice(2).map(secao).join("")}</div>`;
+    const ar = $("#app > .area-rola"); if (ar) ar.scrollTop = y;
   };
   pinta();
   const acompanhar = () => { clearTimeout(timer); if (P.pedido?.status !== "aguardando") return; timer = setTimeout(async () => { if (!vivo) return; try { const novo = await api(B); const terminou = novo.pedido?.status !== "aguardando"; P = novo; if (terminou) { pinta(); toast(`O ${nomeMotor()} terminou de classificar`); } } catch {} acompanhar(); }, 4000); };
@@ -285,9 +285,9 @@ async function renderMarcaKit(mid) {
     document.querySelectorAll(".mk-fontes-css").forEach((s) => s.remove());
     const css = kit.fontes.filter((f) => f.url).map((f) => `@font-face{font-family:'mkf-${f.id}';src:url('${f.url}')}`).join("");
     if (css) { const s = document.createElement("style"); s.className = "mk-fontes-css"; s.textContent = css; document.head.appendChild(s); }
-    app.innerHTML = `<div class="hero mk-hero"><a class="ghost btn mini" href="#/marcas">${ic("voltar") || "←"} Marcas</a><h1>${esc(kit.nome)}</h1><span style="flex:1"></span>
-        <button class="ghost" data-ren>${rot("editar", "Renomear")}</button><button class="ghost" data-del>${rot("lixo", "Excluir marca")}</button></div>
-      ${secaoArq("logos")}${secaoArq("icones")}${secaoCores()}${secaoFontes()}${secaoEnc()}${secaoArq("outros")}`;
+    app.innerHTML = `<div class="topo-fixo"><div class="hero mk-hero"><a class="ghost btn mini" href="#/marcas">${ic("voltar") || "←"} Marcas</a><h1>${esc(kit.nome)}</h1><span style="flex:1"></span>
+        <button class="ghost" data-ren>${rot("editar", "Renomear")}</button><button class="ghost" data-del>${rot("lixo", "Excluir marca")}</button></div></div>
+      <div class="area-rola">${secaoArq("logos")}${secaoArq("icones")}${secaoCores()}${secaoFontes()}${secaoEnc()}${secaoArq("outros")}</div>`;
     const se = app.querySelector('[data-sec="enc"]'); if (se) encLigarScrub(se);
     clearTimeout(timerEnc); if (kit.encPreparando) timerEnc = setTimeout(async () => { if (vivo) try { set(await api(B)); } catch {} }, 3000); // prévias ainda sendo feitas
   };

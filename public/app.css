@@ -28,7 +28,7 @@
   --b1: #2563eb; --b2: #3b82f6; --c1: #60a5fa; --t1: #34b37e; --azul: #3b82f6; --grad: #2f6fe4;
   --warn: #e3a33b; --ok: #34b37e; --err: #e5484d; --roxo: #9b87f5; --verde: #34b37e; --fav: #e8b949;
   --ok-t: #7fd1aa; --warn-t: #f0c27a; --roxo-t: #c3b6f7; --c1-t: #9cc6ff; --err-t: #f19a9d;
-  --onda1: #4a4a52; --onda2: #6b6b75; --onda3: #8a8a94; --onda-a: #3a3a42; --agulha: #e5484d; --agulha-c: #e5484d;
+  --onda1: #4a4a52; --onda2: #6b6b75; --onda3: #8a8a94; --onda-a: #3a3a42; --agulha: #29c5f6; --agulha-c: #29c5f6;
   --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(96, 165, 250, .07), transparent 60%), radial-gradient(ellipse 60% 45% at 100% 100%, rgba(96, 165, 250, .04), transparent 65%); --textura: 0; --logo: none;
   --fonte: "Inter", "Segoe UI", system-ui, sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
   --rk: .55; --rp: 4px;
@@ -40,7 +40,7 @@
   --b1: #2563eb; --b2: #3b82f6; --c1: #4c8dff; --t1: #3fb27f; --azul: #3b82f6; --grad: #3b82f6;
   --warn: #e0a23a; --ok: #3fb27f; --err: #e5484d; --roxo: #a78bfa; --verde: #3fb27f; --fav: #e8b949;
   --ok-t: #8fd3b2; --warn-t: #f0c27a; --roxo-t: #c9b8f8; --c1-t: #a9c8ff; --err-t: #f19a9d;
-  --onda1: #5b6170; --onda2: #6f7586; --onda3: #8a90a0; --onda-a: #4a4f5c; --agulha: #e5484d; --agulha-c: #e5484d;
+  --onda1: #5b6170; --onda2: #6f7586; --onda3: #8a90a0; --onda-a: #4a4f5c; --agulha: #29c5f6; --agulha-c: #29c5f6;
   --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(6px); --sobe: 0px; --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(76, 141, 255, .08), transparent 60%), radial-gradient(ellipse 60% 45% at 100% 100%, rgba(76, 141, 255, .04), transparent 65%); --textura: 0; --logo: none;
   --fonte: "Inter", "Segoe UI", system-ui, sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
   --rk: .55; --rp: 4px;
@@ -223,7 +223,7 @@ h1 { font-size: 26px; margin: 0 0 4px; }
 .timeline .ruler b { position: absolute; top: 7px; font-size: 10px; color: var(--mute); font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 4px; white-space: nowrap; }
 .timeline .wave { position: absolute; left: 0; right: 0; top: 23px; bottom: 0; width: 100%; height: calc(100% - 23px); pointer-events: none; opacity: .85; }
 .timeline .fill { position: absolute; left: 0; top: 23px; bottom: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--b1) 18%, transparent), color-mix(in srgb, var(--c1) 26%, transparent)); border-radius: 0 0 0 10px; pointer-events: none; mix-blend-mode: screen; }
-.timeline .head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--agulha); box-shadow: 0 0 10px color-mix(in srgb, var(--agulha-c) 80%, transparent); pointer-events: none; z-index: 3; }
+.timeline .head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--agulha); box-shadow: 0 0 5px color-mix(in srgb, var(--agulha-c) 50%, transparent); pointer-events: none; z-index: 3; }
 .timeline .head::before { content: ""; position: absolute; top: -4px; left: -6px; width: 14px; height: 10px; background: var(--agulha-c); border: 1px solid var(--agulha); border-radius: calc(3px * var(--rk)); }
 .timeline .mk { position: absolute; top: 16px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--warn); border: 2px solid var(--panel2); box-shadow: 0 2px 6px rgba(0,0,0,.4); z-index: 2; }
 .timeline .mk::after { content: ""; position: absolute; left: 4px; top: 10px; width: 1px; height: calc(var(--tlh, 84px) - 30px); background: color-mix(in srgb, var(--warn) 45%, transparent); }
@@ -1337,10 +1337,10 @@ nav a svg.ic { margin-right: 6px; opacity: .85; }
 .rv-head.claude-on::after { content: ""; position: absolute; inset: -6px -8px; border-radius: var(--r); pointer-events: none; animation: claude-pulsa 1.6s ease-in-out infinite; }
 /* auréola difusa e brilhante (sem anel rígido): usada em todo "Claude editando" e em outros destaques do app */
 @keyframes claude-pulsa {
-  0%, 100% { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--roxo) 30%, transparent), var(--shadow, 0 0 0 transparent); border-color: color-mix(in srgb, var(--roxo) 55%, transparent); }
-  50% { box-shadow: 0 0 34px 8px color-mix(in srgb, var(--roxo) 55%, transparent), var(--shadow, 0 0 0 transparent); border-color: var(--roxo); }
+  0%, 100% { box-shadow: 0 0 8px 1px color-mix(in srgb, var(--roxo) 18%, transparent), var(--shadow, 0 0 0 transparent); border-color: color-mix(in srgb, var(--roxo) 55%, transparent); }
+  50% { box-shadow: 0 0 18px 3px color-mix(in srgb, var(--roxo) 32%, transparent), var(--shadow, 0 0 0 transparent); border-color: var(--roxo); }
 }
-@media (prefers-reduced-motion: reduce) { .card.claude-on, .rv-head.claude-on::after { animation: none; box-shadow: 0 0 22px 4px color-mix(in srgb, var(--roxo) 40%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .card.claude-on, .rv-head.claude-on::after { animation: none; box-shadow: 0 0 12px 2px color-mix(in srgb, var(--roxo) 25%, transparent); } }
 
 /* Abas Revisão/Storyboard acima da barra do projeto, como abas de navegador: a aba ativa "gruda" na borda de baixo
    (mesmo truque do .pv-abas), as outras ficam recuadas. Margem embaixo afasta o brilho roxo do "Claude editando". */
@@ -1592,8 +1592,7 @@ body.sb-tela { overflow: hidden; }
 .mini-comecar .mc-topo b { font-size: 20px; line-height: 1.25; word-break: break-word; }
 .mini-comecar .mc-caminho { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--c-sub); word-break: break-all; padding: 6px 8px; background: var(--bg-2); border: 1px solid var(--borda); border-radius: 6px; }
 .mini-comecar .mc-material { margin: 0; }
-.mini-comecar .mc-acoes { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-top: 4px; flex-wrap: wrap; }
-.mini-comecar .mc-acoes label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--c-sub); }
+.mini-comecar .mc-acoes { display: flex; align-items: flex-end; justify-content: flex-end; gap: 14px; margin-top: 4px; flex-wrap: wrap; }
 .mini-comecar select { padding: 7px 9px; border-radius: 6px; background: var(--bg-2); color: var(--fg); border: 1px solid var(--borda); font-size: 14px; }
 .mini-comecar .mc-bts { display: flex; gap: 8px; }
 .mini-comecar .mc-bts button { padding: 9px 16px; }
@@ -2154,11 +2153,21 @@ body.d-ver .d-topo, body.d-ver .d-topo-dir, body.d-ver .d-side, body.d-ver .d-se
 .ini-design { --ini-g: radial-gradient(120% 150% at 100% 0%, color-mix(in srgb, var(--roxo) 28%, transparent), transparent 62%); --ini-ic: linear-gradient(135deg, var(--roxo), var(--c1)); }
 .ini-sec h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
 /* vai e vem entre projetos: "Continuar de onde parei" e o botão "↩ etapa" nos cards */
-.rec-fila { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 22px; }
-.rec-cont { display: flex; flex-direction: column; gap: 2px; min-width: 190px; max-width: 280px; padding: 10px 14px; border-radius: calc(12px * var(--rk)); background: var(--panel2); border: 1px solid var(--line); color: inherit; text-decoration: none; }
-.rec-cont:hover { border-color: color-mix(in srgb, var(--roxo) 60%, transparent); }
-.rec-cont b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rec-cont span { font-size: 12px; color: var(--mute); }
+.rec-fila { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; }
+.rec-cont { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; min-width: 250px; max-width: 340px; padding: 10px 14px 10px 10px; border-radius: calc(14px * var(--rk)); background: radial-gradient(130% 160% at 100% 0%, color-mix(in srgb, var(--roxo) 24%, transparent), transparent 62%), linear-gradient(135deg, color-mix(in srgb, var(--b1) 10%, var(--panel2)), var(--panel2)); border: 1px solid color-mix(in srgb, var(--roxo) 28%, var(--line)); color: inherit; text-decoration: none; transition: transform .16s, border-color .16s, box-shadow .16s; }
+.rec-cont:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--roxo) 70%, transparent); box-shadow: 0 8px 22px color-mix(in srgb, var(--roxo) 22%, transparent); }
+.rec-ic { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 58px; overflow: hidden; border-radius: calc(10px * var(--rk)); background: linear-gradient(135deg, var(--b1), var(--roxo)); color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
+.rec-ic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rec-ic .ic { position: relative; width: 18px; height: 18px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+.rec-ic:has(img) .ic { width: 22px; height: 22px; padding: 5px; box-sizing: content-box; border-radius: 50%; background: rgba(8, 10, 20, .55); backdrop-filter: blur(4px); }
+.rec-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rec-ctx { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: color-mix(in srgb, var(--roxo) 75%, var(--txt, #fff)); }
+.rec-cont b { font-size: 14px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-etapa { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mute); }
+.rec-etapa .ic { width: 12px; height: 12px; flex: none; }
+.rec-seta { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--roxo) 20%, transparent); color: var(--txt, #fff); transition: transform .16s, background .16s; }
+.rec-seta .ic { width: 15px; height: 15px; }
+.rec-cont:hover .rec-seta { transform: translateX(3px); background: var(--roxo); color: #fff; }
 .rec-parou { margin-left: 6px; font-size: 11.5px; padding: 2px 8px; }
 @media (max-width: 760px) { .ini-criar { grid-template-columns: 1fr; } }
 
@@ -2439,6 +2448,8 @@ body.lat-fechada .lat-ic { flex: none; width: 44px; }
 .cn-levar { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: .85; margin: 0 0 2px; cursor: pointer; }
 .cn-levar input { margin: 0; }
 .cn-item.cn-fora video { opacity: .4; }
+/* reprodutor do EditClau num vídeo da página (maTocadorEm, meus-assets.js): vídeo + a mesma barra da janela dos Meus assets */
+.ma-rep { display: grid; gap: 6px; } .ma-rep video { cursor: pointer; }
 .cn-mats-busy { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12.5px; }
 .cn-mats-busy.erro { border-color: #d9534f; }
 .cn-mats-busy ol { margin: 4px 0 0; padding-left: 0; list-style: none; display: grid; gap: 2px; }
@@ -2749,8 +2760,6 @@ html.sem-barra .modal .in, html.sem-barra .cl-menu { -webkit-app-region: no-drag
 .thumb.capa { background: linear-gradient(160deg, color-mix(in srgb, var(--pc, #5b6b8a) 38%, var(--fundo-v)), var(--fundo-v)); }
 .thumb.capa .capa-img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s; }
 .thumb.capa .capa-img.ok { opacity: 1; }
-.capa-et { position: absolute; left: 8px; bottom: 12px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; padding: 3px 8px; border-radius: var(--rp); background: color-mix(in srgb, var(--vidro) 78%, transparent); color: var(--txt, #fff); border: 1px solid color-mix(in srgb, var(--pc, #fff) 55%, transparent); pointer-events: none; backdrop-filter: blur(4px); }
-.thumb:not(.capa) .capa-et { display: none; }
 
 /* ---- de quem é a vez (selo no card, atalhos, projetos em andamento) — 17/11/2026 ---- */
 .vez { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; padding: 2px 9px; font-size: 11px; line-height: 1.5; border: 1px solid var(--line); border-radius: 999px; }
@@ -2794,7 +2803,6 @@ html.sem-barra .modal .in, html.sem-barra .cl-menu { -webkit-app-region: no-drag
 .and-q.claude, .and-q.app { background: color-mix(in srgb, #8b7fd4 30%, var(--panel2)); }
 
 /* boards de nós: mesmo esquema de cor e de vez dos cards de Vídeo */
-.d-card .capa-et { bottom: 10px; }
 
 .etapa-bd { display: flex; flex-direction: column; gap: 6px; }
 .etapa-op { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 8px 12px; border-radius: var(--r); background: var(--panel2); border: 1px solid var(--line); color: inherit; cursor: pointer; }
@@ -2972,6 +2980,31 @@ button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) {
 
 /* marca: cartão de encerramento que acabou de receber um vídeo (04/12/2026) */
 .mg-enc-card.mk-enc-novo { animation: pisca-nota 0.9s ease-out 3; border-radius: var(--r); }
+
+.meta.meta-info { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; font-size: 12px; color: var(--mute); }
+.meta-info i { font-style: normal; opacity: .6; }
+.meta-info .mi-fmt { display: inline-flex; align-items: center; gap: 4px; }
+.meta-info svg { flex: none; }
+.thumb.inteira img, .thumb.inteira video, .d-capa.inteira img, .d-capa.inteira video { object-fit: contain; }
+/* fundo da prévia deitada: o próprio quadro, ampliado e desfocado, no lugar das faixas pretas (pintarFundoPrevia no app.js) */
+.thumb.inteira, .d-capa.inteira { isolation: isolate; }
+canvas.fundo { display: none; position: absolute; inset: -14%; width: 128%; height: 128%; z-index: -1; pointer-events: none; filter: blur(16px) saturate(1.25) brightness(.78); }
+.thumb.inteira > canvas.fundo, .d-capa.inteira > canvas.fundo { display: block; }
+
+/* Escolha do formato (11/12/2026): desenho da proporção em cada opção (formatoEscolhaHtml no app.js) */
+.fmt-escolha { display: flex; flex-direction: column; gap: 4px; }
+.fmt-escolha > b { font-size: 12px; color: var(--mute); }
+.fmt-ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 8px; }
+.fmt-escolha label.fmt-op { position: relative; display: flex; flex-direction: row; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: calc(10px * var(--rk, 1)); padding: 7px 10px; cursor: pointer; color: var(--ink); }
+.fmt-op input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fmt-op svg { flex: none; color: var(--mute); }
+.fmt-op span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.fmt-op span b { font-size: 13px; }
+.fmt-op small { font-size: 11px; font-weight: 400; color: var(--mute); }
+.fmt-escolha label.fmt-op:hover { border-color: var(--c1); }
+.fmt-escolha label.fmt-op:has(input:checked) { border-color: var(--c1); box-shadow: inset 0 0 0 1px var(--c1); }
+.fmt-op:has(input:checked) svg { color: var(--c1); }
+.fmt-escolha label.fmt-op:has(input:focus-visible) { outline: 2px solid var(--c1); outline-offset: 2px; }
 
 /* Trilho da Montagem (04/12/2026): Com gravação × Animação (sem bruto), no Briefing e no + Novo projeto */
 .mg-trilho, .np-trilho { display: flex; flex-direction: column; gap: 6px; }
@@ -3233,8 +3266,6 @@ body.fit .review.dock-on .notecol .nf-atalhos { flex: 0 1 auto; min-height: 0; o
 .cl-etapas button span.et-ico { color: var(--et); }
 .cl-etapas .et-ck { display: grid; font-style: normal; }
 .cl-etapas .et-ck svg { width: 13px; height: 13px; }
-.chip.trilho.animacao { color: var(--roxo-t); background: color-mix(in srgb, var(--roxo) 14%, transparent); border-color: color-mix(in srgb, var(--roxo) 40%, transparent); }
-.chip.trilho.gravacao { color: var(--c1-t); background: color-mix(in srgb, var(--c1) 12%, transparent); border-color: color-mix(in srgb, var(--c1) 38%, transparent); }
 
 /* Meus assets (10/12/2026) */
 .ma { display: grid; grid-template-columns: 230px 1fr; gap: 14px; align-items: start; }
@@ -3279,6 +3310,28 @@ body.fit .review.dock-on .notecol .nf-atalhos { flex: 0 1 auto; min-height: 0; o
 .ma-linha::before { right: 0; background: var(--line-h); }
 .ma-linha i { width: 0; background: var(--azul); }
 .ma-tempo { flex: none; color: var(--mute); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* reprodutor do EditClau em toda tela (reprodutor.js, 11/12/2026): som, velocidade, tela cheia e a forma de onda na linha */
+.ma-barra { position: relative; gap: 8px; }
+.ma-btn { flex: none; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: transparent; border: 0; color: var(--mute); cursor: pointer; }
+.ma-btn:hover { color: var(--ink); background: var(--panel3, rgba(255,255,255,.06)); }
+.ma-btn svg { width: 17px; height: 17px; }
+.ma-btn.sem-audio { cursor: help; opacity: .75; } .ma-btn.sem-audio:hover { background: transparent; color: var(--mute); }
+.ma-btn.ma-vel { width: auto; min-width: 34px; padding: 0 6px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ma-vel-menu { position: absolute; right: 30px; bottom: calc(100% + 6px); z-index: 30; display: grid; padding: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.ma-vel-menu button { background: none; border: 0; padding: 5px 14px; border-radius: 6px; color: var(--ink); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ma-vel-menu button:hover { background: var(--panel3, rgba(255,255,255,.06)); } .ma-vel-menu button.on { color: var(--azul); font-weight: 700; }
+.ma-linha canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
+.ma-linha.com-onda { height: 34px; } .ma-linha.com-onda canvas { display: block; }
+.ma-linha.com-onda::before, .ma-linha.com-onda i { visibility: hidden; } /* continuam dando as cores da onda */
+.ma-barra.estreita { flex-wrap: wrap; row-gap: 2px; } .ma-barra.estreita .ma-linha { order: -1; flex: 1 0 100%; } .ma-barra.estreita .ma-tempo { margin-right: auto; }
+.ma-rep { min-width: 0; max-width: 100%; }
+.ma-rep.ma-cheia { position: fixed; inset: 0; z-index: 2147483000; max-width: none; }
+.ma-rep:is(:fullscreen, .ma-cheia) { background: #000; display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; box-sizing: border-box; }
+.ma-rep:is(:fullscreen, .ma-cheia) video, .ma-rep:is(:fullscreen, .ma-cheia) .ma-thumb { flex: 1; min-height: 0; width: 100%; max-height: none !important; max-width: none !important; object-fit: contain; border-radius: 0; opacity: 1 !important; }
+.ma-rep:is(:fullscreen, .ma-cheia) .ma-thumb video { height: 100%; }
+.ma-rep:is(:fullscreen, .ma-cheia) .ma-barra { color: #fff; --mute: #c9d1e6; --ink: #fff; }
+.d-visor-palco > .ma-rep { display: flex; flex-direction: column; gap: 6px; max-height: 100%; }
+.d-visor-palco > .ma-rep video { min-height: 0; flex: 0 1 auto; }
 @media (max-width: 760px) { .ma { grid-template-columns: 1fr; } .ma-pastas { position: static; max-height: 220px; } }
 
 /* avisos e confirmações do programa (caixaAviso, app.js): no lugar das janelas do sistema */
@@ -3304,9 +3357,6 @@ select option, select optgroup { background-color: var(--pop); color: var(--ink)
 body.lat-trabalho #lat-toggle { display: none; }
 body.foco .lateral { display: none; }
 body.foco:not(.sem-lateral) main { margin-left: 0; }
-#voltar-trab { position: fixed; right: 18px; bottom: 92px; z-index: 65; display: flex; gap: 4px; }
-#voltar-trab button { box-shadow: 0 8px 28px rgba(0,0,0,.4); max-width: min(420px, 70vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#voltar-trab [data-fechar] { background: var(--pop); }
 /* montagem: voltar antes do título, como na revisão */
 .mg-head .mg-volta { align-self: flex-start; flex: none; margin-top: 4px; }
 /* texto corrido: a caixa do tamanho do texto */
@@ -3362,7 +3412,7 @@ body.foco:not(.sem-lateral) main { margin-left: 0; }
 .cards-vista :is(.grid.list, .d-cards.lista) > .card > .thumb { width: calc(var(--cl) / var(--ce, 1)); min-height: calc(var(--cl) * 1.24 / var(--ce, 1)); }
 .cards-vista :is(.grid.list, .d-cards.lista) > .d-card > .d-capa { width: calc(var(--cl) / var(--ce, 1)); min-height: calc(var(--cl) * .72 / var(--ce, 1)); height: auto; aspect-ratio: auto; }
 /* na lista a miniatura é estreita: as etiquetas em cima dela saíam cortadas (o estado já está ao lado) */
-.cards-vista :is(.grid.list, .d-cards.lista) :is(.capa-et, .h-tag, .th-tags, .scrub-t) { display: none; }
+.cards-vista :is(.grid.list, .d-cards.lista) :is(.h-tag, .th-tags, .scrub-t) { display: none; }
 .cards-vista :is(.grid.list, .d-cards.lista) > .d-card > .d-info { flex: 1; min-width: 0; }
 .cards-vista :is(.grid.list, .d-cards.lista) > .d-card > .d-rodape { padding-right: 52px; }
 /* lista: capa à direita */
@@ -3395,3 +3445,152 @@ body.foco:not(.sem-lateral) main { margin-left: 0; }
 .cor-paleta .cp-outra { grid-column: 1 / 4; position: relative; display: grid; place-items: center; font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; cursor: pointer; }
 .cor-paleta .cp-outra input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .cor-paleta .cp-auto { grid-column: 4 / 7; font-size: 12px; padding: 5px 8px; }
+
+/* comentário da IA num balão de conversa (balaoIA no montagem.js, 11/12/2026): avatar da IA + bolha com "Comentário da IA" */
+.ia-balao { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; max-width: 100%; text-align: left; }
+.ia-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--azul) 18%, transparent); color: var(--azul); }
+.ia-av svg { width: 15px; height: 15px; }
+.ia-bolha { position: relative; min-width: 0; flex: 0 1 auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: 7px 11px 8px; font-size: 13px; line-height: 1.45; color: var(--ink); font-style: normal; }
+.ia-quem { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--azul); margin-bottom: 2px; }
+.ia-txt { white-space: pre-wrap; overflow-wrap: anywhere; } .ia-txt.md { white-space: normal; } .ia-txt.md > :first-child { margin-top: 0; } .ia-txt.md > :last-child { margin-bottom: 0; }
+.ia-balao.mini { margin-top: 5px; gap: 6px; } .ia-balao.mini .ia-av { width: 20px; height: 20px; } .ia-balao.mini .ia-av svg { width: 12px; height: 12px; }
+.ia-balao.mini .ia-bolha { font-size: 12px; padding: 5px 9px 6px; border-radius: 3px 12px 12px 12px; } .ia-balao.mini .ia-quem { font-size: 9.5px; }
+.ia-balao.erro .ia-av { background: rgba(229, 86, 106, .16); color: #e5566a; } .ia-balao.erro .ia-bolha { border-color: rgba(229, 86, 106, .55); } .ia-balao.erro .ia-quem { color: #e5566a; }
+.note .resp.ia-balao { background: none; padding: 0; color: inherit; border: 0; border-radius: 0; font-size: inherit; }
+li > .ia-balao.mini { margin-bottom: 4px; }
+
+/* logos dos programas de edição (progIcones no montagem.js, 11/12/2026) */
+.prog-ics { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-left: 4px; }
+.prog-ics img { width: 18px; height: 18px; border-radius: 4px; object-fit: contain; flex: none; }
+.prog-mais { font-size: 11px; font-weight: 700; color: var(--mute); line-height: 1; }
+.cl-menu .prog-ics { margin-left: 6px; }
+
+/* botões dos painéis dos programas no Banco de áudio (Premiere e DaVinci "em breve", 11/12/2026) */
+.prog-bt { display: inline-flex; align-items: center; gap: 7px; }
+.prog-bt .prog-logo { width: 18px; height: 18px; border-radius: 4px; object-fit: contain; flex: none; }
+.prog-bt.breve .prog-logo { opacity: .55; filter: grayscale(.4); }
+.prog-bt.breve > span { opacity: .75; }
+.prog-breve { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; }
+
+/* Banco de áudio: volume no topo e nome da barra clicável (11/12/2026) */
+.ap-vol-topo { color: var(--mute); padding: 0 4px; flex: none; } /* volume do topo: só o trilho, sem a caixa dos campos de texto (nem ao clicar) */
+.toolbar .ap-vol-topo input[type=range], .toolbar .ap-vol-topo input[type=range]:focus { background: none; border: 0; box-shadow: none; outline: none; }
+.toolbar .ap-vol-topo input[type=range] { width: 80px; min-width: 0; flex: none; padding: 0; }
+#ap-ir { cursor: pointer; } #ap-ir:hover b { text-decoration: underline; }
+
+/* Topo parado e área que rola (11/12/2026, pedido do editor, no estilo da Montagem): nas telas com .topo-fixo a página
+   não rola; o topo (título, abas, barra) fica como sempre foi e só a .area-rola embaixo dele rola, até o fim da janela.
+   Nada passa por trás do topo, então ele não precisa de fundo nem de card. */
+html:has(#app > .area-rola) { overflow: hidden; }
+#app:has(> .area-rola) { display: flex; flex-direction: column; height: calc(100vh - var(--barra-h, 0px)); padding-bottom: 14px; }
+#app > .topo-fixo { flex: none; }
+/* a área corta o que passa da borda: as sobras dos lados e de baixo deixam a auréola dos cards (o brilho da IA pulsa até ~42 px) inteira; à esquerda ela passa por baixo do menu lateral, que fica por cima */
+#app > .area-rola { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin-left: -56px; padding-left: 56px; margin-right: -28px; padding-right: 28px; margin-bottom: -14px; padding-bottom: 48px; }
+#app > .area-rola .fside, #app > .area-rola .aj-nav { top: 0; } /* o sticky já conta o padding-top (a faixa do esmaecer) */ /* com #app para vencer o html.sem-barra .fside */
+#app > .area-rola .ma-pastas { top: 0; max-height: calc(100vh - var(--topo-h, 0px) - var(--barra-h, 0px) - 60px); }
+
+/* Montagem (11/12/2026, pedido do editor): cabeçalho parado com o visual de sempre; a página não rola, só a área .mg-rola
+   (altura até o fim da janela, mgAjustarRola no montagem.js). Etapas e resumo ficam presos no alto dela. */
+html:has(.mg-rola) { overflow: hidden; }
+.mg-wrap.mg-rola { box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin-left: -56px; padding-left: 56px; margin-right: -28px; padding-right: 28px; padding-bottom: 48px; }
+.mg-rola .mg-steps, .mg-rola .mg-sum { top: 0; }
+
+/* Conteúdo some suave sob o topo (11/12/2026, pedido do editor): a área que rola começa --fade acima (por baixo do fim do
+   topo, que fica por cima) e, depois de rolar (.rolada), ganha uma máscara que vai de transparente a cheia nessa faixa.
+   Parada no início não esmaece nada. As colunas presas (filtros, etapas, índice) param logo abaixo da faixa. */
+@property --esmaece { syntax: "<length>"; inherits: false; initial-value: 0px; }
+#app > .topo-fixo, .mg-head { position: relative; z-index: 2; }
+/* faixa de 72 px (--fade), com a passagem quase reta em 9 pontos (bem difusa, sem degrau no meio), que começa 24 px por baixo do topo (--fade-sob) e desce 48 px além dele */
+#app > .area-rola, .mg-wrap.mg-rola { --fade: 72px; --fade-sob: 24px; margin-top: calc(-1 * var(--fade-sob)); padding-top: var(--fade); -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .07) calc(var(--esmaece) * .125), rgba(0, 0, 0, .16) calc(var(--esmaece) * .25), rgba(0, 0, 0, .27) calc(var(--esmaece) * .375), rgba(0, 0, 0, .4) calc(var(--esmaece) * .5), rgba(0, 0, 0, .54) calc(var(--esmaece) * .625), rgba(0, 0, 0, .68) calc(var(--esmaece) * .75), rgba(0, 0, 0, .84) calc(var(--esmaece) * .875), #000 var(--esmaece)); mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .07) calc(var(--esmaece) * .125), rgba(0, 0, 0, .16) calc(var(--esmaece) * .25), rgba(0, 0, 0, .27) calc(var(--esmaece) * .375), rgba(0, 0, 0, .4) calc(var(--esmaece) * .5), rgba(0, 0, 0, .54) calc(var(--esmaece) * .625), rgba(0, 0, 0, .68) calc(var(--esmaece) * .75), rgba(0, 0, 0, .84) calc(var(--esmaece) * .875), #000 var(--esmaece)); transition: --esmaece .25s ease; }
+#app > .area-rola.rolada, .mg-wrap.mg-rola.rolada { --esmaece: var(--fade); }
+
+/* Estilos sonoros (11/12/2026): o texto de cada cartão vem recolhido; o botão mostra ou esconde */
+.es-det[hidden] { display: none; }
+.es-card .es-det ul { margin-top: 2px; }
+.es-ver { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: auto; margin-bottom: 14px; }
+.es-card .es-tom { margin-bottom: 10px; }
+.es-ver .ic { width: 12px; height: 12px; transform: rotate(90deg); transition: transform .18s; }
+.es-ver.aberto .ic { transform: rotate(-90deg); }
+.es-det:not([hidden]) + .es-ver { margin-top: 0; }
+.es-barra { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+
+/* Decupagem em cards (11/12/2026): cada cena é um card; vídeo e dados de um lado, mini chat do outro */
+.cn-lista { grid-template-columns: 1fr; gap: 12px; }
+.cn-item.cn-card { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; align-items: start; padding: 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.cn-card video { max-height: 320px; }
+.cn-prev { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.cn-info { display: grid; gap: 3px; font-size: 12.5px; }
+.cn-chat { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--line); }
+.cn-chat-msgs { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
+.cn-chat-msgs .ia-balao { margin: 0; }
+.cn-com-lista { display: flex; flex-direction: column; gap: 8px; }
+.cn-com-lista:empty { display: none; }
+.cn-com-it { align-self: flex-end; max-width: 92%; padding: 6px 10px 8px; border-radius: 14px 4px 14px 14px; background: color-mix(in srgb, var(--c1) 16%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--c1) 38%, transparent); font-size: 12.5px; line-height: 1.45; transition: box-shadow .2s, border-color .2s; }
+.cn-com-it.sel { border-color: var(--c1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c1) 30%, transparent); }
+.cn-com-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.cn-com-quem { flex: 1; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.cn-com-tc { flex: none; padding: 1px 9px; border: 0; border-radius: var(--rp); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; color: #1b1200; background: var(--fav); }
+.cn-com-tc:hover { filter: brightness(1.1); }
+.cn-com-tc.todo { color: var(--mute); background: var(--panel3, var(--panel)); }
+.cn-com-tx { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-com-it .ico { flex: none; width: 20px; height: 20px; padding: 0; opacity: .5; }
+.cn-com-it .ico:hover { opacity: 1; }
+.cn-com-novo { display: flex; flex-direction: column; gap: 8px; }
+.cn-com-txt { width: 100%; min-height: 96px; max-height: 260px; field-sizing: content; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+.cn-com-acao { display: flex; justify-content: flex-end; }
+.cn-com-acao button { display: inline-flex; align-items: center; gap: 6px; }
+.cn-com-acao button .ic { width: 14px; height: 14px; }
+.cn-com-acao button b { font-weight: 700; font-variant-numeric: tabular-nums; padding: 0 7px; border-radius: var(--rp); background: rgba(0, 0, 0, .22); font-size: 11.5px; }
+.cn-com-acao button:disabled { opacity: .45; cursor: not-allowed; }
+/* marcas dos comentários na onda do reprodutor (reprodutor.js: v.maMarcas) */
+.ma-marcas { position: absolute; inset: 0; pointer-events: none; }
+.ma-marca { position: absolute; top: -2px; bottom: -2px; width: 12px; margin-left: -6px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+.ma-marca::before { content: ""; position: absolute; left: 5px; top: 5px; bottom: 0; width: 2px; border-radius: 1px; background: var(--fav); box-shadow: 0 0 4px rgba(0, 0, 0, .5); }
+.ma-marca::after { content: ""; position: absolute; left: 2px; top: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--fav); box-shadow: 0 0 0 2px rgba(0, 0, 0, .45); }
+.ma-marca:hover::after { transform: scale(1.3); }
+
+/* Agulha de reprodução (11/12/2026): traço claro com uma ponta em cima, na posição do vídeo, sobre a onda e a linha simples */
+.ma-agulha { position: absolute; top: -3px; bottom: -3px; left: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: #fff; box-shadow: 0 0 5px rgba(0, 0, 0, .65), 0 0 8px color-mix(in srgb, var(--azul) 70%, transparent); pointer-events: none; z-index: 3; }
+.ma-agulha::before { content: ""; position: absolute; left: 50%; top: -1px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 2px 2px 50% 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
+.ma-marcas { z-index: 2; }
+
+/* Menu do botão direito num comentário da Decupagem (usa o .cl-menu) e edição no balão */
+.cn-menu { width: 270px; }
+.cn-menu button.perigo b { color: var(--err); }
+.cn-com-it { cursor: context-menu; }
+.cn-com-edit { width: 100%; min-height: 70px; max-height: 240px; field-sizing: content; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; margin-top: 2px; }
+.cn-com-edit-bt { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+
+/* Agulha, marcas e guia de tempo do reprodutor, mais estilosas (11/12/2026): a agulha usa as cores do tema (--agulha, --agulha-c) */
+.ma-agulha { top: -5px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: linear-gradient(var(--agulha, #fff), color-mix(in srgb, var(--agulha, #fff) 45%, transparent)); box-shadow: none; filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--agulha-c, #1b6cf2) 75%, transparent)) drop-shadow(0 0 4px color-mix(in srgb, var(--agulha-c, #1b6cf2) 35%, transparent)); }
+.ma-agulha::before { top: -1px; width: 11px; height: 12px; margin-left: -5.5px; border-radius: 0; background: var(--agulha, #fff); box-shadow: none; clip-path: polygon(8% 0, 92% 0, 100% 20%, 100% 52%, 50% 100%, 0 52%, 0 20%); }
+.ma-marca { top: -10px; bottom: -3px; width: 18px; margin-left: -9px; }
+.ma-marca::before { left: 8px; top: 12px; width: 2px; background: linear-gradient(var(--fav), color-mix(in srgb, var(--fav) 20%, transparent)); box-shadow: none; }
+.ma-marca::after { display: none; }
+.ma-marca span { position: absolute; left: 2px; top: 0; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; font: 800 9px/1 inherit; color: #1b1200; background: var(--fav); box-shadow: 0 0 0 2px rgba(0, 0, 0, .4), 0 0 9px color-mix(in srgb, var(--fav) 65%, transparent); transition: transform .15s; }
+.ma-marca:hover span { transform: scale(1.3); }
+.ma-guia { position: absolute; top: -3px; bottom: -3px; left: 0; width: 1px; background: color-mix(in srgb, #fff 45%, transparent); pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 1; }
+.ma-guia.on { opacity: 1; }
+.ma-guia b { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: rgba(8, 12, 28, .92); color: #fff; font: 700 10.5px/1.3 inherit; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+.cn-com-n { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--fav); color: #1b1200; font: 800 9.5px/1 inherit; }
+/* Agulha do Banco de áudio acompanha o estilo da agulha do reprodutor (cores do tema + brilho) */
+.a-prog, .mpp-prog { border-right: 2px solid var(--agulha, #fff); filter: drop-shadow(0 0 2px color-mix(in srgb, var(--agulha-c, #1b6cf2) 60%, transparent)); }
+
+/* Botão "Pedir o ajuste" da Decupagem em destaque (11/12/2026): primário, maior, com o ícone da IA */
+.cn-pedir { display: inline-flex; align-items: center; gap: 8px; padding: 11px 24px; font-size: 14px; border-radius: var(--rp, 999px); }
+.cn-pedir .ic, .cn-pedir svg { width: 17px; height: 17px; }
+.cn-pedir:disabled { opacity: .5; filter: none; box-shadow: none; }
+
+/* marcas arrastáveis na onda (11/12/2026) */
+.ma-marca { cursor: grab; }
+.ma-marca.arrastando { cursor: grabbing; z-index: 4; }
+.ma-marca.arrastando span { transform: scale(1.35); }
+
+/* menu do botão direito nas caixas de comentário da Decupagem (11/12/2026): compacto, com as frases prontas */
+.cn-menu-c { width: 250px; max-height: calc(100vh - 16px); overflow-y: auto; }
+.cn-menu-c button { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 9px; }
+.cn-menu-c button b { font-size: 13px; font-weight: 500; }
+.cn-menu-c button[data-at] b { font-weight: 500; }
+.cn-menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.cn-menu-x { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; color: var(--mute); font-size: 14px; line-height: 1; }
+.cn-menu-x:hover { background: rgba(229, 86, 106, .2); color: var(--err); }

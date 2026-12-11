@@ -179,7 +179,7 @@ function bvCorpo() {
   const e = BV.estado || {}, c = BV.chec, p = BV_PASSOS[BV.passo].id;
   if (p === "inicio") return `
     <h2>Bem-vindo ao EditClau</h2>
-    <p>A central de edição com o Claude: <b>você decide e revisa</b>, o <b>Claude edita</b> o vídeo, e o EditClau organiza o pedido, mostra o resultado e entrega as faixas para o Premiere ou o CapCut.</p>
+    <p>A central de edição com o Claude: <b>você decide e revisa</b>, o <b>Claude edita</b> o vídeo, e o EditClau organiza o pedido, mostra o resultado e entrega as faixas para o seu programa de edição.</p>
     <ol class="aj-ciclo" style="margin:16px 0"><li><b>Montagem</b>Briefing e estilos</li><li><b>Claude monta</b>Com o pedido pronto</li><li><b>Revisão</b>Notas no quadro</li><li><b>Entrega</b>Faixas ou MP4</li></ol>
     <p class="hint">${e.novo === false ? "O programa já foi atualizado. Faltam poucos passos para deixar tudo em ordem." : "Em 4 passos curtos deixamos tudo pronto. É só ir clicando em Próximo: nada para digitar no Claude."}</p>`;
   if (p === "nome") return bvCorpoPerfil(e);

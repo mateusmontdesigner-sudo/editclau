@@ -35,7 +35,7 @@ const AJ_SECOES = [
       ["rabisco", "Na revisão", "<i>Rabiscar</i> aponta o lugar, <i>+ Banco</i> pede uma ficha, <i>Mídia</i> anexa um arquivo."],
       ["inserir", "Só um trecho", "<kbd>I</kbd> no começo, <kbd>O</kbd> no fim e <i>Refazer só este trecho</i>."],
       ["render", "Prévia", "A aba <i>Ao vivo</i> mostra a mudança sem render. <i>Renderizar prévia</i> na hora de aprovar ou entregar."],
-      ["faixas", "Entrega", "<i>Guardar no banco</i> (no topo depois da entrega; antes dela, no menu ⋯) abre a janela do cadastro com o seu vídeo, para guardar o estilo todo ou só uma legenda, transição ou efeito. <i>Exportar MP4</i> gera o vídeo final; <i>Exportar faixas</i> separa as camadas para Premiere ou CapCut. Exportar não marca o vídeo como aprovado."],
+      ["faixas", "Entrega", "<i>Guardar no banco</i> (no topo depois da entrega; antes dela, no menu ⋯) abre a janela do cadastro com o seu vídeo, para guardar o estilo todo ou só uma legenda, transição ou efeito. <i>Exportar MP4</i> gera o vídeo final; <i>Exportar faixas</i> separa as camadas para o seu programa de edição. Exportar não marca o vídeo como aprovado."],
       ["timeline", "Mexer você mesmo", "<i>Preparar timeline</i> abre a edição por camadas na própria revisão: mover, cortar, keyframes, fades."],
       ["pasta", "Vídeo de fora", "<i>Importar vídeo para revisar</i> recebe um vídeo de qualquer programa; <i>Nova versão</i> troca o arquivo."],
     ]) + ajMais("Mais sobre cada etapa", `<ul>
@@ -43,7 +43,7 @@ const AJ_SECOES = [
       <li><b>Animação (sem bruto):</b> os passos são outros: <i>Roteiro</i>, <i>Voz e tempo</i> e <i>Visual e cenas</i>, sem Decupagem; logo e imagens entram escolhendo o arquivo.</li>
       <li><b>Projeto:</b> pasta com material aparece como <i>pasta nova sem projeto</i> → <i>Transformar em projeto</i>.</li>
       <li><b>Briefing:</b> sem roteiro, <i>Criar com a IA</i> escreve com você. Em <i>Estilo</i>, escolha um do banco, use <i>Minhas referências</i> (link ou arquivo, sem cadastrar) ou deixe a IA escolher.</li>
-      <li><b>Decupagem:</b> recorta as cenas pelo roteiro, tira erros e silêncios; <i>Levar para…</i> e <i>Trazer material</i> conversam com Premiere e CapCut.</li>
+      <li><b>Decupagem:</b> recorta as cenas pelo roteiro, tira erros e silêncios; <i>Levar para…</i> e <i>Trazer material</i> conversam com o seu programa de edição (Premiere, DaVinci, CapCut ou outro).</li>
       <li><b>Finalizar revisão:</b> copia a mensagem e abre a IA; ela aplica nota por nota e confere o antes e o depois.</li></ul>`) },
   { id: "card", titulo: "O que o card do projeto diz", html: ajCards([
     ["olho", "Miniatura", "Passe o mouse para percorrer; clique para revisar."],
@@ -208,9 +208,10 @@ function renderAjuda() {
         <span class="tt-mini">${t.passos[0].cena()}</span><b>${t.titulo}</b><span class="tt-res">${t.resumo}</span><span class="tt-meta">${t.tempo} · começar →</span></a>`).join("")}</div>`
     : a.secoes.map(secao).join("");
   app.innerHTML = `
-    <div class="hero"><h1>Guia e ajuda</h1></div>
-    <nav class="cfg-abas aj-abas" role="tablist">${AJ_ABAS.map((a) => `<button type="button" role="tab" data-aj="${a.id}" aria-label="${a.titulo}">${ic(a.icone)}<b>${a.titulo}</b></button>`).join("")}</nav>
-    ${AJ_ABAS.map((a) => `<div class="aj-main" data-aj-corpo="${a.id}" hidden>${corpo(a)}</div>`).join("")}`;
+    <div class="topo-fixo"><div class="hero"><h1>Guia e ajuda</h1></div>
+    <nav class="cfg-abas aj-abas" role="tablist">${AJ_ABAS.map((a) => `<button type="button" role="tab" data-aj="${a.id}" aria-label="${a.titulo}">${ic(a.icone)}<b>${a.titulo}</b></button>`).join("")}</nav></div>
+    <div class="area-rola">
+    ${AJ_ABAS.map((a) => `<div class="aj-main" data-aj-corpo="${a.id}" hidden>${corpo(a)}</div>`).join("")}</div>`;
   const abrirAba = (id) => {
     if (!AJ_ABAS.some((a) => a.id === id)) id = "comecar";
     app.querySelectorAll("[data-aj]").forEach((b) => { const on = b.dataset.aj === id; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });

@@ -2,31 +2,7 @@
 // Meus assets (10/12/2026): a galeria dos elementos do PC dentro do Banco visual (#/banco/assets). Os arquivos não saem
 // do lugar. Arrastar para outro programa só funciona na janela própria do EditClau (janela/main.js expõe
 // window.editclauJanela); no navegador fica o "Mostrar na pasta". Carregado antes do app.js; usa api, esc, toast etc. de lá.
-// reprodutor próprio da janela grande (o mesmo do painel): tocar/pausar, linha para ir a um ponto e o tempo
-const MA_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg>';
-const MA_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.3"/><rect x="13.5" y="5" width="4" height="14" rx="1.3"/></svg>';
-const maBarra = '<div class="ma-barra"><button type="button" class="ma-play" title="Tocar ou pausar (espaço)"></button><div class="ma-linha"><i></i></div><span class="ma-tempo">0:00 / 0:00</span></div>';
-function maReprodutor(m, v) {
-  const botao = $(".ma-play", m), linha = $(".ma-linha", m), feito = $("i", linha), tempo = $(".ma-tempo", m);
-  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-  const duracao = () => (isFinite(v.duration) ? v.duration : 0);
-  const pintar = () => {
-    const d = duracao(), est = v.paused ? "0" : "1";
-    if (botao.dataset.t !== est) { botao.dataset.t = est; botao.innerHTML = v.paused ? MA_PLAY : MA_PAUSE; }
-    feito.style.width = d ? (v.currentTime / d) * 100 + "%" : "0";
-    tempo.textContent = `${mmss(v.currentTime)} / ${mmss(d)}`;
-  };
-  const alternar = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
-  const ir = (e) => { const r = linha.getBoundingClientRect(); if (duracao()) { v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duracao(); pintar(); } };
-  v.onplay = v.onpause = v.ontimeupdate = v.onloadedmetadata = pintar;
-  v.onclick = botao.onclick = alternar;
-  v.oncontextmenu = (e) => e.preventDefault();
-  linha.onpointerdown = (e) => { linha.setPointerCapture(e.pointerId); ir(e); };
-  linha.onpointermove = (e) => { if (linha.hasPointerCapture(e.pointerId)) ir(e); };
-  pintar();
-  return alternar;
-}
-
+// o reprodutor (maBarra, maReprodutor, maTocadorEm) mora em reprodutor.js desde 11/12/2026: é o mesmo em toda tela
 const ma = { busca: "", tipo: "", pasta: "" };
 const maUrl = (acao, x) => `/api/assets/${acao}?f=${encodeURIComponent(x.f)}&v=${Math.round(x.mtime)}`;
 const maTam = (n) => (n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
@@ -38,14 +14,14 @@ async function renderMeusAssets() {
   if (location.hash !== "#/banco/assets") return;
   const arrasta = !!window.editclauJanela;
   app.innerHTML = `
-    <div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
+    <div class="topo-fixo"><div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
       <div><h1>Banco visual</h1><div class="bv-counts"><span><b data-n></b></span><span>${arrasta ? "Arraste um cartão para o seu editor de vídeo" : "No navegador não dá para arrastar para outros programas: abra pelo ícone do EditClau (com a Janela do EditClau baixada em Configuração → Atualizar aplicativo), ou use <b>Mostrar na pasta</b>"}</span></div></div>
       <div class="row"><button class="ghost" data-atualizar title="Procurar de novo nas pastas">${rot("render", "Atualizar")}</button><button class="primary" data-add>${rot("novo", "Pasta")}</button></div>
     </div>
     <div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4)">${linhaMotores("assets", B, idx)}</div>
     <div class="bv-bar"><div class="bv-tabs">${[["", "Tudo"], ["video", "Vídeos"], ["imagem", "Imagens"], ["fav", "★ Favoritos"]].map(([k, l]) => `<button type="button" class="ma-tipo" data-tipo="${k}">${l}</button>`).join("")}</div>
-      <div class="row bv-filters"><input id="ma-q" type="search" placeholder="Buscar pelo nome ou pela pasta" value="${esc(ma.busca)}" /></div></div>
-    <div class="ma"><aside class="ma-pastas"></aside><div><div class="ma-grade"></div><div class="ma-fim"></div></div></div>`;
+      <div class="row bv-filters"><input id="ma-q" type="search" placeholder="Buscar pelo nome ou pela pasta" value="${esc(ma.busca)}" /></div></div></div>
+    <div class="area-rola"><div class="ma"><aside class="ma-pastas"></aside><div><div class="ma-grade"></div><div class="ma-fim"></div></div></div></div>`;
   ligarMotores();
   const raiz = $(".ma", app), grade = $(".ma-grade", raiz), lado = $(".ma-pastas", raiz), fim = $(".ma-fim", raiz);
   const abertas = new Set(d.pastas.map((p) => p.label));
@@ -98,11 +74,11 @@ async function renderMeusAssets() {
   const abrir = (x) => {
     const video = x.tipo === "video" && !/\.gif$/i.test(x.f); // GIF não toca em <video>: vai como imagem, que já anda
     const m = document.createElement("div"); m.className = "modal";
-    m.innerHTML = `<div class="in ma-ver"><div class="ma-thumb${video ? " carregando" : ""}">${video ? `<video src="${maUrl("ver", x)}" autoplay loop></video>` : `<img src="${maUrl("arquivo", x)}" alt="" />`}</div>
-      ${video ? maBarra : ""}
+    m.innerHTML = `<div class="in ma-ver">${video ? '<div class="ma-rep">' : ""}<div class="ma-thumb${video ? " carregando" : ""}">${video ? `<video src="${maUrl("ver", x)}" autoplay loop></video>` : `<img src="${maUrl("arquivo", x)}" alt="" />`}</div>
+      ${video ? maBarra + "</div>" : ""}
       <b>${esc(x.nome)}</b><span class="mute">${esc(x.pasta.join(" › "))} · ${maTam(x.size)}</span>
       <div class="row" style="justify-content:flex-end"><button data-mostrar>Mostrar na pasta</button><button class="ghost" data-x>Fechar</button></div></div>`;
-    const v = $("video", m), toca = v ? maReprodutor(m, v) : null;
+    const v = $("video", m), toca = v ? maReprodutor(m, v, $(".ma-rep", m)) : null;
     if (v) { const quadro = $(".ma-thumb", m); v.oncanplay = () => quadro.classList.remove("carregando"); v.onerror = () => { quadro.classList.remove("carregando"); toast("Não consegui abrir este vídeo."); }; }
     const tecla = (e) => { if (e.key === "Escape") fechar(); else if (e.code === "Space" && toca && !e.target.closest("button")) { e.preventDefault(); toca(); } };
     const fechar = () => { m.remove(); document.removeEventListener("keydown", tecla); };

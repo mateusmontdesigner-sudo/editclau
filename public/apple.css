@@ -227,7 +227,6 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=vidro] .modal .in { background-color: rgba(22, 22, 24, .5); }
 :root[data-tema=vidro] :is(.cl-menu, .cl-sub, .and-menu, .d-menu, .toast-acao, .ed-toast, #toast) { background-color: rgba(22, 22, 24, .54); }
 /* "Voltar à revisão/montagem" flutua sobre os cards: precisa de fundo quase fechado para ler */
-:root[data-tema=vidro] #voltar-trab button { background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .09)), rgba(22, 22, 26, .88); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
 /* a faixa "Sua vez" e a barra de seleção também deixam o fundo passar */
 :root[data-tema=vidro] .vez-voce:not(.card, .d-card, .h-card) { background: var(--enche); border-color: var(--fio); color: #fff; }
 /* cartões sem desfoque: atrás deles só há o degradê liso, e o desfoque grande deixava emendas e faixas na tela (placa de vídeo) */
@@ -237,7 +236,6 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] button:hover:not(.primary) { color: var(--ink); }
 :root[data-tema=prata] .modal { background: rgba(30, 30, 40, .22); }
 :root[data-tema=prata] .vez-voce { color: #12703d; background: color-mix(in srgb, #2fbf71 16%, var(--panel3)); }
-:root[data-tema=prata] .capa-et { background: rgba(20, 20, 24, .62); color: #fff; }
 :root[data-tema=prata] :is(.proj-abas a.on, .bp-tabs button.on, .pv-abas .pv-modo.on, .pv-trechos .pv-modo.on, .pv-modo.on, .rb-modo.on, .sb2-nav) { color: var(--ink); }
 :root[data-tema=prata] .a-acts button.premiere { color: #6d4fd6; }
 :root[data-tema=prata] .lateral nav a { color: color-mix(in srgb, var(--ink) 90%, transparent); }
@@ -301,7 +299,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 /* o cartão que espera você (classe vez-voce inteira): neutro e com texto escuro no Prata */
 :root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce { background-color: var(--panel); color: var(--ink) !important; }
 :root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce :is(b, h3, .nome, .meta, span:not(.chip)) { color: var(--ink); }
-:root[data-tema=prata] .capa-et, :root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce .thumb :is(span:not(.chip), b) { color: #fff; }
+:root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce .thumb :is(span:not(.chip), b) { color: #fff; }
 /* Prata: barra de cima da revisão em destaque (05/12/2026) */
 :root[data-tema=prata] .rv-head :is(button, a.btn, .chip, select) { background: #e6eaf0 !important; border: 1px solid rgba(15, 25, 40, .24) !important; color: var(--ink) !important; font-weight: 600; box-shadow: 0 1px 3px rgba(10, 18, 30, .25); }
 :root[data-tema=prata] .rv-head :is(button, a.btn):hover { background: #fff !important; }

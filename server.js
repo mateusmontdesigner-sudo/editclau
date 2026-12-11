@@ -2400,6 +2400,7 @@ function projectInfo(dir, type) {
     review: last ? { id: last.id, status: last.status, notas: last.notas.length, pendentes: last.notas.filter((n) => n.status !== "feito").length, manual: last.manual?.em || null } : null,
     montagem: mgR,
     trilho: trilhoDoProjeto(dir, type),
+    formato: formatoDoProjeto(dir),
     previaDesatualizada: previaDesatualizada(dir, type, videos),
     edicaoAtiva: type === "hyperframes" && !!edicaoCore.ativa(dir),
     audio: (() => { const a = audioDaPrevia(dir, videos, false); return a ? { avisos: a.avisos.length, atencao: a.avisos.filter((x) => x.nivel === "atencao").length, semAudio: !!a.semAudio } : null; })(),
@@ -2410,6 +2411,16 @@ function projectInfo(dir, type) {
     // "Pausado": projeto começado que o editor marcou para continuar depois (estado de cada máquina, como os ocultos)
     pausado: (CONFIG.pausados || []).some((o) => mesmo(o, dir)),
   };
+}
+
+// formato do vídeo para o card (11/12/2026): o tamanho da composição; sem projeto ainda, o escolhido no briefing
+function formatoDoProjeto(dir) {
+  try {
+    const html = fs.readFileSync(path.join(workDir(dir), "index.html"), "utf8");
+    const w = +(/data-width=["'](\d+)/.exec(html) || [])[1], h = +(/data-height=["'](\d+)/.exec(html) || [])[1];
+    if (w && h) { const dif = (f) => Math.abs(FORMATOS[f][0] / FORMATOS[f][1] - w / h); return Object.keys(FORMATOS).sort((a, b) => dif(a) - dif(b))[0]; }
+  } catch {}
+  try { const f = JSON.parse(fs.readFileSync(path.join(dir, "MONTAGEM.json"), "utf8")).briefing?.formato; return FORMATOS[f] ? f : ""; } catch { return ""; }
 }
 
 // ---------------------------------------------------------------- prévia única
@@ -2828,6 +2839,8 @@ async function trocarCopiasPorOriginais(dir) {
 }
 
 function streamFile(req, res, file) {
+  // pedido de mentira do /api/onda: devolve o caminho do arquivo em vez de mandá-lo
+  if (req.__arquivo) { try { return req.__arquivo(fs.statSync(file).isFile() ? file : null); } catch { return req.__arquivo(null); } }
   let st;
   try { st = fs.statSync(file); } catch { return send(res, 404, { erro: "arquivo não encontrado" }); }
   if (!st.isFile()) return send(res, 404, { erro: "arquivo não encontrado" }); // pasta: o erro de leitura derrubaria o servidor
@@ -2913,6 +2926,23 @@ async function waveform(file, n) {
     waveCache.set(key, out);
     return out;
   } finally { liberaWave(); }
+}
+
+// Forma de onda do que um reprodutor toca (11/12/2026): o reprodutor só sabe a URL do vídeo, e cada tela serve mídia
+// por uma rota diferente. Em vez de conhecer todas, o servidor pede a URL a si mesmo num pedido de mentira: o
+// streamFile, em vez de mandar o arquivo, devolve o caminho (req.__arquivo). Resposta que não é arquivo (erro, json,
+// transcodificação) = sem onda. Só GET e só deste servidor.
+function arquivoDaUrl(url, host) {
+  return new Promise((ok) => {
+    let feito = false;
+    const fim = (f) => { if (feito) return; feito = true; clearTimeout(t); ok(f || null); };
+    const t = setTimeout(() => fim(null), 15000);
+    const req = { method: "GET", url, headers: { host }, __arquivo: fim, on() { return this; }, once() { return this; }, socket: {} };
+    const res = new (require("stream").Writable)({ write(c, e, cb) { fim(null); cb(new Error("sem arquivo")); } });
+    Object.assign(res, { writeHead() { return res; }, setHeader() {}, getHeader() {}, removeHeader() {}, statusCode: 200 });
+    res.on("error", () => {}); res.on("finish", () => fim(null));
+    try { server.emit("request", req, res); } catch { fim(null); }
+  });
 }
 
 // som de uma faixa para o mixer da revisão (mute/solo): o áudio do arquivo (até de um vídeo bruto pesado) vira um
@@ -3007,11 +3037,17 @@ function claudeSessions(leve = false) {
   let dirs = [];
   try { dirs = fs.readdirSync(CLAUDE_PROJECTS, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return out; }
   for (const d of dirs) {
-    let files = [];
-    try { files = fs.readdirSync(path.join(CLAUDE_PROJECTS, d.name)).filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f)); } catch { continue; }
+    let files = [], todos = [];
+    try { todos = fs.readdirSync(path.join(CLAUDE_PROJECTS, d.name)); files = todos.filter((f) => /^[0-9a-f-]{36}\.jsonl$/i.test(f)); } catch { continue; }
+    const soltas = new Set(todos.filter((f) => f.endsWith(".desktop-released.json")));
     for (const f of files) {
       const full = path.join(CLAUDE_PROJECTS, d.name, f);
       let st; try { st = fs.statSync(full); } catch { continue; }
+      // sessão excluída no app (11/12/2026): o app apaga o .jsonl e deixa <id>.desktop-released.json ("reason": "delete").
+      // Se o .jsonl ficar para trás (sem nada escrito depois da exclusão), não conta: reabrir com claude://resume
+      // ressuscitaria a conversa apagada; sem ela, o botão abre uma sessão nova
+      const solta = f.slice(0, 36) + ".desktop-released.json";
+      if (soltas.has(solta)) { try { const mf = path.join(CLAUDE_PROJECTS, d.name, solta); if (fs.statSync(mf).mtimeMs >= st.mtimeMs && JSON.parse(fs.readFileSync(mf, "utf8")).reason === "delete") continue; } catch {} }
       const c = sessCache.get(full);
       if (c && c.mtime === st.mtimeMs) { out.push(c.info); continue; }
       if (c && leve && st.size >= c.lido) {
@@ -3040,15 +3076,23 @@ function claudeSessions(leve = false) {
 const segsOf = (p) => String(p).replace(/\\/g, "/").replace(/^\/([a-z])\//i, "$1:/").toLowerCase().split("/").filter(Boolean);
 // base: { sessoes, chats } já lidos (para conferir vários projetos de uma vez)
 function sessionsFor(dir, leve = false, base = null) {
-  const proj = segsOf(dir), rootLen = segsOf(rootPath(rootOf(dir))).length;
+  // Projeto em subpasta (11/12/2026): a sessão é da casa (a pasta do vídeo, onde abrirAgente abre), e a subpasta
+  // EditClau fica dentro dela. Antes o fim "editclau" casava com qualquer sessão numa pasta chamada EditClau
+  // (inclusive a do programa) e o pedido do projeto podia ir parar na conversa errada.
+  const casa = casaDoProjeto(dir), sub = casa !== dir;
+  const proj = segsOf(casa), dirSegs = segsOf(dir), rootLen = segsOf(rootPath(rootOf(dir))).length;
   const anchor = Math.min(rootLen + 1, proj.length - 1); // pasta do projeto logo abaixo do grupo (ex.: "VID 5-…")
   const score = (cwd) => {
-    const c = segsOf(cwd);
-    // a pasta do projeto ou uma subpasta — menos a de um trecho (trechos/trecho-N): o trecho é outro projeto, com sessão própria
-    if (c.length >= proj.length && proj.every((s, i) => s === c[i])) return c[proj.length] === "trechos" && c.length > proj.length + 1 ? 0 : 1000 + c.length;
+    const c0 = segsOf(cwd);
+    // a pasta de um trecho (trechos/trecho-N) é outro projeto, com sessão própria
+    if (c0.length > dirSegs.length + 1 && c0[dirSegs.length] === "trechos" && dirSegs.every((s, i) => s === c0[i])) return 0;
+    // a pasta do projeto ou uma subpasta
+    if (c0.length >= proj.length && proj.every((s, i) => s === c0[i])) return 1000 + c0.length;
     // sessão numa pasta-mãe do projeto (ex.: a do vídeo, quando o projeto é um trecho em trechos/trecho-N) não é dele:
     // reabrir essa sessão mandava o pedido do trecho para a conversa do vídeo inteiro
-    if (c.length < proj.length && c.every((s, i) => s === proj[i])) return 0;
+    if (c0.length < proj.length && c0.every((s, i) => s === proj[i])) return 0;
+    // projeto em subpasta que mudou de lugar: a sessão antiga pode estar na subpasta (…/<vídeo>/EditClau)
+    const c = sub && c0.length > 1 && c0[c0.length - 1] === dirSegs[dirSegs.length - 1] ? c0.slice(0, -1) : c0;
     const last = c[c.length - 1];
     for (let p = proj.length - 1; p >= anchor; p--) {
       if (proj[p] !== last) continue;
@@ -3073,7 +3117,7 @@ function claudeAtivo(dir, base) {
   const ha = s ? Date.now() - s.editando : null;
   if (ha != null && ha < 90000) return { ativo: true, ha, titulo: s?.title || null, motor: "claude" };
   // OpenCode (motor secundário): sessão dele nesta pasta ocupada ou mexida há pouco
-  try { const o = motorMod().ativo(dir); if (o.ativo) return o; } catch {}
+  try { const o = motorMod().ativo(casaDoProjeto(dir)); if (o.ativo) return o; } catch {} // abre na casa (abrirAgente)
   return { ativo: false, ha, titulo: s?.title || null };
 }
 // App do Claude para desktop: o instalador põe o claude.exe em %LOCALAPPDATA%\AnthropicClaude\app-<versão>\ (e um
@@ -3108,8 +3152,12 @@ function openUrl(url) {
 // sessão nova com o pedido (ou a última dele na pasta, sem pedido); sessão do Claude não vale lá e é ignorada.
 // o.tarefa "imagem" = trabalho que precisa enxergar imagem (Design): no OpenCode usa o modelo de imagem.
 const SEM_OPENCODE = "O OpenCode não foi encontrado neste computador.";
+// Projeto em subpasta (11/12/2026): abre na casa (a pasta do vídeo, acima de <pasta>/EditClau), não na subpasta: o
+// app mostrava "EditClau" como pasta (parecia a do programa) e a sessão ficava sem as gravações (../). Os pedidos
+// continuam citando o caminho da subpasta (MONTAGEM.json, REVISAO.json…), então o Claude acha o projeto.
 function abrirAgente(dir, prompt, o = {}) {
-  const motor = o.motor === "opencode" || o.motor === "claude" ? o.motor : motorMod().motor();
+  dir = casaDoProjeto(dir);
+  const motor =o.motor === "opencode" || o.motor === "claude" ? o.motor : motorMod().motor();
   if (motor === "opencode") {
     if (!motorMod().abrir(dir, prompt, o.tarefa)) return { ok: false, motor, erro: SEM_OPENCODE, semOpencode: true };
     return { ok: true, motor };
@@ -3603,6 +3651,13 @@ const server = http.createServer(async (req, res) => {
     // EditClau como aplicativo (15/11/2026): manifesto e service worker na raiz (o service worker vale para o que está abaixo dele)
     if (u.pathname === "/manifest.webmanifest") return streamFile(req, res, path.join(APP, "public", "manifest.webmanifest"));
     if (u.pathname === "/sw.js") return streamFile(req, res, path.join(APP, "public", "sw.js"));
+    // forma de onda do vídeo de um reprodutor (public/reprodutor.js): ?u= é a URL dele neste servidor; [] = sem som
+    if (seg[0] === "api" && seg[1] === "onda" && req.method === "GET") {
+      const alvo = u.searchParams.get("u") || "", n = Math.min(1200, Math.max(60, parseInt(u.searchParams.get("n"), 10) || 480));
+      if (!alvo.startsWith("/") || alvo.startsWith("//") || alvo.startsWith("/api/onda")) return send(res, 400, { erro: "endereço inválido" });
+      const f = await arquivoDaUrl(alvo, req.headers.host);
+      return send(res, 200, { peaks: f ? await waveform(f, n) : [] });
+    }
     if (seg[0] === "static") { const f = safeJoin(path.join(APP, "public"), seg.slice(1).join("/")); return f ? streamFile(req, res, f) : send(res, 403, {}); }
     // ---- revisão ao vivo: o tocador do HyperFrames (versão fixa em vendor/hyperframes) toca o HTML do projeto direto, sem render
     // e sem abrir outro programa. /hf/player.js = o <hyperframes-player>; /aovivo/<id>/runtime.js = o runtime; /aovivo/<id>/composition/…
@@ -4102,6 +4157,21 @@ const server = http.createServer(async (req, res) => {
         fs.mkdirSync(path.dirname(ARQ), { recursive: true });
         fs.writeFileSync(ARQ, JSON.stringify(d, null, 2), "utf8");
         return send(res, 200, { atalhos: d });
+      }
+    }
+
+    // atalhos de frase dos comentários da Decupagem (11/12/2026): os que o editor cria vão no perfil dele (pessoal/atalhos-comentario.json,
+    // "Meu perfil" leva a pasta pessoal/); as frases padrão vêm no programa (montagem.js). Lista de pares [nome no menu, frase].
+    if (seg[0] === "api" && seg[1] === "atalhos-comentario") {
+      const ARQ = path.join(APP, "pessoal", "atalhos-comentario.json");
+      if (req.method === "GET") { let d = []; try { d = JSON.parse(fs.readFileSync(ARQ, "utf8")); } catch {} return send(res, 200, { atalhos: Array.isArray(d) ? d : [] }); }
+      if (req.method === "PUT") {
+        const b = await readBody(req);
+        const lista = (Array.isArray(b.atalhos) ? b.atalhos : []).slice(0, 40).map((x) => [String(x?.[0] || "").trim().slice(0, 40), String(x?.[1] || "").trim().slice(0, 300)]).filter((x) => x[0] && x[1]);
+        if (!lista.length) { try { fs.rmSync(ARQ, { force: true }); } catch {} return send(res, 200, { atalhos: [] }); }
+        fs.mkdirSync(path.dirname(ARQ), { recursive: true });
+        fs.writeFileSync(ARQ, JSON.stringify(lista, null, 2), "utf8");
+        return send(res, 200, { atalhos: lista });
       }
     }
 
@@ -5237,6 +5307,12 @@ const server = http.createServer(async (req, res) => {
             m.brutosExtras = ex; }
           m.pedidoDecupagem = { status: "aguardando", em: new Date().toISOString(), brutos, tarefas: t,
             obs: String(b.obs || "").slice(0, 4000), refazer: b.refazer === true, roteiro: !!(m.briefing?.roteiro || m.briefing?.roteiroArquivo) };
+          { // comentários por cena, cada um com o ponto exato (11/12/2026): regras/decupagem.md, seção "Comentários por cena"
+            const num = (x) => (x == null || x === "" || !Number.isFinite(+x) ? null : +(+x).toFixed(3));
+            const coms = (Array.isArray(b.comentarios) ? b.comentarios : []).slice(0, 200).map((x) => ({
+              cena: String(x?.cena || "").slice(0, 300), nome: String(x?.nome || "").slice(0, 200), clipe: String(x?.clipe || "").slice(0, 300), semSilencios: !!x?.semSilencios,
+              bruto: String(x?.bruto || "").slice(0, 300), cenaIni: num(x?.cenaIni), cenaFim: num(x?.cenaFim), t: num(x?.t), texto: String(x?.texto || "").trim().slice(0, 1500) })).filter((x) => x.texto);
+            if (coms.length) m.pedidoDecupagem.comentarios = coms; }
           m.decupagem = { ...(m.decupagem || {}), pulada: false, origem: m.decupagem?.origem || "cenas" };
           gravarM(m); return send(res, 200, { ok: true, pedidoDecupagem: m.pedidoDecupagem });
         }
