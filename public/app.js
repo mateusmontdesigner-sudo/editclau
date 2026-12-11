@@ -156,16 +156,6 @@ async function gerarInstaladorModal(job) {
     })();
   };
 }
-// estado do aplicativo (15/11/2026): já está no app sem barra, no app com barra, ou no navegador (com ou sem o botão de instalar)
-function htmlEstadoApp() {
-  const modo = modoJanela();
-  if (modo === "sem-barra") return `<p class="hint" style="margin:0">✓ Você está no aplicativo, sem a barra do navegador.</p>`;
-  if (modo === "aplicativo") return `<p class="hint" style="margin:0">Você está no aplicativo, mas com a barra do navegador. Clique na setinha <b>⌃</b> no alto da janela (ao lado dos botões de minimizar) para escondê-la; o navegador lembra a escolha. Se a setinha não aparecer, desinstale este aplicativo (menu ⋮ no alto → Desinstalar) e instale de novo por aqui, numa aba comum do EditClau.</p>`;
-  if (podeInstalarApp()) return `<button type="button" class="btn primary" data-app-instalar>${ic("exportar")}<span>Instalar como aplicativo</span></button><p class="hint" style="margin:8px 0 0">Depois de instalado, na primeira vez clique na setinha <b>⌃</b> no alto da janela para esconder a barra do navegador.</p>`;
-  return `<p class="hint" style="margin:0">Para instalar: no Chrome, menu <b>⋮</b> → <b>Transmitir, salvar e compartilhar</b> → <b>Instalar página como app</b>; no Edge, menu <b>…</b> → <b>Aplicativos</b> → <b>Instalar este site como aplicativo</b>. Se o EditClau já está instalado do jeito antigo (com a barra), desinstale e instale de novo para ele abrir sem a barra.</p>`;
-}
-function pintarApp() { document.querySelectorAll("[data-app-estado]").forEach((el) => { el.innerHTML = htmlEstadoApp(); }); }
-document.addEventListener("editclau-app", pintarApp);
 // Desinstalar (15/11/2026): mostra o que sai (grupos com tamanho; projetos nunca), salva o perfil antes (marcado),
 // exige escrever DESINSTALAR e, no fim, aponta o "Terminar desinstalação do EditClau.cmd" da Área de Trabalho.
 async function desinstalarModal() {
@@ -718,10 +708,9 @@ function criarCardsVideo() {
   const cardMontagem = (p) => `<article class="card emm${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""}${p.vez?.quem === "claude" ? " claude-on" : ""}"${corAttr(p)} data-id="${p.id}" data-vezq="${p.vez?.quem || ""}">
       ${olhoCard(p.id)}
       ${p.capa && !esperandoClaude(p) ? thumbCapa(p) : thumbSemPrevia(p)}
-      ${vezSelo(p)}
       <div class="body"><div class="info">
-        <div class="name">${esc(p.name)}</div>
-        <div class="meta">${tagTrilho(p)}${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">${ic("pause")} Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
+        ${marcadorCor(p, corTitulo(p))}<div class="name">${esc(p.name)}</div>
+        <div class="meta">${vezSelo(p)}${tagTrilho(p)}${p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia">${ic("pause")} Pausado</span> ` : ""}${esperandoClaude(p) ? `<span class="chip mgc esp">Aguardando o ${nomeMotor()}</span>` : `<span class="chip mgc">Em montagem</span>`}${p.montagem?.codigos?.length ? `<span class="chip" title="${esc(p.montagem.codigos.join(" · "))}">${p.montagem.codigos.length} escolha(s)</span>` : ""}</div>
         <div class="meta meta-data">Atualizado ${fmtDate(p.updated || Date.parse(p.montagem?.atualizado))}</div></div>
         <div class="acts">${botoesDe(p)}</div>
       </div></article>`;
@@ -749,6 +738,7 @@ function criarCardsVideo() {
     if (esperandoClaude(p)) itens.push(["iniciar", "Abrir o pedido de novo ↗", "Se a mensagem não foi enviada ou a sessão foi fechada"], ["cancelar", "Cancelar a espera", "A montagem volta a rascunho; nada é apagado"]);
     itens.push(["claude", "Abrir a sessão ↗", "O chat em que o projeto foi feito"]);
     if (!ja.includes("folder")) itens.push(["folder", "Abrir pasta", ""]);
+    itens.push(["cor", "Trocar a cor…", "A cor do marcador deste projeto"]);
     itens.push(["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"]);
     if (p.type !== "montagem") itens.push(["etapa", "Mudar etapa", "Ajustar à mão: montagem, revisão, entrega ou pausar", false, subEtapa(p)]);
     else itens.push(["pausa", p.pausado ? "Retomar (tirar de pausado)" : "Pausar · continuar depois", "Marca o projeto como pausado para continuar outro dia"]);
@@ -824,11 +814,10 @@ function criarCardsVideo() {
       ${olhoCard(p.id)}${balaoNova(p)}
       ${usaCapa ? thumbCapa(p) : p.capa && !v && !esperandoClaude(p) ? thumbCapa(p) : v ? `<div class="thumb" data-a="rev" title="Abrir para revisar"><video src="${mediaUrl(p.id, v.rel)}&v=${Math.round(v.mtime)}#t=1.2" muted preload="metadata"></video><div class="scrub"><i></i></div><span class="scrub-t"></span><span class="th-tags">${p.previaDesatualizada ? `<span class="desat" title="Algum arquivo do projeto (HTML, composições ou mídia que ele usa) mudou depois desta prévia">Prévia desatualizada</span>` : ""}</span></div>`
         : thumbSemPrevia(p)}
-      ${vezSelo(p)}
       <div class="body">
         <div class="info">
-          <div class="name">${p.cor ? `<i class="cor-pt" style="background:${esc(p.cor)}" title="${esc(corTitulo(p))}"></i>` : ""}${esc(p.name)}</div>
-          <div class="meta">${tagTrilho(p)}${etiqueta(p)}${parouEm(p)}</div>
+          ${marcadorCor(p, corTitulo(p))}<div class="name">${esc(p.name)}</div>
+          <div class="meta">${vezSelo(p)}${tagTrilho(p)}${etiqueta(p)}${parouEm(p)}</div>
           <div class="meta meta-data"><span class="md-resto">${tipo}${p.grupo.startsWith("Avulsos") ? ` · <span title="${esc(p.dir)}">avulso</span>` : ""} · </span>atualizado ${fmtDate(p.updated)}</div>
           <div class="job" hidden></div>
         </div>
@@ -867,6 +856,7 @@ function ligarCardsVideo(grid, getLista, recarregar) {
     if (a === "montar") location.hash = "#/montagem/" + id;
     if (a === "versao") novaVersao(id, b, () => recarregar());
     if (a === "folder") api(`/api/projects/${id}/folder`, { method: "POST" });
+    if (a === "cor") paletaCor(id, card.querySelector(".cor-mk") || card);
     if (a === "exportarzip") exportarProjetoModal({ lado: "video", id, nome: p?.name || "projeto" });
     if (a === "render") renderNoCard(id, card, card.querySelector('[data-a="render"]') || b);
     if (a === "ocultar") { try { await api(`/api/projects/${id}/ocultar`, { method: "POST" }); toast("Projeto ocultado (volta pelo botão Ocultos)"); recarregar(); setTimeout(() => window.__atuOcultos && window.__atuOcultos(), 300); } catch (er) { toast("Erro: " + er.message); } }
@@ -944,6 +934,8 @@ async function renderHub(force) {
       <div id="grupos"><div class="empty">Procurando projetos…</div></div>
       <aside class="fside" id="filtros"></aside>
     </div>`;
+  const vista = vistaCards("video", $("#grupos"), app.querySelector(".toolbar .seg"));
+  vista(hub.view);
   $("#b-importar").onclick = async () => {
     const p = await escolherCaminho("pasta", "Escolher pasta do projeto");
     if (p) comecarProjetoDireto(p);
@@ -988,6 +980,7 @@ async function renderHub(force) {
     const vis = visible(), grupos = {};
     vis.forEach((p) => (grupos[p.grupo] = grupos[p.grupo] || []).push(p));
     document.querySelectorAll(".seg [data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === hub.view));
+    vista(hub.view);
     { // primeiro os que estão em andamento (sua vez antes da IA), uma divisória e depois os entregues/pausados por pasta
       const and = vis.filter(emAndamentoP).sort((a, b) => ordenaAndamento(a, b, "updated")), ent = vis.filter((p) => !emAndamentoP(p)), gEnt = {};
       ent.forEach((p) => (gEnt[p.grupo] = gEnt[p.grupo] || []).push(p));
@@ -4066,7 +4059,9 @@ async function renderInicio() {
 
   let lado = "", termo = "";
   let hview = "grade"; try { hview = localStorage.getItem("editclau.home.view") || "grade"; } catch {}
-  const marcarView = () => app.querySelectorAll("[data-hview]").forEach((b) => b.classList.toggle("on", b.dataset.hview === hview));
+  const vista = vistaCards("home", $("#h-lista"), app.querySelector("[data-hview]").parentElement);
+  const marcarView = () => { app.querySelectorAll("[data-hview]").forEach((b) => b.classList.toggle("on", b.dataset.hview === hview)); vista(hview); };
+  marcarView();
 
   // O Início mostra os MESMOS cards das abas Vídeo e Design (CV.card / cardDesign), com os mesmos botões, menus, prévia e popup.
   let videos = [], designs = [];
@@ -4289,10 +4284,9 @@ const cardDesign = (p) => {
   return `<article class="d-card${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""} vez-${vz?.quem || "nenhum"}${vz?.quem === "claude" ? " claude-on" : ""}"${p.cor ? ` style="--pc:${esc(p.cor)}"` : ""} data-id="${p.id}" data-vezq="${vz?.quem || ""}" title="${esc(p.dir)}">
     ${olhoCard(p.id)}${balaoNova(p)}
     <div class="d-capa">${capa}<span class="h-tag h-tag-design">${esc(p.formato || "1:1")}</span>${p.capaRotulo ? `<span class="capa-et" title="O que a capa mostra agora">${esc(p.capaRotulo)}</span>` : ""}</div>
-    ${vezSeloD}
     <div class="d-info">
-      <div class="name">${p.cor ? `<i class="cor-pt" style="background:${esc(p.cor)}" title="${esc(p.marca ? "Cor da marca " + p.marca : "Cor do projeto")}"></i>` : ""}${esc(p.name)}</div>
-      <div class="meta">${etapa}</div>
+      ${marcadorCor(p, p.marca ? "Cor da marca " + p.marca : "Cor do projeto")}<div class="name">${esc(p.name)}</div>
+      <div class="meta">${vezSeloD}${etapa}</div>
       <div class="meta">${esc(comp)}${p.grupo?.startsWith("Avulsos") ? " · avulso" : ""}</div>
       <div class="meta meta-data">atualizado ${p.atualizado ? fmtDate(p.atualizado) : "—"}</div>
     </div>
@@ -4314,6 +4308,7 @@ function cliqueCardDesign(e, getLista, recarregar) {
       menuEm(dm, travarEtapa([
         ["etapa", "Mudar etapa", "Ajustar à mão de quem é a vez e a etapa mostrada", false, subEtapaBoard(proj)],
         ["folder", "Abrir pasta", "No Explorador"],
+        ["cor", "Trocar a cor…", "A cor do marcador deste projeto"],
         ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"],
         ["copias", "Usar os originais da pasta", "Troca as cópias das referências pelos arquivos iguais da pasta do projeto"],
         ["ocultar", "Ocultar da lista", "Nada muda no disco"],
@@ -4326,6 +4321,7 @@ function cliqueCardDesign(e, getLista, recarregar) {
             toast(r.trocados ? `${r.trocados} cópia${r.trocados > 1 ? "s" : ""} trocada${r.trocados > 1 ? "s" : ""} pelo original (${(r.bytes / 1048576).toFixed(r.bytes < 10485760 ? 1 : 0)} MB liberados)` : "Nenhuma cópia repetida: as referências que vieram de fora da pasta continuam copiadas");
             return;
           }
+          if (v === "cor") { const k = dm.closest(".d-card"); paletaCor(pid, k.querySelector(".cor-mk") || k); return; }
           if (v === "etapa") { mudarEtapaBoard(proj, () => { recarregar(); }); return; }
           if (v.startsWith("etapa|")) { await aplicarEtapaBoard(proj, v.slice(6), () => { recarregar(); }); return; }
           if (v === "exportarzip") { exportarProjetoModal({ lado: "design", id: pid, nome: proj?.name || "projeto" }); return; }
@@ -4392,7 +4388,9 @@ async function renderDesignHub(force) {
     </div>`;
 
   let lista = [];
-  const marcarView = () => app.querySelectorAll("[data-dview]").forEach((b) => b.classList.toggle("on", b.dataset.dview === dhub.view));
+  const vista = vistaCards("design", $("#d-grupos"), app.querySelector("[data-dview]").parentElement);
+  const marcarView = () => { app.querySelectorAll("[data-dview]").forEach((b) => b.classList.toggle("on", b.dataset.dview === dhub.view)); vista(dhub.view); };
+  marcarView();
   const visiveis = () => {
     const q = ($("#dq")?.value || "").trim().toLowerCase();
     return lista.filter((p) => (!q || (p.name + " " + p.rel + " " + (p.grupo || "")).toLowerCase().includes(q))
@@ -8765,8 +8763,6 @@ function configModal(done) {
     <div class="box cfg-box"><h3>Motor do agente</h3>
       <p class="hint" style="margin:0 0 6px">Quem faz os pedidos do EditClau. O Claude Code é o principal; troque só se precisar.</p>
       <div data-motor-cfg>${htmlMotorCfg()}</div></div>
-    ${modoJanela() === "sem-barra" ? "" : `<div class="box cfg-box"><h3>Aplicativo</h3>
-      <div data-app-estado></div></div>`}
     </section>
     <section data-aba="mods" hidden>
     <div class="box cfg-box" data-faixa hidden><h3>Faixa acima do chat</h3>
@@ -9006,7 +9002,6 @@ Não vai para a Lixeira.`)) return;
   };
   carregarGh();
   // editor deste PC
-  setTimeout(pintarApp, 0);
   ligarMotorCfg(m.querySelector("[data-motor-cfg]")); carregarMotor();
   const infoEditor = (ed) => { $("#cfg-editor", m).value = ed.nome || ""; $("#cfg-editor-info", m).innerHTML = ed.nome ? `Skill pessoal: <code>${esc(ed.skill)}</code>${ed.skillExiste === false ? " (ainda não existe: salve para criar)" : ""}${ed.criouSkill ? " — criada agora, vazia; ela aprende com as revisões" : ""}${ed.juncao ? ` — a skill <code>${esc(ed.juncao.de)}</code> foi ${ed.juncao.acao === "mesclada" ? "mesclada nesta (" + (ed.juncao.licoesTrazidas || 0) + " lição(ões) trazida(s); a antiga foi arquivada em ~/.claude/skills-arquivadas)" : "renomeada, sem criar outra"}` : ""}.` : "Nenhum editor definido neste PC: diga o nome para separar o que é pessoal."; };
   api("/api/config/editor").then(infoEditor).catch(() => {});
@@ -9052,7 +9047,6 @@ Não vai para a Lixeira.`)) return;
     // instalador para PC novo (15/11/2026): .zip com o Instalar EditClau.cmd e o programa limpo, salvo onde o editor escolher
     if (e.target.closest("[data-instalador]")) { gerarInstaladorModal(job); return; }
     if (e.target.closest("[data-desinstalar]")) { desinstalarModal(); return; }
-    if (e.target.closest("[data-app-instalar]")) { instalarComoApp().then((ok) => { if (ok) toast("EditClau instalado como aplicativo"); pintarApp(); }); return; }
     const bExp = e.target.closest("[data-exportar],[data-nuvem]");
     if (bExp) {
       const nuvem = !!bExp.dataset.nuvem, escopo = bExp.dataset.exportar || bExp.dataset.nuvem;
@@ -9573,8 +9567,112 @@ function ligarRodapeLateral() {
   mostrarUltimaAtualizacao();
 }
 
+// ---------------------------------------------------------------- cor do projeto: marcador no card (11/12/2026)
+// Clicar no marcador (ou "Trocar a cor…" no menu do card) abre a paleta; a escolha fica neste PC e vence a automática.
+const coresNovas = new Map(); // id → cor trocada nesta janela (as listas em memória ainda têm a antiga)
+function marcadorCor(p, dica) {
+  const cor = coresNovas.get(p.id) || p.cor || "#8a93a6";
+  return `<button type="button" class="cor-mk" data-cormk="${esc(p.id)}" style="--mk:${esc(cor)}" title="${esc(dica)} · clique para trocar" aria-label="Trocar a cor do projeto"><i aria-hidden="true"></i></button>`;
+}
+const PALETA_CORES = ["#ef4444", "#f97316", "#f5b70a", "#84cc16", "#22c55e", "#14b8a6", "#0ea5e9", "#3b82f6", "#8b5cf6", "#ec4899", "#a16207", "#8a93a6"];
+function paletaCor(id, ancora) {
+  document.querySelectorAll(".cor-paleta, .cl-menu").forEach((x) => x.remove());
+  const r = ancora.getBoundingClientRect();
+  const atual = (ancora.style?.getPropertyValue("--mk") || "").trim().toLowerCase();
+  const m = document.createElement("div"); m.className = "cor-paleta";
+  m.innerHTML = PALETA_CORES.map((c) => `<button type="button" class="cp-cor${c === atual ? " on" : ""}" data-cp="${c}" style="--mk:${c}" aria-label="Cor ${c}"></button>`).join("")
+    + `<label class="cp-outra" title="Escolher outra cor"><input type="color" value="${/^#[0-9a-f]{6}$/.test(atual) ? atual : "#3b82f6"}" />Outra cor…</label><button type="button" class="ghost cp-auto" data-cp="">Automática</button>`;
+  document.body.appendChild(m);
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = Math.max(8, r.bottom + 6 + m.offsetHeight > innerHeight ? r.top - m.offsetHeight - 6 : r.bottom + 6) + "px";
+  const fechar = () => { m.remove(); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", tecla, true); };
+  const fora = (e) => { if (!m.contains(e.target)) fechar(); };
+  const tecla = (e) => { if (e.key === "Escape") { e.stopPropagation(); fechar(); } };
+  const usar = async (cor) => {
+    try {
+      const res = await api("/api/cor-projeto", { method: "POST", body: { id, cor } });
+      if (res.cor) coresNovas.set(id, res.cor); else coresNovas.delete(id);
+      fechar();
+      if (!res.cor) { route(); return; } // voltar à automática: quem sabe a cor é o servidor
+      document.querySelectorAll(`[data-cormk="${CSS.escape(id)}"]`).forEach((b) => { b.style.setProperty("--mk", res.cor); b.closest(".card, .d-card")?.style.setProperty("--pc", res.cor); });
+    } catch (e) { toast(e.message); }
+  };
+  m.addEventListener("click", (e) => { const b = e.target.closest("[data-cp]"); if (b) usar(b.dataset.cp); });
+  m.querySelector("input").addEventListener("change", (e) => usar(e.target.value));
+  document.addEventListener("pointerdown", fora, true); document.addEventListener("keydown", tecla, true);
+}
+// na captura: o clique no marcador não pode abrir o card
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-cormk]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); paletaCor(b.dataset.cormk, b);
+}, true);
+
+// desenho de cada disposição: o bloco cheio é a capa, os riscos são as informações
+function iconeLayout(id) {
+  const capa = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="currentColor" stroke="none"/>`;
+  const desenho = {
+    capa: capa(5, 4, 14, 9) + '<path d="M6 16.5h12M6 20h8"/>',
+    base: '<path d="M6 4h12M6 7.5h8"/>' + capa(5, 11, 14, 9),
+    lado: capa(3, 5, 8, 14) + '<path d="M14 8h7M14 12h7M14 16h4"/>',
+    sobre: '<rect x="4" y="3" width="16" height="18" rx="2.5"/>' + capa(7, 6, 10, 5) + '<path d="M7.5 15h9M7.5 18h6"/>',
+    esq: capa(3, 5, 7, 6) + capa(3, 13, 7, 6) + '<path d="M13 8h8M13 16h8"/>',
+    dir: '<path d="M3 8h8M3 16h8"/>' + capa(14, 5, 7, 6) + capa(14, 13, 7, 6),
+    sem: '<path d="M4 7h16M4 12h16M4 17h11"/>',
+  }[id] || "";
+  return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${desenho}</svg>`;
+}
+
+// ---------------------------------------------------------------- cards das listagens: tamanho e disposição (11/12/2026)
+// Um ajuste por aba (Início, Vídeo, Board de Nós) e por formato (grade ou lista), guardado no navegador. Só muda
+// atributos e variáveis no container; o CSS (.cards-vista) faz o resto, sem redesenhar os cards.
+const CARDS_VISTA = {
+  grade: { min: 180, max: 440, lay: [["capa", "Capa em cima", "Informações abaixo da prévia"], ["base", "Capa embaixo", "Informações acima da prévia"], ["lado", "Capa ao lado", "Prévia à esquerda, informações à direita"], ["sobre", "Sobre a capa", "Informações em cima da prévia"]] },
+  lista: { min: 72, max: 240, lay: [["esq", "Capa à esquerda", "Prévia, depois as informações"], ["dir", "Capa à direita", "Informações, depois a prévia"], ["sem", "Sem capa", "Só as informações, linhas baixas"]] },
+};
+function vistaCards(aba, alvo, depoisDe) {
+  const chave = "editclau.cards." + aba, padrao = { grade: { home: 280, video: 215, design: 220 }[aba], lista: aba === "video" ? 84 : 150, layG: "capa", layL: "esq" };
+  let v = { ...padrao }; try { v = { ...padrao, ...JSON.parse(localStorage.getItem(chave) || "{}") }; } catch {}
+  const caixa = document.createElement("div"); caixa.className = "cards-ctl";
+  caixa.innerHTML = `<input type="range" step="4" aria-label="Tamanho dos cards" title="Tamanho dos cards" /><button type="button" class="ghost ico cards-padrao" title="Voltar à visualização padrão: grade, disposição e tamanhos" aria-label="Voltar à visualização padrão"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button><button type="button" class="ghost" title="Disposição dos cards"></button>`;
+  depoisDe.after(caixa);
+  const barra = caixa.firstChild, botao = caixa.lastChild, voltar = $(".cards-padrao", caixa);
+  let modo = "grade";
+  const aplicar = () => {
+    const g = modo === "grade", lim = CARDS_VISTA[modo], lay = g ? v.layG : v.layL;
+    for (const k of ["grade", "lista"]) v[k] = Math.min(CARDS_VISTA[k].max, Math.max(CARDS_VISTA[k].min, +v[k] || padrao[k]));
+    alvo.classList.add("cards-vista");
+    alvo.dataset.lg = v.layG; alvo.dataset.ll = v.layL;
+    alvo.style.setProperty("--cg", v.grade + "px"); alvo.style.setProperty("--cl", v.lista + "px");
+    // o card inteiro escala junto com o tamanho (texto, etiquetas e botões), não só a prévia: 1 no padrão de cada aba
+    const escala = (f, valor, p, menor, maior) => (valor < p ? 1 - (1 - menor) * (p - valor) / (p - CARDS_VISTA[f].min) : 1 + (maior - 1) * (valor - p) / (CARDS_VISTA[f].max - p)).toFixed(3);
+    alvo.style.setProperty("--ce", escala("lista", v.lista, padrao.lista, .82, 1.45));
+    alvo.style.setProperty("--cz", escala("grade", v.grade, padrao.grade, .85, 1.4));
+    barra.min = lim.min; barra.max = lim.max; barra.value = v[modo];
+    // o ícone desenha a disposição em uso; o nome fica na dica
+    const nome = (lim.lay.find((x) => x[0] === lay) || lim.lay[0])[1];
+    botao.classList.add("ico");
+    botao.innerHTML = iconeLayout(lay);
+    botao.title = `Disposição dos cards: ${nome}`; botao.setAttribute("aria-label", botao.title);
+  };
+  const salvar = () => { try { localStorage.setItem(chave, JSON.stringify(v)); } catch {} aplicar(); };
+  barra.oninput = () => { v[modo] = +barra.value; salvar(); };
+  barra.ondblclick = () => { v[modo] = padrao[modo]; salvar(); }; // dois cliques: volta ao tamanho de fábrica
+  // volta tudo desta aba: tamanhos, disposições e o formato (grade, o primeiro botão do seletor)
+  voltar.onclick = () => { v = { ...padrao }; salvar(); depoisDe.querySelector("button").click(); };
+  botao.onclick = (e) => {
+    e.stopPropagation();
+    const k = modo === "grade" ? "layG" : "layL";
+    menuEm(botao, CARDS_VISTA[modo].lay.map(([id, t, d]) => [id, t, d]), (id) => { v[k] = id; salvar(); }, undefined, (m) => {
+      m.classList.add("cl-menu-esc");
+      m.querySelectorAll("[data-v]").forEach((b) => { b.classList.toggle("on", b.dataset.v === v[k]); b.setAttribute("aria-checked", b.dataset.v === v[k]); });
+      m.querySelectorAll("[data-v]").forEach((b) => b.insertAdjacentHTML("afterbegin", iconeLayout(b.dataset.v))); // o mesmo desenho do botão
+    });
+  };
+  return (view) => { modo = view === "lista" ? "lista" : "grade"; aplicar(); };
+}
+
 // ---------------------------------------------------------------- fundo animado: textura de pontos em onda, discreta
-// Só nas listagens (Início, Vídeo, Design). Desliga em Configuração → Aparência, com "reduzir movimento" do sistema (fica parada) e com a aba escondida.
+// Só nas listagens (Início, Vídeo, Design). Para com "reduzir movimento" do sistema (fica parada) e com a aba escondida.
 const fundoLigado = () => { try { return localStorage.getItem("editclau.fundo") !== "off"; } catch { return true; } };
 const fundoAnimado = (() => {
   const cv = document.getElementById("fundo-onda"); if (!cv) return { atualizar() {} };
@@ -9606,7 +9704,6 @@ const fundoAnimado = (() => {
   document.addEventListener("visibilitychange", atualizar);
   return { atualizar };
 })();
-const definirFundo = (on) => { try { localStorage.setItem("editclau.fundo", on ? "on" : "off"); } catch {} fundoAnimado.atualizar(); };
 ligarRodapeLateral();
 
 route(); // por último: as constantes do banco precisam existir antes

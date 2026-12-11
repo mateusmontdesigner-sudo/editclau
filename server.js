@@ -145,6 +145,16 @@ const VIDEO_EXT = [".mp4", ".mov", ".webm", ".m4v"];
 
 // ---------------------------------------------------------------- projetos
 const idOf = (p) => Buffer.from(p).toString("base64url");
+// cor que o editor escolheu para um projeto (11/12/2026): vence a da marca e a automática; fica só neste PC
+const ARQ_CORES = path.join(__dirname, "cores-projetos.json");
+const coresEscolhidas = () => { try { return JSON.parse(fs.readFileSync(ARQ_CORES, "utf8")); } catch { return {}; } };
+const comCor = (lista) => { const m = coresEscolhidas(); return lista.map((p) => (m[p.id] ? { ...p, cor: m[p.id] } : p)); };
+function definirCor(id, cor) {
+  const m = coresEscolhidas();
+  if (/^#[0-9a-f]{6}$/i.test(cor || "")) m[id] = cor.toLowerCase(); else delete m[id];
+  fs.writeFileSync(ARQ_CORES, JSON.stringify(m, null, 2), "utf8");
+  return m[id] || null;
+}
 const pathOf = (id) => Buffer.from(id, "base64url").toString("utf8");
 const quadrosEmCurso = new Map(); // rota "quadro": instantes sendo fotografados agora (um pedido espera o outro em vez de repetir)
 
@@ -793,7 +803,7 @@ const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch
 // mesmo botão, sem gerar kit. Vão os arquivos da pasta do EditClau como estão (sem trocar caminhos), menos os
 // que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
 // servidor se reinicia sozinho (node abre uma cópia nova de si: nada de cmd/wscript/PowerShell, ver antivírus).
-const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json", "editclau-servidor.exe", "editclau-servidor.falhou"]);
+const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "cores-projetos.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json", "editclau-servidor.exe", "editclau-servidor.falhou"]);
 // os únicos arquivos com "." que são do programa (os mesmos que o GitHub leva); qualquer outro oculto é do PC
 const OCULTOS_DO_PROGRAMA = new Set([".claude/CLAUDE.md", ".gitattributes", ".gitignore"]);
 const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|pessoal)\/|(^|\/)node_modules\//i.test(rel) && !/(^|\/)\./.test(rel);
@@ -3622,7 +3632,12 @@ const server = http.createServer(async (req, res) => {
       // erro fica visível mais tempo que um "pronta" (30 s): não dá para ler o motivo em 6 s
       return send(res, 200, Object.entries(jobs).filter(([, j]) => j.state === "rodando" || agora - (j.fim || 0) < (j.state === "erro" ? 30000 : 6000)).map(([id, j]) => resumoJob(id, j)));
     }
-    if (seg[0] === "api" && seg[1] === "projects" && seg.length === 2) return send(res, 200, scanProjects(u.searchParams.has("atualizar")).sort((a, b) => b.updated - a.updated));
+    if (seg[0] === "api" && seg[1] === "projects" && seg.length === 2) return send(res, 200, comCor(scanProjects(u.searchParams.has("atualizar"))).sort((a, b) => b.updated - a.updated));
+    if (seg[0] === "api" && seg[1] === "cor-projeto" && req.method === "POST") {
+      const b = await readBody(req);
+      if (!/^[A-Za-z0-9_-]{4,600}$/.test(b?.id || "")) return send(res, 400, { erro: "projeto inválido" });
+      return send(res, 200, { ok: true, cor: definirCor(b.id, b.cor) });
+    }
 
     // + Novo projeto: raiz + subpasta (grupo) + nome; cria o esqueleto e devolve o id para abrir a Montagem
     // tela Projetos: em quais projetos o Claude está trabalhando agora (uma leitura das sessões para todos os cards)
@@ -4448,7 +4463,7 @@ const server = http.createServer(async (req, res) => {
     if (seg[0] === "api" && seg[1] === "design") {
       // Lista todos os projetos de design.
       if (seg[2] === "projects" && seg.length === 3 && req.method === "GET") {
-        return send(res, 200, scanDesign(u.searchParams.has("atualizar")).sort((a, b) => b.atualizado - a.atualizado));
+        return send(res, 200, comCor(scanDesign(u.searchParams.has("atualizar"))).sort((a, b) => b.atualizado - a.atualizado));
       }
       // Board vazio: abre o canvas já, sem escolher pasta (fica em .rascunhos-design até o editor dizer onde guardar).
       if (seg[2] === "rascunho" && req.method === "POST") {

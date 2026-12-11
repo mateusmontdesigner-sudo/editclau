@@ -62,16 +62,8 @@
 html { background: var(--bg); }
 /* o degradê é uma camada fixa, não background-attachment: fixed, que repintava a tela a cada rolagem e piscava (10/12/2026) */
 body { min-height: 100vh; }
-/* ruido.png: grão quase invisível que desmancha as faixas do degradê escuro */
-html::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url("ruido.png"), var(--fundo); }
-/* textura: granulado fino + malha de pontos (só no Original) */
-body::before {
-  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: var(--textura);
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    radial-gradient(rgba(120, 160, 255, .12) 1px, transparent 1.4px);
-  background-size: 180px 180px, 26px 26px;
-}
+/* fundo liso em todos os temas (11/12/2026): sem granulado nem malha de pontos */
+html::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--fundo); }
 .top, main, #toast, .modal { position: relative; z-index: 1; }
 .top { position: sticky; }
 .modal { position: fixed; z-index: 61; }
@@ -698,7 +690,7 @@ button.mini { padding: 2px 9px; font-size: 12px; font-weight: 500; }
 @media (max-width: 760px) { .mg-wrap { grid-template-columns: 1fr; } .mg-steps { position: static; flex-direction: row; flex-wrap: wrap; } .mg-opt { grid-template-columns: 1fr; } .mg-th { width: 100%; } .mg-form .dois, .mg-form .tres, #mg-nova { grid-template-columns: 1fr; } }
 
 /* + Novo projeto / Pastas de projetos */
-.card.emm { border-style: dashed; border-color: color-mix(in srgb, var(--roxo) 45%, transparent); }
+.card.emm { border-style: dashed; }
 .card.emm .thumb .none b { color: var(--roxo-t); font-size: 15px; }
 .pst-list { display: flex; flex-direction: column; gap: 6px; }
 .pst { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: calc(10px * var(--rk)); padding: 8px 10px; }
@@ -2124,10 +2116,6 @@ body.sem-lateral .aplayer, body.sem-lateral .bv-tray { left: var(--lat-gap); }
 .d-vazio-dica b { display: block; margin-bottom: 4px; font-size: 16px; color: var(--text, inherit); }
 
 /* Início: os mesmos cards das abas Vídeo e Design, todos na proporção 4:5 (na grade; na lista continuam em linha) */
-#h-lista .h-cards:not(.list) { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
-#h-lista .h-cards:not(.list) > .card, #h-lista .h-cards:not(.list) > .d-card { aspect-ratio: 4 / 5; }
-#h-lista .h-cards:not(.list) > .card .thumb, #h-lista .h-cards:not(.list) > .d-card .d-capa { flex: 1 1 0; min-height: 120px; aspect-ratio: auto; }
-#h-lista .h-cards:not(.list) > .card .body { flex: none; }
 
 /* Popup do canvas ao passar o mouse nos cards de Design (aba Design e Início) */
 .d-pop { position: fixed; z-index: 70; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--c1); border-radius: calc(14px * var(--rk)); box-shadow: 0 18px 50px rgba(0, 0, 0, .55); overflow: hidden; animation: d-pop-in .14s ease-out; }
@@ -2190,7 +2178,6 @@ body.lat-fechada .lat-ic { flex: none; width: 44px; }
 
 /* ===================== Fundo animado (pontos em onda), só nas listagens ===================== */
 #fundo-onda { display: none; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: var(--onda-fundo, 1); }
-body.bg-onda::before { background-size: 180px 180px, 0 0; } /* a malha estática do Original sai: a animada ocupa o lugar */
 :root { --onda-fundo: 1; }
 :root[data-tema=escuro] { --onda-fundo: .55; }
 :root[data-tema=grafite] { --onda-fundo: .6; }
@@ -2758,8 +2745,6 @@ html.sem-barra .modal .in, html.sem-barra .cl-menu { -webkit-app-region: no-drag
 :root[data-tema=escuro], :root[data-tema=grafite], :root[data-tema=misto] { --cor-janela: var(--bg); }
 
 /* ---- capas por etapa e cor do projeto (17/11/2026) ---- */
-.card.tem-cor:not(.grid.list .card) { border-top: 4px solid var(--pc); }
-.grid.list .card.tem-cor { border-left: 4px solid var(--pc); } /* na lista a cor do projeto fica na lateral (05/12/2026) */
 .cor-pt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex: none; }
 .thumb.capa { background: linear-gradient(160deg, color-mix(in srgb, var(--pc, #5b6b8a) 38%, var(--fundo-v)), var(--fundo-v)); }
 .thumb.capa .capa-img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s; }
@@ -2768,21 +2753,20 @@ html.sem-barra .modal .in, html.sem-barra .cl-menu { -webkit-app-region: no-drag
 .thumb:not(.capa) .capa-et { display: none; }
 
 /* ---- de quem é a vez (selo no card, atalhos, projetos em andamento) — 17/11/2026 ---- */
-.vez { display: flex; align-items: center; gap: 7px; padding: 6px 12px; font-size: 12px; line-height: 1.3; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.vez { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; padding: 2px 9px; font-size: 11px; line-height: 1.5; border: 1px solid var(--line); border-radius: 999px; }
 .vez b { font-size: 11px; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
 .vez span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .vez-ic { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--mute); }
-.vez-voce { background: color-mix(in srgb, #2fbf71 22%, var(--panel)); color: #b9f5d3; border-color: color-mix(in srgb, #2fbf71 55%, transparent); font-weight: 600; }
+.vez.vez-voce { background: color-mix(in srgb, #2fbf71 22%, var(--panel)); color: #b9f5d3; border-color: color-mix(in srgb, #2fbf71 55%, transparent); font-weight: 600; }
 .vez-voce .vez-ic { background: #2fbf71; animation: vez-pulso 1.8s infinite; }
-.vez-claude, .vez-app { background: color-mix(in srgb, #8b7fd4 22%, var(--panel)); color: #ddd6ff; border-color: color-mix(in srgb, #8b7fd4 55%, transparent); }
+.vez.vez-claude, .vez.vez-app { background: color-mix(in srgb, #8b7fd4 22%, var(--panel)); color: #ddd6ff; border-color: color-mix(in srgb, #8b7fd4 55%, transparent); }
 .vez-claude .vez-ic, .vez-app .vez-ic { background: #8b7fd4; animation: vez-gira 1.2s linear infinite; border-radius: 2px; }
-.vez-externo { background: color-mix(in srgb, var(--warn) 18%, var(--panel)); color: color-mix(in srgb, var(--warn) 75%, #fff); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.vez.vez-externo { background: color-mix(in srgb, var(--warn) 18%, var(--panel)); color: color-mix(in srgb, var(--warn) 75%, #fff); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
 .vez-externo .vez-ic { background: var(--warn); }
-.vez-nenhum { color: var(--mute); background: transparent; }
+.vez.vez-nenhum { color: var(--mute); background: transparent; }
 @keyframes vez-pulso { 0% { box-shadow: 0 0 0 0 #2fbf7199; } 70% { box-shadow: 0 0 0 7px #2fbf7100; } 100% { box-shadow: 0 0 0 0 #2fbf7100; } }
 @keyframes vez-gira { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .vez-ic { animation: none !important; } }
-.card.vez-voce:not(.claude-on) { box-shadow: 0 0 0 1px color-mix(in srgb, #2fbf71 45%, transparent), var(--shadow); }
 .vez-rap { display: inline-flex; gap: 6px; }
 .vez-btn { font-size: 12px; padding: 5px 10px; border-radius: var(--rp); background: var(--panel2); border: 1px solid var(--line); color: var(--mute); cursor: pointer; }
 .vez-btn b { margin-left: 4px; color: var(--txt, #fff); }
@@ -2810,9 +2794,6 @@ html.sem-barra .modal .in, html.sem-barra .cl-menu { -webkit-app-region: no-drag
 .and-q.claude, .and-q.app { background: color-mix(in srgb, #8b7fd4 30%, var(--panel2)); }
 
 /* boards de nós: mesmo esquema de cor e de vez dos cards de Vídeo */
-.d-card.tem-cor:not(.d-cards.lista .d-card) { border-top: 4px solid var(--pc); }
-.d-cards.lista .d-card.tem-cor { border-left: 4px solid var(--pc); }
-.d-card.vez-voce:not(.claude-on) { box-shadow: 0 0 0 1px color-mix(in srgb, #2fbf71 45%, transparent), var(--shadow); }
 .d-card .capa-et { bottom: 10px; }
 
 .etapa-bd { display: flex; flex-direction: column; gap: 6px; }
@@ -3198,7 +3179,7 @@ label.np-tr:has(input:checked) { border-color: var(--c1); box-shadow: inset 0 0 
 .etapa-bd .etapa-op span.et-ico { color: var(--et); }
 .etapa-bd .etapa-op .et-ck { font-style: normal; }
 .etapa-bd { max-height: 60vh; overflow-y: auto; padding: 4px; }
-.vez-et .et-ico { width: 20px; height: 20px; }
+.vez-et .et-ico { width: 14px; height: 14px; }
 .vez .et-ico { overflow: visible; }
 .vez-et.vez-pausado { color: #f0a83a; }
 .vez-et.vez-entregue { color: #2fbf71; }
@@ -3288,6 +3269,16 @@ body.fit .review.dock-on .notecol .nf-atalhos { flex: 0 1 auto; min-height: 0; o
 .bv-tabs button.ma-tipo.on { background: color-mix(in srgb, var(--c1) 18%, transparent); color: var(--ink); }
 .modal .in.ma-ver { width: min(900px, 94vw); display: flex; flex-direction: column; gap: 8px; }
 .ma-ver .ma-thumb { border-radius: 10px; max-height: 66vh; }
+.ma-ver .ma-thumb video { opacity: 1; } /* a janela grande não depende do mouse em cima, como o cartão */
+.ma-ver .ma-thumb video { cursor: pointer; }
+.ma-barra { display: flex; align-items: center; gap: 10px; }
+.ma-barra .ma-play { flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--azul); border-color: var(--azul); color: #fff; }
+.ma-barra .ma-play svg { width: 16px; height: 16px; }
+.ma-linha { flex: 1; min-width: 0; height: 18px; position: relative; cursor: pointer; touch-action: none; }
+.ma-linha::before, .ma-linha i { content: ""; position: absolute; left: 0; top: 7px; height: 4px; border-radius: 4px; }
+.ma-linha::before { right: 0; background: var(--line-h); }
+.ma-linha i { width: 0; background: var(--azul); }
+.ma-tempo { flex: none; color: var(--mute); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .ma { grid-template-columns: 1fr; } .ma-pastas { position: static; max-height: 220px; } }
 
 /* avisos e confirmações do programa (caixaAviso, app.js): no lugar das janelas do sistema */
@@ -3321,3 +3312,86 @@ body.foco:not(.sem-lateral) main { margin-left: 0; }
 /* texto corrido: a caixa do tamanho do texto */
 .dn-wrap.dn-corridoNo .dn-rico { min-height: 40px; margin-bottom: 0; }
 .d-selbar.no-no { bottom: auto; transform: none; width: max-content; } /* um nó só: a barra fica junto dele */
+
+/* ---- tamanho e disposição dos cards (vistaCards no app.js, 11/12/2026) ----
+   A altura do card sempre vem do conteúdo (nada de proporção fixa no card: cortava as informações) e a mídia
+   fica absoluta dentro da capa, para o tamanho natural dela não esticar linha nem coluna. */
+.cards-ctl { display: inline-flex; align-items: center; gap: 8px; }
+.toolbar .cards-ctl input[type="range"] { width: 110px; min-width: 0; flex: 0 0 110px; padding: 0; background: none; border: 0; box-shadow: none; accent-color: var(--azul); cursor: pointer; }
+.cards-ctl button { font-size: 12.5px; white-space: nowrap; }
+.cl-menu-esc button { position: relative; padding-right: 46px; padding-left: 46px; }
+.cl-menu-esc button > svg { position: absolute; left: 12px; top: 50%; width: 22px; height: 22px; margin-top: -11px; opacity: .7; }
+.cl-menu-esc button.on > svg { opacity: 1; color: var(--azul); }
+.cl-menu-esc button::after { content: ""; position: absolute; right: 12px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 1.5px solid var(--line-h); box-sizing: border-box; transition: background-color .15s, border-color .15s; }
+.cl-menu-esc button.on::after { border-color: var(--azul); background: var(--azul) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; box-shadow: 0 0 0 3px color-mix(in srgb, var(--azul) 24%, transparent); }
+.cards-vista .card .name, .cards-vista .d-card .name { overflow-wrap: anywhere; }
+.cards-vista .vez { flex-wrap: wrap; row-gap: 0; }
+.cards-vista .vez span { white-space: normal; }
+.cards-vista .vez b { flex: none; }
+.cards-vista :is(.card, .d-card) > :is(.thumb, .d-capa) { position: relative; }
+.cards-vista :is(.card, .d-card) > :is(.thumb, .d-capa) > :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* grade: tamanho (no Início a capa é 4:3, para o card não ficar alto demais) */
+.cards-vista :is(.grid, .d-cards):not(.list):not(.lista) { grid-template-columns: repeat(auto-fill, minmax(min(var(--cg), 100%), 1fr)); }
+#h-lista.cards-vista .h-cards:not(.list):not(.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa) { aspect-ratio: 4 / 3; flex: none; }
+.cards-vista :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) { zoom: var(--cz, 1); transition: border-color .15s, box-shadow .2s, transform .2s; }
+/* grade: capa embaixo */
+.cards-vista[data-lg="base"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa) { order: 3; border-radius: 0; margin-top: auto; }
+.cards-vista[data-lg="base"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) .name { padding-right: 30px; }
+.cards-vista[data-lg="base"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card):has(> .card-nova) > :is(.body, .d-info) { padding-top: 38px; }
+/* grade: capa ao lado (colunas mais largas para caber as duas metades) */
+.cards-vista[data-lg="lado"] :is(.grid, .d-cards):not(.list):not(.lista) { grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--cg) * 1.75), 100%), 1fr)); }
+.cards-vista[data-lg="lado"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) { display: grid; grid-template-columns: 44% minmax(0, 1fr); grid-template-rows: 1fr auto; }
+#h-lista.cards-vista[data-lg="lado"] .h-cards:not(.list):not(.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa),
+.cards-vista[data-lg="lado"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa) { grid-column: 1; grid-row: 1 / 3; width: 100%; height: auto; aspect-ratio: auto; align-self: stretch; min-height: calc(var(--cg) * 1.05 / var(--cz, 1)); border-radius: 0; }
+.cards-vista[data-lg="lado"] :is(.grid, .d-cards):not(.list):not(.lista) > .card > .body { grid-column: 2; grid-row: 1 / 3; min-width: 0; padding-top: 44px; }
+.cards-vista[data-lg="lado"] :is(.grid, .d-cards):not(.list):not(.lista) > .d-card > .d-info { grid-column: 2; grid-row: 1; min-width: 0; padding-top: 44px; }
+.cards-vista[data-lg="lado"] :is(.grid, .d-cards):not(.list):not(.lista) > .d-card > .d-rodape { grid-column: 2; grid-row: 2; }
+.cards-vista[data-lg="lado"] :is(.grid, .d-cards):not(.list):not(.lista) > .card .acts { flex-wrap: wrap; }
+/* grade: informações sobre a capa (as duas dividem a mesma célula: o card cresce se o texto precisar) */
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(calc((var(--cg) * 1.45 + 90px) / var(--cz, 1)), auto); }
+#h-lista.cards-vista[data-lg="sobre"] .h-cards:not(.list):not(.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa),
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa) { grid-area: 1 / 1; width: 100%; height: 100%; aspect-ratio: auto; align-self: stretch; }
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > .card > .body,
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > .d-card > .d-info { grid-area: 1 / 1; align-self: end; position: relative; z-index: 2; flex: none; padding-top: 44px; background: linear-gradient(transparent, rgba(0, 0, 0, .82) 44px, rgba(0, 0, 0, .94)); color: #fff; }
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > .d-card > .d-info { padding: 44px 12px 52px; }
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > .d-card > .d-rodape { grid-area: 1 / 1; align-self: end; justify-self: end; z-index: 3; margin: 0; }
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) :is(.name, .meta) { color: #fff; }
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) > :is(.card, .d-card) .meta .chip { background: rgba(0, 0, 0, .55); color: #fff; }
+.cards-vista[data-lg="sobre"] :is(.grid, .d-cards):not(.list):not(.lista) .thumb .scrub { bottom: auto; top: 0; }
+/* lista: tamanho */
+.cards-vista :is(.grid.list, .d-cards.lista) > .card > .thumb { width: calc(var(--cl) / var(--ce, 1)); min-height: calc(var(--cl) * 1.24 / var(--ce, 1)); }
+.cards-vista :is(.grid.list, .d-cards.lista) > .d-card > .d-capa { width: calc(var(--cl) / var(--ce, 1)); min-height: calc(var(--cl) * .72 / var(--ce, 1)); height: auto; aspect-ratio: auto; }
+/* na lista a miniatura é estreita: as etiquetas em cima dela saíam cortadas (o estado já está ao lado) */
+.cards-vista :is(.grid.list, .d-cards.lista) :is(.capa-et, .h-tag, .th-tags, .scrub-t) { display: none; }
+.cards-vista :is(.grid.list, .d-cards.lista) > .d-card > .d-info { flex: 1; min-width: 0; }
+.cards-vista :is(.grid.list, .d-cards.lista) > .d-card > .d-rodape { padding-right: 52px; }
+/* lista: capa à direita */
+.cards-vista[data-ll="dir"] :is(.grid.list, .d-cards.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa) { order: 3; border-radius: 0; }
+.cards-vista[data-ll="dir"] :is(.grid.list, .d-cards.lista) > :is(.card, .d-card) > .card-olho { right: calc(var(--cl) / var(--ce, 1) + 8px); }
+.cards-vista[data-ll="dir"] :is(.grid.list, .d-cards.lista) > :is(.card, .d-card) > .card-nova { right: calc(var(--cl) / var(--ce, 1) + 44px); }
+.cards-vista[data-ll="dir"] :is(.grid.list, .d-cards.lista) > .card > .body { padding-right: 46px; }
+/* lista: sem capa */
+.cards-vista[data-ll="sem"] :is(.grid.list, .d-cards.lista) > :is(.card, .d-card) > :is(.thumb, .d-capa) { display: none; }
+.cards-vista[data-ll="sem"] :is(.grid.list, .d-cards.lista) > .d-card > .d-info { padding-left: 44px; }
+.cards-vista[data-ll="sem"] :is(.grid.list, .d-cards.lista) > .card > .body { padding-left: 44px; }
+.cards-vista :is(.grid.list, .d-cards.lista) > :is(.card, .d-card) { zoom: var(--ce, 1); transition: border-color .15s; } /* "transition: all" prendia o zoom no valor antigo */
+@media (max-width: 760px) { .toolbar .cards-ctl input[type="range"] { width: 80px; flex-basis: 80px; } }
+.cards-vista .d-card .meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-width: 0; }
+.cards-vista .d-card .d-info { min-width: 0; }
+/* o botão de ocultar fica no canto: os botões da linha não passam por baixo dele */
+.cards-vista :is(.grid.list, .d-cards.lista) > .card > .body { padding-right: 46px; }
+
+/* marcador de cor do projeto e a paleta (a cor sai das bordas e fica só aqui) */
+/* traço curto sob a capa, na linha de cima do nome; a área de clique é maior que o desenho */
+.cor-mk { display: block; flex: none; align-self: flex-start; width: 36px; height: 12px; margin: -4px 0 0 -4px; padding: 4px; border: 0; background: none; box-shadow: none; cursor: pointer; }
+.cor-mk i { display: block; width: 28px; height: 4px; border-radius: 2px; background: var(--mk); transition: width .18s; }
+.cor-mk:hover i { width: 100%; }
+.cor-mk:hover { width: 52px; }
+.cor-mk:focus-visible { outline: 2px solid var(--mk); outline-offset: 0; border-radius: 4px; }
+.cor-paleta { position: fixed; z-index: 80; display: grid; grid-template-columns: repeat(6, 26px); gap: 8px; padding: 12px; background: var(--panel3, var(--panel)); border: 1px solid var(--line-h); border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, .45); backdrop-filter: var(--blur); }
+.cor-paleta .cp-cor { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 0; background: var(--mk); cursor: pointer; }
+.cor-paleta .cp-cor:hover { transform: scale(1.12); }
+.cor-paleta .cp-cor.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--mk); }
+.cor-paleta .cp-outra { grid-column: 1 / 4; position: relative; display: grid; place-items: center; font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; cursor: pointer; }
+.cor-paleta .cp-outra input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.cor-paleta .cp-auto { grid-column: 4 / 7; font-size: 12px; padding: 5px 8px; }

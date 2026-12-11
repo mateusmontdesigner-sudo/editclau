@@ -108,7 +108,7 @@ function proximo() {
   fn().then(ok, () => ok(null)).finally(() => { ativos--; proximo(); });
 }
 const chave = (f) => { const st = fs.statSync(f); return crypto.createHash("sha1").update(`${f}|${st.mtimeMs}|${st.size}`).digest("hex"); };
-const ff = (args) => new Promise((ok) => execFile("ffmpeg", ["-v", "error", "-y", ...args], { windowsHide: true, timeout: 180000, maxBuffer: 1 << 24 }, (e) => ok(!e)));
+const ff = (args, timeout = 180000) => new Promise((ok) => execFile("ffmpeg", ["-v", "error", "-y", ...args], { windowsHide: true, timeout, maxBuffer: 1 << 24 }, (e) => ok(!e)));
 const sonda = (f) => new Promise((ok) => execFile("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height:stream_tags=alpha_mode:format=duration", "-of", "json", f], { windowsHide: true, timeout: 60000 }, (e, so) => {
   try { const j = JSON.parse(so), s = j.streams[0]; ok({ codec: s.codec_name, pix: s.pix_fmt || "", w: s.width, h: s.height, dur: +j.format.duration || 0, alfa: /^(yuva|rgba|argb|bgra|abgr|gbrap|ya)/.test(s.pix_fmt || "") || s.tags?.alpha_mode === "1" }); } catch { ok(null); }
 }));
@@ -150,6 +150,20 @@ async function previa(f) {
     : gerar(path.join(CACHE, k + ".mp4"), (tmp) => ff([...base, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp]));
 }
 
+// janela grande: qualidade cheia, inteiro e com som. O próprio arquivo quando o navegador toca; senão uma cópia boa.
+// A prévia acima é leve de propósito (cartões da grade) e ficava borrada ampliada.
+async function ver(f) {
+  const s = await sonda(f), ext = path.extname(f).toLowerCase();
+  if (!s) return null;
+  if (ext === ".gif" || [".mp4", ".m4v", ".mov"].includes(ext) && s.codec === "h264" && s.pix === "yuv420p" || ext === ".webm" && /^vp[89]$/.test(s.codec)) return f;
+  const dec = s.alfa && /^vp[89]$/.test(s.codec) ? ["-c:v", s.codec === "vp9" ? "libvpx-vp9" : "libvpx"] : [];
+  const base = [...dec, "-i", f], k = chave(f);
+  const tam = (n) => ["-vf", `scale='min(${n},iw)':'min(${n},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`];
+  return s.alfa
+    ? gerar(path.join(CACHE, k + ".ver.webm"), (tmp) => ff([...base, ...tam(1280), "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "realtime", "-cpu-used", "6", "-b:v", "4M", "-c:a", "libopus", tmp], 900000))
+    : gerar(path.join(CACHE, k + ".ver.mp4"), (tmp) => ff([...base, ...tam(1920), "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp], 900000));
+}
+
 // rotas /api/assets (chamadas pelo server.js)
 async function rotas(req, res, seg, u, { send, readBody, streamFile }) {
   const acao = seg[2], f = u.searchParams.get("f") || "";
@@ -169,10 +183,10 @@ async function rotas(req, res, seg, u, { send, readBody, streamFile }) {
     else spawn("explorer.exe", ["/select,", path.resolve(b.f)], { detached: true }).unref();
     return send(res, 200, { ok: true });
   }
-  if (req.method === "GET" && ["arquivo", "miniatura", "previa"].includes(acao)) {
+  if (req.method === "GET" && ["arquivo", "miniatura", "previa", "ver"].includes(acao)) {
     if (!permitido(f)) return send(res, 403, {});
     if (!fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
-    const saida = acao === "arquivo" ? f : acao === "miniatura" ? await miniatura(f) : await previa(f);
+    const saida = acao === "arquivo" ? f : acao === "miniatura" ? await miniatura(f) : acao === "ver" ? await ver(f) : await previa(f);
     return saida ? streamFile(req, res, saida) : send(res, 422, { erro: "o ffmpeg não conseguiu ler este arquivo" });
   }
   return send(res, 404, { erro: "rota desconhecida" });

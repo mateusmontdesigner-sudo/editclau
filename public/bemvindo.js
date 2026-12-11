@@ -222,7 +222,6 @@ function bvCorpo() {
     <h3 class="bv-sub">Para terminar</h3>
     <div class="bv-lista">
       ${BV.opcoes.hyperframes ? bvLinha(BV.chec?.plugin ? "ok" : "opc", "Abra o app do Claude uma vez", "Ele termina de instalar o HyperFrames (as skills de vídeo) sozinho.") : ""}
-      ${bvLinha(modoJanela() === "navegador" ? "opc" : "ok", "Usar como aplicativo", modoJanela() === "navegador" ? "Janela própria, com ícone na barra de tarefas e sem a barra do navegador. Depois de instalar, clique uma vez na setinha ⌃ no alto da janela para esconder a barra." : "Você já está no aplicativo.", modoJanela() === "navegador" && podeInstalarApp() ? `<button class="ghost" data-bv="app">Instalar</button>` : "")}
       ${bvLinha("opc", "Magnific (opcional, só com assinatura)", "Gerar imagens e vídeos no Board de Nós (só lá). Precisa de uma conta Magnific com plano pago; cada uso gasta créditos de lá.", `<button class="ghost" data-bv="magnific">Como ligar</button>`)}
     </div>
     <p class="hint">Dúvidas a qualquer hora: botão <b>?</b> no rodapé da barra lateral.</p>

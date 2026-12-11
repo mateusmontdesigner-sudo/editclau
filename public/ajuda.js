@@ -153,10 +153,10 @@ const AJ_SECOES = [
       <li>No PC novo: descompacte e dê dois cliques em <b>Instalar EditClau</b>.</li>
       <li>Siga os passos de boas-vindas (perfil novo ou trazido de outro PC).</li>
       <li>O que faltar tem o botão <b>Resolver com o Claude</b>.</li></ol>`) +
-    ajMais("Usar como aplicativo", `<p>Se a <b>Janela do EditClau</b> foi baixada (<i>Configuração → Atualizar aplicativo → Baixar o que falta</i>), o ícone já abre nela, e é por ela que se arrasta dos <i>Meus assets</i> para o editor de vídeo. Sem ela:</p><p><i>Configuração → Geral → Aplicativo → Instalar como aplicativo</i>. Na primeira vez, clique na setinha <b>⌃</b> no alto da janela para sumir a barra do navegador.</p>`) +
+    ajMais("A janela do EditClau", `<p>O EditClau abre na própria janela, pelo ícone; é por ela que se arrasta dos <i>Meus assets</i> para o editor de vídeo. Se a janela faltar, baixe em <i>Configuração → Atualizar aplicativo → Baixar o que falta</i>.</p>`) +
     ajMais("Desinstalar ou levar para outro PC", `<p><i>Configuração → Manutenção</i> desinstala (projetos e entregas ficam). Programa e regras vêm pelo GitHub; <i>Meu perfil</i> leva só o que é seu, e <i>Importar</i> junta com o que já existe.</p>`) },
   { id: "config", titulo: "A Configuração", html: ajCards([
-    ["config", "Geral", "Tema, nome do editor, motor da IA (Claude ou OpenCode) e uso como aplicativo."],
+    ["config", "Geral", "Tema, nome do editor e motor da IA (Claude ou OpenCode)."],
     ["atualizar", "Atualizações", "Avisa quando há versão nova no GitHub e mostra o histórico; quem decide atualizar é você."],
     ["pessoa", "Perfil", "Leva o que é seu (gosto, bancos, marcas) para outro PC e gera o instalador."],
     ["chat", "Mods do chat", "Faixa acima do chat com contexto e limites de uso (só no Claude Code)."],

@@ -176,7 +176,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
   --sombra-2: 0 2px 8px rgba(15, 22, 32, .16), 0 26px 64px rgba(15, 22, 32, .34);
   --brilho: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 -1px 0 rgba(0, 0, 0, .06);
   --vidro-a: rgba(188, 196, 206, .76); --enche: rgba(255, 255, 255, .17); --enche-h: rgba(255, 255, 255, .3);
-  --sel: rgba(255, 255, 255, .36); --fio: rgba(255, 255, 255, .5); --fio-h: rgba(255, 255, 255, .85); --cor-janela: #6c747f; --onda-fundo: .22;
+  --sel: rgba(255, 255, 255, .36); --fio: rgba(255, 255, 255, .5); --fio-h: rgba(255, 255, 255, .85); --cor-janela: #6c747f; --onda-fundo: 1;
   --lat-ic: #071a33; --lat-ic-on: #063c99; --txt: var(--ink);
   color-scheme: light;
 }
@@ -205,7 +205,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
   --sombra-2: 0 24px 70px rgba(0, 0, 0, .4);
   --vidro-a: rgba(255, 255, 255, .025); --vidro-blur: blur(48px) saturate(160%); --enche: rgba(255, 255, 255, .075); --enche-h: rgba(255, 255, 255, .14);
   --sel: rgba(255, 255, 255, .24); --brilho: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(255, 255, 255, .06);
-  --fio: rgba(255, 255, 255, .15); --fio-h: rgba(255, 255, 255, .3); --cor-janela: #0e111b; --onda-fundo: .25;
+  --fio: rgba(255, 255, 255, .15); --fio-h: rgba(255, 255, 255, .3); --cor-janela: #0e111b; --onda-fundo: .8;
   --lat-ic: #fff; --lat-ic-on: #fff; --r: 24px; --r-g: 32px; --r-m: 14px;
 }
 :root[data-tema=vidro] :is(.card, .box, .stage, .fside, .h-card, .d-card, .lateral, .modal .in, .cl-menu, .d-side, .d-pill, .d-selbar, .dn) {
@@ -266,8 +266,6 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 
 
 /* Vidro: a borda de luz do vidro não pode apagar a faixa com a cor do projeto */
-:root[data-tema=vidro] .grid:not(.list) .card.tem-cor, :root[data-tema=vidro] .d-cards:not(.lista) .d-card.tem-cor { border-top-color: var(--pc); }
-:root[data-tema=vidro] .grid.list .card.tem-cor, :root[data-tema=vidro] .d-cards.lista .d-card.tem-cor { border-left-color: var(--pc); }
 
 /* Desfoque nos submenus (05/12/2026): um elemento com backdrop-filter dentro de outro não enxerga a página atrás.
    Por isso o desfoque do menu vai numa camada própria (::before), e o submenu volta a desfocar de verdade. */
@@ -289,8 +287,6 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=vidro] button.primary, :root[data-tema=vidro] button.primary:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px rgba(255, 255, 255, .12); }
 
 /* Prata metálico (05/12/2026) */
-:root[data-tema=prata] .grid:not(.list) .card.tem-cor, :root[data-tema=prata] .d-cards:not(.lista) .d-card.tem-cor { border-top-color: var(--pc); }
-:root[data-tema=prata] .grid.list .card.tem-cor, :root[data-tema=prata] .d-cards.lista .d-card.tem-cor { border-left-color: var(--pc); }
 /* sem contorno em tudo (05/12/2026): etapas da montagem e abas ficam lisas; só a escolhida se destaca */
 :root[data-tema=prata] .mg-steps button:not(.on):not(.at):not(.atual):not(.ativo):not([aria-current]) { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-tema=prata] .mg-steps button:hover { background: var(--enche); }
@@ -352,9 +348,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] #d-marquee { fill: #00b4e6; stroke: #00b4e6; filter: none; }
 /* Vidro, Board de Nós (05/12/2026): o board usa o fundo do tema (no preto puro o vidro sumia), cards num vidro claro
    com borda e sombra para soltar do fundo, e grade discreta */
-:root[data-tema=vidro] .d-canvas-wrap { background: url("ruido.png"), var(--fundo); }
+:root[data-tema=vidro] .d-canvas-wrap { background: var(--fundo); }
 :root[data-tema=vidro] .dn { background-color: rgba(255, 255, 255, .075); border-color: rgba(255, 255, 255, .2); border-top-color: rgba(255, 255, 255, .32); box-shadow: 0 10px 30px rgba(0, 0, 0, .35), var(--brilho); }
 :root[data-tema=vidro] #dots circle { fill: rgba(255, 255, 255, .09); }
 :root[data-tema=vidro] .d-no.sel .dn { box-shadow: 0 8px 28px rgba(0, 0, 0, .3), 0 0 0 1px #009dff, 0 0 11px 1px rgba(0, 157, 255, .36); }
-/* Vidro é degradê liso: a malha de pontos animada aparecia como marcas e faixas (10/12/2026) */
-:root[data-tema=vidro] #fundo-onda { display: none !important; }
