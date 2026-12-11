@@ -161,6 +161,8 @@ Meça a recriação **com o mesmo método** da referência e compare:
 
 ## Fase 8 · Aprovação do editor no EditClau (recadastro) e publicação
 
+> **Primeira versão de qualquer cadastro (11/12/2026):** ficha nova (Vídeo ou Motion) ou estilo de arte (Design) **sempre** vai para o Banco visual para o editor avaliar, corrigir e aprovar, mesmo quando não há prova em vídeo. Ficha nova: escreva ficha, catálogo e prévia como sempre e envie com `recadastro.js enviar --primeiro --codigo L21 --novo <id do novos.json> --resumo-arquivo <resumo.md>` (com `--real`, `--comparar` e `--medidas` quando houver). Estilo de arte: monte o rascunho (`estilo.json`, `estilo.md`, `modelo.svg` e assets, `previa.jpg`) numa pasta temporária e envie com `recadastro.js enviar --arte "<pasta>" --novo <id> --comparar <lado a lado.jpg> --resumo-arquivo <resumo.md>`; **não** grave em `estilos/`, quem faz isso é o *Aprovar*. Cada ajuste reenvia pelo mesmo comando (vira a versão seguinte). Aprovação dita na conversa: `curl -s -X POST http://localhost:4000/api/banco/recadastros/<id>/aprovar -H "Content-Type: application/json" -d "{}"`. Antes de escolher um código de arte novo, veja os que já estão em avaliação (`recadastro.js lista`). Referência que já está em avaliação (`novo=<id>` na lista) **não se cadastra de novo**, mesmo que o `novos.json` ainda diga pendente.
+
 1. **Enviar para aprovação:** a prova vai para o Banco visual do EditClau como **recadastro**, com o `recadastro.js`:
    ```bash
    node "<EditClau>/recadastro.js" enviar --codigo L05 --real "<teste>/renders/editclau/previa.mp4" --comparar "<lado a lado.mp4>" --tira "<tira.jpg>" --resumo-arquivo <resumo.md> --medidas medidas/<ref>.md --filmagem "<site · id · autor · licença>" --teste "<pasta do teste>"

@@ -21,7 +21,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // pedidos que abrem o agente (Claude ou OpenCode): o último fica guardado para o aviso de falha poder repetir no outro motor
-const ROTA_AGENTE = /\/api\/(projects\/[^/]+\/claude|design\/projects\/[^/]+\/gerar(-ia|-video)?|instalacao\/claude)$/;
+const ROTA_AGENTE = /\/api\/(projects\/[^/]+\/claude|design\/projects\/[^/]+\/gerar(-ia|-video)?|instalacao\/claude|banco\/claude)$/;
 let ultimoAgente = null;
 const api = async (p, o = {}) => {
   if (o.method === "POST" && ROTA_AGENTE.test(p)) ultimoAgente = { p, o };
@@ -7186,7 +7186,11 @@ async function renderBanco(rota) {
   let idx, B;
   try { [idx, B] = await Promise.all([api("/api/banco"), loadCatalogo()]); } catch (e) { app.innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
   const BY = Object.fromEntries(B.ITEMS.map((i) => [i.code, i]));
-  let novos = (idx.novos || []).slice().reverse(), pend = novos.filter((n) => n.status !== "cadastrado");
+  // em avaliação (11/12/2026): primeira versão de um cadastro ou ficha refeita que o editor ainda não aprovou
+  const emAval = (idx.recadastros || []).filter((r) => ["aguardando", "ajuste"].includes(r.status) && (r.tipo === "arte" || BY[r.codigo]));
+  const novosEmAval = new Set(emAval.map((r) => r.novo).filter(Boolean));
+  const aguarda = (n) => n.status !== "cadastrado" && !novosEmAval.has(n.id);
+  let novos = (idx.novos || []).slice().reverse(), pend = novos.filter(aguarda);
   const pendTodos = pend.length; // o pedido de cadastro à IA vale para todas as pendentes, de qualquer motor
   // rota: "" | <aba> | arquivo/<arquivo.md>  (links antigos: previews, fichas/x.md)
   if (rota === "previews") rota = "referencias";
@@ -7208,7 +7212,7 @@ async function renderBanco(rota) {
   try { localStorage.setItem("editclau.banco.motor", motor); } catch {}
   const desenhos = desenhosDoBanco(idx), artes = artesDoBanco(idx);
   const motorDe = (i) => i.motor || "video";
-  novos = novos.filter((d) => motorDoNovo(d) === motor); pend = novos.filter((n) => n.status !== "cadastrado"); // cada motor vê só as referências dele
+  novos = novos.filter((d) => motorDoNovo(d) === motor); pend = novos.filter(aguarda); // cada motor vê só as referências dele
   // Em toda aba: primeiro o que aguarda cadastro (com a etiqueta), depois as fichas cadastradas há menos de NOVA_DIAS dias
   // (etiqueta "Nova", a mais recente antes) e então o resto na ordem de sempre. Passado o prazo, a ficha volta ao lugar dela.
   // Ordem de todas as fichas: data de cadastro, a mais nova antes (idx.datas: campo cadastrada do card, novos.json ou criação da prévia);
@@ -7218,7 +7222,8 @@ async function renderBanco(rota) {
   const ordenar = (l) => [...l.filter((i) => datas[i.code]).sort((a, b) => datas[b.code] - datas[a.code]), ...l.filter((i) => !datas[i.code])];
   // RECADASTRO (01/12/2026): ficha refeita pelo método de escaneamento esperando a aprovação do editor (recadastro.js do EditClau);
   // aparece no topo da aba da categoria da ficha, como as referências que aguardam cadastro
-  const recads = (idx.recadastros || []).filter((r) => ["aguardando", "ajuste"].includes(r.status) && BY[r.codigo] && (BY[r.codigo].motor || "video") === motor);
+  const recads = emAval.filter((r) => r.tipo !== "arte" && (BY[r.codigo].motor || "video") === motor);
+  const primeiras = new Set(recads.filter((r) => r.primeiro).map((r) => r.codigo)); // a ficha nova aparece só no cartão de avaliar
   const recadDe = (k) => recads.filter((r) => BY[r.codigo].cat === k && (!bv.query || bv.query.split(/\s+/).every((w) => (r.codigo + " " + BY[r.codigo].name + " " + (r.resumo || "")).toLowerCase().includes(w))));
   const recadDaFicha = (code) => recads.find((r) => r.codigo === code);
   const CAT_DO_NOVO = { legenda: "legendas", layout: "layouts", transicao: "transicoes", efeito: "efeitos", paleta: "paletas", estilo: "estilos-m" };
@@ -7324,12 +7329,17 @@ async function renderBanco(rota) {
       <div class="bv-top"><span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂</span>` : ""}</div>
       <h3 data-novo="${d.id}" title="Ver detalhes">${esc(d.nome || "Referência sem nome (a IA dá o nome)")}</h3><p class="tom">${esc(LABEL_NOVO[d.categoria] || d.categoria || "Sem categoria")}${d.tom ? " · " + esc(d.tom) : ""}</p>
     </div></article>`; };
-  const recadCard = (r) => { const i = BY[r.codigo], v = "/api/banco/" + r.arquivos.real + "?v=" + encodeURIComponent(r.enviado || "");
-    return `<article class="bv-card bv-recad"><div class="bv-thumb" data-recad="${esc(r.id)}" title="Avaliar" data-clip="${esc(v)}"><video src="${v}#t=1.2" muted preload="metadata" loading="lazy"></video></div>
+  const urlRc = (r, p) => "/api/banco/" + p + "?v=" + encodeURIComponent(r.enviado || "");
+  const rotuloRc = (r) => r.status === "ajuste" ? "Ajuste pedido" : r.primeiro ? "Primeira versão · avaliar" : "Recadastro · aguardando aprovação";
+  const recadCard = (r) => { const arte = r.tipo === "arte", i = arte ? null : BY[r.codigo], a = r.arquivos || {}, id = esc(r.id);
+    const v = a.real ? urlRc(r, a.real) : !arte && clipExt(r.codigo) === "mp4" ? clipUrl(r.codigo) : null;
+    const folha = !arte && !v && (i.refs || []).find((c) => idx.previews?.includes(c + ".jpg"));
+    const img = arte ? urlRc(r, a.previa) : folha ? prevUrl(folha) : null;
+    return `<article class="bv-card bv-recad"><div class="bv-thumb" data-recad="${id}" title="Avaliar"${v ? ` data-clip="${esc(v)}"` : ""}>${v ? `<video src="${v}#t=1.2" muted preload="metadata" loading="lazy"></video>` : img ? `<img src="${img}" loading="lazy" alt=""/>` : `<div class="none">sem prévia</div>`}</div>
     <div class="bv-body">
-      <div class="bv-top"><span class="code">${esc(r.codigo)}</span><span class="chip ${r.status === "ajuste" ? "aberta" : "pendente"}">${r.status === "ajuste" ? "Ajuste pedido" : "Recadastro · aguardando aprovação"}</span>${(r.versao || 1) > 1 ? `<span class="chip">v${r.versao}</span>` : ""}</div>
-      <h3 data-recad="${esc(r.id)}" title="Avaliar">${esc(i.name)}</h3><p class="tom">Ficha refeita medindo a referência quadro a quadro, com prova numa filmagem real</p>
-      <div class="bv-acts"><button data-recad="${esc(r.id)}" title="Ver o resultado ao lado da referência e aprovar">${rot("olho", "Avaliar")}</button></div>
+      <div class="bv-top"><span class="code">${esc(r.codigo)}</span><span class="chip ${r.status === "ajuste" ? "aberta" : "pendente"}">${rotuloRc(r)}</span></div>
+      <h3 data-recad="${id}" title="Avaliar">${esc(arte ? r.nome : i.name)}</h3><p class="tom">${r.primeiro ? "Confira o cartão, peça ajustes ou corrija, e aprove" : "Ficha refeita medindo a referência quadro a quadro, com prova numa filmagem real"}</p>
+      <div class="bv-acts"><button data-recad="${id}" title="Ver o resultado ao lado da referência e aprovar">${rot("olho", "Avaliar")}</button></div>
     </div></article>`; };
   const section = (title, file, cards) => `<div class="bv-head"><h2>${esc(title)}</h2><span class="file">${esc(file)}</span></div>` + (cards.length ? `<div class="bv-grid">${cards.join("")}</div>` : `<p class="empty">Nada encontrado com esse filtro.</p>`);
   const novosSection = () => `<div class="bv-head"><h2>Referências novas</h2><span class="file">banco-visual/novos/novos.json</span><span style="flex:1"></span><button class="primary" id="b-cad" ${pend.length ? "" : "disabled"}>Pedir o cadastro</button></div>`
@@ -7352,7 +7362,8 @@ async function renderBanco(rota) {
     if (motor === "design") {
       if (tab === "conhecimento") { $("#bmain").innerHTML = artes.conhecimento(); return; }
       const espera = pend.filter(casaBusca), cards = artes.cards(bv.query);
-      $("#bmain").innerHTML = (espera.length ? section("Aguardando cadastro", "peça em Pedir cadastro, no topo", espera.map(novoCard)) : "") + (artes.total ? section("Estilos de arte", "modo Arte do analista", cards) : artes.vazio);
+      const avaliar = emAval.filter((r) => r.tipo === "arte" && (!bv.query || bv.query.split(/\s+/).every((w) => [r.codigo, r.nome, r.tom].join(" ").toLowerCase().includes(w))));
+      $("#bmain").innerHTML = (avaliar.length ? section("Para você avaliar", "primeira versão do cadastro", avaliar.map(recadCard)) : "") + (espera.length ? section("Aguardando cadastro", "peça em Pedir cadastro, no topo", espera.map(novoCard)) : "") + (artes.total ? section("Estilos de arte", "modo Arte do analista", cards) : avaliar.length ? "" : artes.vazio);
       return;
     }
     { const soltas = pend.filter((d) => !catsNoMotor.some((c) => c.key === CAT_DO_NOVO[d.categoria] && c.key !== "ritmo") && casaBusca(d)); if (soltas.length && tab !== "referencias" && tab !== "ritmo") h += section("Aguardando cadastro", "banco-visual/novos/novos.json", soltas.map(novoCard)); }
@@ -7366,7 +7377,7 @@ async function renderBanco(rota) {
         h += section(c.label, c.file, codes.map((r) => refCard(r))); continue;
       }
       if (c.key === "novos") continue; // sem aba própria: as que aguardam vão no topo de cada categoria
-      h += section(c.label, c.file, [...recadDe(c.key).map(recadCard), ...pendDe(c.key).map(novoCard), ...ordenar(itemsNoMotor.filter((i) => i.cat === c.key && match(i))).map(card)]);
+      h += section(c.label, c.file, [...recadDe(c.key).map(recadCard), ...pendDe(c.key).map(novoCard), ...ordenar(itemsNoMotor.filter((i) => i.cat === c.key && match(i) && !primeiras.has(i.code))).map(card)]);
     }
     if (tab === "desenhos" || (tab === "tudo" && motor === "motion" && desenhos.total)) {
       const filtro = tab === "tudo" && (bv.soPessoal || bv.noCut); // os filtros de ficha não valem para os desenhos
@@ -7405,39 +7416,66 @@ async function renderBanco(rota) {
     return (cu ? `<figure class="bv-clip"><video src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "")
       + (idx.medidas?.[code] ? `<div class="bv-duo-acts"><span class="chip bv-st-medida">Medida · ainda não testada numa filmagem real</span>${linkMedidas(code)}</div>` : "");
   }
+  // pedido de ajuste ao Claude: mesma janela da revisão, numa sessão nova
+  const pedirAoClaude = (texto) => abrirSessaoDoProjeto(null, texto, "Ajuste pedido à IA").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
   function openRecad(id) {
-    const r = (idx.recadastros || []).find((x) => x.id === id), i = r && BY[r.codigo]; if (!r || !i) return;
+    const r = (idx.recadastros || []).find((x) => x.id === id); if (!r) return;
+    const arte = r.tipo === "arte", i = arte ? null : BY[r.codigo]; if (!arte && !i) return;
+    const nome = arte ? r.nome : i.name, a = r.arquivos || {}, cu = arte ? null : clipUrl(r.codigo);
     const u = (p) => "/api/banco/" + p + "?v=" + encodeURIComponent(r.enviado || "");
-    const cu = clipUrl(r.codigo);
-    const m = dialog(`<span class="code">${esc(r.codigo)}</span><span class="chip ${r.status === "ajuste" ? "aberta" : "pendente"}">${r.status === "ajuste" ? "Ajuste pedido" : "Recadastro · aguardando aprovação"}</span><span class="chip">versão ${r.versao || 1}</span>`, i.name,
-      meta([["Ficha", esc(r.codigo + " · " + (B.CATS.find((c) => c.key === i.cat)?.label || i.cat))], ["Filmagem da prova", esc(r.filmagem)], ["Enviado", fmtDate(Date.parse(r.enviado || r.criado))], ["Teste", r.teste && `<code style="word-break:break-all">${esc(r.teste)}</code>`]])
-      + (r.arquivos.comparar ? `<figure class="bv-clip"><video src="${u(r.arquivos.comparar)}" autoplay muted loop playsinline controls></video><figcaption>Referência original × resultado, sincronizados quadro a quadro</figcaption></figure>` : "")
-      + `<div class="bv-duo"><figure class="bv-clip"><video data-duo src="${u(r.arquivos.real)}" autoplay muted loop playsinline></video><figcaption>Prévia real candidata (vai para o card ao aprovar)</figcaption></figure>`
-      + (cu ? `<figure class="bv-clip"><video data-duo src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "") + `</div>`
-      + `<div class="bv-duo-acts">${cu ? `<button type="button" data-duo-sync>Tocar juntos do início</button>` : ""}${r.medidas ? `<a class="bv-med" href="/api/banco/${esc(r.medidas)}" target="_blank" rel="noopener">Ver medidas (${esc(r.medidas.replace("medidas/", ""))})</a>` : ""}${r.arquivos.tira ? `<a class="bv-med" href="${u(r.arquivos.tira)}" target="_blank" rel="noopener">Ver tira quadro a quadro</a>` : ""}</div>`
+    const quadro = (p, legenda) => /\.mp4$/i.test(p) ? `<figure class="bv-clip"><video src="${u(p)}" autoplay muted loop playsinline controls></video><figcaption>${legenda}</figcaption></figure>`
+      : `<figure class="bv-sheet"><img src="${u(p)}" alt=""/><figcaption>${legenda}</figcaption></figure>`;
+    const quando = fmtDate(Date.parse(r.enviado || r.criado));
+    const m = dialog(`<span class="code">${esc(r.codigo)}</span><span class="chip ${r.status === "ajuste" ? "aberta" : "pendente"}">${r.status === "ajuste" ? "Ajuste pedido" : r.primeiro ? "Primeira versão · aguardando sua avaliação" : "Recadastro · aguardando aprovação"}</span><span class="chip">versão ${r.versao || 1}</span>`, nome,
+      meta(arte ? [["Tom / uso", esc(r.tom)], ["Cliente", esc(r.marca)], ["Enviado", quando]]
+        : [["Ficha", esc(r.codigo + " · " + (B.CATS.find((c) => c.key === i.cat)?.label || i.cat))], ["Tom / uso", r.primeiro && esc(i.tom)], ["Filmagem da prova", esc(r.filmagem)], ["Enviado", quando], ["Teste", r.teste && `<code style="word-break:break-all">${esc(r.teste)}</code>`]])
+      + (a.comparar ? quadro(a.comparar, "Referência original × resultado") : "")
+      + (arte ? quadro(a.previa, "Prova com outro conteúdo (vai para o card ao aprovar)")
+        : !a.real ? previasDaFicha(r.codigo, i)
+        : `<div class="bv-duo"><figure class="bv-clip"><video data-duo src="${u(a.real)}" autoplay muted loop playsinline></video><figcaption>Prévia real candidata (vai para o card ao aprovar)</figcaption></figure>`
+          + (cu ? `<figure class="bv-clip"><video data-duo src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "") + `</div>`)
+      + `<div class="bv-duo-acts">${a.real && cu ? `<button type="button" data-duo-sync>Tocar juntos do início</button>` : ""}${r.medidas ? `<a class="bv-med" href="/api/banco/${esc(r.medidas)}" target="_blank" rel="noopener">Ver medidas (${esc(r.medidas.replace("medidas/", ""))})</a>` : ""}${a.tira ? `<a class="bv-med" href="${u(a.tira)}" target="_blank" rel="noopener">Ver tira quadro a quadro</a>` : ""}</div>`
+      + (r.primeiro && i?.bullets ? `<ul class="bv-bullets">${i.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>` : "")
       + (r.resumo ? `<div class="md bv-recad-resumo">${md(r.resumo)}</div>` : "")
+      + (arte && r.texto ? `<details class="bv-analise"><summary>Ficha do estilo</summary><div class="md">${md(r.texto)}</div></details>` : "")
+      + (r.primeiro && !arte ? sheets(i.refs || []) : "")
       + ((r.notas || []).length ? `<details class="bv-analise"><summary>Notas anteriores (${r.notas.length})</summary><ul>${r.notas.map((n) => `<li><b>v${n.versao || 1}</b> · ${fmtDate(Date.parse(n.em))}${n.recusa ? " · recusa" : ""}: ${esc(n.texto)}</li>`).join("")}</ul></details>` : "")
       + `<div class="bv-recad-acts" id="rc-acts">${r.status === "ajuste" ? `<p class="hint" style="margin:0 0 8px">Você pediu ajuste: a IA refaz e reenvia uma versão nova para aprovar.</p>` : ""}
-          <div class="row"><button class="primary" data-rc="aprovar" title="Publica a prévia real no card e marca a ficha como testada">Aprovar e publicar</button><button data-rc="ajuste">Pedir ajuste…</button><button class="ghost" data-rc="recusar">Recusar</button></div>
-          <div id="rc-nota" hidden style="margin-top:10px"><textarea id="rc-txt" rows="4" style="width:100%" placeholder="O que ajustar? Ex.: a entrada do VEZ está rápida demais; o manuscrito ficou pequeno…"></textarea>
-            <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="ghost" data-rc="cancelar">Cancelar</button><button class="primary" data-rc="enviar-ajuste">Enviar ajuste</button></div></div></div>`);
+          <div class="row"><button class="primary" data-rc="aprovar" title="${r.primeiro ? "Confirma o cadastro" : "Publica a prévia real no card e marca a ficha como testada"}">${r.primeiro ? "Aprovar" : "Aprovar e publicar"}</button><button data-rc="ajuste">Pedir ajuste…</button>${r.primeiro ? `<button data-rc="editar" title="Corrigir o texto do cartão e da ficha">${rot("editar", "Editar")}</button>` : ""}<button class="ghost" data-rc="recusar">Recusar</button></div>
+          <div id="rc-nota" hidden style="margin-top:10px"><textarea id="rc-txt" rows="4" style="width:100%" placeholder="O que ajustar? Ex.: a entrada do título está rápida demais; o manuscrito ficou pequeno…"></textarea>
+            <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="ghost" data-rc="cancelar">Cancelar</button><button class="primary" data-rc="enviar-ajuste">Enviar ajuste</button></div></div>
+          ${arte ? `<div id="rc-ed" class="refform" hidden style="margin-top:10px"><label>Nome<input id="rc-nome" value="${esc(r.nome)}"/></label><label>Tom / uso<input id="rc-tom" value="${esc(r.tom || "")}"/></label><label>Ficha do estilo<textarea id="rc-md" rows="12" class="ef-md">${esc(r.texto || "")}</textarea></label>
+            <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="ghost" data-rc="fechar-ed">Cancelar</button><button class="primary" data-rc="salvar-ed">Salvar</button></div></div>` : ""}</div>`);
     m.addEventListener("click", async (e) => {
       if (e.target.closest("[data-duo-sync]")) { m.querySelectorAll("video[data-duo]").forEach((v) => { v.currentTime = 0; v.play().catch(() => {}); }); return; }
       const b = e.target.closest("[data-rc]"); if (!b) return;
-      const acao = b.dataset.rc;
+      const acao = b.dataset.rc, rota2 = acao === "enviar-ajuste" ? "ajuste" : acao === "salvar-ed" ? "editar" : acao;
       if (acao === "ajuste") { $("#rc-nota", m).hidden = false; $("#rc-txt", m).focus(); return; }
       if (acao === "cancelar") { $("#rc-nota", m).hidden = true; return; }
-      if (acao === "recusar" && !await confirmar(`Recusar o recadastro da ${r.codigo}? A ficha continua como está hoje.`)) return;
-      const rota2 = acao === "enviar-ajuste" ? "ajuste" : acao, texto = acao === "enviar-ajuste" ? $("#rc-txt", m).value.trim() : "";
+      if (acao === "editar") { if (!arte) { m.remove(); return editarFicha(r.codigo); } $("#rc-ed", m).hidden = false; $("#rc-nome", m).focus(); return; }
+      if (acao === "fechar-ed") { $("#rc-ed", m).hidden = true; return; }
+      const desfaz = acao === "recusar" && r.primeiro && !arte && r.novo; // ficha nova recusada: sai do banco e a referência volta a aguardar
+      if (acao === "recusar" && !await confirmar(arte ? `Recusar o estilo ${r.codigo}? Ele não entra no banco e a referência volta para "Aguardando cadastro".`
+        : desfaz ? "Recusar a primeira versão? As fichas criadas por este cadastro saem do banco (fica cópia em backups/) e a referência volta para \"Aguardando cadastro\"."
+        : `Recusar o recadastro da ${r.codigo}? A ficha continua como está hoje.`)) return;
+      const texto = rota2 === "ajuste" ? $("#rc-txt", m).value.trim() : "";
       if (rota2 === "ajuste" && !texto) return toast("Escreva o que ajustar");
+      const body = rota2 === "editar" ? { nome: $("#rc-nome", m).value, tom: $("#rc-tom", m).value, texto: $("#rc-md", m).value } : { texto };
       b.disabled = true;
       try {
-        await api(`/api/banco/recadastros/${r.id}/${rota2}`, { method: "POST", body: { texto } });
+        if (desfaz) await api(`/api/banco/novos/${r.novo}/desfazer`, { method: "POST", body: { destino: "pendente" } });
+        const juntas = desfaz ? (idx.recadastros || []).filter((x) => x.novo === r.novo && ["aguardando", "ajuste"].includes(x.status)) : [r];
+        for (const x of juntas) await api(`/api/banco/recadastros/${x.id}/${rota2}`, { method: "POST", body });
         m.remove();
-        if (rota2 === "aprovar") toast(`${r.codigo} aprovada: a prévia real já está no card`);
-        else if (rota2 === "recusar") toast(`Recadastro da ${r.codigo} recusado`);
-        else copyModal("Pedir o ajuste ao Claude", "Cole esta mensagem no Claude Code. Ele mede de novo o ponto apontado na referência, refaz a prova e reenvia uma versão nova para você aprovar aqui.",
-          `EditClau: ajustar o recadastro da ficha ${r.codigo} (${i.name}) do banco visual, versão ${r.versao || 1}. Nota do editor: ${texto}\nSiga regras/escanear-referencia.md (Fase 8: meça de novo na referência o ponto apontado antes de corrigir), refaça a prova no teste${r.teste ? " (" + r.teste + ")" : ""} e reenvie com recadastro.js enviar --codigo ${r.codigo}.`);
+        if (desfaz) { bancoData = null; toast("Primeira versão recusada"); return setTimeout(() => location.reload(), 500); }
+        if (rota2 === "aprovar") toast(`${r.codigo} aprovada`);
+        else if (rota2 === "recusar") toast(`${r.codigo} recusada`);
+        else if (rota2 === "editar") toast(`${r.codigo} salva`);
+        else pedirAoClaude(arte
+          ? `EditClau: ajustar o estilo de arte ${r.codigo} (${r.nome}) em avaliação no banco visual, versão ${r.versao || 1} (skill analista-de-referencia, modo Arte). Nota do editor: ${texto}\nO rascunho está em ${idx.novosArquivo.replace(/[\\/]novos[\\/]novos\.json$/, "")}\\${r.estilo.replace(/\//g, "\\")}: ajuste nele e reenvie com recadastro.js enviar --arte "<essa pasta>".`
+          : r.primeiro
+          ? `EditClau: ajustar o cadastro da ficha ${r.codigo} (${i.name}) do banco visual, primeira versão em avaliação (v${r.versao || 1}). Nota do editor: ${texto}\nEdite a ficha e o card juntos (skill banco-visual, adicionar-referencia.md), refaça a prévia se precisar e reenvie com recadastro.js enviar --primeiro --codigo ${r.codigo} --novo ${r.novo}.`
+          : `EditClau: ajustar o recadastro da ficha ${r.codigo} (${i.name}) do banco visual, versão ${r.versao || 1}. Nota do editor: ${texto}\nSiga regras/escanear-referencia.md (Fase 8: meça de novo na referência o ponto apontado antes de corrigir), refaça a prova no teste${r.teste ? " (" + r.teste + ")" : ""} e reenvie com recadastro.js enviar --codigo ${r.codigo}.`);
         renderBanco(rota);
       } catch (er) { b.disabled = false; toast(er.message); }
     });
@@ -7447,7 +7485,7 @@ async function renderBanco(rota) {
     const m = dialog(`<span class="code">${i.code}</span>${kitBadge(i.kit)}<span class="chip">${esc(B.CATS.find((c) => c.key === i.cat)?.label || i.cat)}</span>${cutBadge(i.cut)}`, i.name,
       meta([[i.cat === "efeitos" ? "Ideia" : "Tom / uso", esc(i.tom)], ["Tipo", i.tipo && esc({ "motion+locucao": "Motion e locução", "motion+takes": "Motion e takes gravados", misto: "Misto (motion, locução e takes)" }[i.tipo] || i.tipo)], ["Referências", (i.refs || []).join(", ")], ["Fonte", esc(i.src)], ["Cores", i.cores && rich(i.cores)], ["Fontes", esc(i.fontes)], ["Arquivo", `<code>${esc(B.CATS.find((c) => c.key === i.cat)?.file)}</code>`]])
       + (i.colors ? `<div class="bv-bigsw">${i.colors.map((c) => `<div><span style="background:${esc(c)}"></span>${esc(c)}</div>`).join("")}</div>` : "")
-      + (recadDaFicha(code) ? `<div class="bv-recad-aviso"><span class="chip pendente">Recadastro aguardando sua aprovação</span><span>Esta ficha foi refeita pelo método de escaneamento.</span><button class="primary" data-recad="${esc(recadDaFicha(code).id)}">Avaliar</button></div>` : "")
+      + (recadDaFicha(code) ? `<div class="bv-recad-aviso"><span class="chip pendente">Aguardando sua aprovação</span><span>${recadDaFicha(code).primeiro ? "Esta é a primeira versão do cadastro." : "Esta ficha foi refeita pelo método de escaneamento."}</span><button class="primary" data-recad="${esc(recadDaFicha(code).id)}">Avaliar</button></div>` : "")
       + previasDaFicha(code, i)
       + (i.video ? `<figure class="bv-sheet"><video src="/api/banco/${i.video}" controls preload="metadata"></video><figcaption>Vídeo de referência do estilo (a Montagem segue este vídeo todo)</figcaption></figure>` : "")
       + (i.bullets ? `<ul class="bv-bullets">${i.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>` : "")
@@ -7526,7 +7564,7 @@ async function renderBanco(rota) {
       const txt = m.querySelector("[data-aj]").value.trim(); if (!txt) return toast("Escreva o que mudar");
       m.remove();
       const arq = (B.CATS.find((c) => c.key === i.cat) || {}).file || "fichas/";
-      copyModal("Pedir ajuste ao Claude", "Cole esta mensagem no Claude Code. Ele ajusta a ficha e o card juntos e, se precisar, refaz a prévia.",
+      pedirAoClaude(
         `EditClau: ajustar a ficha ${code} (${i.name}) do banco visual (skill banco-visual). O que mudar: ${txt}\nEdite juntos o bloco "## ${code}" em ${arq} e o item ${code} do catalogo.js (o card); mantenha o código e o formato das outras fichas. Se a prévia (previews/clips/${code}.mp4) não servir mais, refaça com scripts/clipe-previa.sh. No fim, diga o que mudou.`);
     });
   }
@@ -7813,7 +7851,7 @@ async function renderBanco(rota) {
     else if (b.dataset.ref) openRef(b.dataset.ref);
     else if (b.dataset.novo) openNovo(b.dataset.novo);
     else if (b.hasAttribute("data-add")) $("#b-addref").click();
-    else if (b.id === "b-cad") copyModal("Pedir cadastro ao Claude", "Cole esta mensagem no Claude Code. Ele estuda cada referência pendente, escreve a ficha no banco visual e marca como cadastrada aqui.", `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}${(idx.novos || []).some((d) => d.categoria === "design" && d.status !== "cadastrado") ? "\nAs de categoria design são arte parada: skill analista-de-referencia, modo Arte (arte.md), nível 3." : ""}`);
+    else if (b.id === "b-cad") abrirSessaoDoProjeto(null, `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}${(idx.novos || []).some((d) => d.categoria === "design" && aguarda(d)) ? "\nAs de categoria design são arte parada: skill analista-de-referencia, modo Arte (arte.md), nível 3." : ""}`, "Cadastro pedido à IA").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
   };
   // botão direito em qualquer card do banco (10/12/2026): na ficha, as ações dela (ou de todas as marcadas); nos outros cards, os botões do próprio card
   $("#bmain").addEventListener("contextmenu", (e) => {

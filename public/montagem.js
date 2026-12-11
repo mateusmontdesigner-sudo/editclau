@@ -79,24 +79,27 @@ async function cancelarEspera(p) {
 // existente (lá é Ctrl+V e Enter), por isso copia o pedido antes; só sem sessão nenhuma é que abre uma nova já escrita.
 // Sempre mostra a janela com o pedido (09/11/2026): o link não cola texto numa sessão já aberta e o app pode não vir
 // para a frente, então o editor precisa ver e copiar o que foi enviado. Mesma janela da "Revisão finalizada".
+// Sem id (11/12/2026): pedido do banco visual (Pedir cadastro), que não é de um projeto: abre na pasta do EditClau.
 async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido à IA") {
+  const desde = Date.now(), rotaSes = id ? `/api/projects/${id}/sessions` : `/api/banco/sessions?desde=${desde}`, rotaCl = id ? `/api/projects/${id}/claude` : "/api/banco/claude";
+  const onde = id ? "na sessão do projeto" : "numa sessão do " + nomeMotor();
   let copiou = false; try { await navigator.clipboard.writeText(prompt); copiou = true; } catch {}
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in"><h3 style="margin-top:0">${esc(titulo)}</h3>
-    <p class="sub" data-st>Abrindo a sessão do projeto no ${nomeMotor()}…</p><pre>${esc(prompt)}</pre>
-    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-nova title="Abrir uma sessão nova nesta pasta, com o texto já escrito">${rot("novo", "Sessão nova")}</button><button data-de-novo title="Abrir de novo a sessão do projeto">${rot("claude", "Abrir a sessão")}</button><button class="primary" data-c>${rot("copiar", copiou ? "Copiar de novo" : "Copiar mensagem")}</button></div></div>`;
+    <p class="sub" data-st>Abrindo ${id ? "a sessão do projeto" : "uma sessão nova"} no ${nomeMotor()}…</p><pre>${esc(prompt)}</pre>
+    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-nova title="Abrir uma sessão nova, com o texto já escrito">${rot("novo", "Sessão nova")}</button><button data-de-novo title="Abrir de novo a sessão deste pedido">${rot("claude", "Abrir a sessão")}</button><button class="primary" data-c>${rot("copiar", copiou ? "Copiar de novo" : "Copiar mensagem")}</button></div></div>`;
   document.body.appendChild(m);
   const st = m.querySelector("[data-st]");
   const abrir = async (nova) => {
-    let ses = []; if (!nova) try { ses = await api(`/api/projects/${id}/sessions`); } catch {}
+    let ses = []; if (!nova) try { ses = await api(rotaSes); } catch {}
     const alvo = ses.filter((x) => x.pedido).sort((x, y) => y.pedido - x.pedido)[0] || ses[0]; // a que já trabalhou em pedidos do EditClau
-    if (alvo) await api(`/api/projects/${id}/claude`, { method: "POST", body: { session: alvo.id } });
-    else await api(`/api/projects/${id}/claude`, { method: "POST", body: { prompt } });
+    if (alvo) await api(rotaCl, { method: "POST", body: { session: alvo.id } });
+    else await api(rotaCl, { method: "POST", body: { prompt } });
     st.innerHTML = alvo ? `<b>Sessão “${esc(alvo.title || "do projeto")}” aberta.</b> ${copiou ? "A mensagem está copiada: clique na caixa da IA, <kbd>Ctrl</kbd>+<kbd>V</kbd> e <kbd>Enter</kbd>." : "Copie a mensagem abaixo e envie lá."} Se o app não veio para a frente, use <b>Abrir a sessão</b>.`
       : "<b>Sessão nova aberta com o texto.</b> Confira e envie lá.";
     return !!alvo;
   };
-  const falhou = (e) => { st.innerHTML = `Não abri o ${nomeMotor()}${e?.message ? ` (${esc(e.message)})` : ""}: ${copiou ? "a mensagem está copiada, cole (Ctrl+V) na sessão do projeto." : "copie a mensagem abaixo e cole na sessão do projeto."}`; };
+  const falhou = (e) => { st.innerHTML = `Não abri o ${nomeMotor()}${e?.message ? ` (${esc(e.message)})` : ""}: ${copiou ? "a mensagem está copiada, cole (Ctrl+V) " + onde + "." : "copie a mensagem abaixo e cole " + onde + "."}`; };
   m.onclick = async (e) => {
     if (e.target.closest("[data-c]")) { try { await navigator.clipboard.writeText(prompt); copiou = true; toast("Mensagem copiada"); } catch { toast("Selecione o texto e copie com Ctrl+C"); } }
     if (e.target.closest("[data-nova]")) { try { await abrir(true); } catch (er) { if (!avisoSemClaude(er)) falhou(er); } }

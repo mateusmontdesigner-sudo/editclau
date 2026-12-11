@@ -2965,7 +2965,7 @@ function desktopChats() {
 const sessCache = new Map(); // arquivo -> { mtime, info, lido }
 // pedido do EditClau que a pessoa mandou na sessão (revisão, montagem, versão final): só mensagem dela, não o que o
 // Claude escreveu ou leu. Marca a sessão que está trabalhando num pedido do EditClau (etiqueta "Claude editando").
-const PEDIDO_EDITCLAU = /EditClau: (?:aplicar a revisão|montar o vídeo|exportar o MP4 final|versão final APROVADA)/;
+const PEDIDO_EDITCLAU = /EditClau: (?:aplicar a revisão|montar o vídeo|exportar o MP4 final|versão final APROVADA|cadastrar as \d+ referência|ajustar (?:o recadastro|o cadastro|a ficha|o estilo))/;
 function pedidosNas(linhas) {
   let ultimo = 0;
   for (const l of linhas) {
@@ -3358,7 +3358,7 @@ function bancoIndex() {
   const reais = {};
   try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "real"))) { const m = /^([A-Z]{1,3}\d{2,3})\.mp4$/.exec(f); if (m) reais[m[1]] = Math.round(fs.statSync(path.join(BANCO, "previews", "real", f)).mtimeMs); } } catch {}
   const novos = readNovos();
-  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: lerRecadastros(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos(), pessoais: lerPessoais(), skills: skillsDoBanco() };
+  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: recadastrosDaTela(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos(), pessoais: lerPessoais(), skills: skillsDoBanco() };
 }
 // ABA SKILLS (03/12/2026): skills de criação do programa que aparecem no Banco visual (ferramentas/<skill>/banco.json:
 // titulo, resumo, pedido) com o texto da própria skill e os ESTILOS SALVOS dela, que são do perfil do editor:
@@ -3440,6 +3440,32 @@ function skillsEFerramentas() {
 const RECAD_DIR = path.join(BANCO, "recadastros"), RECAD_FILE = path.join(RECAD_DIR, "recadastros.json");
 const lerRecadastros = () => readJson(RECAD_FILE, []);
 const gravarRecadastros = (l) => { fs.mkdirSync(RECAD_DIR, { recursive: true }); fs.writeFileSync(RECAD_FILE, JSON.stringify(l, null, 2), "utf8"); };
+// PRIMEIRA VERSÃO (11/12/2026): todo cadastro novo passa por aqui para o editor avaliar. Estilo de arte (tipo "arte") fica
+// como rascunho em recadastros/<id>/estilo/ e só vai para os estilos (AD01…) quando aprovado.
+const rascunhoDe = (item) => (item.tipo === "arte" && item.estilo ? safeJoin(BANCO, item.estilo) : null);
+const recadastrosDaTela = () => lerRecadastros().map((r) => {
+  const dir = ["aguardando", "ajuste"].includes(r.status) && rascunhoDe(r); if (!dir) return r;
+  const j = readJson(path.join(dir, "estilo.json"), {});
+  let texto = ""; try { texto = fs.readFileSync(path.join(dir, "estilo.md"), "utf8"); } catch {}
+  return { ...r, nome: j.nome || r.nome, tom: j.tom || "", marca: j.marca || "", cores: j.cores || [], texto };
+});
+function publicarEstiloDeArte(item) {
+  const src = rascunhoDe(item), j = src && readJson(path.join(src, "estilo.json"), null);
+  if (!j) return "falta o rascunho do estilo";
+  const dirE = path.join(BANCO, "skills", "analista-de-referencia", "estilos"); fs.mkdirSync(dirE, { recursive: true });
+  if (fs.readdirSync(dirE).some((n) => readJson(path.join(dirE, n, "estilo.json"), {}).codigo === item.codigo)) return `o código ${item.codigo} já é de outro estilo salvo; peça à IA para reenviar com o próximo livre`;
+  const nome = String(j.nome || "estilo").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 3).join("-");
+  const copiar = (de, para) => { fs.mkdirSync(para, { recursive: true }); for (const e of fs.readdirSync(de, { withFileTypes: true })) e.isDirectory() ? copiar(path.join(de, e.name), path.join(para, e.name)) : fs.copyFileSync(path.join(de, e.name), path.join(para, e.name)); };
+  const dest = path.join(dirE, `${item.codigo}-${nome}`), agora = new Date(); copiar(src, dest);
+  Object.assign(j, { codigo: item.codigo, aprovado: agora.toLocaleDateString("pt-BR"), criado: j.criado || agora.toISOString() });
+  fs.writeFileSync(path.join(dest, "estilo.json"), JSON.stringify(j, null, 2), "utf8");
+  return "";
+}
+// referência aprovada: fica marcada como cadastrada no novos.json (a ficha já é marcada por quem a escreveu)
+function marcarCadastrada(item) {
+  const lista = readNovos(), d = item.novo && lista.find((x) => x.id === item.novo); if (!d || d.status === "cadastrado") return;
+  Object.assign(d, { status: "cadastrado", codigo: item.codigo, cadastrada: new Date().toISOString() }); writeNovos(lista);
+}
 // fichas escaneadas pelo método (têm o arquivo de medidas citado no bloco "## <código>"): { código: "medidas/R24.md" }
 function medidasDasFichas() {
   const out = {};
@@ -5666,8 +5692,21 @@ const server = http.createServer(async (req, res) => {
 
     if (seg[0] === "api" && seg[1] === "banco") {
       if (!seg[2]) return send(res, 200, bancoIndex());
+      // Pedir cadastro (11/12/2026): abre o agente na pasta do EditClau com o pedido; /sessions acha a sessão em que o
+      // editor enviou o pedido depois de ?desde= (para o "Abrir a sessão" da janela voltar nela)
+      if (seg[2] === "sessions" && req.method === "GET") {
+        const desde = Number(u.searchParams.get("desde")) || Date.now(), aqui = segsOf(APP).join("/"), chats = desktopChats();
+        return send(res, 200, claudeSessions(true).filter((s) => s.pedido >= desde && s.cwds.some((c) => segsOf(c).join("/") === aqui))
+          .map((s) => ({ id: s.id, title: chats.get(s.id)?.title || s.title, pedido: s.pedido })));
+      }
+      if (seg[2] === "claude" && req.method === "POST") {
+        const b = await readBody(req), prompt = String(b.prompt || "").slice(0, 4000);
+        const r = abrirAgente(APP, prompt, { session: b.session, motor: b.motor, tarefa: "imagem" });
+        if (!r.ok) return falhaAgente(res, r, APP, prompt);
+        return send(res, 200, { ok: true, dir: APP, motor: r.motor });
+      }
       // recadastro: Aprovar (publica a prévia real), Pedir ajuste (guarda a nota; o Claude refaz e reenvia) ou Recusar
-      if (seg[2] === "recadastros" && seg[3] && ["aprovar", "ajuste", "recusar"].includes(seg[4]) && req.method === "POST") {
+      if (seg[2] === "recadastros" && seg[3] && ["aprovar", "ajuste", "recusar", "editar"].includes(seg[4]) && req.method === "POST") {
         const b = await readBody(req), lista = lerRecadastros(), item = lista.find((x) => x.id === seg[3]);
         if (!item) return send(res, 404, { erro: "recadastro não encontrado" });
         if (!["aguardando", "ajuste"].includes(item.status)) return send(res, 409, { erro: "este recadastro já foi " + item.status });
@@ -5675,7 +5714,17 @@ const server = http.createServer(async (req, res) => {
         if (seg[4] === "ajuste") {
           const texto = String(b.texto || "").trim(); if (!texto) return send(res, 400, { erro: "escreva o que ajustar" });
           (item.notas ||= []).push({ texto, em: agora, versao: item.versao || 1 }); item.status = "ajuste"; item.ajustePedido = agora;
+        } else if (seg[4] === "editar") { // estilo de arte em avaliação: o editor corrige o cartão antes de aprovar
+          const dir = rascunhoDe(item), j = dir && readJson(path.join(dir, "estilo.json"), null);
+          if (!j) return send(res, 409, { erro: "só o estilo de arte em avaliação se edita por aqui" });
+          for (const k of ["nome", "tom"]) if (typeof b[k] === "string" && (k === "tom" || b[k].trim())) j[k] = item[k] = b[k].trim().slice(0, 300);
+          fs.writeFileSync(path.join(dir, "estilo.json"), JSON.stringify(j, null, 2), "utf8");
+          if (typeof b.texto === "string") fs.writeFileSync(path.join(dir, "estilo.md"), b.texto.slice(0, 60000), "utf8");
         } else if (seg[4] === "recusar") { item.status = "recusado"; item.recusado = agora; if (String(b.texto || "").trim()) (item.notas ||= []).push({ texto: String(b.texto).trim(), em: agora, versao: item.versao || 1, recusa: true }); }
+        else if (item.tipo === "arte") {
+          const erro = publicarEstiloDeArte(item); if (erro) return send(res, 409, { erro });
+          marcarCadastrada(item); item.status = "aprovado"; item.aprovado = agora;
+        } else if (item.primeiro && !item.arquivos?.real) { marcarCadastrada(item); item.status = "aprovado"; item.aprovado = agora; }
         else {
           const real = item.arquivos?.real && safeJoin(BANCO, item.arquivos.real);
           if (!real || !fs.existsSync(real)) return send(res, 409, { erro: "falta a prévia real candidata deste recadastro" });
@@ -5683,7 +5732,7 @@ const server = http.createServer(async (req, res) => {
           if (fs.existsSync(dest)) fs.copyFileSync(dest, path.join(path.dirname(real), "real-anterior.mp4")); // a anterior fica guardada no próprio recadastro
           fs.copyFileSync(real, dest);
           fs.appendFileSync(path.join(dir, "origem.tsv"), [item.codigo, "recadastro " + item.id + " v" + (item.versao || 1), item.filmagem || "", agora.slice(0, 10)].join("\t") + "\n");
-          item.status = "aprovado"; item.aprovado = agora;
+          marcarCadastrada(item); item.status = "aprovado"; item.aprovado = agora;
         }
         gravarRecadastros(lista); return send(res, 200, item);
       }

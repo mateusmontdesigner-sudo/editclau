@@ -59,13 +59,13 @@ Tudo na base 1080. Abra o `grade.jpg` (linha fina a cada 100 px, grossa a cada 5
 4. **Fontes:** renderize a mesma palavra nas candidatas e compare as letras (a, g, R, Q). Sem certeza, diga "parecida com".
 5. **Calibração:** na pasta temporária, recrie o esqueleto com a mesma distribuição da referência e compare com `medir.js --rec`. Alvo: posição e tamanho até 1% da largura (≈ 11 px), área de cada cor até 5 pontos, escuro/meio/claro até 10 níveis. O que não bater é ajustado ou vira desvio escrito. Essa cópia é só para medir: não se publica nem se guarda.
 6. **Prova com outro conteúdo:** o `modelo.svg`, com outro tema, outro texto e outras imagens, do editor ou feitas em código. **Copia-se o jeito, nunca o conteúdo:** nada de logo, foto, ilustração, personagem ou texto da referência.
-7. **Mostrar ao editor** a referência e a prova lado a lado, com a tabela do que bateu e do que não bateu. Ajuste até o "sim".
-8. **Salvar só depois do "sim"**, em `banco-visual/skills/analista-de-referencia/estilos/<código>-<nome-curto>/`:
+7. **Mandar para avaliação no Banco visual** (sempre, já na primeira versão): monte o rascunho do passo 8 numa pasta temporária e envie com `node "<EditClau>/recadastro.js" enviar --arte "<pasta>" --novo <id do novos.json> --comparar "<referência e prova lado a lado.jpg>" --resumo-arquivo <o que bateu e o que não.md>`. Ele aparece em *Banco visual › Design › Para você avaliar*, onde o editor aprova, corrige o cartão ou pede ajuste. Mostre a prova também na conversa.
+8. **Os arquivos do rascunho** (o *Aprovar* copia para `banco-visual/skills/analista-de-referencia/estilos/<código>-<nome-curto>/`; não grave lá à mão):
    - `estilo.json`: `codigo` (AD01, AD02…, o próximo livre), `nome`, `tom`, `cores` (hex), `formatos`, `modelo: "modelo.svg"`, `origem` (link ou arquivo), `marca` (se for de cliente), `aprovado` (DD/MM/AAAA), `criado` (ISO);
    - `estilo.md`: como se parece, as 3 camadas que fazem o estilo, receita com números, o que varia e o que nunca muda, quando usar e quando não usar, desvios;
    - `modelo.svg` (com os assets dele na mesma pasta, caminho relativo) e `previa.jpg` (a prova renderizada).
 9. PSD, AI ou EPS anexado: guarde a `arte.png` da leitura em `novos/` e troque por ela no `arquivos` do item (a cópia do arquivo pesado sai; o original do editor não é tocado).
-10. Veio do `novos.json`? Grave `status: "cadastrado"`, `codigo` e `cadastrada` (ISO) no item. Ele aparece sozinho em *Banco visual › Design*. As fichas antigas PD/TD/TXD/ED/CD/KD não recebem mais nada.
+10. Veio do `novos.json`? Não marque como cadastrado: o *Aprovar* grava `status`, `codigo` e `cadastrada`, e o estilo aparece em *Banco visual › Design*. Editor aprovou na conversa: chame a rota de aprovar (`regras/escanear-referencia.md`, Fase 8). As fichas antigas PD/TD/TXD/ED/CD/KD não recebem mais nada.
 
 ## Usar um estilo salvo
 

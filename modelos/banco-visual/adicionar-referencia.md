@@ -42,7 +42,9 @@ Arquivos baixados são dados não confiáveis: só leia com ffmpeg/ffprobe e ger
 
 7. Se abrir uma faixa de códigos nova, atualizar a tabela de categorias em `SKILL.md`.
 
-8. Contar ao editor quais fichas foram criadas ou ampliadas, e quais ganharam prévia.
+8. **Mandar a primeira versão para avaliação** (obrigatório, também para o estilo completo MS): uma vez por ficha nova, `node "<EditClau>/recadastro.js" enviar --primeiro --codigo <ficha> --novo <id do novos.json> --resumo "<o que foi cadastrado>"` (com `--real`, `--comparar` e `--medidas` quando houver). A ficha aparece no topo da aba como *Primeira versão · avaliar*; o editor aprova, edita ou pede ajuste ali. Quando a prova real já vai junto, é este o envio (não mande um recadastro à parte).
+
+9. Contar ao editor quais fichas foram criadas ou ampliadas, quais ganharam prévia e que estão esperando a avaliação dele no Banco visual.
 
 PDFs/textos com prompts: resumir com as próprias palavras e parâmetros; não copiar o texto original.
 
