@@ -50,7 +50,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 }
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):focus, select:focus, textarea:focus, .toolbar input:focus {
   outline: none; border-color: color-mix(in srgb, var(--acento) 70%, transparent); background-color: var(--panel3);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--acento) 22%, transparent);
+  box-shadow: none;
 }
 .toolbar input[type=search], input[type=search] { border-radius: 999px; padding-left: 16px; }
 input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--acento); }

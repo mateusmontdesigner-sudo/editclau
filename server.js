@@ -639,7 +639,8 @@ const gravarPortatil = (f, b64) => {
   fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf);
 };
 // lista os arquivos da pasta do banco visual; sem a pasta (PC novo, banco apagado), vazio em vez de erro
-const listarBanco = (banco) => (fs.existsSync(banco) ? listarArquivos(banco) : []);
+// projetos de teste do recadastro (recadastros/_testes/) são descartáveis: ficam fora do perfil exportado e da comparação
+const listarBanco = (banco) => (fs.existsSync(banco) ? listarArquivos(banco).filter((r) => !/(^|[\\/])_testes[\\/]/.test(r)) : []);
 const listarArquivos = (dir, base = dir, out = []) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name);
@@ -5796,6 +5797,20 @@ const server = http.createServer(async (req, res) => {
         if (!r.ok) return falhaAgente(res, r, APP, prompt);
         return send(res, 200, { ok: true, dir: APP, motor: r.motor });
       }
+      // avaliação (11/12/2026): quadros com o rabisco do editor, um por nota, em recadastros/<id>/avaliacao/ (o Claude abre cada imagem)
+      if (seg[2] === "recadastros" && seg[3] && seg[4] === "marcacoes" && req.method === "POST") {
+        const b = await readBody(req), item = lerRecadastros().find((x) => x.id === seg[3]);
+        if (!item) return send(res, 404, { erro: "recadastro não encontrado" });
+        const dir = path.join(RECAD_DIR, path.basename(String(item.id)), "avaliacao"), out = [];
+        fs.mkdirSync(dir, { recursive: true });
+        for (const m of (b.imagens || []).slice(0, 40)) {
+          const mm = String(m.dataUrl || "").match(/^data:image\/(png|jpeg);base64,(.+)$/); if (!mm || !m.nome) continue;
+          const nome = String(m.nome).replace(/[^\w.-]+/g, "_").replace(/\.(jpe?g|png)$/i, "").slice(0, 80) + (mm[1] === "png" ? ".png" : ".jpg");
+          const alvo = path.join(dir, nome); fs.writeFileSync(alvo, Buffer.from(mm[2], "base64"));
+          out.push({ nome: String(m.nome), rel: path.relative(BANCO, alvo).replace(/\\/g, "/"), abs: alvo });
+        }
+        return send(res, 200, { salvos: out });
+      }
       // recadastro: Aprovar (publica a prévia real), Pedir ajuste (guarda a nota; o Claude refaz e reenvia) ou Recusar
       if (seg[2] === "recadastros" && seg[3] && ["aprovar", "ajuste", "recusar", "editar"].includes(seg[4]) && req.method === "POST") {
         const b = await readBody(req), lista = lerRecadastros(), item = lista.find((x) => x.id === seg[3]);
@@ -5804,7 +5819,7 @@ const server = http.createServer(async (req, res) => {
         const agora = new Date().toISOString();
         if (seg[4] === "ajuste") {
           const texto = String(b.texto || "").trim(); if (!texto) return send(res, 400, { erro: "escreva o que ajustar" });
-          (item.notas ||= []).push({ texto, em: agora, versao: item.versao || 1 }); item.status = "ajuste"; item.ajustePedido = agora;
+          (item.notas ||= []).push({ texto, em: agora, versao: item.versao || 1, ...(Array.isArray(b.imagens) && b.imagens.length ? { imagens: b.imagens.slice(0, 40).map(String) } : {}) }); item.status = "ajuste"; item.ajustePedido = agora;
         } else if (seg[4] === "editar") { // estilo de arte em avaliação: o editor corrige o cartão antes de aprovar
           const dir = rascunhoDe(item), j = dir && readJson(path.join(dir, "estilo.json"), null);
           if (!j) return send(res, 409, { erro: "só o estilo de arte em avaliação se edita por aqui" });

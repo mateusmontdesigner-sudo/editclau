@@ -126,7 +126,7 @@ Cada ficha aponta para o seu `medidas/<ref>.md`. O card do catálogo resume em 4
 
 Toda ficha nova ou refeita é **recriada** antes de ser dada como pronta. Estilo de **cena gerada** (3D, desenho, colagem), sem filmagem por baixo, se prova numa cena teste de cerca de 10 s no lugar da filmagem:
 
-- **Onde:** um projeto de teste na raiz de testes do EditClau, nunca dentro de um projeto de cliente.
+- **Onde:** um projeto de teste em `<banco-visual>/recadastros/_testes/teste-<código>-recadastro`, nunca numa pasta que o EditClau monitora (senão aparece em Projetos e na Revisão) nem dentro de um projeto de cliente. O `recadastro.js` recusa o envio se o projeto de teste estiver fora dela. A avaliação é toda no Banco visual; essa pasta fica fora do perfil exportado.
 - **Com quê:** uma **filmagem real** que combine com a proposta do estilo (quem fala, ambiente, luz, enquadramento parecidos com os da referência), nunca silhueta desenhada.
   - **De onde vem:** uma gravação do editor ou um **banco gratuito de vídeos** com licença que permita usar e modificar (Pexels, Pixabay, Mixkit e semelhantes).
   - **Licença:** confira a licença na página do vídeo e anote a origem (site, link, autor, licença) em `medidas/<ref>.md`.

@@ -39,6 +39,21 @@ function copiarPasta(de, para) { // à mão: o cpSync do Node falha em alguns PC
   }
 }
 
+// trava: projeto de teste de ficha só em <banco>/recadastros/_testes/ (fora dali ele aparece em Projetos e na Revisão).
+// Vale para o --teste e para o projeto HyperFrames de onde saiu o --real, mesmo sem --teste.
+const TESTES = path.join(DIR, "_testes");
+const emTestes = (p) => { const r = path.relative(TESTES, path.resolve(p)); return !!r && !r.startsWith("..") && !path.isAbsolute(r); };
+const ehProjeto = (d) => { try { return fs.readFileSync(path.join(d, "index.html"), "utf8").includes("data-composition-id"); } catch { return false; } };
+function projetoDe(arquivo) {
+  for (let d = path.dirname(path.resolve(arquivo)); d !== path.dirname(d); d = path.dirname(d)) if (ehProjeto(d)) return d;
+  return null;
+}
+function travarTeste(teste, real) {
+  for (const p of [teste, real && projetoDe(real)]) {
+    if (p && !emTestes(p)) sair(`o projeto de teste está fora do banco visual: ${path.resolve(p)}\nMova para ${path.join(TESTES, "teste-<código>-recadastro")} e envie de novo (regras/escanear-referencia.md).`);
+  }
+}
+
 function enviar() {
   const arte = opt("arte"), primeiro = !!arte || args.includes("--primeiro");
   const estilo = arte ? lerJson(path.join(arte, "estilo.json"), null) || sair("não li o estilo.json em " + arte) : null;
@@ -47,6 +62,7 @@ function enviar() {
   const previa = arte && (["previa.png", "previa.jpg"].find((f) => fs.existsSync(path.join(arte, f))) || sair("falta previa.jpg no rascunho"));
   const real = opt("real") || (primeiro ? null : sair("falta --real (o render do teste)"));
   if (real && !fs.existsSync(real)) sair("não achei " + real);
+  travarTeste(opt("teste"), real);
   const resumo = opt("resumo-arquivo") ? fs.readFileSync(opt("resumo-arquivo"), "utf8") : opt("resumo") || sair("falta --resumo (o que foi feito)");
   const lista = lerJson(FILE, []);
   let item = lista.find((x) => x.codigo === codigo && ["aguardando", "ajuste"].includes(x.status));
