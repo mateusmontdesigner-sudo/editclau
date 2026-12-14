@@ -37,6 +37,7 @@ Item que falhar: corrija antes de entregar. Depois desta lista, rode também o c
 ## Corte e estrutura
 
 - [ ] Sem hesitação; pessoa entra falando; palavras curtas da transcrição conferidas no áudio; zero tela preta.
+- [ ] Sem respiração nas emendas: nenhum trecho mantido entre a voz e a próxima palavra com ar acima do silêncio da sala e grave fraco (nem pedacinho de ar sobrando entre dois cortes).
 - [ ] Rede social: gancho nos primeiros 1–3 s e mensagem que funciona sem som.
 - [ ] Abertura ≤ 10 s; sem encerramento que ninguém pediu.
 

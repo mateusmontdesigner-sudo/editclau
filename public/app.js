@@ -307,6 +307,7 @@ const fmtSeg = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSta
 const tcOf = (frame, fps) => { const f = Math.max(0, Math.round(frame)); const fr = Math.round(fps); const s = Math.floor(f / fr); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % fr)}`; };
 const mediaUrl = (id, rel) => `/api/projects/${id}/media?f=${encodeURIComponent(rel)}`;
 const STATUS = { aberta: "Em revisão", finalizada: "Pronta para a IA", aplicada: "Aplicada pela IA" };
+const STATUS_IC = { aberta: "editar", finalizada: "enviar", aplicada: "faisca" };
 
 // trabalhos em andamento (render de prévia, exportação de faixas): card no canto do cabeçalho, em qualquer tela.
 // A exportação ganha um card maior, com o andamento de cada faixa. Clique leva ao projeto.
@@ -494,7 +495,7 @@ function toggleFoco() {
   if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().then(() => { focoTelaCheia = true; }).catch(() => {});
   if (!on && focoTelaCheia && document.fullscreenElement === document.documentElement) document.exitFullscreen();
   medirTopo(); window.dispatchEvent(new Event("resize"));
-  toast(on ? "Modo foco · H ou Esc para sair" : "Barras de volta");
+  toast(on ? `Modo foco · ${Teclas.nome("foco") ? Teclas.nome("foco") + " ou " : ""}Esc para sair` : "Barras de volta");
 }
 document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement || !focoTelaCheia) return;
@@ -1172,7 +1173,15 @@ const fichaChips = (codes, BY, rm) => (codes || []).map((c) => { const i = BY?.[
 const tipoMidia = (nome) => /\.(mp3|wav|m4a|aac|ogg|flac|aiff?)$/i.test(nome) ? "audio" : /\.(jpe?g|png|webp|gif)$/i.test(nome) ? "imagem" : "video";
 const ICONE_MIDIA = { audio: "♪", video: "▶", imagem: "▣" };
 const midiaUrl = (id, m) => m.origem === "banco-audio" ? `/api/audio/file?f=${encodeURIComponent(m.arquivo)}` : mediaUrl(id, m.arquivo);
-const midiaChips = (midias, rm) => (midias || []).map((m, k) => `<span class="chip md ${m.tipo}" data-md="${k}" title="${esc(m.arquivo)}${m.origem === "banco-audio" ? " (banco de áudio)" : ""}${m.fonte ? " · fonte: " + esc(m.fonte) : ""} · clique para ${m.tipo === "audio" ? "ouvir" : "abrir"}">${ICONE_MIDIA[m.tipo] || "•"} ${esc(m.nome)}${m.entrada != null ? ` <small>${fmtTrecho(m)}</small>` : ""}${rm ? `<button data-mdrm="${k}" title="Tirar">×</button>` : ""}</span>`).join("");
+// cada mídia anexada vira uma miniatura: a imagem, um quadro do vídeo ou a onda do som
+const ONDA_MD = `<svg viewBox="0 0 44 20" aria-hidden="true">${[5, 9, 14, 8, 18, 12, 20, 10, 16, 7, 11].map((h, i) => `<rect x="${i * 4}" y="${10 - h / 2}" width="2.4" height="${h}" rx="1.2"/>`).join("")}</svg>`;
+const midiaChips = (midias, rm, id) => (midias || []).map((m, k) => {
+  const url = esc(midiaUrl(id, m)), trecho = m.entrada != null ? fmtTrecho(m) : "";
+  const figura = m.tipo === "imagem" ? `<img class="mdt-m" src="${url}" alt="" loading="lazy" />`
+    : m.tipo === "video" ? `<video class="mdt-m" src="${url}#t=0.1" muted playsinline preload="metadata"></video><b class="mdt-play">${ic("play")}</b>`
+      : `<i class="mdt-m">${ONDA_MD}</i>`;
+  return `<span class="mdt mdt-${m.tipo}" data-md="${k}" title="${esc(m.nome)}${trecho ? " · " + trecho : ""}\n${esc(m.arquivo)}${m.origem === "banco-audio" ? " (banco de áudio)" : ""}${m.fonte ? " · fonte: " + esc(m.fonte) : ""}\nclique para ${m.tipo === "audio" ? "ouvir" : "abrir"}">${figura}<small>${esc(trecho || m.nome)}</small>${rm ? `<button type="button" data-mdrm="${k}" title="Tirar" aria-label="Tirar">×</button>` : ""}</span>`;
+}).join("");
 // trecho marcado de um som (entrada/saída em segundos do arquivo original), ex.: "0:12.4–0:20.0"
 function fmtTrecho(m) { const f = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`; return `${f(m.entrada)}–${f(m.saida)}`; }
 let somRev = null; // um áudio por vez para ouvir as mídias da revisão
@@ -1501,7 +1510,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   const trechosDe = () => (ehTrecho ? [] : proj.trechos || []);
   let ctx = null; // { t, v: <video> do trecho, tocando }
   let latVivo = (() => { try { const x = +localStorage.getItem("editclau.latVivo"); return x > 0 && x < 3 ? x : 0.5; } catch { return 0.5; } })(); // segundos que o ao vivo leva para arrancar depois de um play (medido a cada troca de trecho)
-  const drawNm = () => { if ($("#nmidias")) $("#nmidias").innerHTML = midiaChips(nmidias, true); };
+  const drawNm = () => { if ($("#nmidias")) $("#nmidias").innerHTML = midiaChips(nmidias, true, id); };
   loadFichas().then((F) => { BY = F.BY; if ($("#notes")) renderNotes(); }).catch(() => {});
   const usadasNoProjeto = () => rev.rodadas.flatMap((r) => r.notas.flatMap((n) => n.fichas || []));
   function drawNf() {
@@ -1551,8 +1560,8 @@ async function renderReview(id, params = new URLSearchParams()) {
   const botoesDesfazer = () => {
     const d = $("#b-desf"), r = $("#b-ref"); if (!d) return;
     const ud = pilhaDesfazer[pilhaDesfazer.length - 1], ur = pilhaRefazer[pilhaRefazer.length - 1];
-    d.disabled = !ud; d.title = ud ? `Desfazer: ${ud.rotulo} (Ctrl+Z)` : "Nada para desfazer";
-    r.disabled = !ur; r.title = ur ? `Refazer: ${ur.rotulo} (Ctrl+Shift+Z)` : "Nada para refazer";
+    d.disabled = !ud; d.title = ud ? Teclas.dica("undo", `Desfazer: ${ud.rotulo}`) : "Nada para desfazer";
+    r.disabled = !ur; r.title = ur ? Teclas.dica("redo", `Refazer: ${ur.rotulo}`) : "Nada para refazer";
   };
   const desfazer = () => voltar(pilhaDesfazer, pilhaRefazer, "Desfeito");
   const refazer = () => voltar(pilhaRefazer, pilhaDesfazer, "Refeito");
@@ -1575,9 +1584,9 @@ async function renderReview(id, params = new URLSearchParams()) {
         <button id="b-render" class="ico" title="Renderizar uma prévia nova">${ic("render")}</button>
         <button id="b-aprovar" class="aprovar" title="Pedir para exportar o MP4 final desta prévia (não aprova nem finaliza o vídeo)">${rot("ok", "Exportar MP4")}</button>
         <button id="b-estilo" title="Guardar o jeito deste vídeo (ou só uma legenda, transição, efeito…) no seu banco visual">${rot("mais1", "Guardar no banco")}</button>
-        <button id="b-edicao" hidden title="Edição: as faixas do projeto renderizadas e separadas para mexer como num programa de edição (mover, aparar, dividir, posição, escala, opacidade, keyframes…). Prepare quando precisar mexer na timeline.">✎ Edição</button>
         <button id="b-exportar" title="Exportar faixas por camada (sem tratamento de cor) para o seu programa de edição">${rot("faixas", "Faixas")}</button>
         <button id="b-exportar-zip" class="ghost ico" title="Exportar o projeto em .zip">${ic("exportar")}</button>
+        <button id="b-vg" class="ghost ico" aria-label="Vídeo grande">${ic("arranjo")}</button>
         <button id="b-mais" class="ghost mais ico" title="Mais ações: Claude, timeline, pasta, foco">${ic("mais")}</button>
         <!-- ações raras: ficam escondidas e guardam o estado (desativado/oculto); o menu ⋯ usa elas -->
         <span hidden><button id="b-claude">Abrir a sessão</button><button id="b-studio" title="Abrir a timeline do projeto (Studio)">Timeline</button>
@@ -1605,7 +1614,7 @@ async function renderReview(id, params = new URLSearchParams()) {
               <span class="rb-sep"></span>
               <button data-rbc="#ff2d2d" class="rb-cor" title="Vermelho"><i style="background:#ff2d2d"></i></button><button data-rbc="#ffd400" class="rb-cor" title="Amarelo"><i style="background:#ffd400"></i></button><button data-rbc="#22d3ee" class="rb-cor" title="Ciano"><i style="background:#22d3ee"></i></button>
               <span class="rb-sep"></span>
-              <button data-rbx="desf" class="ico" title="Desfazer o último traço (Ctrl+Z)">${ic("desfazer")}</button><button data-rbx="limpar" class="ico" title="Apagar o rabisco">${ic("lixo")}</button><button data-rbx="fechar" class="ico" title="Parar de rabiscar (D ou Esc); o rabisco fica até mudar de frame ou marcar a nota">${ic("x")}</button>
+              <button data-rbx="desf" class="ico" title="${Teclas.dica("undo", "Desfazer o último traço")}">${ic("desfazer")}</button><button data-rbx="limpar" class="ico" title="Apagar o rabisco">${ic("lixo")}</button><button data-rbx="fechar" class="ico" title="Parar de rabiscar (D ou Esc); o rabisco fica até mudar de frame ou marcar a nota">${ic("x")}</button>
             </div></div>
         </div>
         <div class="controls barra-movel" data-barra="ctl">
@@ -1615,6 +1624,7 @@ async function renderReview(id, params = new URLSearchParams()) {
             <label class="pv-sel" title="Zoom da prévia (Ctrl + roda ou pinça no touchpad sobre o vídeo; com zoom, arraste para deslizar)">${ic("busca")}<select id="zsel"><option value="1">Caber</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select></label>
             <button class="pv-modo rb-modo" id="b-rabisco" title="Rabiscar na prévia (D): círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para a IA.">${ic("rabisco")}Rabiscar</button>
             <span class="pv-info" id="vinfo" title="Dados do vídeo">${ic("info")}</span>
+            <button type="button" class="ghost mini ico tk-abre" id="b-teclas" title="Atalhos de teclado: ver e trocar as teclas" aria-label="Atalhos de teclado">${ic("teclado")}</button>
             <span id="audio-chip"></span>
             <select id="vsel" hidden></select>
           </span>
@@ -1627,13 +1637,13 @@ async function renderReview(id, params = new URLSearchParams()) {
       </section>
       <section class="stage pn pn-tl" data-pn="timeline">
         <div class="tl-barra">
+          <button type="button" class="ghost mini vg-faixas-b" id="b-faixas-ver"></button>
           <label class="tlz tlf" title="Zoom da timeline (Alt + roda do mouse sobre a timeline). Dois cliques: o vídeo inteiro cabe na timeline">${ic("busca")}<input type="range" id="s-zoom" min="0" max="1000" value="0" /><span id="zlbl">1×</span></label>
           <label class="tlz tlf" title="Altura das faixas (Shift + roda do mouse sobre a timeline). Dois cliques: todas as faixas cabem na janela"><span class="tla">↕</span><input type="range" id="s-alt" min="0" max="1000" value="0" /></label>
           <button class="ghost mini tl-ed" id="tl-ed" hidden title="Editar a timeline: arraste o bloco para mover, puxe as bordas para aparar, arraste para outra faixa para trocar; botão direito no bloco para dividir no cursor e mais. Cada mudança vai direto para o projeto e para AJUSTES-TIMELINE.json (a IA não desfaz). Depois, renderize a prévia.">✎ Editar faixas</button>
           <button class="ghost mini" id="tl-desf" hidden title="Desfaz a última mudança feita na timeline">↶ Desfazer</button>
           <span class="tl-somnota" id="tl-somnota" hidden></span>
-          <button class="ghost mini" id="tl-ef" hidden title="Mostrar ou recolher a janela Controles de efeito">${ic("ajustar")} Controles de efeito</button>
-          <span class="hint">Espaço play · ← → frame · Shift+← → 1 s · Home/End início/fim · F tela cheia · D rabiscar · N nota · Ctrl+Enter marcar · I/O trecho · H foco · Ctrl+Z desfazer</span>
+          <span class="hint">Espaço play · Clique na tela comentar (arraste: área ou seta) · ← → frame · Shift+← → 1 s · Home/End início/fim · F tela cheia · D rabiscar · N nota · Ctrl+Enter marcar · I/O trecho · H foco · Ctrl+Z desfazer</span>
         </div>
         <!-- como no Premiere: nomes das faixas (olho, M, S) à esquerda; a timeline rola e a coluna de nomes acompanha -->
         <div class="tl-corpo">
@@ -1643,7 +1653,6 @@ async function renderReview(id, params = new URLSearchParams()) {
           <canvas class="medidor" id="medidor" title="Medidor de picos do som que está tocando (dBFS, canais esquerdo e direito); a bolinha de cima acende acima de −1 dB"></canvas>
         </div>
       </section>
-      <aside class="pn pn-efeito" data-pn="efeito"><div class="pn-ef-h"><b>Controles de efeito</b><button class="ghost mini ico" data-ef-recolher title="Recolher esta janela (volta pelo botão Controles de efeito, na barra da timeline)">«</button></div><div class="box ed-props-rev" id="ed-props-rev"></div></aside>
       <aside class="notecol pn" data-pn="nota">
         <div class="box">
           <h3>Nota em <span class="tcsmall" id="tcnote" style="color:var(--c1)">00:00:00:00</span></h3>
@@ -1652,7 +1661,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <div class="nf-row"><div class="nf-chips" id="nfichas"></div><div class="nf-chips" id="nmidias"></div></div>
           <div class="nf-aviso" id="nf-aviso" hidden></div>
           <!-- Banco e Mídia na linha do Marcar: a caixa de texto fica com o resto da altura -->
-          <div class="nf-acoes"><button id="b-banco" title="Ficha do banco visual (transição, efeito, layout, legenda…) para esta nota">${rot("banco", "Banco")}</button><button id="b-midia" title="B-roll, imagem ou efeito sonoro (banco de áudio ou PC). Também dá para arrastar arquivos para esta caixa.">${rot("midia", "Mídia")}</button><button class="primary" id="b-add" title="A nota fica presa ao frame da agulha (Ctrl+Enter)">${rot("marcar", "Marcar neste frame")}</button></div>
+          <div class="nf-acoes"><button type="button" id="b-atalhos" aria-label="Atalhos de texto" title="Atalhos de texto para a nota (também no botão direito da caixa)">${ic("raio")}</button><button id="b-banco" title="Ficha do banco visual (transição, efeito, layout, legenda…) para esta nota">${rot("banco", "Banco")}</button><button id="b-midia" title="B-roll, imagem ou efeito sonoro (banco de áudio ou PC). Também dá para arrastar arquivos para esta caixa.">${rot("midia", "Mídia")}</button><button class="primary" id="b-add" title="A nota fica presa ao frame da agulha (Ctrl+Enter)">${rot("marcar", "Marcar neste frame")}</button></div>
         </div>
       </aside>
       <aside class="side pn" data-pn="revisao">
@@ -1669,6 +1678,40 @@ async function renderReview(id, params = new URLSearchParams()) {
 
   const player = $("#player"), tl = $("#tl"), tlin = $("#tlin"), head = $("#tlhead"), fill = $("#tlfill"), viewport = $("#viewport");
   let video = null, rate = 1;
+  // comentar direto na tela (pontos.js)
+  const pontos = criarPontos({
+    player,
+    atalhos: (box, ta) => { if (!vgLigado()) return false; montarAtalhosNota(box, ta, rb.cor); return true; },
+    video: () => video, notas: () => rodada?.notas, fps: () => fps, frameNow: () => frameNow(), tc: (f) => tcOf(f, fps),
+    pode: () => !rb.on, zoom: () => zoomPv > 1.001,
+    desenharTracos: (...a) => desenharTracos(...a),
+    proxNum: () => proxNum(rodada?.status === "aberta" ? rodada : null),
+    proxCor: () => NOTA_CORES[indiceCor(rodada?.status === "aberta" ? rodada.notas : []) % NOTA_CORES.length],
+    editavel: (n) => rodada?.status === "aberta" && rodada.notas.includes(n),
+    selecionar: (n) => { selNote = n.id; renderNotes(); mostrarNota(); },
+    atualizar: () => { draw.ult = null; draw(); }, // no ao vivo o contador podia ficar uns frames atrás da caixinha
+    // anexos da caixinha: num comentário novo são os que vão junto (os mesmos da linha da nota); num já marcado, os dele
+    anexos: (nota) => {
+      const alvo = nota ? rodada?.notas.find((x) => x.id === nota.id) : null;
+      const fichas = (alvo ? alvo.fichas : nfichas) || [], midias = (alvo ? alvo.midias : nmidias) || [];
+      return (fichas.length ? `<div class="nf-chips">${fichaChips(fichas, BY)}</div>` : "") + (midias.length ? `<div class="mdts">${midiaChips(midias, true, id)}</div>` : "");
+    },
+    anexar: (nota, repintar) => {
+      video?.pause(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      openMidiaPicker(id, (md) => { if (nota) anexarMidia(nota.id, md); else { nmidias.push(md); drawNm(); } repintar(); });
+    },
+    anexoClique: (e, nota, repintar) => {
+      const rm = e.target.closest(".pt-anexos [data-mdrm]"), m = e.target.closest(".pt-anexos [data-md]");
+      if (rm) {
+        if (nota) tirarMidia(nota.id, +rm.dataset.mdrm);
+        else { const [md] = nmidias.splice(+rm.dataset.mdrm, 1); if (md?.origem === "pc") api(`/api/projects/${id}/midia?f=${encodeURIComponent(md.arquivo)}`, { method: "DELETE" }).catch(() => {}); drawNm(); }
+        repintar(); return true;
+      }
+      if (m) { const lista = nota ? rodada?.notas.find((x) => x.id === nota.id)?.midias : nmidias; if (lista?.[+m.dataset.md]) tocarMidia(id, lista[+m.dataset.md], m); return true; }
+      return false;
+    },
+    gravar: (d) => gravarPonto(d),
+  });
 
   // dimensiona o player na proporção real do vídeo, cabendo na janela Prévia
   const sizePlayer = () => {
@@ -1721,7 +1764,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     viewport.onpointerup = () => { viewport.onpointermove = viewport.onpointerup = null; viewport.classList.remove("arrastando"); };
   });
   viewport.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
-  const onResize = () => { sizePlayer(); drawRuler(); drawFaixas(); tl.style.setProperty("--tlv", Math.max(40, tl.clientHeight - 26) + "px"); posicionarPctl(); rbClamp(); };
+  const onResize = () => { if (!viewport.isConnected) return; sizePlayer(); drawRuler(); drawFaixas(); tl.style.setProperty("--tlv", Math.max(40, tl.clientHeight - 26) + "px"); posicionarPctl(); rbClamp(); };
   // mantém o painel de rabisco dentro do preview quando a janela muda de tamanho
   function rbClamp() {
     const bEl = $("#rb-barra"); if (!bEl || bEl.hidden || !bEl.style.left) return;
@@ -1751,20 +1794,15 @@ async function renderReview(id, params = new URLSearchParams()) {
   };
   const px = (v) => Math.round(v) + "px";
   const PAINEIS = Object.fromEntries([...rv.querySelectorAll(".pn")].map((el) => [el.dataset.pn, el]));
-  const MIN = { previa: [280, 200], timeline: [320, 120], nota: [220, 150], revisao: [240, 170], efeito: [220, 150] }; // largura, altura mínimas
-  // com a edição ativa entra a 5ª janela (Controles de efeito), com arranjo guardado à parte
-  var modoEd = false; // var: o arranjo é lido antes de a revisão saber se há edição
-  const JANELAS = () => (modoEd ? "efeito,nota,previa,revisao,timeline" : "nota,previa,revisao,timeline");
+  const MIN = { previa: [280, 200], timeline: [320, 120], nota: [220, 150], revisao: [240, 170] }; // largura, altura mínimas
+  const JANELAS = "nota,previa,revisao,timeline";
   const GUT = 8;
   const emPe = () => matchMedia("(max-width: 1100px), (max-aspect-ratio: 1/1)").matches;
   const dockLigado = () => matchMedia("(min-width: 600px)").matches;
-  const chaveDock = () => "rv-dock-" + (emPe() ? "empe" : "deitado") + (modoEd ? "-ed" : "");
-  const dockPadrao = () => modoEd
-    ? (emPe() ? { d: "col", s: [0.38, 0.27, 0.35], c: ["previa", "timeline", { d: "row", s: [0.34, 0.33, 0.33], c: ["efeito", "nota", "revisao"] }] }
-      : { d: "row", s: [0.74, 0.26], c: [{ d: "col", s: [0.54, 0.46], c: [{ d: "row", s: [0.33, 0.35, 0.32], c: ["nota", "revisao", "efeito"] }, "timeline"] }, "previa"] })
-    : emPe()
+  const chaveDock = () => "rv-dock-" + (emPe() ? "empe" : "deitado");
+  const dockPadrao = () => (emPe()
     ? { d: "col", s: [0.42, 0.2, 0.38], c: ["previa", "timeline", { d: "row", s: [0.5, 0.5], c: ["nota", "revisao"] }] }
-    : { d: "row", s: [0.74, 0.26], c: [{ d: "col", s: [0.54, 0.46], c: [{ d: "row", s: [0.5, 0.5], c: ["nota", "revisao"] }, "timeline"] }, "previa"] };
+    : { d: "row", s: [0.74, 0.26], c: [{ d: "col", s: [0.54, 0.46], c: [{ d: "row", s: [0.5, 0.5], c: ["nota", "revisao"] }, "timeline"] }, "previa"] });
   const folhas = (n) => (typeof n === "string" ? [n] : n.c.flatMap(folhas));
   // tira divisões com um filho só e junta divisões do mesmo sentido; os tamanhos de cada divisão somam 1
   function normalizar(n) {
@@ -1779,14 +1817,18 @@ async function renderReview(id, params = new URLSearchParams()) {
     const t = s.reduce((a, b) => a + b, 0) || 1;
     return { d: n.d, s: s.map((x) => x / t), c };
   }
+  // arranjos da época da janela "Controles de efeito" (chave com "-ed", saiu em 14/12/2026): vale o do editor, sem ela
+  const semEfeito = (n) => (typeof n === "string" ? (n === "efeito" ? null : n) : normalizar({ ...n, c: n.c.map(semEfeito).filter(Boolean) }));
   function lerDock() {
     try {
+      const antigo = JSON.parse(localStorage.getItem(chaveDock() + "-ed"));
+      if (antigo) { localStorage.setItem(chaveDock(), JSON.stringify(semEfeito(antigo))); localStorage.removeItem(chaveDock() + "-ed"); }
       const d = JSON.parse(localStorage.getItem(chaveDock()));
-      if (d && typeof d === "object" && folhas(d).sort().join() === JANELAS()) return normalizar(d);
+      if (d && typeof d === "object" && folhas(d).sort().join() === JANELAS) return normalizar(d);
     } catch {}
     return dockPadrao();
   }
-  let dock = lerDock(), arvoreVisivel = null;
+  let dock = lerDock();
   const guardarDock = () => { try { localStorage.setItem(chaveDock(), JSON.stringify(dock)); } catch {} };
   // menor tamanho de uma janela ou divisão no sentido do divisor (para ninguém sumir ao arrastar)
   const minDe = (n, d) => {
@@ -1821,24 +1863,38 @@ async function renderReview(id, params = new URLSearchParams()) {
     }, () => { n.s[i - 1] = n.s[i] = (n.s[i - 1] + n.s[i]) / 2; guardarDock(); montarDock(); });
     return g;
   }
-  // Controles de efeito recolhíveis (11/11/2026): recolhida, a janela sai do arranjo (as outras ocupam o lugar) e volta pelo botão
-  // "Controles de efeito" da barra da timeline, no mesmo lugar de antes (o arranjo guardado não muda).
-  let efRecolhido = (() => { try { return localStorage.getItem("rv-efeito-recolhido") === "1"; } catch { return false; } })();
-  function recolherEfeito(sim) {
-    efRecolhido = sim; try { localStorage.setItem("rv-efeito-recolhido", sim ? "1" : "0"); } catch {}
-    montarDock();
+  // arranjo "vídeo grande" (14/12/2026): vídeo em cima na largura toda, a nota em uma linha, as faixas recolhidas numa barra e os
+  // comentários em grade embaixo (na lateral em tela larga). Vem ligado; o botão no alto volta às janelas encaixáveis, que ficam guardadas.
+  const vgPref = () => { try { return localStorage.getItem("rv-vg") !== "0"; } catch { return true; } };
+  const vgLigado = () => vgPref() && dockLigado();
+  const faixasAbertas = () => { try { return localStorage.getItem("rv-vg-faixas") === "1"; } catch { return false; } };
+  const guardarVg = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch {} };
+  function pintarVg() {
+    const on = vgLigado(), abertas = faixasAbertas();
+    rv.classList.toggle("vg", on); rv.classList.toggle("vg-faixas", on && abertas);
+    const b = $("#b-vg");
+    b.hidden = !dockLigado(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+    b.title = on ? "Vídeo grande ligado. Clique para voltar às janelas que você arruma" : "Vídeo grande: vídeo na largura toda, nota em uma linha e faixas recolhidas";
+    const f = $("#b-faixas-ver");
+    f.innerHTML = rot(abertas ? "baixo" : "cima", "Faixas"); f.title = abertas ? "Recolher as faixas numa barra só" : "Abrir as faixas da timeline";
+    if (!on) rv.querySelector(".notecol").classList.remove("atalhos-on");
+    requestAnimationFrame(() => { if (on && !abertas) { const a = rv.querySelector(".ed-area"); if (a) a.scrollTop = 0; } linhaTempo?.redesenhar(); });
   }
-  rv.addEventListener("click", (e) => { if (e.target.closest("#tl-ef")) recolherEfeito(!efRecolhido); else if (e.target.closest("[data-ef-recolher]")) recolherEfeito(true); });
+  $("#b-vg").onclick = () => { const on = !vgPref(); guardarVg("rv-vg", on); montarDock(); toast(on ? "Vídeo grande" : "Janelas encaixáveis de volta"); };
+  $("#b-faixas-ver").onclick = () => { guardarVg("rv-vg-faixas", !faixasAbertas()); pintarVg(); reflow(); };
+  // atalhos de texto: no vídeo grande abrem por cima da linha da nota
+  const notaCol = rv.querySelector(".notecol"), fecharAtalhos = () => notaCol.classList.remove("atalhos-on");
+  $("#b-atalhos").onclick = () => notaCol.classList.toggle("atalhos-on");
+  rv.addEventListener("pointerdown", (e) => { if (!e.target.closest(".notecol")) fecharAtalhos(); }, true);
+  notaCol.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharAtalhos(); });
+
   function montarDock() {
     // as janelas mudam de lugar na mesma tarefa (o vídeo não chega a sair da página, então não pausa)
     Object.values(PAINEIS).forEach((el) => rv.appendChild(el));
     dockEl.innerHTML = "";
-    const tlEf = $("#tl-ef"); if (tlEf) { tlEf.hidden = !modoEd; tlEf.classList.toggle("on", modoEd && !efRecolhido); }
-    rv.classList.toggle("ef-recolhido", modoEd && efRecolhido);
-    if (!dockLigado()) { dockEl.remove(); rv.classList.remove("dock-on"); return reflow(); }
-    const arvore = modoEd && efRecolhido ? normalizar(remover(dock, "efeito") || dock) : dock;
-    arvoreVisivel = arvore;
-    dockEl.appendChild(caixaDock(arvore)); rv.appendChild(dockEl); rv.classList.add("dock-on");
+    pintarVg();
+    if (!dockLigado() || vgPref()) { dockEl.remove(); rv.classList.remove("dock-on"); return reflow(); }
+    dockEl.appendChild(caixaDock(dock)); rv.appendChild(dockEl); rv.classList.add("dock-on");
     reflow();
   }
 
@@ -1872,7 +1928,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   };
   const caixaZona = (r, z) => ({ esq: [r.left, r.top, r.width / 2, r.height], dir: [r.left + r.width / 2, r.top, r.width / 2, r.height],
     cima: [r.left, r.top, r.width, r.height / 2], baixo: [r.left, r.top + r.height / 2, r.width, r.height / 2] }[z]);
-  const NOMES = { previa: "Prévia", timeline: "Timeline", nota: "Nota", revisao: "Revisão", efeito: "Controles de efeito" };
+  const NOMES = { previa: "Prévia", timeline: "Timeline", nota: "Nota", revisao: "Revisão" };
   for (const [p, el] of Object.entries(PAINEIS)) {
     const grip = document.createElement("button"); grip.className = "grip"; grip.type = "button";
     grip.title = `Arraste para mudar a janela ${NOMES[p]} de lugar`; grip.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i>";
@@ -1901,7 +1957,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       };
     });
   }
-  function restaurarArranjo() { try { localStorage.removeItem(chaveDock()); } catch {} dock = dockPadrao(); montarDock(); toast("Layout padrão da revisão"); }
+  function restaurarArranjo() { guardarVg("rv-vg", false); try { localStorage.removeItem(chaveDock()); } catch {} dock = dockPadrao(); montarDock(); toast("Layout padrão da revisão"); }
   // como os espaços de trabalho do Premiere: até 5 layouts de tela com nome (menu ⋯ → Layouts de tela), guardando o arranjo das janelas e a altura das faixas.
   // A lista é uma só (não depende de tela deitada/em pé nem de haver edição de efeitos: isso mudava a chave depois de salvar e o layout "sumia");
   // ao aplicar, o arranjo se ajusta às janelas desta revisão (a de efeitos entra ou sai).
@@ -1914,21 +1970,13 @@ async function renderReview(id, params = new URLSearchParams()) {
     return l.slice(0, MAX_LAYOUTS);
   };
   const gravarPresets = (l) => { try { localStorage.setItem(CH_LAYOUTS, JSON.stringify(l)); return true; } catch { toast("Não consegui salvar o layout neste navegador"); return false; } };
-  // ajusta um arranjo guardado às janelas desta revisão: tira a de efeitos se não há edição, ou a põe ao lado da Nota se faltar
-  function ajustarDock(d, oculta) {
-    const sem = (n) => (typeof n === "string" ? (n === "efeito" ? null : n) : normalizar({ ...n, c: n.c.map(sem).filter(Boolean) }));
-    let r = normalizar(d);
-    if (!modoEd) r = sem(r);
-    else if (!folhas(r).includes("efeito")) { const com = (n) => (n === "nota" ? { d: "row", s: oculta ? [0.999, 0.001] : [0.5, 0.5], c: ["nota", "efeito"] } : typeof n === "string" ? n : { ...n, c: n.c.map(com) }); r = normalizar(com(r)); }
-    return folhas(r).sort().join() === JANELAS() ? r : null;
-  }
-  const dockDaTela = () => (modoEd && efRecolhido && arvoreVisivel ? arvoreVisivel : dock);
-  const salvarPreset = (k) => { const l = lerPresets(); if (!l[k]) return; l[k] = { ...l[k], dock: JSON.parse(JSON.stringify(dockDaTela())), alt: altFaixas, efRec: modoEd ? efRecolhido : l[k].efRec }; if (gravarPresets(l)) toast(`Layout atual salvo em "${l[k].nome}"`); };
+  // ajusta um arranjo guardado às janelas da revisão (layouts antigos traziam a de efeitos)
+  function ajustarDock(d) { const r = semEfeito(normalizar(d)); return r && folhas(r).sort().join() === JANELAS ? r : null; }
+  const salvarPreset = (k) => { const l = lerPresets(); if (!l[k]) return; l[k] = { ...l[k], dock: JSON.parse(JSON.stringify(dock)), alt: altFaixas }; if (gravarPresets(l)) toast(`Layout atual salvo em "${l[k].nome}"`); };
   function aplicarPreset(k) {
-    const p = lerPresets()[k], d = p && ajustarDock(p.dock, p.efRec === true);
+    const p = lerPresets()[k], d = p && ajustarDock(p.dock);
     if (!d) { toast("Não consegui aplicar esse layout: salve o atual por cima dele"); return false; }
-    dock = d; guardarDock();
-    if (modoEd && typeof p.efRec === "boolean") { efRecolhido = p.efRec; try { localStorage.setItem("rv-efeito-recolhido", p.efRec ? "1" : "0"); } catch {} }
+    dock = d; guardarDock(); guardarVg("rv-vg", false);
     montarDock();
     if (p.alt) { altFaixas = p.alt; try { localStorage.setItem("rv-faixa-alt", altFaixas); } catch {} drawFaixas(); }
     toast(`Layout "${p.nome}"`); return true;
@@ -1956,7 +2004,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       else if (d.sv !== undefined) { salvarPreset(+d.sv); }
       else if (d.rn !== undefined) pinta(+d.rn);
       else if (d.rm !== undefined) { const k = +d.rm; if (await confirmar(`Excluir o layout "${l[k].nome}"?`)) { l.splice(k, 1); gravarPresets(l); pinta(); } }
-      else if (d.add !== undefined && l.length < MAX_LAYOUTS) { l.push({ nome: "Layout " + (l.length + 1), dock: JSON.parse(JSON.stringify(dockDaTela())), alt: altFaixas, efRec: modoEd ? efRecolhido : undefined }); if (gravarPresets(l)) { toast("Layout atual adicionado: use o lápis para renomear"); pinta(l.length - 1); } }
+      else if (d.add !== undefined && l.length < MAX_LAYOUTS) { l.push({ nome: "Layout " + (l.length + 1), dock: JSON.parse(JSON.stringify(dock)), alt: altFaixas }); if (gravarPresets(l)) { toast("Layout atual adicionado: use o lápis para renomear"); pinta(l.length - 1); } }
     });
     const fim = (inp) => { const k = +inp.dataset.nome, l = lerPresets(); if (!l[k]) return; l[k].nome = inp.value.trim().slice(0, 30) || l[k].nome; gravarPresets(l); pinta(); };
     sub.addEventListener("keydown", (e) => { if (e.target.matches("input")) { if (e.key === "Enter") { e.preventDefault(); fim(e.target); } else if (e.key === "Escape") { e.stopPropagation(); e.target.dataset.cancel = "1"; pinta(); } } });
@@ -1990,6 +2038,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   const draw = () => {
     const f = frameNow(), tot = Math.max(1, duration * fps);
     seguirContexto();
+    pontos.tique(); // alfinetes dos comentários: a agulha da edição anda sem avisar por evento
     // leve (20/11/2026): a tela roda a 60 quadros/s e o vídeo a 30: sem quadro novo, não mexe no texto nem na agulha
     const marca = f + "|" + tot + "|" + zoom + "|" + arrastandoTl; if (marca === draw.ult) return; draw.ult = marca;
     $("#tc").textContent = $("#tc-sobre").textContent = $("#tcnote").textContent = tcOf(f, fps);
@@ -2010,7 +2059,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     notaSeguida = cand.id;
     const box = $("#notes"), el = box && box.querySelector(`.note[data-id="${CSS.escape(cand.id)}"]`);
     if (el) { box.querySelectorAll(".note.seguindo").forEach((x) => x.classList.remove("seguindo")); el.classList.add("seguindo"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
-    const mk = $("#mks"); if (mk) { mk.querySelectorAll(".mk.ativo").forEach((x) => x.classList.remove("ativo")); mk.querySelector(`.mk[data-id="${CSS.escape(cand.id)}"]`)?.classList.add("ativo"); }
+    const mk = $("#mks"); if (mk) { mk.querySelectorAll(".mk.ativo").forEach((x) => x.classList.remove("ativo")); mk.querySelector(`.mk[data-ids~="${CSS.escape(cand.id)}"]`)?.classList.add("ativo"); }
   }
   // zoom horizontal: Alt + roda (centrado no mouse) ou o controle deslizante (escala log de 1× a 16×; dois cliques: 1×);
   // a roda sozinha desliza a timeline para os lados
@@ -2021,7 +2070,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     zoom = z; tl.style.setProperty("--tlz", z); tl.classList.toggle("zoom", z > 1);
     $("#zlbl").textContent = (Math.round(z * 10) / 10) + "×";
     $("#s-zoom").value = Math.round((Math.log(z) / Math.log(16)) * 1000);
-    if (edNaRev && !setZoom.doEditor) edNaRev.zoom(z, ancoraX);
+    if (linhaTempo && !setZoom.doEditor) linhaTempo.zoom(z, ancoraX);
     drawRuler(); drawWave();
     if (t != null) tl.scrollLeft = t * tlin.clientWidth - ancoraX; else draw();
   };
@@ -2041,13 +2090,36 @@ async function renderReview(id, params = new URLSearchParams()) {
   function mudarAltura(dir, fator, valor) {
     altFaixas = Math.min(4.5, Math.max(0.8, valor ?? (fator ? escalaFaixas * fator : dir > 0 ? escalaFaixas * 1.25 : escalaFaixas / 1.25)));
     try { localStorage.setItem("rv-faixa-alt", altFaixas); } catch {}
-    edNaRev?.altura(altFaixas);
+    linhaTempo?.altura(altFaixas);
     drawFaixas();
   }
   const chavePistas = "rv-pistas:" + id;
   let pistas = { oculto: {}, mute: {}, solo: {} };
   try { pistas = { ...pistas, ...JSON.parse(localStorage.getItem(chavePistas)) }; } catch {}
-  const guardarPistas = () => { try { localStorage.setItem(chavePistas, JSON.stringify(pistas)); } catch {} };
+  pistas.oculto = {}; // o olho vale só nesta visita: uma camada escondida e esquecida pareceria defeito do vídeo
+  const guardarPistas = () => { try { localStorage.setItem(chavePistas, JSON.stringify({ mute: pistas.mute, solo: pistas.solo })); } catch {} };
+  // botões da coluna de nomes da linha do tempo (edicao.js): olho nas camadas de imagem, M / S nas de som
+  const CAMADAS = { efeitos: "Efeitos", legendas: "Legendas", textos: "Textos", graficos: "Gráficos", recortes: "Recortes", cortes: "Filmagem", fundos: "Fundos" };
+  function pistaDaLinha(fid) {
+    if (CAMADAS[fid]) return { oculta: !!pistas.oculto[fid], apagada: !!pistas.oculto[fid] };
+    if (!["voz", "trilha", "sfx", "mix"].includes(fid)) return null; // "Sem marca" não tem como esconder
+    const m = !!pistas.mute[fid], mix = fid === "mix";
+    return { m, s: mix ? null : !!pistas.solo[fid], apagada: mix ? m : !tocaPista(fid) };
+  }
+  function alternarPista(acao, fid) {
+    if (acao === "olho") {
+      pistas.oculto[fid] = !pistas.oculto[fid]; aplicarOlho();
+      if (pistas.oculto[fid] && !video?.__vivo) toast("O olho vale na Prévia rápida: o render é um vídeo pronto.");
+      return;
+    }
+    const alvo = acao === "m" ? pistas.mute : pistas.solo; alvo[fid] = !alvo[fid]; guardarPistas(); aplicarSom();
+  }
+  function aplicarOlho() {
+    somNota();
+    if (!video?.__vivo) return;
+    const recortes = (faixas?.faixas || []).find((f) => f.id === "recortes")?.blocos.map((b) => String(b.det || "").split(" · ")[0]) || [];
+    video.esconder(Object.keys(CAMADAS).filter((c) => pistas.oculto[c]), recortes);
+  }
   async function carregarFaixas() {
     drawFaixas();
     const rel = modoVivo() ? "" : videoRel;
@@ -2232,7 +2304,6 @@ async function renderReview(id, params = new URLSearchParams()) {
     else if (b.dataset.m) pistas.mute[b.dataset.m] = !pistas.mute[b.dataset.m];
     else if (b.dataset.s) pistas.solo[b.dataset.s] = !pistas.solo[b.dataset.s];
     guardarPistas(); drawFaixas(); if (!b.dataset.olho) aplicarSom();
-    if (b.dataset.olho && pistas.oculto[b.dataset.olho] && proj.type === "hyperframes") toast("A faixa some só na timeline (a prévia é um MP4 pronto). Para mexer nas camadas do vídeo, use Preparar timeline.");
   });
 
   // mixer: com M ou S numa faixa de som, o som da prévia (já mixado) cala e o EditClau toca cada faixa a partir dos
@@ -2243,11 +2314,13 @@ async function renderReview(id, params = new URLSearchParams()) {
   const tocaPista = (fid) => !pistas.mute[fid] && (!pistasSom().some((f) => pistas.solo[f.id]) || pistas.solo[fid]);
   function somNota() {
     const el = $("#tl-somnota"), ativo = mixerAtivo();
-    el.hidden = !ativo && !pistas.mute.mix;
-    el.textContent = mixer.carregando ? "Carregando o som das faixas…" : ativo ? "Som: faixas separadas (M/S)" : "Som da prévia calado";
+    const escondidas = Object.keys(CAMADAS).filter((c) => pistas.oculto[c]).map((c) => CAMADAS[c]);
+    const som = mixer.carregando ? "Carregando o som das faixas…" : ativo ? "Som: faixas separadas (M/S)" : pistas.mute.mix ? "Som da prévia calado" : "";
+    el.hidden = !som && !escondidas.length;
+    el.textContent = [som, escondidas.length ? "Escondido na Prévia rápida: " + escondidas.join(", ") : ""].filter(Boolean).join(" · ");
   }
   function aplicarSom() {
-    somNota(); if (!video) return;
+    aplicarOlho(); if (!video) return;
     const ativo = mixerAtivo();
     video.muted = ativo || (!pistasSom().length && !!pistas.mute.mix);
     if (!ativo) return pararMixer();
@@ -2385,64 +2458,44 @@ async function renderReview(id, params = new URLSearchParams()) {
   };
 
   // revisão ao vivo (padrão em HyperFrames): o tocador do HyperFrames toca o HTML do projeto, sem esperar render (aovivo.js). O MP4
-  // continua valendo para aprovar e exportar (botão Ao vivo/MP4). Com a edição ativa, a revisão mostra o MP4 (a prévia da edição).
+  // continua valendo para aprovar e exportar (botão Ao vivo/MP4).
   function modoVivo() {
-    if (proj.type !== "hyperframes" || proj.edicaoAtiva) return false;
+    if (proj.type !== "hyperframes") return false;
     try { return localStorage.getItem("rv-modo") !== "mp4"; } catch { return true; }
   }
-  // edição ativa: o editor de edição fica na revisão, no lugar da timeline (monitor das camadas no player, timeline e controles de
-  // efeito embaixo); as notas, o rabisco e os atalhos da revisão seguem valendo sobre ele (edicao.js: montarEdicao embutido)
-  var edNaRev = null; // var: a limpeza da revisão pode rodar antes desta linha
-  var edEstado; // idem: o primeiro mountVideo pode rodar antes de o estado da edição chegar
-  function trocarArranjo(ed) {
-    if (modoEd === ed) return;
-    modoEd = ed; rv.classList.toggle("com-edicao", ed); dock = lerDock(); montarDock();
-  }
-  // manterArranjo: quem chama já vai montar o editor de novo (ativo ou travado), então as janelas não trocam de lugar à toa
-  function tirarEdicaoDaRevisao(manterArranjo) {
-    edNaRev?.destruir(); edNaRev = null;
+  // linha do tempo só de ver (edicao.js), na janela da timeline: os blocos das faixas, as notas, os trechos e a agulha
+  var linhaTempo = null; // var: a limpeza da revisão pode rodar antes desta linha
+  function tirarLinha() {
+    linhaTempo?.destruir(); linhaTempo = null;
     document.querySelector(".pn-tl")?.classList.remove("com-edicao"); document.querySelector(".ed-raiz-rev")?.remove();
-    if (!manterArranjo) trocarArranjo(false);
   }
-  const temEdicaoPreparada = () => proj.type === "hyperframes" && !!edEstado?.existe;
-  // leitura: edição desligada, mas a timeline continua a mesma (travada, meio apagada; só a agulha anda sobre o vídeo da revisão)
-  function montarEdicaoNaRevisao(voltarAoFrame, leitura) {
-    tirarEdicaoDaRevisao(true);
-    trocarArranjo(true);
+  function montarLinha() {
+    tirarLinha();
+    if (proj.type !== "hyperframes" && proj.type !== "video") return;
     const tl = document.querySelector(".pn-tl"); tl.classList.add("com-edicao");
     const raiz = document.createElement("div"); raiz.className = "ed-raiz-rev";
     // faixa do trecho na régua e ações da seleção I/O: não deixam o clique virar "arrastar a agulha" e abrem/ligam o trecho
     raiz.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-trecho],[data-trv]")) e.stopPropagation(); }, true);
     raiz.addEventListener("click", (e) => { const s = e.target.closest("[data-trecho]"); if (s) { e.stopPropagation(); location.hash = "#/p/" + s.dataset.trecho; return; } if (e.target.closest("[data-trv]")) { e.stopPropagation(); acaoTrecho(e); } });
     tl.querySelector(".tl-corpo").insertBefore(raiz, $("#medidor-grip"));
-    edNaRev = montarEdicao(id, { raiz, monitor: leitura ? null : player, barra: tl.querySelector(".tl-barra"), props: $("#ed-props-rev"), leitura,
+    linhaTempo = montarLinhaDoTempo(id, { raiz, grande: () => rv.classList.contains("vg") && !rv.classList.contains("vg-faixas"), pista: pistaDaLinha, alternar: alternarPista,
       tempo: () => tAtual(), arquivo: () => videoRel, duracao: () => duration, tocando: () => !!video && (!video.paused || !!ctx?.tocando),
       trechos: () => trechosDe().map((x) => ({ id: x.id, nome: x.nome, ini: x.ini, fim: x.fim, ctx: ctx?.t.id === x.id, previa: !!x.previa })),
       trechoSel: () => ({ ini: trechoSel.ini, fim: trechoSel.fim, ok: trechoSel.ini != null && trechoSel.fim != null, rotulo: (trechoSel.ini != null ? fmtSeg(trechoSel.ini) : "…") + "–" + (trechoSel.fim != null ? fmtSeg(trechoSel.fim) : "…") }),
       seek: (s) => { if (!video) return; if (!video.paused) video.pause(); irVideo(s); draw(); },
-      aoCarregar: (e) => { if (!leitura) { fps = e.fps || 30; duration = e.duracao || duration; sizePlayer(); } drawRuler(); drawMarks(); edNaRev?.altura(altFaixas); if (zoom > 1) edNaRev?.zoom(zoom); },
-      aoMudarAtiva: (on) => { proj.edicaoAtiva = on; pintarBotaoEdicao(); mountVideo(frameNow()); },
+      aoCarregar: () => { drawRuler(); drawMarks(); linhaTempo?.altura(altFaixas); if (zoom > 1) linhaTempo?.zoom(zoom); },
       aoZoom: (f, rx) => setZoom(zoom * f, rx),
       aoAltura: (dir) => mudarAltura(dir),
       zoomMudou: (z) => { setZoom.doEditor = true; try { setZoom(z); } finally { setZoom.doEditor = false; } },
-      notas: () => (rodada?.notas || []).map((n) => ({ id: n.id, t: n.frame / fps, tc: tcOf(n.frame, fps), texto: n.texto, feito: n.status === "feito" })),
-      moverNota: (nid, s, copia) => { const n = rodada?.notas.find((x) => x.id === nid); if (!n) return; video?.pause(); const maxF = Math.max(0, Math.floor(duration * fps) - 1); moverNotaPara(n, Math.min(maxF, Math.max(0, Math.round(s * fps))), copia); },
+      notas: () => (indiceCor(rodada?.notas), rodada?.notas || []).map((n) => ({ cor: corNota(n), id: n.id, t: n.frame / fps, tc: tcOf(n.frame, fps), texto: n.texto, feito: n.status === "feito", num: n.ponto?.num })),
+      moverNota: (nid, s, copia) => { const n = rodada?.notas.find((x) => x.id === nid); if (!n) return; video?.pause(); const maxF = Math.max(0, Math.floor(duration * fps) - 1); moverNotaPara(n, Math.min(maxF, Math.max(0, Math.round(s * fps))), copia, rodada.notas.filter((x) => x !== n && x.frame === n.frame)); },
       clicarNota: (nid) => { const n = rodada?.notas.find((x) => x.id === nid); if (!n) return; selNote = n.id; seekFrame(n.frame); renderNotes(); mostrarNota(); } });
-    if (leitura) return;
-    video = edNaRev.video;
-    ligarVideo(voltarAoFrame);
   }
   function mountVideo(voltarAoFrame = 0) {
-    // travada: edição preparada e desligada, ou ainda sem preparo (esboço montado das faixas do HTML, só leitura). Assim todo projeto
-    // HyperFrames tem a mesma timeline e os mesmos Controles de efeito; mexer pede o preparo (botão ✎ Preparar timeline)
-    // vídeo importado (02/12/2026): a mesma timeline, travada, com o arquivo inteiro e a onda do som (montarEsbocoVideo no edicao.js)
-    const travada = (proj.type === "hyperframes" && !!edEstado && !proj.edicaoAtiva) || proj.type === "video";
-    tirarEdicaoDaRevisao((proj.type === "hyperframes" && !!proj.edicaoAtiva) || travada);
     player.innerHTML = "";
     pararMixer(); faixas = null; carregarFaixas();
     pintarModo();
-    if (proj.type === "hyperframes" && proj.edicaoAtiva) { montarEdicaoNaRevisao(voltarAoFrame); return; }
-    if (travada) montarEdicaoNaRevisao(0, true);
+    montarLinha();
     if (modoVivo()) { montarVivo(voltarAoFrame); return; }
     if (!videoRel) {
       player.innerHTML = aguardandoClaude(proj)
@@ -2494,15 +2547,14 @@ async function renderReview(id, params = new URLSearchParams()) {
   function pintarModo() {
     const box = $("#pv-modos"), barra = $("#pv-fonte"); if (!box || !barra) return;
     if (proj.type !== "hyperframes") { box.innerHTML = ""; barra.hidden = true; return; }
-    const ed = !!proj.edicaoAtiva, vivo = !ed && modoVivo();
+    const vivo = modoVivo();
     const v = proj.videos?.find((x) => x.rel === videoRel) || proj.videos?.find((x) => x.playable);
     const quando = v?.mtime ? new Date(v.mtime).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "";
     const desat = !!(v && proj.previaDesatualizada);
-    const tVivo = ed ? "Com a edição ativa, a revisão mostra o MP4 da edição (a prévia sai dela). Desligue a edição para usar a prévia rápida."
-      : "Toca o projeto direto do código, sem esperar render: o que a IA mudar aparece na hora.";
+    const tVivo = "Toca o projeto direto do código, sem esperar render: o que a IA mudar aparece na hora.";
     const tMp4 = !v ? "Ainda não há nenhum MP4 renderizado deste projeto."
-      : (ed ? "MP4 da edição. " : "O MP4 renderizado: é ele que vale para aprovar e exportar.") + (desat ? " O projeto mudou depois deste render." : "");
-    box.innerHTML = `<button class="pv-modo ${vivo ? "on" : ""}" data-modo="vivo" ${ed ? "disabled" : ""} title="${esc(tVivo)}">Prévia rápida</button>`
+      : "O MP4 renderizado: é ele que vale para aprovar e exportar." + (desat ? " O projeto mudou depois deste render." : "");
+    box.innerHTML = `<button class="pv-modo ${vivo ? "on" : ""}" data-modo="vivo" title="${esc(tVivo)}">Prévia rápida</button>`
       + `<button class="pv-modo ${vivo ? "" : "on"}" data-modo="mp4" ${v ? "" : "disabled"} title="${esc(tMp4)}">${v ? "Último render" + (quando ? " · " + esc(quando) : "") : "Nenhum render ainda"}${desat ? `<span class="pv-desat" aria-label="desatualizado"></span>` : ""}</button>`;
     const mudou = barra.hidden; barra.hidden = false;
     if (mudou && video) sizePlayer();
@@ -2527,6 +2579,8 @@ async function renderReview(id, params = new URLSearchParams()) {
       if (ctx.preSom) { ctx.preSom = false; video.volume = 1; }
     });
     montarRabisco();
+    pontos.montar();
+    for (const ev of ["seeked", "play", "pause", "loadedmetadata"]) video.addEventListener(ev, () => pontos.mudou());
     // o rabisco vale para um frame: tocar ou ir para outro apaga
     const rbMudou = () => { if (rb.tracos.length && frameNow() !== rb.frame) { limparRb(); toast("Rabisco apagado: mudou de frame"); } if (!rb.tracos.length) rb.frame = rb.on ? frameNow() : null; };
     video.addEventListener("seeked", rbMudou); video.addEventListener("play", rbMudou);
@@ -2534,11 +2588,10 @@ async function renderReview(id, params = new URLSearchParams()) {
     // vídeo (flutuando) só quando a faixa some — tela cheia ou modo foco —, e os traz de volta ao sair.
     const pc = document.createElement("div"); pc.className = "pctl";
     pc.innerHTML = `<select id="rsel-speed" title="Velocidade da reprodução">${[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => `<option value="${r}" ${r === rate ? "selected" : ""}>${r}×</option>`).join("")}</select>
-      <button id="b-fs" class="ico" title="Tela cheia (F)">${ic("tela")}</button>`;
+      <button id="b-fs" class="ico" title="${Teclas.dica("full", "Tela cheia")}">${ic("tela")}</button>`;
     document.querySelector(".pctl")?.remove(); ($("#pvctl") || viewport).appendChild(pc); posicionarPctl();
     $("#rsel-speed").onchange = (e) => { rate = +e.target.value; video.playbackRate = rate; e.target.blur(); };
     $("#b-fs").onclick = (e) => { e.currentTarget.blur(); toggleFs(); };
-    if (!video.__edicao) (video.el || video).addEventListener("click", () => { if (arrastouPv) { arrastouPv = false; return; } video.paused ? video.play() : video.pause(); });
     video.addEventListener("ratechange", () => { rate = video.playbackRate; tocarMixer(); });
     video.addEventListener("loadedmetadata", () => { duration = video.duration; sizePlayer(); drawRuler(); drawMarks(); drawFaixas(); aplicarSom(); seekFrame(voltarAoFrame); redesenharRb(); });
     // ao vivo recarregado com outra duração (o Claude gravou o HTML: encerramento novo, trecho cortado): régua, notas e faixas
@@ -2546,11 +2599,10 @@ async function renderReview(id, params = new URLSearchParams()) {
     video.addEventListener("durationchange", () => { const d = video.duration; if (!(d > 0) || Math.abs(d - (duration || 0)) < 1e-3) return; duration = d; drawRuler(); drawMarks(); if (faixas) drawFaixas(); draw(); if (video.__vivo) $("#vinfo").title = `Ao vivo: ${video.videoWidth}×${video.videoHeight} · ${fps} fps · ${d.toFixed(2)} s`; });
     peaks = null; drawWave();
     const rel = videoRel;
-    if (!video.__vivo && !video.__edicao && rel) api(`/api/projects/${id}/waveform?file=${encodeURIComponent(rel)}&n=1600`).then((w) => { if (rel !== videoRel) return; peaks = w.peaks || []; drawWave(); }).catch(() => {});
+    if (!video.__vivo && rel) api(`/api/projects/${id}/waveform?file=${encodeURIComponent(rel)}&n=1600`).then((w) => { if (rel !== videoRel) return; peaks = w.peaks || []; drawWave(); }).catch(() => {});
     video.addEventListener("play", () => { $("#b-play").innerHTML = ic("pause"); cancelAnimationFrame(raf); loop(); videoNoMedidor(); tocarMixer(); });
     video.addEventListener("pause", () => { $("#b-play").innerHTML = ic("play"); cancelAnimationFrame(raf); draw(); pararMixer(); });
     video.addEventListener("seeked", () => { draw(); if (!video.paused) tocarMixer(); });
-    if (video.__edicao) { $("#vinfo").title = "Edição: as camadas renderizadas tocando (a prévia sai desta edição)"; return; }
     if (video.__vivo) { $("#vinfo").title = `Ao vivo: ${video.videoWidth}×${video.videoHeight} · ${fps} fps · ${(duration || 0).toFixed(2)} s`; drawRuler(); drawMarks(); return; }
     api(`/api/projects/${id}/videoinfo?file=${encodeURIComponent(videoRel)}`).then((i) => {
       fps = Math.round(i.fps || 30) || 30; if (i.duration) duration = i.duration;
@@ -2589,9 +2641,12 @@ async function renderReview(id, params = new URLSearchParams()) {
   function drawMarks() {
     const tot = Math.max(1, duration * fps);
     const movel = rodada?.status === "aberta";
-    $("#mks").innerHTML = (rodada?.notas || []).map((n) => `<span class="mk ${n.status === "feito" ? "feito" : ""} ${movel ? "movel" : ""}" data-id="${n.id}" style="left:${(n.frame / tot) * 100}%" title="${tcOf(n.frame, fps)} — ${esc(n.texto.slice(0, 80))}${movel ? "\n(arraste para mudar o tempo)" : ""}"></span>`).join("");
+    indiceCor(rodada?.notas);
+    const porFrame = new Map();
+    for (const n of rodada?.notas || []) porFrame.set(n.frame, [...(porFrame.get(n.frame) || []), n]);
+    $("#mks").innerHTML = [...porFrame].map(([frame, ns]) => `<span class="mk ${ns.every((n) => n.status === "feito") ? "feito" : ""} ${ns.some((n) => n.ponto) ? "com" : ""} ${movel ? "movel" : ""} ${ns.length > 1 ? "varios" : ""}" data-id="${ns[0].id}" data-ids="${ns.map((n) => n.id).join(" ")}" style="left:${(frame / tot) * 100}%;--nc:${corNota(ns[0])};--nf:${fundoNotas(ns.map(corNota))}" title="${esc(ns.map((n) => `${tcOf(frame, fps)} — ${n.ponto ? n.ponto.num + ". " : ""}${n.texto.slice(0, 80)}`).join("\n"))}${movel ? "\n(arraste para mudar o tempo)" : ""}">${ns.length > 1 ? (ns.some((n) => n.ponto) ? `<i></i>${ns.length}` : `×${ns.length}`) : ""}${ns.every((n) => n.status === "feito") ? `<b class="nt-ok"></b>` : ""}</span>`).join("");
     drawTrechos();
-    edNaRev?.redesenhar(); // as notas também aparecem na régua da timeline da edição
+    linhaTempo?.redesenhar(); // as notas também aparecem na régua da timeline da edição
   }
   function renderSelectors() {
     $("#vsel").innerHTML = proj.videos.length ? proj.videos.map((v) => `<option value="${esc(v.rel)}" title="${esc(v.rel)} · ${fmtDate(v.mtime)}" ${v.rel === videoRel ? "selected" : ""}>${esc(v.rel.split("/").pop())}${v.playable ? "" : " (não toca no navegador)"}</option>`).join("") : `<option>Sem prévias</option>`;
@@ -2599,30 +2654,39 @@ async function renderReview(id, params = new URLSearchParams()) {
   }
   function renderNotes() {
     botoesDesfazer();
+    indiceCor(rodada?.notas);
     const notas = (rodada?.notas || []).slice().sort((a, b) => a.frame - b.frame);
-    $("#rinfo").innerHTML = (rodada ? `<span class="chip ${rodada.status}">${STATUS[rodada.status]}</span>` : `<span class="chip">sem notas</span>`)
+    $("#rinfo").innerHTML = (rodada ? `<span class="chip ${rodada.status}">${ic(STATUS_IC[rodada.status])}${STATUS[rodada.status]}</span>` : `<span class="chip">${ic("chat")}sem notas</span>`)
+      + (notas.length ? `<span class="rv-n" title="Notas nesta rodada">${notas.length}</span>` : "")
       + (revRodadaNova ? `<span class="rev-nova" title="Rodada nova da IA nesta revisão">● nova rodada</span>` : "");
-    $("#notes").innerHTML = notas.length ? notas.map((n) => `
-      <div class="note ${selNote === n.id ? "sel" : ""}" data-id="${n.id}">
-        ${n.thumb ? `<img src="${n.thumb}" data-go="${n.frame}" alt="" />` : `<div></div>`}
+    const cartao = (n) => `
+      <div class="note ${selNote === n.id ? "sel" : ""}" data-id="${n.id}" style="--nc:${corNota(n)}">
+        ${n.thumb ? `<img src="${n.thumb}" data-go="${n.frame}" alt="" ${n.ponto ? 'class="pt-th"' : ""} />` : `<div></div>`}
         <div>
-          <div class="t"><a data-go="${n.frame}" class="tcsmall">${tcOf(n.frame, fps)}</a><span class="chip ${n.status === "feito" ? "feito" : "pendente"}">${n.status === "feito" ? "feito" : "pendente"}</span></div>
+          <div class="t">${n.ponto ? `<i class="pt-num">${n.ponto.num}</i>` : `<i class="pt-num escrita" title="Nota escrita"></i>`}<a data-go="${n.frame}" class="tcsmall">${tcOf(n.frame, fps)}</a><span class="chip st ${n.status === "feito" ? "feito" : "pendente"}" role="img" aria-label="${n.status === "feito" ? "feito" : "pendente"}" title="${n.status === "feito" ? "Feito" : "Pendente: ainda não aplicado"}">${ic(n.status === "feito" ? "ok" : "relogio")}</span></div>
           <div class="txt">${esc(n.texto)}</div>
           ${n.fichas?.length ? `<div class="nf-chips">${fichaChips(n.fichas, BY)}</div>` : ""}
-          ${n.midias?.length ? `<div class="nf-chips" data-nmd="${n.id}">${midiaChips(n.midias)}</div>` : ""}
-          ${n.marcacao ? `<div class="nf-chips"><span class="chip md mc" data-mc="${n.id}" title="Abrir o quadro com o rabisco (vai junto para a IA)">${ic("rabisco")} marcação</span></div>` : ""}
+          ${n.midias?.length ? `<div class="nf-chips" data-nmd="${n.id}">${midiaChips(n.midias, rodada.status === "aberta" && n.status !== "feito", id)}</div>` : ""}
+          ${n.marcacao ? `<div class="nf-chips"><span class="chip mc" data-mc="${n.id}" title="Abrir o quadro marcado (vai junto para a IA)">${ic("rabisco")} ${n.marcacao.pontos ? "quadro" : "marcação"}</span></div>` : ""}
         </div>
           ${n.resposta ? balaoIA(n.resposta, { cls: "resp" }) : ""}
           <div class="na">
             ${n.status === "feito"
               ? `<button data-st="${n.id}" class="ico" title="Reabrir: o resultado não ficou bom, a nota volta a pendente para a IA refazer">${ic("reabrir")}</button>`
               : `<button data-edit="${n.id}" class="ico" title="Editar o texto" ${rodada.status !== "aberta" ? "disabled" : ""}>${ic("editar")}</button>`}
+            ${n.status !== "feito" && rodada.status === "aberta" ? `<button data-anexar="${n.id}" class="ico" title="Anexar imagem, vídeo ou som">${ic("midia")}</button>` : ""}
             <button data-dup="${n.id}" class="ico" title="Duplicar no frame da agulha (se a agulha estiver nela, 1 s adiante). Na timeline: Alt + arrastar o marcador.">${ic("copiar")}</button>
             ${n.status === "feito" ? "" : `<button data-del="${n.id}" class="ico" title="Apagar (Ctrl+Z desfaz)" ${rodada.status !== "aberta" ? "disabled" : ""}>${ic("lixo")}</button>`}
           </div>
-      </div>`).join("") : `<div class="empty">Nenhuma alteração marcada.<br/>Pare a agulha num frame e escreva a nota acima.</div>`;
+      </div>`;
+    // comentários no mesmo marcador (mesmo quadro) ficam juntos num bloco, com o cabeçalho dizendo quantos são
+    const grupos = [];
+    for (const n of notas) { const g = grupos.at(-1); if (g && g[0].frame === n.frame) g.push(n); else grupos.push([n]); }
+    $("#notes").innerHTML = notas.length ? grupos.map((g) => (g.length < 2 ? cartao(g[0]) : `
+      <div class="ngrupo"><a class="ngrupo-h" data-go="${g[0].frame}" data-nota="${g[0].id}" title="${g.length} ${g.some((n) => n.ponto) ? "comentários" : "notas"} no mesmo marcador. Clique para ir a este quadro."><span class="ngrupo-n">${g.some((n) => n.ponto) ? `<i class="ngrupo-ic" style="--a:${corNota(g[0])};--b:${corNota(g[1])}"></i>` : ic("editar")}<b>${g.length}</b></span><span class="tcsmall">${tcOf(g[0].frame, fps)}</span></a>${g.map(cartao).join("")}</div>`)).join("") : `<div class="empty">Nenhuma alteração marcada.<br/>Pare o vídeo e clique no ponto que quer mudar, ou escreva a nota acima.</div>`;
     $("#b-fin").disabled = !rodada || rodada.status !== "aberta" || !rodada.notas.length;
     $("#b-new").disabled = !rodada || rodada.status === "aberta";
+    pontos.desenhar();
     drawMarks(); drawNf();
   }
   // rabisco na prévia (D): caneta, seta, círculo e retângulo sobre o frame parado. Os traços ficam em coordenadas do
@@ -2631,9 +2695,10 @@ async function renderReview(id, params = new URLSearchParams()) {
   const rb = { on: false, ferr: "caneta", cor: "#ff2d2d", tracos: [], frame: null, atual: null, cv: null };
   function desenharTracos(g, tracos, w, h) {
     const lw = Math.max(2, Math.min(w, h) * 0.011), k = lw * 4;
-    g.save(); g.lineCap = g.lineJoin = "round"; g.lineWidth = lw; g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = lw;
+    g.save(); g.lineCap = g.lineJoin = "round"; g.shadowColor = "rgba(0,0,0,.6)";
     for (const t of tracos) {
       const P = t.p.map(([x, y]) => [x * w, y * h]), [x0, y0] = P[0], [x1, y1] = P[P.length - 1];
+      g.lineWidth = g.shadowBlur = lw * (t.fino || 1); // fino: os comentários na tela usam traço mais leve que o rabisco
       g.strokeStyle = g.fillStyle = t.cor; g.beginPath();
       if (t.f === "caneta") { P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (P.length === 1) g.lineTo(x0 + 0.5, y0); g.stroke(); }
       else if (t.f === "retangulo") g.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
@@ -2723,21 +2788,88 @@ async function renderReview(id, params = new URLSearchParams()) {
   async function completarNotaVivo(nota, tracos) {
     try {
       const img = await quadroVivo(nota.segundos);
+      if (nota.ponto) {
+        nota.thumb = thumbPino(nota, img) || nota.thumb;
+        nota.quadro = nota.quadro || (await salvarMarcacao([], nota.tc, img, "quadro-")).arquivo;
+        await save(); renderNotes(); return;
+      }
       nota.thumb = thumbOf(tracos, img) || nota.thumb;
       if (tracos?.length) nota.marcacao = await salvarMarcacao(tracos, nota.tc, img);
       await save(); renderNotes(); toast(`Quadro da nota ${nota.tc} pronto`);
     } catch (e) { toast("Quadro da nota: " + e.message); }
   }
   // o quadro marcado vai para revisao-midia/ (mesma rota do "+ Mídia"): é o que o Claude abre para achar o lugar exato
-  async function salvarMarcacao(tracos, tc, fonte) {
+  async function salvarMarcacao(tracos, tc, fonte, prefixo = "marcacao-") {
     if (!fonte && ctx && !ctx.v.__vivo && !ctx.v.hidden) fonte = ctx.v; // MP4 com o trecho no lugar: o quadro é o do trecho
     if (!fonte && video?.__vivo) fonte = await quadroVivo(+(frameNow() / fps).toFixed(3));
     const blob = await new Promise((ok) => comporFrame(tracos, 0, fonte).toBlob(ok, "image/jpeg", 0.92));
     if (!blob) throw new Error("não consegui capturar o quadro");
-    const r = await fetch(`/api/projects/${id}/midia?nome=${encodeURIComponent("marcacao-" + tc.replace(/:/g, "-") + ".jpg")}`, { method: "POST", body: blob });
+    const r = await fetch(`/api/projects/${id}/midia?nome=${encodeURIComponent(prefixo + tc.replace(/:/g, "-") + ".jpg")}`, { method: "POST", body: blob });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || "não consegui salvar a marcação");
     return { arquivo: j.arquivo, tracos };
+  }
+  const proxNum = (r) => 1 + Math.max(0, ...(r?.notas || []).map((n) => n.ponto?.num || 0));
+  const esperarSeek = () => new Promise((ok) => { if (!video || !video.seeking) return ok(); video.addEventListener("seeked", ok, { once: true }); setTimeout(ok, 1500); });
+  function thumbPino(n, fonte) {
+    if (!fonte && ctx && !ctx.v.__vivo && !ctx.v.hidden) fonte = ctx.v;
+    if (!fonte && video?.__vivo) return null;
+    try { const c = comporFrame([], 240, fonte); desenharPinos(c.getContext("2d"), [{ ...n.ponto, cor: corNota(n) }], c.width, c.height, desenharTracos); return c.toDataURL("image/jpeg", 0.75); } catch { return null; }
+  }
+  // mídia num comentário já marcado. Tirar só solta da nota: o arquivo fica (cópias da nota e o Ctrl+Z usam o mesmo)
+  async function anexarMidia(nid, md) {
+    const x = rodada?.notas.find((n) => n.id === nid); if (!x) return toast("Este comentário não está mais na revisão");
+    marcar("mídia no comentário"); x.midias = [...(x.midias || []), md]; renderNotes(); await save();
+  }
+  async function tirarMidia(nid, k) {
+    const x = rodada?.notas.find((n) => n.id === nid); if (!x?.midias?.[k]) return;
+    marcar("tirar mídia"); x.midias = x.midias.filter((_, i) => i !== k); if (!x.midias.length) delete x.midias; renderNotes(); await save();
+  }
+  async function gravarPonto({ frame, ponto, nota, texto }) {
+    if (nota) {
+      const viva = rodada?.notas.find((x) => x.id === nota.id);
+      if (!viva) return toast("Este comentário não está mais na revisão");
+      marcar("editar comentário"); viva.texto = texto; viva.ponto = { ...ponto, num: viva.ponto.num };
+      await save(); renderNotes(); return;
+    }
+    video.pause(); if (frameNow() !== frame) { seekFrame(frame); await esperarSeek(); }
+    const aberta = () => (rodada?.status === "aberta" ? rodada : null);
+    const n = { id: "n" + Date.now().toString(36), frame, tc: tcOf(frame, fps), segundos: +(frame / fps).toFixed(3), texto, status: "pendente", resposta: "", criada: new Date().toISOString(), ponto: { ...ponto, num: proxNum(aberta()) } };
+    if (nfichas.length) n.fichas = nfichas.slice();
+    if (nmidias.length) n.midias = nmidias.slice();
+    const vivoAgora = !!video.__vivo;
+    if (vivoAgora) n.ao_vivo = true;
+    n.cor = indiceCor(aberta()?.notas);
+    n.thumb = thumbPino(n);
+    n.quadro = aberta()?.notas.find((x) => x.frame === frame && x.quadro)?.quadro;
+    if (!n.quadro && !vivoAgora) { try { n.quadro = (await salvarMarcacao([], n.tc, null, "quadro-")).arquivo; } catch (e) { toast("Quadro do comentário: " + e.message); } }
+    const r = ensureRodada(); r.video = videoRel; n.ponto.num = proxNum(r); // depois das esperas: a rodada pode ter sido relida
+    marcar("novo comentário"); r.notas.push(n); selNote = n.id; nfichas = []; nmidias = [];
+    renderSelectors(); renderNotes(); drawNf(); drawNm(); mostrarNota();
+    if (await save()) toast(`Comentário ${n.ponto.num} marcado em ${n.tc}`);
+    if (vivoAgora) completarNotaVivo(n);
+  }
+  // ao finalizar: uma imagem por instante, com todos os alfinetes numerados daquele quadro (o que a IA abre)
+  async function montarImagensPontos(r) {
+    const porFrame = new Map();
+    for (const n of r.notas) if (n.ponto) porFrame.set(n.frame, [...(porFrame.get(n.frame) || []), n]);
+    let falhas = 0;
+    for (const [frame, ns] of porFrame) {
+      try {
+        let img = null; const quadro = ns.find((n) => n.quadro)?.quadro;
+        if (quadro) img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error("sem o quadro")); i.src = mediaUrl(id, quadro); });
+        else if (video.__vivo) img = await quadroVivo(ns[0].segundos);
+        else { video.pause(); seekFrame(frame); await esperarSeek(); }
+        const c = comporFrame([], 0, img || (ctx && !ctx.v.__vivo && !ctx.v.hidden ? ctx.v : null));
+        desenharPinos(c.getContext("2d"), ns.map((n) => ({ ...n.ponto, cor: corNota(n) })), c.width, c.height, desenharTracos);
+        const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
+        const resp = await fetch(`/api/projects/${id}/midia?nome=${encodeURIComponent("alfinetes-" + ns[0].tc.replace(/:/g, "-") + ".jpg")}`, { method: "POST", body: blob });
+        if (!resp.ok) throw new Error("não salvou");
+        const { arquivo } = await resp.json();
+        for (const n of ns) (rodada?.notas.find((x) => x.id === n.id) || n).marcacao = { arquivo, pontos: true };
+      } catch { falhas++; }
+    }
+    if (falhas) toast(`Não montei a imagem de ${falhas} instante(s): a posição dos comentários vai no texto da nota`);
   }
   $("#b-rabisco").onclick = (e) => { e.currentTarget.blur(); ligarRabisco(); };
   $("#rb-barra").addEventListener("pointerdown", (e) => e.stopPropagation()); // não arrasta a prévia com zoom
@@ -2837,7 +2969,12 @@ async function renderReview(id, params = new URLSearchParams()) {
     const c = { id: "n" + Date.now().toString(36), frame: f, tc: tcOf(f, fps), segundos: +(f / fps).toFixed(3), texto: n.texto, status: "pendente", resposta: "", criada: new Date().toISOString(), thumb: thumbOf() || n.thumb, duplicadaDe: n.id };
     if (n.fichas?.length) c.fichas = n.fichas.slice();
     if (n.midias?.length) c.midias = n.midias.map((m) => ({ ...m }));
-    marcar("duplicar nota"); r.notas.push(c); rodada = r; selNote = c.id;
+    if (n.ponto) {
+      c.cor = indiceCor(r.notas); c.ponto = { ...n.ponto, num: proxNum(r) }; c.thumb = thumbPino(c) || n.thumb;
+      c.quadro = r.notas.find((x) => x.frame === f && x.quadro)?.quadro;
+      if (!c.quadro && !video.__vivo) { try { c.quadro = (await salvarMarcacao([], c.tc, null, "quadro-")).arquivo; } catch {} }
+    }
+    marcar("duplicar nota"); c.cor ??= indiceCor(r.notas); r.notas.push(c); rodada = r; selNote = c.id;
     await save(); renderSelectors(); renderNotes(); mostrarNota(); toast(`Nota duplicada em ${c.tc}`);
   }
   // marcadores: clique leva ao frame da nota; arrastar (rodada aberta) muda o tempo da nota e refaz a miniatura;
@@ -2867,21 +3004,29 @@ async function renderReview(id, params = new URLSearchParams()) {
       selNote = n.id;
       if (!moveu) { seekFrame(n.frame); renderNotes(); mostrarNota(); if (!movel) toast("Esta rodada já foi finalizada: as notas não mudam de lugar (Alt + arrastar duplica)"); return; }
       if (copia) mk.classList.remove("copiando");
-      return moverNotaPara(n, alvo, copia);
+      return moverNotaPara(n, alvo, copia, rodada.notas.filter((x) => x !== n && x.frame === n.frame)); // marcador com vários leva todos
     };
   });
   // mover (ou, com Alt, duplicar) uma nota para outro frame: timeline antiga e régua da timeline nova
-  async function moverNotaPara(n, alvo, copia) {
+  async function moverNotaPara(n, alvo, copia, juntas = []) {
       selNote = n.id;
       if (!copia && rodada?.status !== "aberta") { toast("Esta rodada já foi finalizada: as notas não mudam de lugar (Alt + arrastar duplica)"); renderNotes(); return; }
-      if (copia) { if (alvo === n.frame) { renderNotes(); return; } return duplicarNota(n, alvo); }
+      if (copia) { if (alvo === n.frame) { renderNotes(); return; } for (const x of [...juntas, n]) await duplicarNota(x, alvo); return; }
       if (alvo === n.frame) { renderNotes(); return; }
-      marcar("mover nota"); n.frame = alvo; n.tc = tcOf(alvo, fps); n.segundos = +(alvo / fps).toFixed(3);
+      marcar("mover nota"); for (const x of [n, ...juntas]) { x.frame = alvo; x.tc = tcOf(alvo, fps); x.segundos = +(alvo / fps).toFixed(3); }
       // miniatura nova depois que o vídeo chega no frame
       await new Promise((ok) => { if (!video || !video.seeking) return ok(); video.addEventListener("seeked", ok, { once: true }); setTimeout(ok, 1500); });
-      n.thumb = thumbOf(n.marcacao?.tracos) || n.thumb;
-      // o rabisco acompanha a nota: o quadro marcado é refeito no frame novo
-      if (n.marcacao) { const velho = n.marcacao.arquivo; try { n.marcacao = await salvarMarcacao(n.marcacao.tracos, n.tc); if (velho) api(`/api/projects/${id}/midia?f=${encodeURIComponent(velho)}`, { method: "DELETE" }).catch(() => {}); } catch {} }
+      let quadro = null; // comentários na tela: o quadro limpo do frame novo serve para todos eles
+      for (const x of [n, ...juntas]) {
+        if (x.ponto) {
+          x.thumb = thumbPino(x) || x.thumb; delete x.marcacao; delete x.quadro;
+          if (!video.__vivo) { try { quadro = quadro || (await salvarMarcacao([], x.tc, null, "quadro-")).arquivo; x.quadro = quadro; } catch {} }
+          continue;
+        }
+        x.thumb = thumbOf(x.marcacao?.tracos) || x.thumb;
+        // o rabisco acompanha a nota: o quadro marcado é refeito no frame novo
+        if (x.marcacao) { const velho = x.marcacao.arquivo; try { x.marcacao = await salvarMarcacao(x.marcacao.tracos, x.tc); if (velho) api(`/api/projects/${id}/midia?f=${encodeURIComponent(velho)}`, { method: "DELETE" }).catch(() => {}); } catch {} }
+      }
       await save(); renderNotes(); mostrarNota(); toast(`Nota movida para ${n.tc}`);
   }
   $("#vsel").onchange = (e) => { videoRel = e.target.value; if (rodada && rodada.status === "aberta") { rodada.video = videoRel; save(); } mountVideo(); };
@@ -2903,7 +3048,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     const vivoAgora = !!video.__vivo;
     if (tracos.length && !vivoAgora) { try { nota.marcacao = await salvarMarcacao(tracos, nota.tc); } catch (e) { toast("Marcação: " + e.message); } }
     if (vivoAgora) { nota.ao_vivo = true; if (tracos.length) nota.marcacao = { arquivo: "", tracos, pendente: true }; }
-    marcar("nova nota"); r.notas.push(nota);
+    marcar("nova nota"); nota.cor = indiceCor(r.notas); r.notas.push(nota);
     $("#ntext").value = ""; nfichas = []; nmidias = [];
     if (tracos.length) { limparRb(); ligarRabisco(false); }
     // o marcador aparece na hora; a gravação vem em seguida (se falhar, o save avisa)
@@ -2932,22 +3077,26 @@ async function renderReview(id, params = new URLSearchParams()) {
     for (const f of e.dataTransfer.files) { try { toast(`Copiando ${f.name}…`); nmidias.push(await enviarMidia(id, f)); drawNm(); toast(`${f.name} na nota ✔`); } catch (er) { toast(`${f.name}: ${er.message}`); } }
   });
   $("#nfichas").onclick = (e) => { const b = e.target.closest("[data-nfrm]"); if (b) { nfichas = nfichas.filter((c) => c !== b.dataset.nfrm); drawNf(); } };
-  $("#ntext").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#b-add").click(); } });
+  $("#ntext").addEventListener("keydown", (e) => { if (Teclas.acao(e) === "marcar") { e.preventDefault(); $("#b-add").click(); } });
 
   window.__nfAtalhosCor = montarAtalhosNota($("#nf-atalhos"), $("#ntext"), rb.cor);
 
   $("#notes").addEventListener("click", async (e) => {
+    const mdr = e.target.closest("[data-nmd] [data-mdrm]");
+    if (mdr) return tirarMidia(mdr.closest("[data-nmd]").dataset.nmd, +mdr.dataset.mdrm);
+    const anx = e.target.closest("[data-anexar]");
+    if (anx) { video?.pause(); return openMidiaPicker(id, (md) => anexarMidia(anx.dataset.anexar, md)); }
     const mdc = e.target.closest("[data-nmd] [data-md]");
     if (mdc) { const nn = rodada?.notas.find((x) => x.id === mdc.closest("[data-nmd]").dataset.nmd); if (nn) tocarMidia(id, nn.midias[+mdc.dataset.md], mdc); return; }
     const mc = e.target.closest("[data-mc]");
     if (mc) { const nn = rodada?.notas.find((x) => x.id === mc.dataset.mc); if (nn?.marcacao?.arquivo) window.open(mediaUrl(id, nn.marcacao.arquivo), "_blank"); else if (nn?.marcacao) toast("O quadro desta nota ainda está sendo capturado"); return; }
     const go = e.target.closest("[data-go]");
-    if (go) { video?.pause(); seekFrame(+go.dataset.go); selNote = go.closest(".note")?.dataset.id; renderNotes(); return; }
+    if (go) { video?.pause(); seekFrame(+go.dataset.go); selNote = go.closest(".note")?.dataset.id || go.dataset.nota; renderNotes(); return; }
     const b = e.target.closest("button"); if (!b) return;
     const n = rodada.notas.find((x) => x.id === (b.dataset.edit || b.dataset.st || b.dataset.del || b.dataset.dup));
     if (!n) return;
     if (b.dataset.dup) { const f = frameNow(); return duplicarNota(n, f === n.frame ? n.frame + fps : f); }
-    if (b.dataset.del) { marcar("apagar nota"); rodada.notas = rodada.notas.filter((x) => x !== n); await save(); renderNotes(); toastAcao(`Nota de ${n.tc} apagada`, "Desfazer (Ctrl+Z)", desfazer); }
+    if (b.dataset.del) { marcar("apagar nota"); rodada.notas = rodada.notas.filter((x) => x !== n); await save(); renderNotes(); toastAcao(`Nota de ${n.tc} apagada`, Teclas.dica("undo", "Desfazer"), desfazer); }
     if (b.dataset.st) { marcar(n.status === "feito" ? "reabrir nota" : "marcar feito"); n.status = n.status === "feito" ? "pendente" : "feito"; await save(); renderNotes(); }
     if (b.dataset.edit) {
       const el = b.closest(".note").querySelector(".txt");
@@ -2971,13 +3120,17 @@ async function renderReview(id, params = new URLSearchParams()) {
   acompanharClaude();
   $("#b-fin").onclick = async () => {
     if (!rodada?.notas.length) return;
+    if (pontos.pendente()) return toast("Há um comentário aberto sobre o vídeo: marque ou feche antes de finalizar");
+    pontos.fechar();
+    if (rodada.notas.some((n) => n.ponto)) { $("#b-fin").disabled = true; toast("Montando as imagens dos comentários…"); await montarImagensPontos(rodada); }
     rodada.status = "finalizada"; rodada.finalizada = new Date().toISOString();
     await save(); renderNotes();
-    const comFicha = rodada.notas.filter((n) => n.fichas?.length).length, comMidia = rodada.notas.filter((n) => n.midias?.length).length, comMarc = rodada.notas.filter((n) => n.marcacao).length;
+    const comFicha = rodada.notas.filter((n) => n.fichas?.length).length, comMidia = rodada.notas.filter((n) => n.midias?.length).length, comMarc = rodada.notas.filter((n) => n.marcacao && !n.ponto).length, comPin = rodada.notas.filter((n) => n.ponto).length;
     const prompt = `EditClau: aplicar a revisão ${rodada.id.toUpperCase()} do projeto "${proj.name}" (${rodada.notas.length} alterações)\n${proj.dir}\\REVISAO.json\n`
       + (comFicha ? `${comFicha} nota(s) pedem fichas do banco visual (campo "fichas"): leia cada ficha no banco-visual antes de aplicar, siga os números dela e o padrão de acabamento.\n` : "")
       + (comMidia ? `${comMidia} nota(s) trazem mídias (campo "midias": b-roll, imagem ou som). Copie as do banco de áudio para o projeto antes de usar; as do PC já estão em revisao-midia/. Som com "entrada" e "saida" (segundos do arquivo original): use só esse trecho do áudio.\n` : "")
       + (comMarc ? `${comMarc} nota(s) têm marcação (campo "marcacao.arquivo", em revisao-midia/): o quadro com o rabisco do editor (círculo, seta ou traço) apontando o lugar exato. Abra a imagem de cada uma antes de mexer; o rabisco não faz parte do vídeo.\n` : "")
+      + (comPin ? `${comPin} nota(s) são comentários sobre a tela (campo "ponto": num = número do alfinete; x e y de 0 a 1 do quadro, a partir do canto superior esquerdo; forma "area" = retângulo de x,y até x2,y2; "seta" = de x,y para x2,y2). A imagem em "marcacao.arquivo" mostra o quadro com os alfinetes numerados daquele instante: abra antes de mexer (alfinete, área e seta não fazem parte do vídeo) e responda cada nota pelo que está no número dela.\n` : "")
       // ver antes e depois: o Claude enxerga quadros (não assiste vídeo), então confere cada nota no quadro dela
       + `Antes de mexer, veja o quadro de cada nota: node "${proj.previaJs.replace(/previa\.js$/, "quadros.js")}" "${proj.dir}" antes ${rodada.id} (abra as imagens).\n`
       // regra da equipe: a cor da filmagem nunca é mexida (o editor faz cor e upscale depois, também nas faixas)
@@ -2988,8 +3141,6 @@ async function renderReview(id, params = new URLSearchParams()) {
       + trechosDe().filter((t) => (t.previa || modoVivo()) && t.dir).map((t) => { const ns = rodada.notas.filter((n) => n.segundos >= t.ini && n.segundos < t.fim); return ns.length ? `Trecho no lugar: de ${fmtSeg(t.ini)} a ${fmtSeg(t.fim)} o vídeo que o editor revisa é o trecho "${t.nome}" (${t.dir}). ${ns.length} nota(s) caem nesse intervalo (${ns.map((n) => n.tc || fmtSeg(n.segundos)).join(", ")}): aplique no projeto do trecho (tempo no trecho = tempo da nota − ${fmtSeg(t.ini)}), não no index.html do vídeo inteiro, e confira os quadros com quadros.js na pasta do trecho. Leia regras/trecho.md.\n` : ""; }).join("")
       // ajustes que o editor fez na timeline do EditClau: já estão no HTML e são intocáveis (regras/revisao.md)
       + (ajustesN ? `O editor fez ${ajustesN} ajuste(s) na timeline do EditClau, já aplicados no HTML e listados em ${proj.dir}\\AJUSTES-TIMELINE.json. Leia antes de mexer: não desfaça, não refaça e não "corrija" nada dali; mexa só no que as notas pedem. Se uma nota conflitar com um ajuste, siga a nota só no que ela diz e explique na resposta.\n` : "")
-      // edição do editor ativa (editor de edição): as notas vão no index.html e o preparo reaplica a edição antes da prévia
-      + (document.querySelector("#b-edicao.on") ? `O editor está com a EDIÇÃO ativa (EDICAO.json, editor de edição do EditClau): aplique as notas no index.html e, ao terminar, rode node "${proj.previaJs.replace(/previa\.js$/, "edicao-core.js")}" preparar "${proj.dir}" para atualizar as camadas da edição dele (regras/revisao.md). Não mexa no EDICAO.json nem no edicao.html.\n` : "")
       + `Não renderize a prévia inteira: o editor revisa ao vivo no EditClau, que recarrega sozinho quando o HTML muda (só renderize, com node "${proj.previaJs}" "${proj.dir}", se uma nota for de som e você precisar medir o áudio).\n`
       + `Depois confira: node "${proj.previaJs.replace(/previa\.js$/, "quadros.js")}" "${proj.dir}" depois ${rodada.id} — abra cada imagem antes | depois; nota que não aparece mudada no quadro volta para pendente com a explicação na resposta.`;
     // copia a mensagem e abre a sessão do projeto no app do Claude (o link do app não cola texto numa sessão
@@ -3019,6 +3170,17 @@ async function renderReview(id, params = new URLSearchParams()) {
   };
   // MP4 final: pede ao Claude para exportar a prévia atual (só registra a exportação; não aprova nada)
   const previaAtual = () => proj.videos.find((v) => v.rel === videoRel);
+  // andamento do render do MP4 final (14/12/2026): o exportar-mp4.js grava renders/editclau/exportar-mp4.json e a rota
+  // render-mp4 devolve { estado, pct, etapa, erro }; o botão vira uma barra enquanto o render roda
+  let renderMp4 = null;
+  async function vigiarRenderMp4() {
+    if (!rev?.exportacao?.pedido && !expDe(rev).pedido && renderMp4?.estado !== "rodando") return; // pedido cru: numa reexportação o expDe esconde o pedido (já há MP4)
+    const s = await api(`/api/projects/${id}/render-mp4`).catch(() => null);
+    const antes = renderMp4?.estado; renderMp4 = s && s.estado ? s : null;
+    if (antes === "rodando" && renderMp4?.estado === "erro") toast("A exportação do MP4 falhou: " + (renderMp4.erro || "veja a sessão do Claude"));
+    if (antes === "rodando" && renderMp4?.estado === "parado") toast("O render do MP4 parou sem terminar (a sessão do Claude foi fechada?)");
+    renderAprovacao();
+  }
   function renderAprovacao() {
     const ex = expDe(rev, proj?.exportacao?.invalidas), b = $("#b-aprovar");
     if (!b) return;
@@ -3031,6 +3193,12 @@ async function renderReview(id, params = new URLSearchParams()) {
       : "Pedir para exportar o MP4 final desta prévia (não aprova nem finaliza o vídeo)";
     b.classList.toggle("on", entregas.length > 0);
     b.disabled = !previaAtual();
+    // render do MP4 final rodando: a porcentagem no texto e o botão preenchido como barra
+    const rodando = renderMp4?.estado === "rodando", pctR = Math.max(0, Math.min(100, Math.round(renderMp4?.pct || 0)));
+    b.classList.toggle("exportando", rodando); if (rodando) b.classList.remove("on");
+    b.style.setProperty("--pct", rodando ? pctR + "%" : "0%");
+    if (rodando) { b.innerHTML = rot("ok", `Exportando MP4… ${pctR}%`); b.title = `Render do MP4 final: ${renderMp4.etapa || "rodando"} (${pctR}%)\nO arquivo vai para: ${renderMp4.arquivo || proj.entrega}`; }
+    else if (renderMp4?.estado === "erro" && !entregas.length) { b.innerHTML = rot("ok", "Exportar MP4 · falhou"); b.title = "A última exportação do MP4 falhou: " + (renderMp4.erro || "") + "\nClique para pedir de novo"; }
     $("#aprov-chip") && ($("#aprov-chip").innerHTML = "");
   }
   // Guardar no banco (07/12/2026): a mesma janela do cadastro, com o vídeo do projeto; quem escreve a ficha é a IA (regras/guardar-estilo.md)
@@ -3085,57 +3253,6 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
 
   // faixas separadas por camada: escolhe o editor num menu; o servidor renderiza e abre a pasta no fim
   if (proj.type !== "hyperframes") $("#b-exportar").hidden = true;
-  // Edição (Premiere básico sobre as camadas renderizadas): fica na própria revisão, no lugar da timeline. Sem preparo: "Preparar
-  // timeline"; preparada e ligada: "Edição ativa" (menu: desligar, preparar de novo); desligada: "Edição" (liga). Sem tela à parte.
-  edEstado = { existe: false };
-  function pintarBotaoEdicao() {
-    const be = $("#b-edicao"); if (!be || proj.type !== "hyperframes") return;
-    be.hidden = false; const on = edEstado.existe && proj.edicaoAtiva;
-    be.textContent = !edEstado.existe ? "✎ Preparar timeline" : on ? "✎ Edição ativa" : "✎ Edição";
-    be.classList.toggle("on", !!on); be.classList.toggle("aviso", !!(on && edEstado.htmlMudou));
-    be.title = !edEstado.existe ? "Renderiza cada faixa do projeto separada (filmagem, textos, gráficos, cada efeito) e abre o editor aqui na revisão, no lugar da timeline. Leva alguns minutos, em segundo plano."
-      : on ? "A edição está ligada: o editor fica na timeline e a prévia sai dela. Clique para desligar ou preparar de novo." + (edEstado.htmlMudou ? " A IA mudou o projeto depois do preparo: use Atualizar timeline." : "")
-      : "A edição está desligada (a revisão usa o vídeo da IA). Clique para ligar.";
-  }
-  async function lerEstadoEdicao() {
-    try { const r = await api(`/api/projects/${id}/edicao`); edEstado = { existe: !!r.existe, htmlMudou: !!r.htmlMudou }; } catch {}
-    pintarBotaoEdicao();
-    // edição preparada mas desligada: a timeline da edição fica, travada (o estado chega depois do primeiro mountVideo)
-    if (proj.type === "hyperframes" && !proj.edicaoAtiva && !edNaRev && document.contains(player)) montarEdicaoNaRevisao(0, true);
-  }
-  async function ligarEdicao(on) {
-    try { await api(`/api/projects/${id}/edicao-ativa`, { method: "POST", body: { ativa: on } }); proj.edicaoAtiva = on; pintarBotaoEdicao(); mountVideo(frameNow()); toast(on ? "Edição ligada: o editor está na timeline" : "Edição desligada: a revisão volta ao vídeo da IA"); }
-    catch (e) { toast("Não deu: " + e.message); }
-  }
-  async function prepararEdicao() {
-    if (!await confirmar("Preparar a timeline?\n\nO EditClau renderiza cada faixa do projeto separada (leva alguns minutos, em segundo plano). Quando terminar, o editor aparece aqui, no lugar da timeline.")) return;
-    try { await api(`/api/projects/${id}/edicao-preparar`, { method: "POST" }); } catch (e) { return toast("Não deu: " + e.message); }
-    const be = $("#b-edicao"); be.disabled = true; toast("Preparando a timeline em segundo plano…");
-    const tj = setInterval(async () => {
-      let j; try { j = await api(`/api/projects/${id}/job`); } catch { return; }
-      if (!document.contains(be)) return clearInterval(tj);
-      const its = (j.itens || []).filter((x) => x.estado === "rodando").map((x) => x.nome).join(" · ");
-      if (j.state === "rodando" || j.state === "fila") { be.textContent = `✎ Preparando…${its ? " " + its : ""}`; return; }
-      clearInterval(tj); be.disabled = false;
-      if (j.state === "ok") { proj.edicaoAtiva = true; await lerEstadoEdicao(); mountVideo(frameNow()); toast("Timeline pronta: o editor está na timeline"); }
-      else { pintarBotaoEdicao(); toast("O preparo falhou: " + ((j.log || "").split(/\r?\n/).filter((l) => /AVISO|ERRO|Error/.test(l)).pop() || "veja o log")); }
-    }, 2000);
-  }
-  if (proj.type === "hyperframes") {
-    lerEstadoEdicao();
-    $("#b-edicao").onclick = (ev) => {
-      if (!edEstado.existe) return prepararEdicao();
-      if (!proj.edicaoAtiva) return ligarEdicao(true);
-      document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
-      const m = document.createElement("div"); m.className = "cl-menu";
-      m.innerHTML = `<button data-a="off"><b>Desligar a edição</b><span>A revisão volta ao vídeo da IA (a edição fica guardada)</span></button><button data-a="prep"><b>Preparar de novo</b><span>Renderiza as camadas que mudaram e reaplica a sua edição</span></button>`;
-      document.body.appendChild(m); const r = ev.currentTarget.getBoundingClientRect();
-      m.style.top = r.bottom + 6 + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
-      const fecha = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("pointerdown", fecha, true); } };
-      setTimeout(() => document.addEventListener("pointerdown", fecha, true));
-      m.onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b) return; m.remove(); document.removeEventListener("pointerdown", fecha, true); if (b.dataset.a === "off") ligarEdicao(false); else prepararEdicao(); };
-    };
-  }
   $("#b-exportar").onclick = (ev) => {
     const btn = ev.currentTarget;
     document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
@@ -3319,7 +3436,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   // muda e nada é juntado a ele). Seletor da prévia: Vídeo inteiro · Trecho (abre a revisão do trecho) · No contexto
   // (o vídeo inteiro tocando com o trecho no lugar: o trecho toca inteiro, mesmo mais longo, e o vídeo volta na saída).
   function drawTrechos() {
-    edNaRev?.redesenhar?.(); // a timeline nova (edição) também mostra o trecho e a seleção I/O
+    linhaTempo?.redesenhar?.(); // a timeline nova (edição) também mostra o trecho e a seleção I/O
     const lay = $("#tr-lay"); if (!lay || !duration) return;
     const pc = (s) => (Math.min(duration, Math.max(0, s)) / duration) * 100;
     let h = trechosDe().map((t) => `<div class="tr-band ${ctx?.t.id === t.id ? "ctx" : ""}" style="left:${pc(t.ini)}%;width:${Math.max(0.4, pc(t.fim) - pc(t.ini))}%"><span data-tr="${t.id}" title="Trecho ${esc(t.nome)} (${fmtSeg(t.ini)}–${fmtSeg(t.fim)}), separado do vídeo inteiro · clique para abrir">✂ ${esc(t.nome)}</span></div>`).join("");
@@ -3327,8 +3444,8 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     // seleção I/O: tracejada, com os botões em cima dela (os tempos, ✂ Refazer só este trecho e ×)
     if (ini != null || fim != null) {
       const a = ini ?? 0, b = fim ?? duration, ok = ini != null && fim != null;
-      h += `<div class="tr-sel" style="left:${pc(Math.min(a, b))}%;width:${Math.max(0.2, Math.abs(pc(b) - pc(a)))}%"><span class="tr-acoes ${pc(Math.min(a, b)) > 62 ? "dir" : ""}"><b title="Entrada (I) e saída (O)">${ini != null ? fmtSeg(ini) : "…"}–${fim != null ? fmtSeg(fim) : "…"}</b>`
-        + (ok ? `<button data-trv="criar" title="Refazer só este pedaço do vídeo, como projeto à parte">✂ Refazer só este trecho</button>` : `<i>${ini == null ? "marque a entrada (I)" : "marque a saída (O)"}</i>`)
+      h += `<div class="tr-sel" style="left:${pc(Math.min(a, b))}%;width:${Math.max(0.2, Math.abs(pc(b) - pc(a)))}%"><span class="tr-acoes ${pc(Math.min(a, b)) > 62 ? "dir" : ""}"><b title="${Teclas.dica("ent", "Entrada")} e ${Teclas.dica("sai", "saída")}">${ini != null ? fmtSeg(ini) : "…"}–${fim != null ? fmtSeg(fim) : "…"}</b>`
+        + (ok ? `<button data-trv="criar" title="Refazer só este pedaço do vídeo, como projeto à parte">✂ Refazer só este trecho</button>` : `<i>${ini == null ? Teclas.dica("ent", "marque a entrada") : Teclas.dica("sai", "marque a saída")}</i>`)
         + `<button data-trv="limpar" class="x" title="Tirar a marcação (Esc)">×</button></span></div>`;
     }
     lay.innerHTML = h;
@@ -3514,7 +3631,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   async function criarTrechoModal() {
     if (ehTrecho) return toast("Isto já é um trecho: marque o trecho novo na revisão do vídeo inteiro");
     const { ini, fim } = trechoSel;
-    if (ini == null || fim == null || fim - ini < 0.1) return toast("Marque a entrada (I) e a saída (O) do trecho na timeline");
+    if (ini == null || fim == null || fim - ini < 0.1) return toast(`Marque a ${Teclas.dica("ent", "entrada")} e a ${Teclas.dica("sai", "saída")} do trecho na timeline`);
     video?.pause();
     let ref = null;
     const m = document.createElement("div"); m.className = "modal";
@@ -3560,27 +3677,108 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     };
   }
 
+  // ---- teclas da Revisão: o que cada ação faz (qual tecla é de cada uma vem de atalhos.js, que o editor troca na tela)
+  let tras = null, velAntes = null; // tocar de trás para frente (o <video> não toca ao contrário: a agulha anda sozinha, sem som)
+  const pararTras = () => { if (tras) clearInterval(tras.t); tras = null; };
+  const velocidade = (r) => { if (!video) return; video.playbackRate = r; const sv = $("#rsel-speed"); if (sv && [...sv.options].some((o) => +o.value === r)) sv.value = r; };
+  const voltarVel = () => { if (velAntes != null) { velocidade(velAntes); velAntes = null; } };
+  function tocarTras() {
+    if (!video) return;
+    const vel = tras ? Math.min(tras.vel * 2, 4) : 1;
+    pararTras(); if (!video.paused) $("#b-play").click();
+    const f0 = frameNow(), t0 = performance.now();
+    tras = { vel, t: setInterval(() => { if (!document.contains(player)) return pararTras(); const f = f0 - Math.floor(((performance.now() - t0) / 1000) * fps * vel); seekFrame(f); if (f <= 0) pararTras(); }, 1000 / 30) };
+  }
+  function acelerar() {
+    if (!video) return;
+    if (video.paused) return $("#b-play").click();
+    const prox = [1, 1.5, 2].find((r) => r > video.playbackRate + 0.01);
+    if (!prox) return;
+    if (velAntes == null) velAntes = video.playbackRate;
+    velocidade(prox);
+  }
+  const andar = (n) => { video?.pause(); seekFrame(frameNow() + n); };
+  const salto = () => Teclas.salto().quadros || fps;
+  function irMarcador(dir) {
+    const marcas = [...new Set((rodada?.notas || []).map((n) => n.frame))].sort((a, b) => a - b), f = frameNow();
+    const alvo = dir > 0 ? marcas.find((x) => x > f) : marcas.reverse().find((x) => x < f);
+    if (alvo == null) return toast(dir > 0 ? "Não há marcador mais adiante" : "Não há marcador antes daqui");
+    video?.pause(); seekFrame(alvo);
+  }
+  const FAZER = {
+    play: () => { $("#b-play").click(); voltarVel(); },
+    rev: tocarTras,
+    stop: () => { if (video && !video.paused) $("#b-play").click(); voltarVel(); },
+    fwd: acelerar,
+    l1: () => andar(-1), r1: () => andar(1), l2: () => andar(-salto()), r2: () => andar(salto()),
+    // primeiro / último quadro (o seekFrame limita ao fim)
+    ini: () => { video?.pause(); seekFrame(0); }, fim: () => { video?.pause(); seekFrame(Infinity); },
+    nova: () => { video?.pause(); if (document.fullscreenElement) document.exitFullscreen(); $("#ntext").focus(); },
+    marcar: () => $("#b-add").click(),
+    rab: () => ligarRabisco(),
+    ant: () => irMarcador(-1), prox: () => irMarcador(1),
+    undo: () => desfazer(), redo: () => refazer(),
+    ent: () => marcarTrecho("ini"), sai: () => marcarTrecho("fim"),
+    full: () => toggleFs(), foco: () => toggleFoco(),
+    faixas: () => (rv.classList.contains("vg") ? $("#b-faixas-ver").click() : toast("As faixas já estão na tela")),
+  };
   const onKey = (e) => {
     if (["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
-    if (e.key.toLowerCase() === "i" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); marcarTrecho("ini"); return; }
-    if (e.key.toLowerCase() === "o" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); marcarTrecho("fim"); return; }
+    if (e.key === "Escape" && pontos.aberta()) { pontos.fechar(); return; }
     if (e.key === "Escape" && !rb.on && (trechoSel.ini != null || trechoSel.fim != null)) { trechoSel.ini = trechoSel.fim = null; seletorTrechos(); drawTrechos(); return; }
-    // rabisco ligado: Ctrl+Z desfaz o último traço (não a última nota) e Esc sai
-    if (rb.on && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && rb.tracos.length) { e.preventDefault(); rb.tracos.pop(); redesenharRb(); return; }
     if (rb.on && e.key === "Escape") { e.preventDefault(); ligarRabisco(false); return; }
-    if (e.key.toLowerCase() === "d" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); ligarRabisco(); return; }
-    if (e.code === "Space") { e.preventDefault(); $("#b-play").click(); }
-    if (e.key === "ArrowLeft") { e.preventDefault(); video?.pause(); seekFrame(frameNow() - (e.shiftKey ? fps : 1)); }
-    if (e.key === "ArrowRight") { e.preventDefault(); video?.pause(); seekFrame(frameNow() + (e.shiftKey ? fps : 1)); }
-    // Home / End: agulha no primeiro / último quadro (o seekFrame limita ao fim)
-    if (e.key === "Home") { e.preventDefault(); video?.pause(); seekFrame(0); }
-    if (e.key === "End") { e.preventDefault(); video?.pause(); seekFrame(Infinity); }
-    if (e.key.toLowerCase() === "n") { e.preventDefault(); video?.pause(); if (document.fullscreenElement) document.exitFullscreen(); $("#ntext").focus(); }
-    if (e.key.toLowerCase() === "f") { e.preventDefault(); toggleFs(); }
-    if (e.key.toLowerCase() === "h" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFoco(); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? refazer() : desfazer(); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); refazer(); }
+    const ac = Teclas.acao(e);
+    if (!FAZER[ac]) return;
+    e.preventDefault();
+    // rabisco ligado: desfazer tira o último traço (não a última nota)
+    if (ac === "undo" && rb.on && rb.tracos.length) { rb.tracos.pop(); redesenharRb(); return; }
+    if (ac !== "rev") pararTras();
+    FAZER[ac]();
   };
+  rv.addEventListener("pointerdown", pararTras, true); // qualquer clique para o "de trás para frente"
+  // botão direito: textos rápidos na caixa da nota, ações em cima do vídeo (com Shift, o menu normal do navegador)
+  // ouve no documento: a caixinha do balão e os alfinetes ficam fora da janela da revisão
+  const botaoDireito = (e) => {
+    if (e.shiftKey) return;
+    const ta = e.target.closest("#ntext, .pt-caixa textarea");
+    if (ta) {
+      e.preventDefault();
+      const cx = document.createElement("div"); cx.className = "nf-atalhos ctx-menu ctx-textos";
+      montarAtalhosNota(cx, ta, rb.cor);
+      const fechar = Teclas.flutuar(e.clientX + 2, e.clientY + 2, cx);
+      cx.addEventListener("click", (ev) => { if (ev.target.closest("[data-at-editar]")) fechar(); });
+      return;
+    }
+    if (!e.target.closest("#viewport, .pt-camada") || e.target.closest("input, textarea, select, .pt-caixa, .rb-barra, .pctl")) return;
+    e.preventDefault();
+    const menu = document.createElement("div"); menu.className = "ctx-menu ctx-acoes"; menu.setAttribute("role", "menu");
+    const item = (id) => { const a = Teclas.info(id); return `<button type="button" role="menuitem" data-fazer="${id}" style="--c:${a.cor}">${ic(a.icone)}<span>${a.nome}</span><kbd>${esc(Teclas.nome(id))}</kbd></button>`; };
+    menu.innerHTML = [["nova", "rab"], ehTrecho ? [] : ["ent", "sai"], ["ant", "prox"], ["play", "full"]].filter((g) => g.length).map((g) => `<div>${g.map(item).join("")}</div>`).join("")
+      + `<div><button type="button" role="menuitem" data-copiar>${ic("copiar")}<span>Copiar o tempo (timecode)</span></button><button type="button" role="menuitem" data-teclas>${ic("teclado")}<span>Atalhos de teclado…</span></button></div>`;
+    const fechar = Teclas.flutuar(e.clientX, e.clientY, menu);
+    menu.onclick = (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      fechar(); pararTras();
+      if (b.dataset.copiar !== undefined) return copyText($("#tc").textContent, "Tempo copiado");
+      if (b.dataset.teclas === undefined) return FAZER[b.dataset.fazer]();
+      video?.pause(); if (document.fullscreenElement) document.exitFullscreen(); Teclas.abrir();
+    };
+  };
+  document.addEventListener("contextmenu", botaoDireito);
+  function pintarDicas() {
+    const dica = (sel, texto) => { const el = $(sel); if (el) el.title = texto; };
+    dica("#b-play", Teclas.dica("play", "Tocar e pausar"));
+    dica("#b-m1f", Teclas.dica("l1", "Voltar 1 quadro"));
+    dica("#b-p1f", Teclas.dica("r1", "Avançar 1 quadro"));
+    dica("#b-fs", Teclas.dica("full", "Tela cheia"));
+    dica("#b-rabisco", `${Teclas.dica("rab", "Rabiscar na prévia")}: círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para a IA.`);
+    const h = rv.querySelector(".tl-barra .hint");
+    if (h) h.textContent = [["play", "play"], ["l1", "quadro atrás"], ["r1", "quadro à frente"], ["full", "tela cheia"], ["rab", "rabiscar"], ["nova", "nota"], ["marcar", "marcar"], ["ent", "entrada"], ["sai", "saída"], ["foco", "foco"], ["undo", "desfazer"]]
+      .filter(([id]) => Teclas.nome(id)).map(([id, t]) => `${Teclas.nome(id)} ${t}`).join(" · ") + " · Clique na tela para comentar (arraste: área ou seta)";
+  }
+  const tirarOuvinte = Teclas.aoMudar(pintarDicas);
+  pintarDicas();
+  $("#b-teclas").onclick = (e) => { e.currentTarget.blur(); video?.pause(); Teclas.abrir(); };
   $("#b-foco").onclick = (e) => { e.currentTarget.blur(); toggleFoco(); };
   $("#b-exportar-zip").onclick = (e) => { e.currentTarget.blur(); exportarProjetoModal({ lado: "video", id, nome: proj.name || "projeto" }); };
   $("#b-foco-sair").onclick = (e) => { e.currentTarget.blur(); toggleFoco(); };
@@ -3588,13 +3786,14 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   $("#b-mais").onclick = (ev) => {
     const mais = ev.currentTarget, st = $("#b-studio");
     const itens = [["claude", "Abrir a sessão ↗", "A sessão em que o projeto foi feito"]];
-    if (!ehTrecho && proj.type === "hyperframes") itens.push(["trecho", "✂ Refazer só um trecho…", "Marque entrada (I) e saída (O): vira um projeto à parte, sem mexer no vídeo inteiro"]);
+    if (!ehTrecho && proj.type === "hyperframes") itens.push(["trecho", "✂ Refazer só um trecho…", `${Teclas.dica("ent", "Marque entrada")} e ${Teclas.dica("sai", "saída")}: vira um projeto à parte, sem mexer no vídeo inteiro`]);
     if (!st.hidden) itens.push(["studio", "Abrir timeline (Studio)", st.disabled ? st.title : "Editar à mão; depois renderize a prévia", st.disabled]);
-    itens.push(["pasta", "Abrir pasta", "No Explorador"], ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"], ["foco", "Modo foco", "Esconde as barras de cima (tecla H)"],
+    itens.push(["teclas", "Atalhos de teclado…", "Ver e trocar as teclas da Revisão"], ["pasta", "Abrir pasta", "No Explorador"], ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"], ["foco", "Modo foco", "Esconde as barras de cima (tecla H)"],
       ["layouts", "Layouts de tela  ›", "Passe o mouse: até 5 layouts com nome para salvar e trocar"]);
     itens.splice(itens.findIndex((x) => x[0] === "pasta"), 0, ["banco", "Guardar no banco…", "O jeito deste vídeo, ou só uma legenda, transição ou efeito"]);
     menuEm(mais, itens, (v) => {
       if (v === "banco") return $("#b-estilo").click();
+      if (v === "teclas") return Teclas.abrir();
       if (v === "claude") openClaude(id, mais);
       else if (v === "trecho") criarTrechoModal();
       else if (v === "studio") openStudio(id, mais);
@@ -3616,7 +3815,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   const soltaCampo = (e) => { const ae = document.activeElement; if (ae && ae !== document.body && (/^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName) || ae.isContentEditable) && !e.target.closest("textarea, input, select, [contenteditable]")) ae.blur(); };
   tl.addEventListener("pointerdown", soltaCampo, true); viewport.addEventListener("pointerdown", soltaCampo, true);
   document.addEventListener("keydown", onKey);
-  cleanup = () => { pontoRev = { id, nome: proj.name, frame: video ? Math.round(video.currentTime * fps) : 0, texto: $("#ntext")?.value || "" }; try { edNaRev?.destruir(); } catch {} document.removeEventListener("keydown", onKey); document.removeEventListener("fullscreenchange", onFs); window.removeEventListener("resize", onResize); ro.disconnect(); cancelAnimationFrame(raf); pararMixer(); cancelAnimationFrame(medidor.raf); mixer.ctx?.close(); mqEmPe.removeEventListener("change", trocouTela); mqDock.removeEventListener("change", trocouTela); };
+  cleanup = () => { pararTras(); tirarOuvinte(); document.removeEventListener("contextmenu", botaoDireito); pontoRev = { id, nome: proj.name, frame: video ? Math.round(video.currentTime * fps) : 0, texto: $("#ntext")?.value || "" }; try { linhaTempo?.destruir(); } catch {} document.removeEventListener("keydown", onKey); document.removeEventListener("fullscreenchange", onFs); window.removeEventListener("resize", onResize); ro.disconnect(); cancelAnimationFrame(raf); pararMixer(); cancelAnimationFrame(medidor.raf); mixer.ctx?.close(); mqEmPe.removeEventListener("change", trocouTela); mqDock.removeEventListener("change", trocouTela); };
 
   // checagem de áudio da prévia (medida pelo servidor a cada prévia publicada): selo no topo + marcas na timeline
   let audioCheck = null, audioSig = "";
@@ -3668,7 +3867,8 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   function edToast(titulo, sub, forte, tipo) {
     let box = $("#ed-toasts"); if (!box) { box = document.createElement("div"); box.id = "ed-toasts"; document.body.appendChild(box); }
     const el = document.createElement("div"); el.className = "ed-toast" + (forte ? " forte" : "") + (tipo ? " " + tipo : "");
-    el.innerHTML = `<span class="et-ic">${ic("ok")}</span><div class="et-tx"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
+    el.innerHTML = `<span class="et-ic">${ic("ok")}</span><div class="et-tx"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div><button type="button" class="et-x" title="Fechar este aviso" aria-label="Fechar aviso">${ic("x")}</button>`;
+    el.querySelector(".et-x").onclick = (e) => { e.stopPropagation(); el.remove(); }; // fecha sem pular para a nota
     box.appendChild(el); while (box.children.length > 5) box.firstChild.remove();
     setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 300); }, forte ? 9000 : 7000);
     return el;
@@ -3686,9 +3886,11 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   }
   // atualiza sozinho quando o Claude marca notas como feitas ou publica uma prévia nova
   // janela minimizada ou em outra aba: não consulta nada (volta a consultar ao reaparecer)
+  vigiarRenderMp4();
   const poll = setInterval(async () => {
     if (document.hidden) return;
     vigiarJob();
+    vigiarRenderMp4();
     atualizarPrevia(true);
     carregarAudio();
     // só baixa a revisão inteira (com as miniaturas) quando ela mudou desde a última vez
@@ -3709,7 +3911,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     const exportadoAgora = expDe(rev).mp4;
     if (exportadoAgora && exportadoAgora.em !== exportadoAntes) exportadoToast(exportadoAgora);
   }, 4000);
-  const prev = cleanup; cleanup = () => { clearInterval(poll); clearInterval(acompanharClaude.t); prev(); };
+  const prev = cleanup; cleanup = () => { clearInterval(poll); clearInterval(acompanharClaude.t); pontos.fechar(); prev(); };
 }
 
 // ================================================================ BANCO DE ÁUDIO
@@ -8256,8 +8458,8 @@ function montarAtalhosNota(box, ta, corInicial) {
   const AC_PADRAO = [par("fique{m} maior{es}", "maior"), par("fique{m} menor{es}", "menor"), par("vá{o} para a posição marcada em {cor}", "→ posição", "atual"), par("fique{m} alinhad{o} com o marcado em {cor}", "alinhar com", "atual"), par("não fique{m} sobrepost{o}", "sem sobrepor"), par("saia{m}", "tirar"), par("só neste trecho"), par("em todo o vídeo")];
   let EL = EL_PADRAO, AC = AC_PADRAO; // os do editor (Editar atalhos) entram depois, de GET /api/atalhos-nota
   let cor = corInicial;
-  let sel = null; // última posição do cursor (o clique no atalho tira o foco da caixa)
-  ta.addEventListener("blur", () => { sel = [ta.selectionStart, ta.selectionEnd]; });
+  // última posição do cursor, guardada na própria caixa (o clique no atalho tira o foco dela)
+  if (!ta.__selAtalho) { ta.__selAtalho = true; ta.addEventListener("blur", () => { ta.__sel = [ta.selectionStart, ta.selectionEnd]; }); }
   const nomeCor = () => (CORES.find((x) => x[0] === cor) || CORES[0])[1]; // "em vermelho": a cor fica no masculino
   const dot = (c = cor) => `<i class="nf-at-dot" style="background:${c}"></i>`;
   const desenhar = () => {
@@ -8276,7 +8478,7 @@ function montarAtalhosNota(box, ta, corInicial) {
     const bc = e.target.closest("[data-at-cor]"); if (bc) { cor = bc.dataset.atCor; desenhar(); return; }
     const b = e.target.closest("[data-at]"); if (!b) return;
     const foco = document.activeElement === ta, v = ta.value;
-    let [i, f] = foco ? [ta.selectionStart, ta.selectionEnd] : sel || [v.length, v.length];
+    let [i, f] = foco ? [ta.selectionStart, ta.selectionEnd] : ta.__sel || [v.length, v.length];
     const antes = v.slice(0, i), depois = v.slice(f);
     // concordância: o último "o/a/os/as + palavra" antes do cursor decide marcado/marcada/marcados/marcadas
     // (o elemento é o último "artigo + palavra" da frase atual, pulando "o marcado", "a posição", "o vídeo", "o trecho")
@@ -8292,7 +8494,7 @@ function montarAtalhosNota(box, ta, corInicial) {
     const pre = antes && !/\s$/.test(antes) ? " " : "", pos = depois && !/^[\s.,;!?]/.test(depois) ? " " : (depois ? "" : " ");
     ta.focus(); ta.setSelectionRange(i, f);
     if (!document.execCommand("insertText", false, pre + t + pos)) ta.value = antes + pre + t + pos + depois; // como digitação: o Ctrl+Z desfaz
-    const c = (antes + pre + t + pos).length; ta.focus(); ta.setSelectionRange(c, c); sel = [c, c];
+    const c = (antes + pre + t + pos).length; ta.focus(); ta.setSelectionRange(c, c); ta.__sel = [c, c];
     ta.dispatchEvent(new Event("input", { bubbles: true }));
   };
   return (c) => { if (CORES.some((x) => x[0] === c)) { cor = c; desenhar(); } }; // a cor da caneta puxa a dos atalhos

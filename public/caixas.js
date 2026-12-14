@@ -4,7 +4,7 @@
 // janela (daí em diante rola). Vale para as caixas que nascem depois (MutationObserver), para o texto posto por código
 // (atalhos da Decupagem, ditado, rascunhos: o setter de value avisa) e para as que estavam escondidas (medidas quando
 // aparecem). Ficam de fora a nota da revisão (preenche a coluna), as caixas dentro dos nós do board de Design (o nó
-// tem o tamanho dele) e qualquer caixa marcada com data-fixa.
+// tem o tamanho dele) e qualquer caixa marcada com data-fixa (ex.: a caixinha do comentário na tela, que é sobre o vídeo).
 (() => {
   const FORA = ".notecol, .nt-caixa, .dn-ia-prompt, foreignObject, .sb2-campo, [data-fixa]";
   const vale = (t) => t instanceof HTMLTextAreaElement && t.isConnected && !t.closest(FORA);

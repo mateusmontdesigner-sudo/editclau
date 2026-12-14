@@ -2310,7 +2310,6 @@ const FORA_DA_COMPARACAO = new Set(["renders", "out", "node_modules", "exportar"
 function arquivosDoVideo(dir, type) {
   const wd = workDir(dir), pastas = new Set(), arquivos = new Set();
   ["index.html", "hyperframes.json", "package.json"].forEach((f) => arquivos.add(path.join(wd, f)));
-  if (edicaoCore.ativa(dir)) arquivos.add(path.join(dir, edicaoCore.ARQ)); // edição ativa: mexer nela também deixa a prévia velha
   ["compositions", "assets"].forEach((p) => pastas.add(path.join(wd, p)));
   // o que o HTML cita fora disso (ex.: uma trilha deixada na raiz, outra pasta de mídia)
   let html = ""; try { html = fs.readFileSync(path.join(wd, "index.html"), "utf8"); } catch {}
@@ -2403,7 +2402,6 @@ function projectInfo(dir, type) {
     trilho: trilhoDoProjeto(dir, type),
     formato: formatoDoProjeto(dir),
     previaDesatualizada: previaDesatualizada(dir, type, videos),
-    edicaoAtiva: type === "hyperframes" && !!edicaoCore.ativa(dir),
     audio: (() => { const a = audioDaPrevia(dir, videos, false); return a ? { avisos: a.avisos.length, atencao: a.avisos.filter((x) => x.nivel === "atencao").length, semAudio: !!a.semAudio } : null; })(),
     previaJs: path.join(APP, "previa.js"), // comando que o Claude roda para publicar a prévia deste projeto
     entrega: pastaEntrega(dir), // pasta ENTREGA: MP4 final e faixas exportadas, tudo no mesmo lugar
@@ -2435,7 +2433,13 @@ const PREVIA_TMP = "renders/editclau/.previa-nova.mp4";
 const { checarAudio } = require("./audiocheck");
 const { lerFaixas } = require("./faixas"); // faixas do projeto na timeline da revisão
 const timelineEd = require("./timeline");
-const edicaoCore = require("./edicao-core"); // editor de edição: EDICAO.json, preparo das camadas, HTML da edição // timeline editável: grava no HTML e registra em AJUSTES-TIMELINE.json
+// revisão ao vivo: o mtime do HTML do projeto (index + cenas); mudou = o tocador recarrega
+function mtimeHtml(dir) {
+  let t = 0; const v = (f) => { try { t = Math.max(t, fs.statSync(f).mtimeMs); } catch {} };
+  v(path.join(dir, "index.html"));
+  try { for (const f of fs.readdirSync(path.join(dir, "compositions"))) v(path.join(dir, "compositions", f)); } catch {}
+  return t;
+}
 const { proporCortes, aplicarCortes, gerarPrevia, acharHesitacoes } = require("./cortes"); // cortes de silêncio: propõe (mede), gera o clipe limpo do bruto e a cópia leve
 // cópia leve (assets/previa/, mesmo nome do puro) de um clipe limpo; gera ao lado e só troca a atual quando termina bem
 async function criarPrevia(sdir, saidaRel, onProgresso, manterCor = false) {
@@ -3459,7 +3463,7 @@ function estilosDeArte(textos) {
 // mostra, tirado dos próprios arquivos (cabeçalho do SKILL.md, 1ª linha de cada regra, comentário do topo de cada script), então
 // nunca fica velho. Grupos: papéis da equipe, skills de tarefa (pacote), do perfil do editor, outras instaladas no PC, regras e scripts.
 const PAPEIS = ["diretor", "editor-base", "motion", "designer", "sonorizador", "colorista"];
-const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "edicao-core.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js"]);
+const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js"]);
 function lerSkillMd(dir) {
   let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { return null; }
   const fm = (t.match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || "";
@@ -3597,9 +3601,7 @@ function iniciarExportar(id, dir, type, b, abrirPasta = true) {
   if (jobs[id]?.state === "rodando") return r(409, { erro: "já tem um render rodando neste projeto" });
   // as faixas saem dos arquivos atuais do projeto: se mudaram depois da prévia, seria exportar algo que ninguém revisou
   if (previaDesatualizada(dir, type, listVideos(dir))) return r(409, { erro: "a prévia está desatualizada: renderize a prévia e confira antes de exportar" });
-  const edX = edicaoCore.ativa(dir);
-  if (edX) try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edX), "utf8"); } catch (e) { return r(500, { erro: "não consegui montar a edição: " + e.message }); }
-  runJob(id, "exportar", APP, ["node", path.join(APP, "exportar.js"), dir, editor, ...(faixas.length ? ["--so=" + faixas.join(",")] : []), ...(edX ? ["--html=edicao.html"] : []), ...(editor === "premiere" && b.formato === "separado" ? ["--separado"] : [])], (code, job) => {
+  runJob(id, "exportar", APP, ["node", path.join(APP, "exportar.js"), dir, editor, ...(faixas.length ? ["--so=" + faixas.join(",")] : []), ...(editor === "premiere" && b.formato === "separado" ? ["--separado"] : [])], (code, job) => {
     const m = code === 0 && job.log.match(/PASTA: (.+)/);
     if (!m) return;
     job.pasta = m[1].trim(); if (abrirPasta) spawn("explorer.exe", [job.pasta], { detached: true }).unref();
@@ -3663,6 +3665,11 @@ const server = http.createServer(async (req, res) => {
     // ---- revisão ao vivo: o tocador do HyperFrames (versão fixa em vendor/hyperframes) toca o HTML do projeto direto, sem render
     // e sem abrir outro programa. /hf/player.js = o <hyperframes-player>; /aovivo/<id>/runtime.js = o runtime; /aovivo/<id>/composition/…
     // = os arquivos do projeto, com o runtime injetado no começo do <head> dos .html (o mesmo que o "hyperframes play" faz)
+    // a regra de faixas também no navegador (o olho da linha do tempo esconde a camada na Prévia rápida), sem cópia dela
+    if (seg[0] === "faixas-core.js") {
+      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end("(() => { const module = { exports: {} }, require = () => ({});\n" + fs.readFileSync(path.join(APP, "faixas-core.js"), "utf8") + "\nwindow.faixasCore = module.exports; })();");
+    }
     if (seg[0] === "hf" && seg[1] === "player.js") return streamFile(req, res, path.join(APP, "vendor", "hyperframes", "hyperframes-player.global.js"));
     if (seg[0] === "aovivo" && seg[1]) {
       const dirV = pathOf(seg[1]);
@@ -3826,6 +3833,13 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, arquivo: path.relative(dir, out).replace(/\\/g, "/") });
       }
 
+      // andamento do MP4 final (14/12/2026): o exportar-mp4.js grava renders/editclau/exportar-mp4.json; sem notícia há mais de
+      // 2 min enquanto "rodando", o render morreu (janela fechada, PC desligado) e a tela deixa de mostrar a barra
+      if (action === "render-mp4" && req.method === "GET") {
+        const s = readJson(path.join(dir, "renders", "editclau", "exportar-mp4.json"), null);
+        if (s && s.estado === "rodando" && Date.now() - Date.parse(s.atualizado || 0) > 120000) s.estado = "parado";
+        return send(res, 200, s || {});
+      }
       if (action === "review" && req.method === "GET") {
         const r = readReview(dir) || { fps: 30, rodadas: [] }, ja = u.searchParams.get("atualizado");
         return send(res, 200, ja && r.atualizado === ja ? { mesmo: true } : r);
@@ -3918,8 +3932,8 @@ const server = http.createServer(async (req, res) => {
         return f ? streamFile(req, res, f) : send(res, 403, {});
       }
       if (action === "cancelar-job" && req.method === "POST") return send(res, 200, { ok: cancelarJob(seg[2]) });
-      // revisão ao vivo: o mtime do HTML do projeto (index + cenas); mudou = o Claude editou, o tocador recarrega
-      if (action === "html-mtime") return send(res, 200, { mtime: edicaoCore.mtimeHtml(workDir(dir)) });
+      // revisão ao vivo: o Claude editou o HTML? (o tocador recarrega)
+      if (action === "html-mtime") return send(res, 200, { mtime: mtimeHtml(workDir(dir)) });
       // quadro exato do HTML atual num instante (revisão ao vivo: o rabisco da nota precisa de uma imagem e não há MP4 novo).
       // "hyperframes snapshot --at" abre o Chrome do HyperFrames e fotografa só aquele instante (alguns segundos)
       if (action === "quadro" && req.method === "GET") {
@@ -3939,49 +3953,8 @@ const server = http.createServer(async (req, res) => {
         if (!fs.existsSync(alvo)) { const achou = fs.readdirSync(out).filter((x) => x.endsWith(".png")).map((x) => path.join(out, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]; if (!achou || r.c !== 0) return send(res, 500, { erro: "não consegui o quadro: " + r.log.trim().split(/\r?\n/).pop() }); return streamFile(req, res, achou); }
         return streamFile(req, res, alvo);
       }
-      // ---- editor de edição ("Preparar timeline"): EDICAO.json, preparo das camadas e liga/desliga (edicao-core.js, public/edicao.js)
-      if (action === "edicao" && req.method === "GET") {
-        const ed = edicaoCore.lerEdicao(dir);
-        if (!ed) return send(res, 200, { existe: false });
-        return send(res, 200, { existe: true, edicao: ed, htmlMudou: edicaoCore.mtimeHtml(dir) > (ed.htmlMtime || 0) + 1000 });
-      }
-      if (action === "edicao" && req.method === "PUT") {
-        const b = await readBody(req), atual = edicaoCore.lerEdicao(dir);
-        if (!atual) return send(res, 404, { erro: "este projeto ainda não tem a timeline preparada" });
-        if (b.base && atual.atualizado && b.base !== atual.atualizado) return send(res, 409, { erro: "a edição mudou em outro lugar (outra aba ou o preparo); recarreguei", edicao: atual });
-        const e = b.edicao || {};
-        if (!Array.isArray(e.trilhas) || !Array.isArray(e.clipes)) return send(res, 400, { erro: "edição inválida" });
-        // o que o preparo decide (mídias, tamanho, duração, origem) não muda pela tela
-        const nova = { ...atual, trilhas: e.trilhas, clipes: e.clipes, marcadores: Array.isArray(e.marcadores) ? e.marcadores : [], excluidos: Array.isArray(e.excluidos) ? e.excluidos : atual.excluidos || [] };
-        edicaoCore.gravarEdicao(dir, nova);
-        return send(res, 200, { ok: true, atualizado: nova.atualizado });
-      }
-      if (action === "edicao-preparar" && req.method === "POST") {
-        if (type !== "hyperframes") return send(res, 400, { erro: "a timeline de edição funciona só em projetos HyperFrames" });
-        if (jobs[seg[2]]?.state === "rodando") return send(res, 409, { erro: "já tem um render rodando neste projeto" });
-        runJob(seg[2], "preparar", APP, ["node", path.join(APP, "edicao-core.js"), "preparar", dir]);
-        return send(res, 200, { ok: true });
-      }
-      if (action === "edicao-ativa" && req.method === "POST") {
-        const b = await readBody(req), ed = edicaoCore.lerEdicao(dir);
-        if (!ed) return send(res, 404, { erro: "sem timeline preparada" });
-        ed.ativa = b.ativa !== false; edicaoCore.gravarEdicao(dir, ed); scanCache.t = 0;
-        return send(res, 200, { ok: true, ativa: ed.ativa });
-      }
       if (action === "render" && req.method === "POST") {
         if (jobs[seg[2]]?.state === "rodando") return send(res, 409, { erro: "já tem um render rodando" });
-        // edição ativa: a prévia sai da edição do editor (edicao.html, gerado agora do EDICAO.json)
-        const edAtiva = type === "hyperframes" && edicaoCore.ativa(dir);
-        if (edAtiva) {
-          try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edAtiva), "utf8"); } catch (e) { return send(res, 500, { erro: "não consegui montar a edição: " + e.message }); }
-          fs.mkdirSync(path.join(dir, "renders", "editclau"), { recursive: true });
-          const outE = path.join(dir, PREVIA_TMP); fs.rmSync(outE, { force: true });
-          runJob(seg[2], "render", dir, ["npx", "hyperframes", "render", ".", "-c", "edicao.html", "--quality", "draft", ...argsWorkers(), "-o", outE], (code, job) => {
-            if (code !== 0) return fs.rmSync(outE, { force: true });
-            try { trocarPrevia(dir); } catch (e) { job.state = "erro"; job.log += "\nNão consegui substituir a prévia: " + e.message; }
-          });
-          return send(res, 200, { ok: true, out: PREVIA, edicao: true });
-        }
         if (type !== "hyperframes") return send(res, 400, { erro: "a prévia só renderiza projetos HyperFrames" });
         fs.mkdirSync(path.join(dir, "renders", "editclau"), { recursive: true });
         const wd = workDir(dir), outAbs = path.join(dir, PREVIA_TMP);
@@ -3996,10 +3969,7 @@ const server = http.createServer(async (req, res) => {
       // o que o projeto tem para exportar (cortes, camadas por faixa, voz/trilha/efeitos sonoros): a janela "Exportar faixas" monta a escolha com isto
       if (action === "exportar-itens" && req.method === "GET") {
         if (type !== "hyperframes") return send(res, 400, { erro: "a exportação em faixas funciona só em projetos HyperFrames" });
-        // edição ativa: as faixas saem da edição do editor (edicao.html, gerado agora), uma por trilha
-        const edL = edicaoCore.ativa(dir);
-        if (edL) try { fs.writeFileSync(path.join(dir, "edicao.html"), edicaoCore.htmlEdicao(dir, edL), "utf8"); } catch {}
-        const saida = await new Promise((resolve) => execFile(process.execPath, [path.join(APP, "exportar.js"), dir, "premiere", ...(edL ? ["--html=edicao.html"] : [])], { env: { ...process.env, EXPORTAR_LISTAR: "1" }, windowsHide: true, timeout: 30000, maxBuffer: 1 << 24 }, (e, so, se) => resolve({ so: String(so || ""), se: String(se || ""), e })));
+        const saida = await new Promise((resolve) => execFile(process.execPath, [path.join(APP, "exportar.js"), dir, "premiere"], { env: { ...process.env, EXPORTAR_LISTAR: "1" }, windowsHide: true, timeout: 30000, maxBuffer: 1 << 24 }, (e, so, se) => resolve({ so: String(so || ""), se: String(se || ""), e })));
         const m = saida.so.match(/@ec-lista (.+)/);
         if (!m) return send(res, 500, { erro: (saida.se.trim().split(/\r?\n/).pop() || "não consegui ler o projeto") });
         return send(res, 200, JSON.parse(m[1]));
@@ -4155,6 +4125,21 @@ const server = http.createServer(async (req, res) => {
         if (b.padrao === true) { try { fs.rmSync(ARQ, { force: true }); } catch {} return send(res, 200, { atalhos: null }); }
         const lista = (l) => (Array.isArray(l) ? l : []).slice(0, 60).map((x) => ({ r: String(x?.r || "").trim().slice(0, 60), t: String(x?.t || "").trim().slice(0, 400), cor: /^(atual|#[0-9a-f]{6})$/i.test(x?.cor) ? x.cor : "" })).filter((x) => x.t).map((x) => ({ r: x.r || x.t.slice(0, 40), t: x.t, cor: x.cor }));
         const d = { elementos: lista(b.elementos), acoes: lista(b.acoes) };
+        fs.mkdirSync(path.dirname(ARQ), { recursive: true });
+        fs.writeFileSync(ARQ, JSON.stringify(d, null, 2), "utf8");
+        return send(res, 200, { atalhos: d });
+      }
+    }
+
+    // teclas da Revisão (14/12/2026): do perfil do editor (pessoal/atalhos-teclado.json); null = as de fábrica (public/atalhos.js)
+    if (seg[0] === "api" && seg[1] === "atalhos-teclado") {
+      const ARQ = path.join(APP, "pessoal", "atalhos-teclado.json");
+      if (req.method === "GET") { let d = null; try { d = JSON.parse(fs.readFileSync(ARQ, "utf8")); } catch {} return send(res, 200, { atalhos: d }); }
+      if (req.method === "PUT") {
+        const b = await readBody(req);
+        if (b.padrao === true) { try { fs.rmSync(ARQ, { force: true }); } catch {} return send(res, 200, { atalhos: null }); }
+        const mapa = Object.fromEntries(Object.entries(b.mapa || {}).slice(0, 60).filter(([k, v]) => /^[a-z0-9]{2,8}$/.test(k) && typeof v === "string" && /^(C?S?\|.{1,8})?$/.test(v)));
+        const d = { conjunto: b.conjunto === "premiere" ? "premiere" : "editclau", mapa };
         fs.mkdirSync(path.dirname(ARQ), { recursive: true });
         fs.writeFileSync(ARQ, JSON.stringify(d, null, 2), "utf8");
         return send(res, 200, { atalhos: d });

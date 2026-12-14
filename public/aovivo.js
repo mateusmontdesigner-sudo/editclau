@@ -25,11 +25,48 @@ async function infoComposicao(id) {
 function criarTocadorVivo(id, info) {
   const el = document.createElement("hyperframes-player");
   el.className = "pv-vivo";
+  el.setAttribute("disable-click-to-play", ""); // o clique na prévia é da revisão (comentar na tela); o tocador não dá play sozinho
   el.setAttribute("src", `/aovivo/${id}/composition/index.html?v=${Date.now()}`);
   const ev = new EventTarget(), disp = (n) => ev.dispatchEvent(new Event(n));
   let pronto = false, parado = true, taxa = 1, acabou = false, pendente = null; // pendente: tempo pedido antes de o tocador ficar pronto
+  // olho da linha do tempo: esconde camadas só aqui na tela (opacidade, que não mexe no tempo de nada da composição); a regra
+  // de "o que é de qual faixa" é a mesma da timeline e do exportar (faixas-core.js)
+  let ocultas = new Set(), recortes = [], olheiro = null, docOlhado = null, marcarEm = 0;
+  function marcarOcultas() {
+    marcarEm = 0;
+    let doc = null; try { doc = el.shadowRoot?.querySelector("iframe")?.contentDocument; } catch {}
+    const F = window.faixasCore; if (!doc?.body || !F) return;
+    if (!doc.getElementById("ec-oculto-css")) { const st = doc.createElement("style"); st.id = "ec-oculto-css"; st.textContent = ".ec-oculto{opacity:0!important}"; (doc.head || doc.body).appendChild(st); }
+    const memo = new Map();
+    const no = (e) => {
+      if (!e || e === doc.body || e === doc.documentElement) return null;
+      let n = memo.get(e); if (n) return n;
+      const tag = "<" + e.localName + [...e.attributes].map((a) => ` ${a.name}="${a.value.replace(/"/g, "&quot;")}"`).join("") + ">";
+      const texto = [...e.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join(" ").trim();
+      n = { tag, nome: e.localName, texto, pai: no(e.parentElement) }; memo.set(e, n); return n;
+    };
+    const esconde = (e) => {
+      if (/^(script|style|link|meta|audio|br|template)$/.test(e.localName) || e.getAttribute("data-composition-id") === "main" || e.id === "root") return false;
+      const marca = F.normFaixa(e.getAttribute("data-faixa"));
+      if (marca) return ocultas.has(marca); // elemento com a marca: some com tudo dentro
+      const n = no(e); if (!n) return false;
+      if (ocultas.has("legendas") && F.tagLegenda(n.tag)) return true;
+      if (e.localName === "video") { const src = e.getAttribute("src") || e.querySelector("source")?.getAttribute("src") || ""; return ocultas.has(recortes.includes(src) ? "recortes" : "cortes"); }
+      return (!!n.texto || !e.children.length) && ocultas.has(F.faixaEfetiva(n)); // texto ou efeito solto, sem marca
+    };
+    for (const e of doc.body.querySelectorAll("*")) e.classList.toggle("ec-oculto", ocultas.size > 0 && esconde(e));
+    if (docOlhado !== doc) { // a composição cria elementos depois (cenas em outros arquivos, legendas geradas): marca de novo
+      olheiro?.disconnect(); docOlhado = doc;
+      olheiro = new doc.defaultView.MutationObserver(() => { if (ocultas.size && !marcarEm) marcarEm = setTimeout(marcarOcultas, 120); });
+      olheiro.observe(doc.body, { childList: true, subtree: true });
+    }
+  }
   const vp = {
-    __vivo: true, el, videoWidth: info.w, videoHeight: info.h, readyState: 0, seeking: false, preload: "auto", playsInline: true, src: "",
+    __vivo: true,
+    esconder(faixas, videosDeRecorte = []) {
+      const havia = ocultas.size; ocultas = new Set(faixas); recortes = videosDeRecorte;
+      if (ocultas.size || havia) marcarOcultas();
+    }, el, videoWidth: info.w, videoHeight: info.h, readyState: 0, seeking: false, preload: "auto", playsInline: true, src: "",
     get currentTime() { return +el.currentTime || 0; },
     set currentTime(t) { acabou = false; if (!pronto) pendente = t; vp.seeking = true; disp("seeking"); try { el.currentTime = t; } catch {} requestAnimationFrame(() => requestAnimationFrame(() => { vp.seeking = false; disp("seeked"); })); },
     get duration() { return +el.duration || info.dur || 0; },
@@ -56,8 +93,9 @@ function criarTocadorVivo(id, info) {
       // a duração do root também pode ter mudado: atualiza a reserva (usada enquanto o tocador não diz a dele)
       infoComposicao(id).then((i) => { if (i.dur && i.dur !== info.dur) { info.dur = i.dur; disp("durationchange"); } }).catch(() => {});
     },
-    remove() { try { el.pause(); } catch {} el.remove(); },
+    remove() { try { el.pause(); } catch {} olheiro?.disconnect(); clearTimeout(marcarEm); el.remove(); },
   };
+  el.addEventListener("ready", () => { if (ocultas.size) setTimeout(marcarOcultas, 50); });
   el.addEventListener("ready", () => { vp.readyState = 4; if (pendente != null) { const p = pendente; pendente = null; try { el.currentTime = p; } catch {} } if (!pronto) { pronto = true; disp("loadedmetadata"); disp("canplay"); } else disp("durationchange"); }); // recarregado: a duração pode ter mudado (ex.: encerramento novo)
   el.addEventListener("durationchange", () => disp("durationchange"));
   el.addEventListener("timeupdate", () => disp("timeupdate"));

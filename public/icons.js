@@ -2,6 +2,7 @@
 // Ícones de traço (24×24, cor do texto). ic("play") devolve o <svg> para usar dentro de botões e rótulos.
 const IC = {
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',
+  relogio: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   historico: '<path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5"/><path d="M4 3.5v5h5"/><path d="M12 8v4.5l3 1.8"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
   fprev: '<path d="M18 6 10 12l8 6z"/><path d="M6 6v12"/>',
@@ -10,6 +11,8 @@ const IC = {
   mais: '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
   render: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   ok: '<path d="M20 6 9 17l-5-5"/>',
+  arranjo: '<rect x="3" y="3" width="18" height="11" rx="1.5"/><path d="M3 18h18M3 21h6M13 21h8"/>',
+  raio: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
   faixas: '<path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
   desfazer: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   refazer: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
@@ -108,6 +111,15 @@ const IC = {
   seta: '<path d="M5 19 19 5"/><path d="M10 5h9v9"/>',
   circulo: '<ellipse cx="12" cy="12" rx="9" ry="7"/>',
   retangulo: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
+  teclado: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
+  tocarTras: '<path d="M17 5 7 12l10 7z"/>',
+  acelerar: '<path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/>',
+  saltoTras: '<path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/>',
+  saltoFrente: '<path d="M13 7l5 5-5 5M6 7l5 5-5 5"/>',
+  aoInicio: '<path d="M6 5v14M18 5l-9 7 9 7z"/>',
+  aoFim: '<path d="M18 5v14M6 5l9 7-9 7z"/>',
+  colchIni: '<path d="M14 4H8v16h6M12 12h8"/>',
+  colchFim: '<path d="M10 4h6v16h-6M4 12h8"/>',
 };
 // ícone + texto curto (sem texto: só o ícone; a dica fica no title do botão)
 const rot = (n, t) => ic(n) + (t ? `<span>${t}</span>` : "");

@@ -61,7 +61,7 @@ module.exports = function criar({ readJson }) {
     if (mg) {
       if (mg.status === "montada") return { quem: "voce", motivo: "Montagem pronta: revise", desde: t(mg.atualizado) };
       const dec = mg.pedidoDecupagem;
-      if (dec && !abre(dec) && !["cancelado", "erro"].includes(String(dec.status))) return { quem: "voce", motivo: "Decupagem pronta: siga para a montagem", desde: t(dec.fim || dec.em) };
+      if (dec && !abre(dec) && !["cancelado", "erro"].includes(String(dec.status))) return { quem: "voce", motivo: "Decupagem pronta", desde: t(dec.fim || dec.em) };
       if (dec && String(dec.status) === "erro") return { quem: "voce", motivo: "A decupagem deu erro: confira", desde: t(dec.fim || dec.em) };
       return { quem: "voce", motivo: "Continue a montagem", desde: t(mg.atualizado) };
     }

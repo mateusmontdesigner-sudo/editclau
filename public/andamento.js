@@ -16,8 +16,9 @@
   function aviso(titulo, sub, p) {
     let box = document.getElementById("ed-toasts"); if (!box) { box = document.createElement("div"); box.id = "ed-toasts"; document.body.appendChild(box); }
     const el = document.createElement("div"); el.className = "ed-toast forte"; el.style.cursor = "pointer"; el.title = "Abrir o projeto";
-    el.innerHTML = `<span class="et-ic"><i class="and-dot" style="background:${esc(p.cor || "#5b9cf5")}"></i></span><div class="et-tx"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
+    el.innerHTML = `<span class="et-ic"><i class="and-dot" style="background:${esc(p.cor || "#5b9cf5")}"></i></span><div class="et-tx"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div><button type="button" class="et-x" title="Fechar este aviso" aria-label="Fechar aviso">${ic("x")}</button>`;
     el.onclick = () => { location.hash = destino(p); el.remove(); };
+    el.querySelector(".et-x").onclick = (e) => { e.stopPropagation(); el.remove(); };
     box.appendChild(el); while (box.children.length > 5) box.firstChild.remove();
     setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 300); }, 12000);
   }

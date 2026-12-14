@@ -60,6 +60,7 @@ notas.forEach((n, i) => {
     const mc = path.join(dir, n.marcacao.arquivo);
     console.log(fs.existsSync(mc) ? `  marcação do editor (abra: o rabisco aponta o lugar exato): ${mc}` : `  (a nota tem marcação, mas o arquivo sumiu: ${n.marcacao.arquivo})`);
   }
+  if (n.ponto) console.log(`  alfinete ${n.ponto.num}: x ${Math.round(n.ponto.x * 100)}% · y ${Math.round(n.ponto.y * 100)}%${n.ponto.forma ? ` · ${n.ponto.forma} até x ${Math.round(n.ponto.x2 * 100)}% · y ${Math.round(n.ponto.y2 * 100)}%` : ""}`);
   if (fase === "depois") {
     const antes = path.join(base, "antes", `${nn}.jpg`);
     if (fs.existsSync(antes)) {

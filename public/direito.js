@@ -1,7 +1,7 @@
 // EditClau - Criado por Mateus Silva, 2026
 // Botão direito (10/12/2026): menus no estilo do EditClau. Cada item aciona o botão que a tela já tem, para não haver dois
 // caminhos para a mesma ação. Nos campos de texto o menu é o da janela própria (recortar, colar, corretor); no navegador,
-// o dele continua. Telas com menu próprio (timeline, editor, Board de Nós) chamam preventDefault antes e ficam como estão.
+// o dele continua. Telas com menu próprio (timeline, editor, Board de Nós, vídeo da Revisão) ficam fora daqui: um menu por lugar.
 (() => {
   const clicar = (raiz, sel) => { const b = raiz.querySelector(sel); return b && !b.disabled ? () => b.click() : null; };
   const abrir = (x, y, itens, manterFoco) => {
@@ -48,11 +48,6 @@
       ["Duplicar na agulha", clicar(n, "[data-dup]")],
       ["Copiar o texto", () => copyText(n.querySelector(".txt").textContent, "Texto copiado")],
       ["Apagar a nota", clicar(n, "[data-del]")],
-    ]],
-    ["#viewport", () => [
-      ["Escrever nota neste frame", document.querySelector("#ntext") ? () => document.querySelector("#ntext").focus() : null],
-      ["Rabiscar neste frame", clicar(document, "#b-rabisco")],
-      ["Copiar o tempo (timecode)", document.querySelector("#tc") ? () => copyText(document.querySelector("#tc").textContent, "Tempo copiado") : null],
     ]],
   ];
 

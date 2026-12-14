@@ -23,7 +23,6 @@ const AJ_SECOES = [
     ["saidaN", "Board de Nós", "Posts, carrosséis, capas e IA num quadro."],
     ["montagem", "Montagem", "Define o vídeo antes de a IA começar."],
     ["marcar", "Revisão", "Vídeo por quadro, timeline e notas."],
-    ["timeline", "Edição", "Timeline por camadas, para mexer você mesmo."],
     ["banco", "Banco visual", "Estilos de vídeo, motion, desenho e arte."],
     ["audio", "Áudio", "Músicas, efeitos e estilos sonoros."],
     ["marca", "Marcas", "Kits de identidade: logos, cores, fontes e encerramentos."],
@@ -36,7 +35,6 @@ const AJ_SECOES = [
       ["inserir", "Só um trecho", "<kbd>I</kbd> no começo, <kbd>O</kbd> no fim e <i>Refazer só este trecho</i>."],
       ["render", "Prévia", "A aba <i>Ao vivo</i> mostra a mudança sem render. <i>Renderizar prévia</i> na hora de aprovar ou entregar."],
       ["faixas", "Entrega", "<i>Guardar no banco</i> (no topo depois da entrega; antes dela, no menu ⋯) abre a janela do cadastro com o seu vídeo, para guardar o estilo todo ou só uma legenda, transição ou efeito. <i>Exportar MP4</i> gera o vídeo final; <i>Exportar faixas</i> separa as camadas para o seu programa de edição. Exportar não marca o vídeo como aprovado."],
-      ["timeline", "Mexer você mesmo", "<i>Preparar timeline</i> abre a edição por camadas na própria revisão: mover, cortar, keyframes, fades."],
       ["pasta", "Vídeo de fora", "<i>Importar vídeo para revisar</i> recebe um vídeo de qualquer programa; <i>Nova versão</i> troca o arquivo."],
     ]) + ajMais("Mais sobre cada etapa", `<ul>
       <li><b>Diretor:</b> entra no roteiro, na montagem de um vídeo novo e na escolha das tomadas da decupagem; o seu briefing e o seu estilo mandam.</li>
@@ -140,6 +138,7 @@ const AJ_SECOES = [
       ["lista", "Junte as notas", "Marque todas e finalize de uma vez."], ["aviso", "Magnific à parte", "Imagens e clipes por IA gastam créditos próprios; a IA mostra o custo antes."]]) },
   { id: "atalhos", titulo: "Atalhos", html:
     `<h3 class="aj-sub">Revisão</h3>` + ajTeclas([["Espaço", "Tocar e pausar"], ["← →", "1 quadro"], ["Shift + ← →", "1 segundo"], ["Home End", "Início e fim"], ["N", "Nova nota"], ["Ctrl + Enter", "Marcar a nota"], ["D", "Rabiscar"], ["I O", "Entrada e saída do trecho"], ["F", "Tela cheia"], ["H", "Modo foco"], ["Ctrl + Z", "Desfazer nas notas"], ["Ctrl + Y", "Refazer"]]) +
+    `<p>Essas são as teclas de fábrica da Revisão. Para ver e trocar as suas (inclusive no estilo Premiere), use o botão de <b>teclado</b> ao lado do Rabiscar. O <b>botão direito</b> do mouse abre as ações em cima do vídeo e os textos rápidos na caixa da nota (com Shift, o menu normal).</p>` +
     `<h3 class="aj-sub">Timeline</h3>` + ajTeclas([["Roda", "Deslizar"], ["Alt + Roda", "Zoom"], ["Shift + Roda", "Altura das faixas"]]) +
     `<h3 class="aj-sub">Board e geral</h3>` + ajTeclas([["V · H", "Selecionar e deslizar"], ["Ctrl + A", "Selecionar tudo"], ["Ctrl + G", "Agrupar"], ["Ctrl + S", "Salvar"], ["Ctrl + B", "Recolher a barra lateral"]]) },
   { id: "antes", titulo: "O que o PC precisa", html: ajCards([
