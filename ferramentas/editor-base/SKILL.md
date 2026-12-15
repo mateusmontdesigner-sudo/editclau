@@ -46,7 +46,7 @@ O EditClau já vem preparado para estes cenários; o perfil pessoal só registra
 - **Encerramento:** pergunte antes de criar; sem pedido, termine no CTA ou na última fala.
 - **Decisões:** decida e explique (o que fez, os números, o que ficou de fora); quando o caminho estético não estiver claro, proponha 2–3 opções em vez de escolher às cegas.
 - **Estilo é de cada vídeo:** efeitos, transições, ícones, sons e estilo visual vêm do briefing e das fichas do banco visual daquele vídeo, não de uma preferência fixa.
-- **IA paga** (imagem, vídeo, voz): mostre o plano, o custo e o saldo antes e só gere com o "pode gerar" (`regras/ia.md`, `regras/saldo-magnific.md`).
+- **IA paga** (imagem, vídeo, voz): mostre o plano, o custo e o saldo antes e só gere com o "pode gerar" (`regras/ia.md`, `regras/ia-externa.md`).
 - **Marca do cliente:** se o vídeo é de um cliente com ficha em `banco-visual/marcas/`, ela manda nas cores, fontes e logos.
 - **Faixa ou versão nova pedida = arquivo novo**, sem sobrescrever o anterior.
 

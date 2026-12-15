@@ -226,7 +226,7 @@ async function renderMarcaProposta(pid) {
       if (t.closest("[data-cancelar]")) { P = await api(B + "/claude", { method: "POST", body: { cancelar: true } }); return pinta(); }
       if (t.closest("[data-claude]")) {
         guardarNome();
-        try { P = await api(B + "/claude", { method: "POST", body: { estado: estado() } }); toast(`Abrindo o ${nomeMotor()} com o pedido…`); pinta(); acompanhar(); }
+        try { P = await api(B + "/claude", { method: "POST", body: { estado: estado() } }); toast(P?.chatPedido ? "Pedido enviado no chat do EditClau" : `Abrindo o ${nomeMotor()} com o pedido…`); pinta(); acompanhar(); }
         catch (er) { if (!avisoSemClaude(er)) toast("Erro: " + er.message); }
         return;
       }

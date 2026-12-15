@@ -41,21 +41,8 @@ Nunca mexa no código do EditClau por este pedido, nem em projetos. Não gere zi
 ## O que só o editor faz (oriente, não tente)
 
 - **App do Claude e login:** instalar o app para desktop (claude.ai/download; instala só para o usuário) e entrar na conta. Sem o app, este pedido nem chega a você: o assistente mostra o passo a passo na tela.
-- **Login na conta Magnific:** depois que você adicionar o servidor (seção abaixo), quem entra na conta é o editor, na janela de login da Magnific. Não peça senha nem chave.
+- **Login do Claude Code (chat do EditClau):** o chat do EditClau abre o Claude Code deste PC, que tem um login à parte do app. Se o assistente mostrar "falta entrar na conta", oriente o editor a clicar em **Entrar** (no assistente ou no cartão do chat): abre o navegador, ele entra na conta e cola o código que a página mostrar. Você não faz esse login nem digita nada por ele.
 - **Liberação na TI:** se o antivírus barrar uma ferramenta mesmo portátil, quem libera é a TI da empresa; mostre ao editor o caminho do arquivo e a mensagem.
-
-## Magnific (pedido "EditClau Instalação: ligar o Magnific…")
-
-O Magnific (imagens e vídeos por IA, usado só no Board de Nós da aba Design) **não é um conector da loja do claude.ai**: é um servidor MCP ligado no Claude Code, só para quem tem **conta Magnific com plano pago** (cada uso gasta créditos de lá). Para ligar:
-
-1. Confira se já está ligado: `~/.claude.json` → `mcpServers.magnific`. Se estiver, pule para o passo 3.
-2. Adicione no escopo do usuário (vale em todas as pastas):
-   ```bash
-   claude mcp add --transport http --scope user magnific https://mcp.magnific.com
-   ```
-   Sem o comando `claude` no PATH (app para desktop), acrescente em `~/.claude.json`, dentro de `"mcpServers"`, a entrada `"magnific": { "type": "http", "url": "https://mcp.magnific.com" }`, sem mexer no resto do arquivo (guarde uma cópia antes).
-3. Peça ao editor para fechar e abrir o app do Claude e, numa sessão, entrar na conta: `/mcp` → **magnific** → **Authenticate** (abre o navegador no login da Magnific). Quem digita a senha é ele.
-4. Confira numa sessão nova que as ferramentas `mcp__magnific__*` aparecem (por exemplo, `account_balance` mostra os créditos). Se a conta não tiver plano ou créditos, avise o editor: o EditClau segue funcionando sem o Magnific.
 
 ## Instalar pelo link do GitHub (pedido "instale o EditClau deste link", 30/11/2026)
 

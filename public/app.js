@@ -24,6 +24,8 @@ const api = async (p, o = {}) => {
   const r = await fetch(p, { headers: { "Content-Type": "application/json" }, ...o, body: o.body ? JSON.stringify(o.body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.erro || r.statusText), { dados: j, status: r.status });
+  // pedido ao Claude que a preferência do editor manda para o chat do EditClau (Configuração › Geral › Pedidos ao Claude)
+  if (j && j.chatPedido) { if (window.chatPedido) window.chatPedido(j.chatPedido); else { try { toast("O chat do EditClau não está disponível nesta tela."); } catch {} } }
   return j;
 };
 // Importar o perfil (05/12/2026): o arquivo pode ter centenas de MB. Vai cru (sem ler tudo no navegador) por XHR, que
@@ -979,7 +981,7 @@ async function openStudio(id, btn) {
 async function openClaude(id, btn) {
   document.querySelectorAll(".cl-menu").forEach((m) => m.remove());
   const go = async (session) => {
-    try { await api(`/api/projects/${id}/claude`, { method: "POST", body: session ? { session } : {} }); toast(session ? `Abrindo a sessão no ${nomeMotor()}…` : `Abrindo sessão nova no ${nomeMotor()}…`); }
+    try { const rc = await api(`/api/projects/${id}/claude`, { method: "POST", body: session ? { session } : {} }); toast(noChat(rc) ? "Conversa do projeto aberta no chat do EditClau" : session ? `Abrindo a sessão no ${nomeMotor()}…` : `Abrindo sessão nova no ${nomeMotor()}…`); }
     catch (e) { if (!avisoSemClaude(e)) toast("Erro: " + e.message); }
   };
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = "Procurando sessões…";
@@ -997,6 +999,55 @@ async function openClaude(id, btn) {
   const close = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("pointerdown", close, true); } };
   setTimeout(() => document.addEventListener("pointerdown", close, true));
   m.onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; m.remove(); document.removeEventListener("pointerdown", close, true); go(b.dataset.s); };
+}
+
+// sessão do Claude do projeto (15/12/2026): onde = "chat" (chat do EditClau, ao lado da tela) ou "app" (app do Claude);
+// sessao = uma sessão da lista; sem ela vale a mais recente do projeto; nova = conversa nova na pasta do projeto
+async function irParaSessao(id, onde, sessao = null, nova = false) {
+  try {
+    if (!nova && !sessao) sessao = (await api(`/api/projects/${id}/sessions`).catch(() => [])).find((x) => !x.archived)?.id || null;
+    if (onde === "chat") {
+      if (!window.abrirSessaoNoChat) return toast("O chat do EditClau não está disponível nesta tela.");
+      await window.abrirSessaoNoChat(sessao);
+      return toast(sessao ? "Sessão aberta no chat do EditClau" : "Conversa nova aberta no chat do EditClau");
+    }
+    if (sessao) { try { await api(`/api/chat/sessao/${sessao}/abrir-app`, { method: "POST", body: {} }); return toast("Abrindo a sessão no app do Claude…"); } catch (e) { if (!/não conhece/i.test(e.message)) throw e; } }
+    const rc = await api(`/api/projects/${id}/claude`, { method: "POST", body: sessao ? { session: sessao } : {} });
+    if (!noChat(rc)) toast(sessao ? `Abrindo a sessão no ${nomeMotor()}…` : `Abrindo sessão nova no ${nomeMotor()}…`);
+  } catch (e) { if (!avisoSemClaude(e)) toast("Erro: " + e.message); }
+}
+// janelinha com as sessões do projeto ao passar o mouse no cartão do Claude do menu ⋯: clicar na sessão abre no chat; o ícone abre no app
+function subSessoes(menu, id) {
+  const dest = menu.querySelector(".cl-dest"); if (!dest) return;
+  const dica = dest.querySelector(".cl-tx span"); let lista = null, sub = null;
+  const resumo = () => {
+    const n = lista.length, t = lista[0]?.title || "";
+    dica.textContent = !n ? "Nenhuma sessão ainda: abre uma conversa nova neste chat" : n === 1 ? `Abre “${t}”` : `Abre “${t}” · mais ${n - 1} (passe o mouse)`;
+  };
+  const pinta = () => {
+    if (!sub) return;
+    sub.innerHTML = `<div class="cl-h">Sessões deste projeto</div>` + (lista === null ? `<div class="ls-vazio">Procurando sessões…</div>` : lista.length
+      ? lista.slice(0, 8).map((x, i) => `<div class="ss-l" data-s="${esc(x.id)}"><button class="ss-ap" data-onde="chat" title="Abrir no chat do EditClau"><b>${esc(x.title || "Sessão sem título")}</b><span>${i === 0 ? "mais recente · " : ""}${fmtDate(x.updated)}</span></button><button class="ss-i" data-onde="app" title="Abrir no app do Claude" aria-label="Abrir no app do Claude">${ic("abrir")}</button></div>`).join("")
+      : `<div class="ls-vazio">Nenhuma sessão do Claude achada para este projeto.</div>`)
+      + `<div class="ss-novas"><button data-nova="chat">${ic("mais")}<span>Nova no chat</span></button><button data-nova="app">${ic("abrir")}<span>Nova no app</span></button></div>`;
+    const r = menu.getBoundingClientRect(), w = sub.offsetWidth + 8;
+    sub.style.top = Math.max(0, dest.offsetTop - 6) + "px";
+    sub.style.left = (r.left >= w + 8 ? -w : menu.offsetWidth + 8) + "px";
+  };
+  api(`/api/projects/${id}/sessions`).then((l) => { lista = (l || []).filter((x) => !x.archived); resumo(); pinta(); }).catch(() => { lista = []; resumo(); pinta(); });
+  dest.addEventListener("mouseenter", () => {
+    if (sub?.isConnected) return;
+    menu.querySelector(".cl-sub")?.remove();
+    sub = document.createElement("div"); sub.className = "cl-sub cl-sessoes"; menu.appendChild(sub); pinta();
+    sub.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const b = e.target.closest("button"); if (!b) return;
+      const sess = b.closest("[data-s]")?.dataset.s;
+      menu._fechar?.();
+      if (b.dataset.nova) irParaSessao(id, b.dataset.nova, null, true); else if (sess) irParaSessao(id, b.dataset.onde || "chat", sess);
+    });
+  });
+  menu.querySelectorAll("button[data-v]").forEach((b) => { if (!b.closest(".cl-dest")) b.addEventListener("mouseenter", () => { if (sub) { sub.remove(); sub = null; } }); });
 }
 
 async function startRender(id, jobEl, btn, done) {
@@ -2028,6 +2079,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   let pistas = { oculto: {}, mute: {}, solo: {} };
   try { pistas = { ...pistas, ...JSON.parse(localStorage.getItem(chavePistas)) }; } catch {}
   pistas.oculto = {}; // o olho vale só nesta visita: uma camada escondida e esquecida pareceria defeito do vídeo
+  let faixaSel = null; // fid da faixa selecionada na timeline (clique no nome ou num bloco): os atalhos "da faixa" (atalhos.js) valem para ela
   const guardarPistas = () => { try { localStorage.setItem(chavePistas, JSON.stringify({ mute: pistas.mute, solo: pistas.solo })); } catch {} };
   // botões da coluna de nomes da linha do tempo (edicao.js): olho nas camadas de imagem, M / S nas de som
   const CAMADAS = { efeitos: "Efeitos", legendas: "Legendas", textos: "Textos", graficos: "Gráficos", recortes: "Recortes", cortes: "Filmagem", fundos: "Fundos" };
@@ -2409,7 +2461,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     raiz.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-trecho],[data-trv]")) e.stopPropagation(); }, true);
     raiz.addEventListener("click", (e) => { const s = e.target.closest("[data-trecho]"); if (s) { e.stopPropagation(); location.hash = "#/p/" + s.dataset.trecho; return; } if (e.target.closest("[data-trv]")) { e.stopPropagation(); acaoTrecho(e); } });
     tl.querySelector(".tl-corpo").insertBefore(raiz, $("#medidor-grip"));
-    linhaTempo = montarLinhaDoTempo(id, { raiz, grande: () => rv.classList.contains("vg") && !rv.classList.contains("vg-faixas"), pista: pistaDaLinha, alternar: alternarPista,
+    linhaTempo = montarLinhaDoTempo(id, { raiz, grande: () => rv.classList.contains("vg") && !rv.classList.contains("vg-faixas"), pista: pistaDaLinha, alternar: alternarPista, faixaSel: () => faixaSel, selecionarFaixa: (f) => { faixaSel = f; },
       tempo: () => tAtual(), arquivo: () => videoRel, duracao: () => duration, tocando: () => !!video && (!video.paused || !!ctx?.tocando),
       trechos: () => trechosDe().map((x) => ({ id: x.id, nome: x.nome, ini: x.ini, fim: x.fim, ctx: ctx?.t.id === x.id, previa: !!x.previa })),
       trechoSel: () => ({ ini: trechoSel.ini, fim: trechoSel.fim, ok: trechoSel.ini != null && trechoSel.fim != null, rotulo: (trechoSel.ini != null ? fmtSeg(trechoSel.ini) : "…") + "–" + (trechoSel.fim != null ? fmtSeg(trechoSel.fim) : "…") }),
@@ -3074,30 +3126,9 @@ async function renderReview(id, params = new URLSearchParams()) {
       + (ajustesN ? `O editor fez ${ajustesN} ajuste(s) na timeline do EditClau, já aplicados no HTML e listados em ${proj.dir}\\AJUSTES-TIMELINE.json. Leia antes de mexer: não desfaça, não refaça e não "corrija" nada dali; mexa só no que as notas pedem. Se uma nota conflitar com um ajuste, siga a nota só no que ela diz e explique na resposta.\n` : "")
       + `Não renderize a prévia inteira: o editor revisa ao vivo no EditClau, que recarrega sozinho quando o HTML muda (só renderize, com node "${proj.previaJs}" "${proj.dir}", se uma nota for de som e você precisar medir o áudio).\n`
       + `Depois confira: node "${proj.previaJs.replace(/previa\.js$/, "quadros.js")}" "${proj.dir}" depois ${rodada.id} — abra cada imagem antes | depois; nota que não aparece mudada no quadro volta para pendente com a explicação na resposta.`;
-    // copia a mensagem e abre a sessão do projeto no app do Claude (o link do app não cola texto numa sessão
-    // existente: lá é Ctrl+V e Enter); sem sessão, abre uma nova já com o texto escrito
-    let copiou = false; try { await navigator.clipboard.writeText(prompt); copiou = true; } catch {}
-    const abrir = async (nova) => {
-      let ses = []; if (!nova) try { ses = await api(`/api/projects/${id}/sessions`); } catch {}
-      try {
-        const alvo = ses.filter((x) => x.pedido).sort((x, y) => y.pedido - x.pedido)[0] || ses[0]; // a que já trabalhou em pedidos do EditClau
-        if (alvo) { await api(`/api/projects/${id}/claude`, { method: "POST", body: { session: alvo.id } }); return `Sessão “${alvo.title}” aberta`; }
-        await api(`/api/projects/${id}/claude`, { method: "POST", body: { prompt } }); return "Sessão nova aberta com o texto";
-      } catch (e) { if (!avisoSemClaude(e)) toast("Erro: " + e.message); return null; }
-    };
-    const m = document.createElement("div"); m.className = "modal";
-    m.innerHTML = `<div class="in"><h3 style="margin-top:0">Revisão finalizada ✔</h3>
-      <p class="sub" id="fin-st">Abrindo a sessão do projeto no ${nomeMotor()}…</p><pre>${esc(prompt)}</pre>
-      <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-nova title="Abrir uma sessão nova nesta pasta, com o texto já escrito">${rot("novo", "Sessão nova")}</button><button class="primary" data-c>${rot("copiar", "Copiar de novo")}</button></div></div>`;
-    document.body.appendChild(m);
-    const st = $("#fin-st", m), fim = (r, nova) => { if (st) st.innerHTML = r ? `<b>${esc(r)}.</b> ${nova ? "Confira e envie." : copiou ? "A mensagem está copiada: clique na caixa do Claude, <kbd>Ctrl</kbd>+<kbd>V</kbd> e <kbd>Enter</kbd>." : "Copie a mensagem abaixo e envie lá."}` : `Não abri o ${nomeMotor()}: copie a mensagem e cole na sessão do projeto.`; };
-    abrir(false).then((r) => fim(r, r?.startsWith("Sessão nova")));
+    // o pedido sai ao clicar: no Chat do EditClau já vai enviado na conversa do projeto; no app, abre a sessão com a mensagem copiada (lá é Ctrl+V e Enter)
+    abrirSessaoDoProjeto(id, prompt, "Revisão finalizada ✔").catch((er) => { if (!avisoSemClaude(er)) toast("Erro: " + er.message); });
     acompanharClaude(true);
-    m.onclick = async (e) => {
-      if (e.target.closest("[data-c]")) { try { await navigator.clipboard.writeText(prompt); toast("Mensagem copiada"); } catch { toast("Copie manualmente"); } }
-      if (e.target.closest("[data-nova]")) fim(await abrir(true), true);
-      if (e.target.closest("[data-x]") || e.target === m) m.remove();
-    };
   };
   // MP4 final: pede ao Claude para exportar a prévia atual (só registra a exportação; não aprova nada)
   const previaAtual = () => proj.videos.find((v) => v.rel === videoRel);
@@ -3153,32 +3184,20 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
       video: v ? mediaUrl(id, v.rel) : "",
     });
   };
-  $("#b-aprovar").onclick = () => {
+  $("#b-aprovar").onclick = async () => {
     const v = previaAtual(); if (!v) return toast("Renderize uma prévia primeiro");
-    const ja = !!expDe(rev).pedido;
+    const ex0 = expDe(rev), ja = !!ex0.pedido; // ja = pedido enviado e ainda sem MP4 (o expDe esconde o pedido numa reexportação)
     const pend = (rodada?.notas || []).filter((n) => n.status !== "feito").length;
     const msg = `EditClau: exportar o MP4 final do projeto "${proj.name}".\n${proj.dir}\nPrévia: ${v.rel} (${fmtDate(v.mtime)})\nPasta de entrega (grave o MP4 final na raiz dela; as faixas exportadas vão para a mesma pasta): ${proj.entrega}\n${REGRA_COR}`;
-    const m = document.createElement("div"); m.className = "modal";
-    m.innerHTML = `<div class="in"><h3 style="margin-top:0">${ja ? "Exportação do MP4 pedida ✔" : "Exportar o MP4 final?"}</h3>
-      <p class="sub" id="ap-txt">${ja ? "Cole a mensagem no Claude Code ou abra a sessão do projeto: ele exporta o arquivo final em qualidade máxima e marca aqui como exportado." : `O Claude exporta o MP4 em qualidade máxima a partir da prévia de ${fmtDate(v.mtime)}. Isso não aprova nem finaliza o vídeo: você pode continuar editando depois.`}${pend && !ja ? `<br/><br/><b style="color:var(--warn)">Atenção: ${pend} nota(s) ainda pendente(s) nesta rodada.</b>` : ""}</p>
-      <pre>${esc(msg)}</pre>
-      <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>${ja ? "Fechar" : "Cancelar"}</button>${ja ? "" : `<button class="primary" data-ok>Pedir e copiar mensagem</button>`}<button data-cl ${ja ? "" : "hidden"}>Abrir a sessão do Claude</button><button class="primary" data-c ${ja ? "" : "hidden"}>Copiar mensagem</button></div></div>`;
-    document.body.appendChild(m);
-    const copiar = async () => { try { await navigator.clipboard.writeText(msg); toast("Mensagem copiada"); } catch { toast("Copie manualmente"); } };
-    m.onclick = async (e) => {
-      const ok = e.target.closest("[data-ok]");
-      if (ok) {
-        { const ex = expDe(rev); rev.exportacao = { ...(ex.mp4 ? { mp4: ex.mp4 } : {}), faixas: ex.faixas, pedido: { em: new Date().toISOString(), video: v.rel, mtime: Math.round(v.mtime) } }; }
-        await save(); renderAprovacao(); await copiar();
-        m.querySelector("h3").textContent = "Exportação do MP4 pedida ✔";
-        m.querySelector("#ap-txt").textContent = "Mensagem copiada. Cole no Claude Code ou abra a sessão do projeto: ele exporta o arquivo final e marca aqui como exportado.";
-        ok.remove(); m.querySelectorAll("[data-cl],[data-c]").forEach((x) => (x.hidden = false));
-        m.querySelector("[data-x]").textContent = "Fechar";
-      }
-      if (e.target.closest("[data-c]")) copiar();
-      if (e.target.closest("[data-cl]")) { m.remove(); openClaude(id, $("#b-claude")); }
-      if (e.target.closest("[data-x]") || e.target === m) m.remove();
-    };
+    const erro = (er) => { if (!avisoSemClaude(er)) toast("Erro: " + er.message); };
+    // pedido já enviado e ainda sem MP4: não manda de novo; só reabre a caixinha (Enviar de novo / Copiar / Sessão nova)
+    if (ja) { abrirSessaoDoProjeto(id, msg, "Exportar o MP4 final", { semEnviar: true, estado: "O pedido de exportação já foi enviado: o Claude exporta o arquivo e marca aqui. Use <b>Enviar de novo</b> se ele não começou." }).catch(erro); return; }
+    // já existe MP4 exportado: reexportar é decisão do editor (a entrega anterior pode já ter saído)
+    if (ex0.mp4 && !(await confirmar(`Este vídeo já tem um MP4 exportado${ex0.mp4.arquivo ? ` (${ex0.mp4.arquivo})` : ""}. Exportar de novo, a partir da prévia de ${fmtDate(v.mtime)}?`))) return;
+    // registra o pedido (o botão vira "Exportando MP4…") e envia ao clicar
+    rev.exportacao = { ...(ex0.mp4 ? { mp4: ex0.mp4 } : {}), faixas: ex0.faixas, pedido: { em: new Date().toISOString(), video: v.rel, mtime: Math.round(v.mtime) } };
+    await save(); renderAprovacao();
+    abrirSessaoDoProjeto(id, msg, "Exportar o MP4 final", { aviso: pend ? `Atenção: ${pend} nota(s) ainda pendente(s) nesta rodada.` : "" }).catch(erro);
   };
   $("#b-pasta").onclick = () => api(`/api/projects/${id}/folder`, { method: "POST" }).then(() => toast("Abrindo a pasta do projeto…")).catch((e) => toast("Erro: " + e.message));
 
@@ -3595,11 +3614,11 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
         + `${REGRA_COR}\n${REGRA_FAIXAS}\n`
         + `Ao terminar, publique a prévia do trecho: node "${previaJs}" "${r.dir}"`;
       let copiou = false; try { await navigator.clipboard.writeText(prompt); copiou = true; } catch {}
-      let st = `Sessão nova aberta no ${nomeMotor()} com o pedido`;
-      try { await api(`/api/projects/${r.id}/claude`, { method: "POST", body: { prompt } }); }
+      let st = `Sessão nova aberta no ${nomeMotor()} com o pedido`, chatT = false;
+      try { const rt = await api(`/api/projects/${r.id}/claude`, { method: "POST", body: { prompt } }); if (noChat(rt)) { chatT = true; st = "Pedido enviado no chat do EditClau"; } }
       catch (er) { st = null; if (!avisoSemClaude(er)) toast("Erro: " + er.message); }
       m.querySelector(".in").innerHTML = `<h3 style="margin-top:0">Trecho “${esc(r.info.nome)}” criado ✔</h3>
-        <p class="sub">${st ? `<b>${st}.</b> Confira e envie.` : copiou ? `Não abri o ${nomeMotor()}: a mensagem está copiada, cole numa sessão (Ctrl+V).` : "Copie a mensagem abaixo e envie ao Claude."} A prévia do trecho está sendo renderizada.</p><pre>${esc(prompt)}</pre>
+        <p class="sub">${st ? `<b>${st}.</b>${chatT ? "" : " Confira e envie."}` : copiou ? `Não abri o ${nomeMotor()}: a mensagem está copiada, cole numa sessão (Ctrl+V).` : "Copie a mensagem abaixo e envie ao Claude."} A prévia do trecho está sendo renderizada.</p><pre>${esc(prompt)}</pre>
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Ficar aqui</button><button class="primary" data-ir>Abrir o trecho</button></div>`;
       m.querySelector("[data-ir]").onclick = () => { m.remove(); location.hash = "#/p/" + r.id; };
       trechoSel.ini = trechoSel.fim = null;
@@ -3652,7 +3671,33 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     ent: () => marcarTrecho("ini"), sai: () => marcarTrecho("fim"),
     full: () => toggleFs(), foco: () => toggleFoco(),
     faixas: () => (rv.classList.contains("vg") ? $("#b-faixas-ver").click() : toast("As faixas já estão na tela")),
+    // linha do tempo (15/12/2026)
+    tlcaber: () => { setZoom(1); tl.scrollLeft = 0; linhaTempo?.rolarInicio(); mudarAltura(0, 0, 0.8); toast("Timeline inteira à vista"); },
+    tlmais: () => zoomAgulha(1.5), tlmenos: () => zoomAgulha(1 / 1.5),
+    altmais: () => mudarAltura(1), altmenos: () => mudarAltura(-1),
+    fxtodos: () => { pistas.oculto = {}; aplicarOlho(); linhaTempo?.redesenhar(); toast("Todas as camadas à vista"); },
+    // faixa selecionada: clique no nome (ou num bloco) dela na timeline
+    fxant: () => andarFaixa(-1), fxprox: () => andarFaixa(1),
+    fxolho: () => comFaixa((f) => { if (!CAMADAS[f]) return toast(`${nomeFaixa(f)} não tem olho (só as camadas de imagem)`); alternarPista("olho", f); linhaTempo?.redesenhar(); toast(`${nomeFaixa(f)}: ${pistas.oculto[f] ? "escondida" : "à vista"}`); }),
+    fxisolar: () => comFaixa((f) => {
+      if (SOM_FX.includes(f)) { alternarPista("s", f); linhaTempo?.redesenhar(); return toast(`${nomeFaixa(f)}: solo ${pistas.solo[f] ? "ligado" : "desligado"}`); }
+      if (!CAMADAS[f]) return toast(`${nomeFaixa(f)} não tem olho (só as camadas de imagem)`);
+      const outras = Object.keys(CAMADAS).filter((c) => c !== f), jaSo = !pistas.oculto[f] && outras.every((c) => pistas.oculto[c]);
+      outras.forEach((c) => { pistas.oculto[c] = !jaSo; }); pistas.oculto[f] = false; aplicarOlho(); linhaTempo?.redesenhar();
+      toast(jaSo ? "Todas as camadas à vista" : `Só ${nomeFaixa(f)} à vista (de novo para voltar)`);
+    }),
+    fxmudo: () => comFaixa((f) => { if (!SOM_FX.includes(f)) return toast(`${nomeFaixa(f)} não tem som (mudo é das faixas de áudio)`); alternarPista("m", f); linhaTempo?.redesenhar(); toast(`${nomeFaixa(f)}: ${pistas.mute[f] ? "muda" : "com som"}`); }),
+    fxsolo: () => comFaixa((f) => { if (!SOM_FX.includes(f)) return toast(`${nomeFaixa(f)} não tem som (solo é das faixas de áudio)`); alternarPista("s", f); linhaTempo?.redesenhar(); toast(`${nomeFaixa(f)}: solo ${pistas.solo[f] ? "ligado" : "desligado"}`); }),
   };
+  const SOM_FX = ["voz", "trilha", "sfx"], nomeFaixa = (f) => NOMES_FX[f] || CAMADAS[f] || f;
+  const comFaixa = (fn) => (faixaSel ? fn(faixaSel) : toast("Clique no nome de uma faixa na timeline para escolher qual"));
+  function andarFaixa(d) {
+    const l = linhaTempo?.fids() || []; if (!l.length) return;
+    const i = l.indexOf(faixaSel); faixaSel = l[i < 0 ? (d > 0 ? 0 : l.length - 1) : Math.min(l.length - 1, Math.max(0, i + d))];
+    linhaTempo.redesenhar(); linhaTempo.mostrarFaixa(); toast(nomeFaixa(faixaSel));
+  }
+  // zoom que segura a agulha no lugar (se ela está à vista; senão, o centro da janela)
+  function zoomAgulha(f) { const ax = Math.min(tl.clientWidth, Math.max(0, (tAtual() / Math.max(0.01, duration)) * tlin.clientWidth - tl.scrollLeft)); setZoom(zoom * f, ax); }
   const onKey = (e) => {
     if (["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
     if (e.key === "Escape" && pontos.aberta()) { pontos.fechar(); return; }
@@ -3716,29 +3761,34 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   // menu ⋯: as ações raras, com o mesmo estado dos botões escondidos
   $("#b-mais").onclick = (ev) => {
     const mais = ev.currentTarget, st = $("#b-studio");
-    const itens = [["claude", "Abrir a sessão do Claude ↗", "A sessão em que o projeto foi feito"]];
-    if (!ehTrecho && proj.type === "hyperframes") itens.push(["trecho", "✂ Refazer só um trecho…", `${Teclas.dica("ent", "Marque entrada")} e ${Teclas.dica("sai", "saída")}: vira um projeto à parte, sem mexer no vídeo inteiro`]);
-    if (!st.hidden) itens.push(["studio", "Abrir timeline (Studio)", st.disabled ? st.title : "Editar à mão; depois renderize a prévia", st.disabled]);
-    itens.push(["teclas", "Atalhos de teclado…", "Ver e trocar as teclas da Revisão"], ["pasta", "Abrir pasta", "No Explorador"], ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"], ["foco", "Modo foco", "Esconde as barras de cima (tecla H)"],
-      ["layouts", "Layouts de tela  ›", "Passe o mouse: até 5 layouts com nome para salvar e trocar"]);
-    itens.splice(itens.findIndex((x) => x[0] === "pasta"), 0, ["banco", "Guardar no banco…", "O jeito deste vídeo, ou só uma legenda, transição ou efeito"]);
-    menuEm(mais, itens, (v) => {
+    const sep = (t) => ["", t, null, null, null, null, { sep: true }];
+    const itens = [["claude", "Sessão do Claude", "Abre a conversa atual do projeto neste chat", false, null, "claude", { destaque: true, mini: ["claudeapp", "No app", "abrir", "Abrir a mesma sessão no app do Claude"] }], sep("Editar")];
+    if (!ehTrecho && proj.type === "hyperframes") itens.push(["trecho", "Refazer só um trecho…", `${Teclas.dica("ent", "Marque entrada")} e ${Teclas.dica("sai", "saída")}: vira um projeto à parte, sem mexer no vídeo inteiro`, false, null, "clipe"]);
+    if (!st.hidden) itens.push(["studio", "Abrir timeline (Studio)", st.disabled ? st.title : "Editar à mão; depois renderize a prévia", st.disabled, null, "timeline"]);
+    itens.push(["banco", "Guardar no banco…", "O jeito deste vídeo, ou só uma legenda, transição ou efeito", false, null, "banco"],
+      sep("Projeto"), ["teclas", "Atalhos de teclado…", "Ver e trocar as teclas da Revisão", false, null, "teclado"], ["pasta", "Abrir pasta", "No Explorador", false, null, "pasta"],
+      ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar", false, null, "exportar"],
+      sep("Tela"), ["foco", "Modo foco", "Esconde as barras de cima (tecla H)", false, null, "foco"],
+      ["layouts", "Layouts de tela", "Passe o mouse: até 5 layouts com nome para salvar e trocar", false, null, "grade", { seta: true }]);
+    const menu = menuEm(mais, itens, (v) => {
       if (v === "banco") return $("#b-estilo").click();
       if (v === "teclas") return Teclas.abrir();
-      if (v === "claude") openClaude(id, mais);
+      if (v === "claude") irParaSessao(id, "chat");
+      else if (v === "claudeapp") irParaSessao(id, "app");
       else if (v === "trecho") criarTrechoModal();
       else if (v === "studio") openStudio(id, mais);
       else if (v === "pasta") $("#b-pasta").click();
       else if (v === "exportarzip") $("#b-exportar-zip").click();
       else if (v === "foco") toggleFoco();
-    });
+    }, undefined, (m) => m.classList.add("cl-mais"));
+    subSessoes(menu, id); // passar o mouse no cartão do Claude lista as sessões do projeto
     { // janelinha de layouts ao passar o mouse (ou clicar) no item; o menu não fecha ao clicar nele
-      const menu = document.querySelector(".cl-menu"), bL = menu?.querySelector('[data-v="layouts"]');
+      const bL = menu.querySelector('[data-v="layouts"]');
       if (bL) {
-        const abrir = () => subLayouts(menu, bL);
+        const abrir = () => { menu.querySelector(".cl-sub")?.remove(); subLayouts(menu, bL); };
         bL.addEventListener("mouseenter", abrir);
         bL.addEventListener("click", (e) => { e.stopPropagation(); abrir(); }, true);
-        menu.querySelectorAll("button[data-v]").forEach((b) => { if (b !== bL) b.addEventListener("mouseenter", () => menu.querySelector(".cl-sub")?.remove()); });
+        menu.querySelectorAll("button[data-v]").forEach((b) => { if (b !== bL && !b.closest(".cl-dest")) b.addEventListener("mouseenter", () => menu.querySelector(".cl-sub")?.remove()); });
       }
     }
   };
@@ -4423,7 +4473,7 @@ async function criarBoardVazio() { try { const r = await api("/api/design/rascun
 
 async function renderDesignHub(force) {
   app.innerHTML = `
-    <div class="topo-fixo"><div class="hero"><h1>Board de Nós</h1><p class="sub" style="margin:4px 0 0">Carrosséis, capas, posts e vídeos por IA. O Claude monta a arte em código (SVG) ou gera imagem/vídeo pelo Magnific, direto nos nós do board.</p></div>
+    <div class="topo-fixo"><div class="hero"><h1>Board de Nós</h1><p class="sub" style="margin:4px 0 0">Carrosséis, capas, posts e vídeos por IA. O Claude monta a arte em código (SVG) ou gera imagem e vídeo com IA, direto nos nós do board.</p></div>
     <div class="toolbar">
       <input id="dq" type="search" placeholder="Buscar projeto…" />
       <div class="seg" role="group" aria-label="Visualização">
@@ -4625,7 +4675,7 @@ async function pastasDesignModal(onFim) {
   };
 }
 
-// Canvas (board) do projeto de design, visual flat tipo Magnific Spaces. Nós sem borda, fundo pontilhado,
+// Canvas (board) do projeto de design, visual flat de board de nós. Nós sem borda, fundo pontilhado,
 // controles flutuantes, soquetes de entrada/saída em todos os nós (dá para encadear: saída vira referência),
 // histórico de alterações (desfazer/refazer) e barra lateral móvel.
 // Board vazio (rascunho): ao sair do canvas, pergunta onde guardar. O ouvinte é global porque o route() limpa os da tela antes de ele rodar.
@@ -4873,7 +4923,7 @@ async function renderDesignProjeto(id) {
           <div class="d-side-btn" title="Vídeo de referência, vídeo por IA">${ic("filme")}<span>Vídeo</span></div>
           <div class="d-side-flyout">
             <button class="d-side-btn" data-add="refvideo" title="Vídeo de referência: um vídeo do PC para ligar no Vídeo IA (movimento, câmera, ação)">${ic("play")}<span>Vídeo</span></button>
-            <button class="d-side-btn" data-add="video" title="Vídeo por IA (Seedance e outros): prompt e referências ligadas, gera um clipe por vez">${ic("filme")}<span>Vídeo IA</span></button>
+            <button class="d-side-btn" data-add="video" title="Vídeo por IA: prompt e referências ligadas, gera um clipe por vez">${ic("filme")}<span>Vídeo IA</span></button>
           </div>
         </div>
       </div>
@@ -4979,7 +5029,7 @@ async function renderDesignProjeto(id) {
     return { x: (clientX - rect.left - view.x) / view.z, y: (clientY - rect.top - view.y) / view.z };
   };
 
-  // ---------------- cores e tamanhos por tipo de nó (cor = tipo de DADO, como no Magnific Spaces)
+  // ---------------- cores e tamanhos por tipo de nó (cor = tipo de DADO, como em boards de nós)
   const corDoNo = (t) => t === "ia" ? "#e0904b" : t === "personagem" ? "#d4679f" : t === "video" ? "#4b8fd4" : t === "refvideo" ? "#5ba3c9" : t === "referencia" ? "#8b7fd4" : t === "texto" ? "#4ba87a" : t === "nota" ? "#d4a04b" : t === "titulo" ? "#9b87f5" : t === "corrido" ? "#4ba8c4" : "#8b7fd4";
   // A nota é um lembrete solto no board: não liga em nada (sem soquetes) e aceita cor no texto.
   // O título é texto grande solto: também sem soquetes, sem box, com cores.
@@ -5036,7 +5086,7 @@ async function renderDesignProjeto(id) {
     return pa >= pb ? [base, Math.round(base * pb / pa)] : [Math.round(base * pa / pb), base];
   }
   const resumoCfg = (n) => { const c = cfgDe(n), [w, h] = dimensoesDe(c); return `${c.proporcao} · ${w}×${h} · ${c.formato.toUpperCase()}`; };
-  const TITULO_H = 30; // faixa acima do box onde fica o título (fora do box, estilo Magnific)
+  const TITULO_H = 30; // faixa acima do box onde fica o título (fora do box, estilo board de nós)
   const noLarg = (n) => (n.tipo === "ia" || n.tipo === "personagem" || n.tipo === "video") ? 340 : n.tipo === "saida" ? 320 : n.tipo === "saidaUnica" ? 280 : n.tipo === "titulo" ? (n.w || 480) : (n.tipo === "texto" || n.tipo === "nota" || n.tipo === "corrido") ? (n.w || 320) : 280;
   // O nó de referência acompanha a proporção real da imagem (largura fixa, altura pela razão w/h).
   // O nó de texto cresce com o conteúdo (n.altTexto, medido depois de desenhar) e nunca rola.
@@ -5135,16 +5185,16 @@ async function renderDesignProjeto(id) {
   };
 
   // ---------------- nós de IA (Personagem e Imagem IA): prompt, ajustes, galeria de variações e Gerar
-  // O Claude gera pelo conector do Magnific (regras/ia.md) e grava as variações em n.resultados; o editor escolhe uma (n.escolhida),
+  // O Claude gera pelo gerador de IA ligado no PC (regras/ia.md) e grava as variações em n.resultados; o editor escolhe uma (n.escolhida),
   // que sai pelo soquete do nó como referência para os próximos nós.
   const ehIA = (n) => n.tipo === "ia" || n.tipo === "personagem";
   const cfgIA = (n) => ({
     proporcao: n.cfg?.proporcao || (n.tipo === "personagem" ? "1:1" : board.formato || "1:1"), quantidade: n.cfg?.quantidade || 4,
-    modelo: n.cfg?.modelo || "auto", qualidade: n.cfg?.qualidade || "padrao",
+    modelo: "auto", qualidade: n.cfg?.qualidade || "padrao",
     perguntarCusto: n.cfg?.perguntarCusto !== false, folha: n.tipo === "personagem" ? n.cfg?.folha !== false : false,
   });
   const IA_PROMPT_H = 92, IA_CFG_H = 116, IA_CHK_H = 26, IA_TH = 98, IA_GAL_TOPO = 24, IA_BTN_H = 52;
-  const IA_MODELOS = [["auto", "Automático"], ["imagen-nano-banana-2-1", "Nano Banana 2.1"], ["magnific-one", "Magnific One"]];
+  const IA_MODELOS = [["auto", "Automático"]]; // o gerador de cada editor escolhe o modelo pelo pedido (regras/ia.md)
   const IA_QUALIDADES = [["rascunho", "Rascunho (barato)"], ["padrao", "Padrão"], ["alta", "Alta (mais caro)"]];
   const alturaIA = (n) => {
     const linhas = Math.ceil((n.resultados?.length || 0) / 3);
@@ -5172,12 +5222,12 @@ async function renderDesignProjeto(id) {
         : `<button type="button" class="dn-gerar" data-ia-gerar="${n.id}" ${pode ? "" : "disabled title='Escreva o prompt ou ligue um nó de texto ou de imagem'"}>${rot("claude", res.length ? "Gerar mais" : "Gerar")}</button>`}`;
   };
 
-  // ---------------- nó Vídeo IA: prompt, ajustes, galeria de clipes e Gerar (Seedance e outros, pelo Magnific — regras/ia-video.md)
+  // ---------------- nó Vídeo IA: prompt, ajustes, galeria de clipes e Gerar (o gerador de IA ligado escolhe o modelo — regras/ia-video.md)
   // Um clipe por pedido (o modelo de vídeo não aceita "count" como o de imagem): o editor clica "Gerar mais" para outra variação.
   const cfgVideo = (n) => ({
     proporcao: n.cfg?.proporcao || board.formato || "16:9", duracao: n.cfg?.duracao || 6,
     duracaoRef: n.cfg?.duracaoRef || null, duracaoLivre: !!n.cfg?.duracaoLivre,
-    modelo: n.cfg?.modelo || "auto", qualidade: n.cfg?.qualidade || "padrao",
+    modelo: "auto", qualidade: n.cfg?.qualidade || "padrao",
     comSom: n.cfg?.comSom !== false, perguntarCusto: n.cfg?.perguntarCusto !== false,
   });
   // vídeos ligados na entrada do Vídeo IA (nó Vídeo ou clipe escolhido de outro Vídeo IA), com a duração de cada um:
@@ -5192,7 +5242,7 @@ async function renderDesignProjeto(id) {
   // duração que vale: a da referência escolhida (se ainda ligada) ou o número guardado
   const duracaoVideo = (n) => { const c = cfgVideo(n), r = c.duracaoRef && videosNaEntrada(n).find((v) => v.id === c.duracaoRef); return r ? Math.max(1, Math.round(r.dur)) : c.duracao; };
   const VID_PROMPT_H = 92, VID_CFG_H = 116, VID_CHK_H = 26, VID_TH = 98, VID_GAL_TOPO = 24, VID_BTN_H = 52;
-  const VIDEO_MODELOS = [["auto", "Automático"], ["bytedance-seedance-pro-2.5", "Seedance 2.5 (melhor)"], ["bytedance-seedance-pro-2.0", "Seedance 2.0 (4K)"], ["bytedance-seedance-fast-2.0", "Seedance 2.0 Fast"], ["bytedance-seedance-mini-2.0", "Seedance 2.0 Mini (barato)"]];
+  const VIDEO_MODELOS = [["auto", "Automático"]]; // modelo escolhido pelo gerador de IA do editor (regras/ia-video.md)
   const VIDEO_DURACOES = [4, 5, 6, 8, 10, 12, 15];
   // O clipe aparece grande no nó, na largura do box e com a proporção real (o que está sendo visto: o escolhido na
   // lista de baixo, senão o usado, senão o último). Com mais de um clipe, a fileira de miniaturas embaixo troca o que se vê.
@@ -5245,7 +5295,7 @@ async function renderDesignProjeto(id) {
         : `<button type="button" class="dn-gerar" data-video-gerar="${n.id}" ${pode ? "" : "disabled title='Escreva o prompt ou ligue um nó de texto, imagem ou vídeo'"}>${rot("claude", res.length ? "Gerar mais" : "Gerar")}</button>`}`;
   };
 
-  // ---------------- HTML de cada nó (título FORA do box, box só com conteúdo — estilo Magnific Spaces)
+  // ---------------- HTML de cada nó (título FORA do box, box só com conteúdo — estilo board de nós)
   const noHtml = (n) => {
     const corTipo = corDoNo(n.tipo);     // cor do TIPO do nó (fica no ícone, nunca muda)
     const cor = n.cor || corTipo;        // cor do BOX (o editor pode trocar pela barra inferior)
@@ -6524,7 +6574,7 @@ async function renderDesignProjeto(id) {
       const r = await api(`/api/design/projects/${id}/gerar`, { method: "POST", body: { no: noId } });
       board.pedido = r.pedido;
       desenhar(); // repinta o nó com a borda roxa + chip "Claude editando"
-      toast(`Pedido aberto no ${nomeMotor()} — é só enviar a mensagem lá`);
+      toast(noChat(r) ? "Pedido enviado no chat do EditClau" : `Pedido aberto no ${nomeMotor()} — é só enviar a mensagem lá`);
       acompanhar(noId);
     } catch (e) {
       if (avisoSemClaude(e)) { /* janela com copiar o pedido e abrir no outro motor */ }
@@ -6631,7 +6681,7 @@ async function renderDesignProjeto(id) {
       const r = await api(`/api/design/projects/${id}/gerar-ia`, { method: "POST", body: { no: noId } });
       board.pedidoIA = r.pedidoIA; board.atualizado = r.atualizado;
       desenhar();
-      toast(`Pedido aberto no ${nomeMotor()}: ele diz o custo no chat antes de gerar`);
+      toast(noChat(r) ? "Pedido enviado no chat do EditClau: ele diz o custo antes de gerar" : `Pedido aberto no ${nomeMotor()}: ele diz o custo no chat antes de gerar`);
       acompanharIA(noId);
     } catch (e) {
       if (avisoSemClaude(e)) { /* janela com copiar o pedido e abrir no outro motor */ }
@@ -6673,7 +6723,7 @@ async function renderDesignProjeto(id) {
       const r = await api(`/api/design/projects/${id}/gerar-video`, { method: "POST", body: { no: noId } });
       board.pedidoVideo = r.pedidoVideo; board.atualizado = r.atualizado;
       desenhar();
-      toast(`Pedido aberto no ${nomeMotor()}: ele diz o custo no chat antes de gerar`);
+      toast(noChat(r) ? "Pedido enviado no chat do EditClau: ele diz o custo antes de gerar" : `Pedido aberto no ${nomeMotor()}: ele diz o custo no chat antes de gerar`);
       acompanharVideo(noId);
     } catch (e) {
       if (avisoSemClaude(e)) { /* janela com copiar o pedido e abrir no outro motor */ }
@@ -8239,7 +8289,15 @@ function mudarEtapaBoard(p, depois) {
 function menuEm(btn, itens, onPick, pos, montar) {
   document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
   const m = document.createElement("div"); m.className = "cl-menu";
-  m.innerHTML = itens.map(([v, t, d, off, sm]) => `<button data-v="${esc(v)}" ${off ? "disabled" : ""}${sm ? ` class="tem-sub" aria-haspopup="menu"` : ""}><b>${esc(t)}</b>${d ? `<span>${esc(d)}</span>` : ""}</button>`).join("");
+  // 6º campo do item = ícone; 7º = { sep: true } (título de seção), { seta: true } (›, o submenu é por conta de quem chama) ou
+  // { destaque: true, mini: [valor, rótulo, ícone, dica] } (cartão em destaque com um botão pequeno ao lado)
+  m.innerHTML = itens.map(([v, t, d, off, sm, ico, o]) => {
+    if (o?.sep) return `<div class="cl-h cl-sec">${esc(t)}</div>`;
+    const cls = [sm || o?.seta ? "tem-sub" : "", ico ? "com-ico" : "", o?.destaque ? "destaque" : ""].filter(Boolean).join(" ");
+    const txt = `<b>${esc(t)}</b>${d ? `<span>${esc(d)}</span>` : ""}`;
+    const bt = `<button data-v="${esc(v)}" ${off ? "disabled" : ""}${cls ? ` class="${cls}"` : ""}${sm || o?.seta ? ` aria-haspopup="menu"` : ""}>${ico ? `<i class="cl-ic">${ic(ico)}</i><div class="cl-tx">${txt}</div>` : txt}</button>`;
+    return o?.destaque ? `<div class="cl-dest">${bt}${o.mini ? `<button class="cl-mini" data-v="${esc(o.mini[0])}" title="${esc(o.mini[3] || "")}">${o.mini[2] ? ic(o.mini[2]) : ""}<span>${esc(o.mini[1])}</span></button>` : ""}</div>` : bt;
+  }).join("");
   document.body.appendChild(m);
   montar?.(m); // ajustes do menu antes de posicionar (ex.: menu de tema com prévia)
   const r = btn.getBoundingClientRect();
@@ -8276,6 +8334,7 @@ function menuEm(btn, itens, onPick, pos, montar) {
     clearTimeout(smT); if (sm) smT = setTimeout(fecharSub, 250);
   };
   m.onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; if (b.classList.contains("tem-sub") && e.pointerType === "touch") return abrirSub(b); fechar(); onPick(b.dataset.v); };
+  m._fechar = fechar;
   return m;
 }
 
@@ -8992,6 +9051,10 @@ function configModal(done) {
     <div class="box cfg-box"><h3>Aparência</h3>
       <div class="tema-op" id="cfg-tema">${TEMAS.map(([v, l]) => `<button type="button" data-tema="${v}"><i data-t="${v}"></i>${l}</button>`).join("")}</div>
       </div>
+    <div class="box cfg-box"><h3>Pedidos ao Claude</h3>
+      <p class="hint" style="margin:0 0 8px">Para onde vão os botões de revisão, montagem, decupagem e os outros pedidos do EditClau.</p>
+      <div class="tema-op" id="cfg-destino"><button type="button" data-destino="app" title="Abre o app do Claude, na conversa da pasta do projeto">${ic("claude")}App do Claude</button><button type="button" data-destino="chat" title="Abre o chat aqui do EditClau, na conversa da pasta do projeto, e já envia o pedido">${ic("chat")}Chat do EditClau</button></div>
+      <div class="hint" id="cfg-destino-info" style="margin:6px 0 0"></div></div>
     <div class="box cfg-box"><h3>Editor deste PC</h3>
       <p class="hint" style="margin:0 0 8px" title="O que é pessoal fica na skill editor-<nome> e na seção &quot;Editor deste PC&quot; do CLAUDE.md. Editor novo: a skill nasce vazia e aprende com as revisões.">Tudo o que o EditClau aprende (gosto, lições, banco visual, marcas) fica no perfil deste editor.</p>
       <div class="dois" style="grid-template-columns:1fr auto"><label>Nome<input id="cfg-editor" placeholder="ex.: Ana" /></label><button type="button" id="cfg-editor-salvar">Salvar</button></div>
@@ -9234,6 +9297,12 @@ Não vai para a Lixeira.`)) return;
     }
   };
   carregarGh();
+  // pedidos ao Claude: app do Claude ou chat do EditClau
+  { const bt = m.querySelector("#cfg-destino"), info = m.querySelector("#cfg-destino-info");
+    const marca = (d, chat) => { bt.querySelectorAll("[data-destino]").forEach((b) => b.classList.toggle("on", b.dataset.destino === d)); info.textContent = d === "chat" ? "Os botões abrem o chat do EditClau na pasta do projeto e já mandam o pedido. O Claude pede permissão para rodar comandos, como no chat." : "Os botões abrem o app do Claude, na conversa da pasta do projeto."; if (chat === false) info.textContent += " (O Claude Code não foi encontrado neste PC: o chat ainda não funciona.)"; };
+    api("/api/chat/destino").then((r) => marca(r.destino, r.chat)).catch(() => { info.textContent = "Não consegui ler a preferência."; });
+    bt.onclick = async (e) => { const b = e.target.closest("[data-destino]"); if (!b) return; try { const r = await api("/api/chat/destino", { method: "POST", body: { destino: b.dataset.destino } }); marca(r.destino, r.chat); toast(r.destino === "chat" ? "Pedidos agora abrem no chat do EditClau" : "Pedidos agora abrem no app do Claude"); } catch (er) { toast("Erro: " + er.message); } };
+  }
   // editor deste PC
   const infoEditor = (ed) => { $("#cfg-editor", m).value = ed.nome || ""; $("#cfg-editor-info", m).innerHTML = ed.nome ? `Skill pessoal: <code>${esc(ed.skill)}</code>${ed.skillExiste === false ? " (ainda não existe: salve para criar)" : ""}${ed.criouSkill ? " — criada agora, vazia; ela aprende com as revisões" : ""}${ed.juncao ? ` — a skill <code>${esc(ed.juncao.de)}</code> foi ${ed.juncao.acao === "mesclada" ? "mesclada nesta (" + (ed.juncao.licoesTrazidas || 0) + " lição(ões) trazida(s); a antiga foi arquivada em ~/.claude/skills-arquivadas)" : "renomeada, sem criar outra"}` : ""}.` : "Nenhum editor definido neste PC: diga o nome para separar o que é pessoal."; };
   api("/api/config/editor").then(infoEditor).catch(() => {});

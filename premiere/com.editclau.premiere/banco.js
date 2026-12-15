@@ -11,8 +11,10 @@
   const $lista = $("#bl"), $q = $("#bq"), $info = $("#binfo");
   if (!$lista) return;
   const $topo = $("#topo"), $player = $("#player"), $pplay = $("#pplay"), $pant = $("#pant"), $pprox = $("#pprox"), $pnome = $("#pnome"),
-    $ptempo = $("#ptempo"), $onda = $("#ponda"), $grip = $("#pgrip");
+    $ptempo = $("#ptempo"), $onda = $("#ponda"), $grip = $("#pgrip"), $ptrecho = $("#ptrecho"), $psel = $("#psel");
   let dados = { list: [], playlists: [] }, atual = null, picos = [], arrastandoOnda = false, sinal = null, avisoT = null;
+  // trecho marcado (1.9.0): { ini, fim, arq } em segundos; arq = o WAV cortado, pronto para arrastar
+  let sel = null, marcandoSel = null, selPedido = 0;
   const audio = new Audio();
   const IC_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg>', IC_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.3"/><rect x="13.5" y="5" width="4" height="14" rx="1.3"/></svg>';
   const icone = (el, toc) => { const v = toc ? "1" : "0"; if (el.dataset.t !== v) { el.dataset.t = v; el.innerHTML = toc ? IC_PAUSE : IC_PLAY; } };
@@ -104,7 +106,7 @@
   // ---- player flutuante
   function tocar(a) {
     if (atual && atual.f === a.f) { if (audio.paused || audio.ended) audio.play().catch(() => {}); else audio.pause(); return; }
-    atual = a; picos = [];
+    const velhoArq = sel && sel.arq; atual = a; picos = []; sel = null; marcandoSel = null; selPedido++; $ptrecho.hidden = true; descartarArq(velhoArq);
     audio.src = ecUrl(`${SRV}/api/premiere/ouvir?f=${encodeURIComponent(a.f)}`);
     audio.play().catch(() => {});
     document.body.classList.remove("parado"); document.body.classList.add("com-player"); folga();
@@ -141,11 +143,35 @@
       g.fillStyle = px + barra <= x ? tocada : "#45454d";
       g.fillRect(px, meio - alt / 2, barra, alt);
     }
+    if (d && sel && sel.fim > sel.ini) {
+      const x0 = Math.min(1, sel.ini / d) * w, x1 = Math.min(1, sel.fim / d) * w;
+      g.fillStyle = "rgba(45,212,191,.24)"; g.fillRect(x0, 0, Math.max(1, x1 - x0), h);
+      g.fillStyle = "#2dd4bf"; g.fillRect(x0, 0, Math.max(1, dpr), h); g.fillRect(Math.max(0, x1 - dpr), 0, Math.max(1, dpr), h);
+    }
     if (d) { g.fillStyle = "#ffffff"; g.fillRect(Math.min(w - dpr, x), 0, Math.max(1, dpr), h); }
+    posSel();
+  }
+  // a própria marca na onda também arrasta o corte (deixa uma faixa de 8 px em cada borda para ajustar o trecho)
+  function posSel() {
+    const d = duracao();
+    if (!sel || !(sel.fim > sel.ini) || !d) { $psel.hidden = true; return; }
+    const cr = $onda.getBoundingClientRect(), pr = $player.getBoundingClientRect();
+    const x0 = Math.min(1, sel.ini / d) * cr.width, x1 = Math.min(1, sel.fim / d) * cr.width, inset = Math.min(8, (x1 - x0) / 4);
+    $psel.hidden = false; $psel.classList.toggle("espera", !sel.arq);
+    $psel.style.left = cr.left - pr.left + x0 + inset + "px"; $psel.style.width = Math.max(4, x1 - x0 - 2 * inset) + "px";
+    $psel.style.top = cr.top - pr.top + "px"; $psel.style.height = cr.height + "px";
+    $psel.title = sel.arq ? "Arraste para a timeline" : "Cortando…";
+  }
+  // Com um trecho marcado, o som toca só ele: o play começa na entrada, e ao chegar na saída para e volta para a entrada.
+  // Clicar fora do trecho com o som tocando também é recolhido para dentro dele. (Enquanto se marca, não mexe.)
+  function limitarAoTrecho() {
+    if (!sel || !(sel.fim > sel.ini + 0.05) || !tocando() || (marcandoSel && marcandoSel.moveu)) return;
+    if (audio.currentTime >= sel.fim) { audio.pause(); audio.currentTime = sel.ini; return; }
+    if (audio.currentTime < sel.ini - 0.05) audio.currentTime = sel.ini;
   }
   let anim = 0;
-  const animar = () => { tempo(); onda(); anim = tocando() ? requestAnimationFrame(animar) : 0; };
-  audio.addEventListener("play", () => { marcar(); if (!anim) anim = requestAnimationFrame(animar); });
+  const animar = () => { limitarAoTrecho(); tempo(); onda(); anim = tocando() ? requestAnimationFrame(animar) : 0; };
+  audio.addEventListener("play", () => { if (sel && sel.fim > sel.ini + 0.05 && !(marcandoSel && marcandoSel.moveu) && (audio.currentTime < sel.ini - 0.05 || audio.currentTime >= sel.fim - 0.05)) audio.currentTime = sel.ini; marcar(); if (!anim) anim = requestAnimationFrame(animar); });
   audio.addEventListener("pause", () => { marcar(); tempo(); onda(); });
   audio.addEventListener("ended", () => { marcar(); tempo(); onda(); });
   audio.addEventListener("loadedmetadata", () => { tempo(); onda(); });
@@ -157,17 +183,83 @@
   $pant.onclick = () => vizinho(-1);
   $pprox.onclick = () => vizinho(1);
   $("#pfechar").onclick = () => { audio.pause(); audio.removeAttribute("src"); atual = null; picos = []; document.body.classList.remove("com-player", "parado"); folga(); marcar(); };
-  arrastavel($pnome, () => atual);
+  // com um trecho marcado, o nome arrasta o WAV do trecho (cortado na pasta do projeto); sem trecho, o som inteiro
+  arrastavel($pnome, () => { if (!sel) return atual; if (sel.arq) return { f: sel.arq }; avisar(sel.cortando ? "Cortando o trecho… tente de novo em um segundo" : "Clique em Recortar antes de arrastar o trecho"); return null; });
+  arrastavel($psel, () => { if (sel && sel.arq) return { f: sel.arq }; avisar("Cortando o trecho… tente de novo em um segundo"); return null; });
+  $psel.addEventListener("click", (e) => { irPara(e); if (audio.paused) audio.play().catch(() => {}); }); // clique simples na marca: vai àquele ponto
+  function textoTrecho() {
+    const s2 = $pnome.querySelector("span");
+    if (sel && sel.fim > sel.ini) {
+      s2.textContent = "Trecho " + fmt1(sel.ini) + " – " + fmt1(sel.fim) + (sel.arq ? " · pronto, arraste para a timeline" : " · cortando…");
+      $pnome.title = (sel.arq || "") + "\nArraste o trecho para a timeline"; $ptrecho.hidden = false;
+    } else if (atual) { s2.textContent = atual.pasta; $pnome.title = atual.f + "\nArraste para a timeline"; $ptrecho.hidden = true; }
+  }
+  const fmt1 = (s) => { s = Math.round(s * 10) / 10; return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") + (s % 1 ? "," + Math.round((s % 1) * 10) : ""); };
+  // Corte que não foi usado (marca refeita, trecho tirado, outro som): sai da pasta, a menos que já esteja no projeto do Premiere.
+  async function descartarArq(arq) {
+    if (!arq) return;
+    let r = null; // sem conseguir conferir o projeto, não apaga (melhor sobrar um arquivo do que deixar um clipe offline)
+    for (let k = 0; k < 4 && !r; k++) { r = await varrerRecortes(true); if (!r) await new Promise((ok) => setTimeout(ok, 1200)); }
+    if (!r || r.lista.some((x) => normP(x) === normP(arq))) return;
+    apagarRecorte(arq);
+  }
+  const mesmoTrecho = (a, b) => !!a && !!b && a.ini === b.ini && a.fim === b.fim;
+  function limparTrecho() { const velho = sel && sel.arq; sel = null; marcandoSel = null; selPedido++; textoTrecho(); onda(); descartarArq(velho); }
+  // corta o trecho: o destino é o projeto aberto no Premiere (pasta ao lado do .prproj); sem projeto salvo, a pasta fixa do EditClau
+  async function cortarTrecho() {
+    if (!atual || !sel || !(sel.fim > sel.ini + 0.05)) return;
+    if (sel.arq || sel.cortando) return;
+    const eu = ++selPedido, alvo = sel, f = atual.f;
+    alvo.cortando = true; textoTrecho(); window.ecCorteAtivo = true;
+    try {
+      const projeto = String((await evalScript("editclauPastaProjeto()")) || "").replace(/^EvalScript error\.?$/, "");
+      const r = await fetch(ecUrl(SRV + "/api/premiere/recorte"), { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ f, ini: alvo.ini, fim: alvo.fim, projeto }) }).then((x) => x.json());
+      if (eu !== selPedido || sel !== alvo) { if (r.f && !(sel && mesmoTrecho(sel, alvo) && f === (atual && atual.f))) descartarArq(r.f); return; } // marca mudou no meio do corte
+      if (!r.f) throw new Error(r.erro || "não cortou");
+      alvo.arq = r.f; alvo.cortando = false; textoTrecho();
+      if (!projeto) avisar("Projeto ainda sem salvar: o trecho ficou na pasta fixa do EditClau (Documentos)");
+    } catch (er) { if (eu === selPedido) { sel = null; textoTrecho(); onda(); avisar("Não consegui cortar o trecho: " + (er.message || er)); } }
+  }
+  $ptrecho.onclick = limparTrecho;
+  const tempoDe = (e) => { const r = $onda.getBoundingClientRect(), d = duracao(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d; };
+  const arred1 = (s) => Math.round(s * 10) / 10;
+  function marcarPonto(qual) {
+    if (!atual) return;
+    const t = arred1(audio.currentTime), d = duracao();
+    const a = sel ? { ...sel } : { ini: 0, fim: d };
+    if (qual === "i") { a.ini = t; if (a.fim <= a.ini) a.fim = d; } else { a.fim = t; if (a.ini >= a.fim) a.ini = 0; }
+    const velho = sel; sel = { ini: a.ini, fim: a.fim, arq: null, cortando: false }; textoTrecho(); onda();
+    if (velho && velho.arq && !mesmoTrecho(velho, sel)) descartarArq(velho.arq);
+    cortarTrecho();
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /^(input|textarea|select)$/i.test(e.target.tagName)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "i" && atual) { e.preventDefault(); marcarPonto("i"); }
+    else if (k === "o" && atual) { e.preventDefault(); marcarPonto("o"); }
+    else if (k === "escape" && sel) limparTrecho();
+  });
   const irPara = (e) => {
     const r = $onda.getBoundingClientRect(), d = duracao(); if (!d) return;
     audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d; tempo(); onda();
   };
-  $onda.addEventListener("mousedown", (e) => { if (!atual) return; arrastandoOnda = true; irPara(e); if (audio.paused) audio.play().catch(() => {}); });
+  // Deslizar na onda marca um trecho (sem Shift); clicar vai àquele ponto; deslizar perto da borda de um trecho já marcado a ajusta.
+  // preventDefault: sem ele o deslize seleciona texto e rola a lista junto.
+  $onda.addEventListener("mousedown", (e) => {
+    if (!atual || e.button !== 0) return;
+    e.preventDefault();
+    const t = arred1(tempoDe(e)), d = duracao(), tol = (8 / ($onda.getBoundingClientRect().width || 1)) * d;
+    let de = t, ajuste = false;
+    if (sel && !sel.cortando) { if (Math.abs(t - sel.ini) < tol) { de = sel.fim; ajuste = true; } else if (Math.abs(t - sel.fim) < tol) { de = sel.ini; ajuste = true; } }
+    document.body.classList.add("marcando");
+    marcandoSel = { de, x0: e.clientX, moveu: false, ajuste, velho: sel && sel.arq ? { ini: sel.ini, fim: sel.fim, arq: sel.arq } : null };
+  });
 
   // player: sempre da largura do painel (acompanha a janela); pela alça sobe ou desce, e o lugar é lembrado
   let movendo = null;
   // a lista ganha uma folga embaixo do tamanho do player, para o último som não ficar escondido
-  function folga() { document.body.style.paddingBottom = document.body.classList.contains("com-player") && !$player.classList.contains("solto") ? $player.offsetHeight + 18 + "px" : ""; }
+  function folga() { document.body.style.paddingBottom = document.body.classList.contains("com-player") && !$player.classList.contains("solto") ? $player.offsetHeight + 6 + "px" : ""; }
   function posicionar(y) {
     const vh = document.documentElement.clientHeight, h = $player.offsetHeight || 100;
     y = Math.max(4, Math.min(vh - h - 4, y));
@@ -177,11 +269,26 @@
   $grip.addEventListener("mousedown", (e) => { movendo = { dy: e.clientY - $player.getBoundingClientRect().top }; e.preventDefault(); });
   $grip.addEventListener("dblclick", soltarPadrao);
   window.addEventListener("mousemove", (e) => {
+    if (marcandoSel) {
+      if (!marcandoSel.moveu && Math.abs(e.clientX - marcandoSel.x0) > 4) { marcandoSel.moveu = true; selPedido++; }
+      if (marcandoSel.moveu) { const t = arred1(tempoDe(e)); sel = { ini: Math.min(marcandoSel.de, t), fim: Math.max(marcandoSel.de, t), arq: null, cortando: false }; textoTrecho(); onda(); }
+    }
     if (arrastandoOnda) irPara(e);
     if (movendo) posicionar(e.clientY - movendo.dy);
   });
-  window.addEventListener("mouseup", () => {
+  window.addEventListener("mouseup", (e) => {
     arrastandoOnda = false;
+    if (marcandoSel) {
+      const m = marcandoSel; marcandoSel = null; document.body.classList.remove("marcando");
+      if (m.moveu) {
+        if (sel && sel.fim - sel.ini > 0.2) {
+          textoTrecho(); onda();
+          if (m.velho && !mesmoTrecho(m.velho, sel)) descartarArq(m.velho.arq);
+          if (m.velho && mesmoTrecho(m.velho, sel)) { sel.arq = m.velho.arq; textoTrecho(); } else cortarTrecho();
+        } else { limparTrecho(); if (m.velho) descartarArq(m.velho.arq); }
+      }
+      else { irPara(e); if (audio.paused) audio.play().catch(() => {}); } // clique simples: vai àquele ponto
+    }
     if (movendo) { movendo = null; if ($player.classList.contains("solto")) guardar("ec-player", { y: $player.getBoundingClientRect().top }); }
   });
   guardar("ec-player", null); // ao abrir o painel o player começa sempre embaixo

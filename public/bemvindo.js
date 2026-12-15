@@ -21,9 +21,6 @@ const BV_PASSOS = [
 ];
 const bvLinha = (estado, titulo, detalhe, acao = "") => `<div class="bv-item ${estado}"><span class="bv-st">${estado === "ok" ? ic("ok") : estado === "esp" ? "…" : estado === "opc" ? "–" : ic("aviso")}</span><div><b>${titulo}</b><span>${detalhe}</span></div>${acao}</div>`;
 const bvCap = (s) => String(s || "").replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
-// Magnific (15/11/2026): não é um conector da loja do claude.ai; é um servidor MCP ligado no Claude Code
-// (https://mcp.magnific.com), e só funciona com conta Magnific de plano pago. "Como ligar" explica e pede ao Claude.
-const BV_MAGNIFIC_URL = "https://mcp.magnific.com";
 
 // o que a edição precisa neste PC. falta = como o item entra no pedido ao Claude; humano = só a pessoa resolve
 function bvItens(c) {
@@ -35,6 +32,15 @@ function bvItens(c) {
     { id: "ffmpeg", t: "FFmpeg", ok: !!c.ffmpeg, det: c.ffmpeg ? "instalado" + port("ffmpeg") : "não encontrado: sem ele não há render, faixas nem prévias do banco", falta: "FFmpeg (com o ffprobe)" },
     { id: "git", t: "Git (Git Bash)", ok: !!c.git, det: c.git ? "instalado" + port("git") : "não encontrado: os scripts do banco visual e os comandos do Claude usam", falta: "Git (Git Bash)" },
     { id: "claude", t: "App do Claude", ok: !!c.claude, humano: true, det: c.claude ? "instalado (confira se você entrou na sua conta)" : "não encontrado: instale o app para desktop e entre na sua conta" },
+    // o chat do EditClau abre o Claude Code deste PC (o instalado à parte ou o que vem dentro do app) e precisa da conta entrada nele,
+    // que é um login à parte do app: só a pessoa faz (claude auth login)
+    (() => {
+      const cc = c.claudeCode || {};
+      return { id: "claudecode", t: "Claude Code (o chat do EditClau)", ok: !!(cc.achou && cc.logado !== false), humano: true,
+        det: !cc.achou ? "não encontrado: instale o app do Claude (ele traz o Claude Code) ou rode <code>npm install -g @anthropic-ai/claude-code</code>"
+          : cc.logado === false ? `falta entrar na conta: clique em <b>Entrar</b>, faça o login no navegador e cole aqui o código que a página mostrar`
+            : cc.logado === null ? "instalado (não consegui conferir o login agora)" : "instalado e com a conta entrada" };
+    })(),
     { id: "hf", t: "HyperFrames (o motor dos vídeos)", ok: hf.estado === "ok", esp: hfEsp, auto: true,
       det: hf.estado === "ok" ? "pronto (" + esc(hf.versao) + "), com o Chrome que renderiza" : hf.estado === "chrome" ? "baixando o Chrome que renderiza os vídeos (~150 MB): pode levar alguns minutos" : hfEsp ? "baixando e conferindo: pode levar um minuto na primeira vez" : "não deu agora (" + esc(hf.erro || "sem resposta") + "); confira a internet",
       falta: "HyperFrames e o Chrome dele (npx hyperframes browser ensure)" },
@@ -121,7 +127,7 @@ async function bvPedirClaude(prompt) {
   document.body.appendChild(m);
   const st = m.querySelector("[data-st]");
   const abrir = async () => {
-    try { await api("/api/instalacao/claude", { method: "POST", body: { prompt } }); st.innerHTML = "<b>Sessão nova aberta no Claude com o pedido escrito.</b> Confira e envie lá (Enter). Se o Windows pedir permissão durante a instalação, clique em <b>Sim</b>. Se o app não veio para a frente, use <b>Abrir no Claude</b>."; }
+    try { const rr = await api("/api/instalacao/claude", { method: "POST", body: { prompt } }); if (rr && (rr.chatPedido || rr.motor === "chat")) { st.innerHTML = "<b>Pedido enviado no chat do EditClau.</b> Se o Windows pedir permissão durante a instalação, clique em <b>Sim</b>."; return; } st.innerHTML = "<b>Sessão nova aberta no Claude com o pedido escrito.</b> Confira e envie lá (Enter). Se o Windows pedir permissão durante a instalação, clique em <b>Sim</b>. Se o app não veio para a frente, use <b>Abrir no Claude</b>."; }
     catch (e) { st.innerHTML = e?.dados?.semApp ? `O app do Claude não foi encontrado. Instale em <a href="https://claude.ai/download" target="_blank" rel="noopener">claude.ai/download</a>, entre na conta e clique em <b>Abrir no Claude</b>.` : `Não abri o Claude (${esc(e.message)}). ${copiou ? "A mensagem está copiada: cole (Ctrl+V) numa sessão nova do Claude." : "Copie a mensagem e cole numa sessão nova do Claude."}`; }
   };
   m.onclick = async (e) => {
@@ -130,24 +136,6 @@ async function bvPedirClaude(prompt) {
     if (e.target.closest("[data-x]") || e.target === m) m.remove();
   };
   await abrir();
-}
-
-// Magnific: o que é, quem pode usar e como ligar (pelo Claude, que adiciona o servidor e leva ao login da conta)
-function bvMagnific() {
-  const app = String(BV.estado?.app || "").split("\\").join("/");
-  const prompt = `EditClau Instalação: ligar o Magnific no Claude Code deste PC (tenho conta Magnific com plano pago).
-Leia antes "${app}/regras/instalacao.md", seção "Magnific", e siga: adicione o servidor ${BV_MAGNIFIC_URL} e me diga como entrar na minha conta Magnific.`;
-  const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in refform" style="max-width:560px"><h3 style="margin:0">Magnific no Claude</h3>
-    <p class="sub" style="margin:0">O Magnific é o serviço de IA que o EditClau usa só no <b>Board de Nós</b>, para <b>gerar imagens e vídeos</b>. Sem ele, todo o resto do EditClau funciona normalmente.</p>
-    <ol class="bv-passos" style="margin:4px 0">
-      <li><b>Precisa de assinatura:</b> uma conta Magnific com plano pago. Cada imagem ou vídeo gasta créditos de lá, e o Claude sempre mostra o custo antes de gerar.</li>
-      <li><b>Não está na loja de conectores do Claude:</b> ele é ligado direto no Claude Code, por um endereço (<code>${BV_MAGNIFIC_URL}</code>). Por isso não adianta procurar em Configurações → Conectores.</li>
-      <li><b>Como ligar:</b> clique em <b>Ligar com o Claude</b>. Ele adiciona o Magnific e, em seguida, você entra na sua conta Magnific na janela que abrir.</li>
-    </ol>
-    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Agora não</button><button class="primary" data-ok>${rot("claude", "Ligar com o Claude")}</button></div></div>`;
-  document.body.appendChild(m);
-  m.onclick = (e) => { if (e.target.closest("[data-x]") || e.target === m) return m.remove(); if (e.target.closest("[data-ok]")) { m.remove(); bvPedirClaude(prompt); } };
 }
 
 function bvCorpoPerfil(e) {
@@ -186,7 +174,7 @@ function bvCorpo() {
   if (p === "conferir") {
     if (!c) return `<h2>Conferindo este computador…</h2><p class="hint">Um instante.</p>`;
     const itens = bvItens(c);
-    const acao = (i) => i.id === "hf" && !i.ok && !i.esp ? `<button class="ghost" data-bv="rechecar-hf">Tentar de novo</button>` : i.id === "claude" && !i.ok ? `<a class="btn ghost" href="https://claude.ai/download" target="_blank" rel="noopener">Baixar</a>` : "";
+    const acao = (i) => i.id === "hf" && !i.ok && !i.esp ? `<button class="ghost" data-bv="rechecar-hf">Tentar de novo</button>` : i.id === "claude" && !i.ok ? `<a class="btn ghost" href="https://claude.ai/download" target="_blank" rel="noopener">Baixar</a>` : i.id === "claudecode" && !i.ok && c.claudeCode?.achou ? `<button class="primary" data-bv="entrar">Entrar</button>` : "";
     return `
     <h2>Conferindo este computador</h2>
     <p>O EditClau confere tudo o que a edição usa. O que faltar, o Claude instala para você com um clique.</p>
@@ -222,7 +210,6 @@ function bvCorpo() {
     <h3 class="bv-sub">Para terminar</h3>
     <div class="bv-lista">
       ${BV.opcoes.hyperframes ? bvLinha(BV.chec?.plugin ? "ok" : "opc", "Abra o app do Claude uma vez", "Ele termina de instalar o HyperFrames (as skills de vídeo) sozinho.") : ""}
-      ${bvLinha("opc", "Magnific (opcional, só com assinatura)", "Gerar imagens e vídeos no Board de Nós (só lá). Precisa de uma conta Magnific com plano pago; cada uso gasta créditos de lá.", `<button class="ghost" data-bv="magnific">Como ligar</button>`)}
     </div>
     <p class="hint">Dúvidas a qualquer hora: botão <b>?</b> no rodapé da barra lateral.</p>
     <div class="bv-fim"><a class="btn primary" href="#/guia/montagem/1">Fazer o tutorial da Montagem</a><a class="btn" href="#/">Ir para o Início</a></div>`;
@@ -335,9 +322,9 @@ async function renderBemVindo() {
     if (a === "rechecar") { BV.chec = null; bvDesenhar(); return bvChecar(); }
     if (a === "rechecar-hf") { BV.chec = { ...BV.chec, hyperframes: { estado: "verificando" } }; bvDesenhar(); return bvChecar(true); }
     if (a === "baixar") return bvBaixar();
+    if (a === "entrar") { await entrarNoClaude(); BV.chec = null; bvDesenhar(); return bvChecar(); }
     if (a === "claude") return bvPedirClaude(bvPrompt(BV.chec, BV_PASSOS[BV.passo].id === "fim" ? (BV.resultado?.passos || []).filter((x) => !x.ok) : []));
     if (a === "app") { await instalarComoApp(); return bvDesenhar(); }
-    if (a === "magnific") return bvMagnific();
     if (a === "perfil-novo") { BV.modo = "novo"; if (BV.perfil && BV.nome === BV.perfil.editor) BV.nome = BV.estado?.editor || BV.nome; return bvDesenhar(); }
     if (a === "perfil-trazer") { BV.modo = "trazer"; return bvDesenhar(); }
     if (a === "perfil-arquivo") return $("#bv-arq")?.click();

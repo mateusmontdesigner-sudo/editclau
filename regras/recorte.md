@@ -1,6 +1,6 @@
 # Regras da equipe: recortar a pessoa (texto atrás de quem fala)
 
-`recorte.js` recorta a pessoa de um trecho da gravação e entrega um **WebM VP9 com fundo transparente**. No HyperFrames ele vai **por cima** da filmagem, e o que fica entre os dois (título, gráfico, forma) aparece **atrás** da pessoa. Tudo local e grátis: EffectCraft portátil (recorte por IA com o SAM 2.1 da Meta) + ffmpeg. Não usa Magnific nem serviço pago.
+`recorte.js` recorta a pessoa de um trecho da gravação e entrega um **WebM VP9 com fundo transparente**. No HyperFrames ele vai **por cima** da filmagem, e o que fica entre os dois (título, gráfico, forma) aparece **atrás** da pessoa. Tudo local e grátis: EffectCraft portátil (recorte por IA com o SAM 2.1 da Meta) + ffmpeg. Não usa gerador de IA externo nem serviço pago.
 
 ## Quando usar
 

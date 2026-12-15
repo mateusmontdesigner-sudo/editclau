@@ -45,9 +45,9 @@ const DESIGN_INSTRUCOES = "Pedido de arte feito no EditClau Design. Se o pedido 
   "Gere exatamente 'quantidade' imagens. Quando terminar todas, troque 'pedido.status' para \"pronto\" no BOARD.json (o EditClau está observando a pasta e preenche os slots sozinho). " +
   "Se precisar de foto fotorrealista que não está nas referências, use o plugin de geração de imagem que o editor tiver instalado e salve em assets/ antes de compor. Não invente logotipo nem marca: use os arquivos da marca (paths originais do SVG); se faltar, avise o editor.";
 // Vai dentro do "pedidoIA" (nós Personagem e Imagem IA): o Claude lê isto e sabe o que fazer mesmo sem a skill carregada.
-const IA_INSTRUCOES = "Pedido de imagens por IA feito no EditClau Design (nó Personagem ou Imagem IA). Se o pedido tem 'marca', use as cores e o estilo da identidade dela e os logos como referência quando a imagem levar a marca. As imagens saem pelo conector do Magnific (ferramentas mcp__magnific__*, pela conta do editor); NÃO use o motor de SVG (design/arte.js) neste fluxo. " +
-  "Siga o arquivo regras/ia.md do EditClau (" + path.join(__dirname, "regras", "ia.md").replace(/\\/g, "/") + "). Resumo: (1) chame simulate_cost antes e diga ao editor, no chat, quantas imagens e quantos créditos; se 'perguntarCusto' for true, espere o \"sim\" antes de gerar. " +
-  "(2) Gere numa chamada só (count = 'quantidade', aspectRatio = 'proporcao', modelo = 'modelo' ('auto' = você escolhe) e resolução/qualidade conforme 'qualidade' (rascunho, padrao ou alta), como em regras/ia.md), com o prompt do editor ('prompt' + 'textos') sem inventar estilo e com as 'referencias' enviadas ao Magnific (a que tem 'personagem: true' é o personagem a manter). " +
+const IA_INSTRUCOES = "Pedido de imagens por IA feito no EditClau Design (nó Personagem ou Imagem IA). Se o pedido tem 'marca', use as cores e o estilo da identidade dela e os logos como referência quando a imagem levar a marca. As imagens saem pelo gerador de imagens por IA que o editor tiver ligado no Claude (conector, MCP ou plugin, pela conta dele); NÃO use o motor de SVG (design/arte.js) neste fluxo. Antes de tudo, veja se existe um arquivo do gerador dele em pessoal/ (um .md com o nome do serviço): se existir, ele traz as ferramentas, o custo e o saldo, e vale junto com regras/ia.md. Se não houver nenhum gerador ligado, não invente: avise o editor numa linha, grave 'pedidoIA.status' = \"erro\" com 'pedidoIA.erro' = \"Sem gerador de IA ligado\" e entregue os prompts prontos para outras IAs (regras/ia-externa.md). " +
+  "Siga o arquivo regras/ia.md do EditClau (" + path.join(__dirname, "regras", "ia.md").replace(/\\/g, "/") + "). Resumo: (1) se o gerador cobra, calcule o custo antes e diga ao editor, no chat, quantas imagens e quanto vai custar; se 'perguntarCusto' for true, espere o \"sim\" antes de gerar. " +
+  "(2) Gere numa chamada só, se o gerador permitir ('quantidade' variações, proporção = 'proporcao', modelo = 'modelo' ('auto' = você escolhe o mais adequado) e resolução/qualidade conforme 'qualidade' (rascunho, padrao ou alta), como em regras/ia.md), com o prompt do editor ('prompt' + 'textos') sem inventar estilo e com as 'referencias' enviadas ao gerador (a que tem 'personagem: true' é o personagem a manter). " +
   "(3) Baixe as imagens para 'saidaEm', acrescente cada uma ao fim de 'resultados' do nó 'no' no BOARD.json (rel, nome, w, h, seed, modelo, prompt, creationId, custo, lote, em) e ao assets/ia/LOG.json, sem mexer em 'escolhida' nem em outros nós. " +
   "(4) Por último troque 'pedidoIA.status' para \"pronto\" (ou \"erro\" com 'pedidoIA.erro'): o EditClau observa o BOARD.json e mostra as variações no nó sozinho.";
 // Caminha o grafo para trás a partir de um nó, juntando as entradas ligadas: imagens (referência, escolhida de um
@@ -110,9 +110,9 @@ function montarPedidoIA(board, alvo, dir) {
   } };
 }
 // Vai dentro do "pedidoVideo" (nó Vídeo IA): o Claude lê isto e sabe o que fazer mesmo sem a skill carregada.
-const VIDEO_INSTRUCOES = "Pedido de vídeo por IA feito no EditClau Design (nó Vídeo IA). Se o pedido tem 'marca', use as cores e a identidade dela e os logos como referência quando o vídeo levar a marca. O vídeo sai pelo conector do Magnific (ferramentas mcp__magnific__*, modelos Seedance da ByteDance e outros do catálogo), pela conta do editor; NÃO use o motor de SVG (design/arte.js) nem o fluxo de imagem (regras/ia.md) neste pedido. " +
-  "Siga o arquivo regras/ia-video.md do EditClau (" + path.join(__dirname, "regras", "ia-video.md").replace(/\\/g, "/") + "). Resumo: (1) carregue video_models_list e simulate_cost (tool video_generate) antes de gerar; diga ao editor, no chat, o modelo e quantos créditos. Se 'perguntarCusto' for true, espere o \"sim\" antes de gerar. " +
-  "(2) Gere UM vídeo com video_generate: prompt ('prompt' + 'textos'), duration = 'duracao', aspectRatio = 'proporcao' (ajuste para o valor mais próximo que o modelo aceitar e avise se mudou), slug = 'modelo' ('auto' = escolha pelo agentRecommendation em video_models_list), resolução conforme 'qualidade' (rascunho, padrao ou alta — a mais baixa, a recomendada ou a mais alta que o modelo aceitar), withSoundEffects = 'comSom' (se o modelo tiver) e as 'referencias' enviadas como reference (type 'character' para a que tem 'personagem: true', 'video' para as que têm 'video: true' — vídeo de referência do editor ou clipe escolhido de outro Vídeo IA —, 'image' para as demais; se um vídeo passar do limite de duração do modelo, avise o editor e recorte só com o ok dele). " +
+const VIDEO_INSTRUCOES = "Pedido de vídeo por IA feito no EditClau Design (nó Vídeo IA). Se o pedido tem 'marca', use as cores e a identidade dela e os logos como referência quando o vídeo levar a marca. O vídeo sai pelo gerador de vídeo por IA que o editor tiver ligado no Claude (conector, MCP ou plugin, pela conta dele); se existir um arquivo do gerador dele em pessoal/ (um .md com o nome do serviço), leia: ele traz as ferramentas, o custo e o saldo. Se não houver gerador ligado, avise o editor numa linha, grave 'pedidoVideo.status' = \"erro\" com 'pedidoVideo.erro' = \"Sem gerador de IA ligado\" e entregue os prompts prontos para outras IAs (regras/ia-externa.md). NÃO use o motor de SVG (design/arte.js) nem o fluxo de imagem (regras/ia.md) neste pedido. " +
+  "Siga o arquivo regras/ia-video.md do EditClau (" + path.join(__dirname, "regras", "ia-video.md").replace(/\\/g, "/") + "). Resumo: (1) escolha o modelo do gerador e, se ele cobra, calcule o custo antes de gerar; diga ao editor, no chat, o modelo, a duração e o custo. Se 'perguntarCusto' for true, espere o \"sim\" antes de gerar. " +
+  "(2) Gere UM vídeo: prompt ('prompt' + 'textos'), duração = 'duracao', proporção = 'proporcao' (ajuste para o valor mais próximo que o modelo aceitar e avise se mudou), modelo = 'modelo' ('auto' = você escolhe o mais adequado), resolução conforme 'qualidade' (rascunho, padrao ou alta — a mais baixa, a recomendada ou a mais alta que o modelo aceitar), som = 'comSom' (se o modelo tiver) e as 'referencias' enviadas como referência (a que tem 'personagem: true' como personagem, as que têm 'video: true' como vídeo — referência do editor ou clipe escolhido de outro Vídeo IA —, as demais como imagem; se um vídeo passar do limite de duração do modelo, avise o editor e recorte só com o ok dele). " +
   "(3) Baixe o vídeo para 'saidaEm', acrescente ao fim de 'resultados' do nó 'no' no BOARD.json (rel, nome, w, h, duracao, modelo, prompt, creationId, custo, lote, em) e ao assets/video/LOG.json, sem mexer em 'escolhida' nem em outros nós. " +
   "(4) Por último troque 'pedidoVideo.status' para \"pronto\" (ou \"erro\" com 'pedidoVideo.erro'): o EditClau observa o BOARD.json e mostra o clipe no nó sozinho.";
 // monta o pedido de vídeo de um nó Vídeo IA: entradas ligadas (imagens/vídeos e textos), ajustes e instruções. Devolve { erro } ou { pedidoVideo }
@@ -1396,11 +1396,12 @@ async function checagensInstalacao(refazerHf) {
   if (refazerHf || hfChecagem.estado === "nao" || hfChecagem.estado === "falhou" && refazerHf !== false && Date.now() - (hfChecagem.em || 0) > 60000) checarHyperframes();
   const [ffmpeg, ffprobe, pyVer] = await Promise.all([versaoDe("ffmpeg", ["-version"]), versaoDe("ffprobe", ["-version"]), versaoDe("cmd.exe", ["/d", "/s", "/c", "python", "--version"])]);
   let mod = { disponivel: false }; try { mod = statusMod(); } catch {}
+  let claudeCode = { achou: false, logado: false }; try { claudeCode = await chat().login(); } catch {} // o Claude que o chat do EditClau abre (e se a conta está entrada)
   const py = acharPython();
   const python = /python\s+3/i.test(pyVer || "") ? pyVer : py ? `Python 3${py.menor != null ? "." + py.menor : ""}` : null;
   return {
     portateis: { node: dentro(process.execPath, FERR), ffmpeg: fs.existsSync(path.join(FERR, "ffmpeg", "ffmpeg.exe")), git: !!acharGitBash() && dentro(acharGitBash(), FERR), python: !!py && dentro(py.exe, FERR) },
-    node: process.version, nodeOk: +process.versions.node.split(".")[0] >= 22, ffmpeg, ffprobe, git: acharGitBash(), claude: !!claudeExe(),
+    node: process.version, nodeOk: +process.versions.node.split(".")[0] >= 22, ffmpeg, ffprobe, git: acharGitBash(), claude: !!claudeExe(), claudeCode,
     hyperframes: hfChecagem, plugin: pluginHyperframes(), python, pythonExe: py?.exe || null, pacotes: py ? pacotesPython(py) : null, modelo: modeloWhisper(),
     skillAssistir: fs.existsSync(path.join(HOME, ".claude", "skills", "assistir-video", "SKILL.md")), premiere: premiereNestePC(), mod,
   };
@@ -2688,7 +2689,9 @@ function instalarSkillsFerramentas() {
 // conversa geral (fora de projeto): id "geral" abre o Claude na própria pasta do EditClau
 const chatDir = (id) => (String(id || "") === "geral" ? APP : pathOf(String(id || "")));
 let _chat;
-const chat = () => (_chat = _chat || require("./chat")({ casaDoProjeto, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro }));
+const chat = () => (_chat = _chat || require("./chat")({ casaDoProjeto, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro, refrescaChats: () => { chatsMemo = null; }, chatsDoApp: () => desktopChats(),
+  // todas as conversas do Claude neste PC (qualquer pasta), com o título e o "arquivada" do app
+  todasSessoes: () => { const ch = desktopChats(); return claudeSessions(true).map((s) => { const c = ch.get(s.id); return { id: s.id, local: c?.local || null, arq: c?.arq || null, title: c?.title || s.title, archived: c?.archived || false, focado: c?.focado || 0, fimTurno: c?.fimTurno || 0, updated: s.updated, cwds: s.cwds }; }); } }));
 let _ditado;
 const ditado = () => (_ditado = _ditado || require("./ditado")({
   python: () => acharPython()?.exe,
@@ -2709,7 +2712,11 @@ function instalarDitado() {
     .then(() => { limparModeloAntigo(); ditado().desligar(); Object.assign(eu, { estado: "ok", pct: 100 }); })
     .catch((e) => Object.assign(eu, { estado: "erro", erro: String(e.message || e) }));
 }
+// Pedidos ao Claude no chat (16/12/2026): quando a preferência é "chat", abrirAgente não abre o app; deixa o pedido aqui e a
+// resposta que sai em seguida (mesma rodada, sem await no meio) leva `chatPedido`, que a tela entrega ao chat. Vale 10 s.
+let pedidoPend = null;
 const send = (res, code, body, type = "application/json; charset=utf-8") => {
+  if (pedidoPend && code < 300 && body && typeof body === "object" && !Buffer.isBuffer(body)) { if (Date.now() - pedidoPend.em < 10000) body = { ...body, chatPedido: { token: pedidoPend.token } }; pedidoPend = null; }
   res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 };
@@ -2895,7 +2902,7 @@ const waveCache = new Map(); // "arquivo|mtime|n" -> picos
 // dados para percorrer do que os 4 000 Hz de antes.
 const WAVE_HZ = 800;
 const respira = () => new Promise((r) => setImmediate(r));
-async function picosDoBuffer(b, n) {
+async function picosDoBuffer(b, n, absoluto) {
   const total = Math.floor(b.length / 2);
   if (!total) return [];
   const peaks = new Array(n).fill(0), per = total / n;
@@ -2909,31 +2916,76 @@ async function picosDoBuffer(b, n) {
     }
     if (fim < total) await respira();
   }
-  const max = Math.max(1, ...peaks);
-  return peaks.map((v) => +(v / max).toFixed(3));
+  // absoluto (revisão): fração do fundo de escala, para o volume de cada bloco aparecer como é; senão, normalizado pelo maior pico
+  const max = absoluto ? 32768 : Math.max(1, ...peaks);
+  return peaks.map((v) => +Math.min(1, v / max).toFixed(3));
 }
 // Só algumas waveforms por vez: evita uma enxurrada de ffmpeg quando a lista inteira entra na tela.
 let waveRodando = 0; const waveFila = [];
 const vagaWave = () => waveRodando < 2 ? (waveRodando++, Promise.resolve()) : new Promise((r) => waveFila.push(r));
 const liberaWave = () => { const prox = waveFila.shift(); if (prox) prox(); else waveRodando--; };
-async function waveform(file, n) {
+// trecho = { ini, dur } (s): só esse pedaço do arquivo (o que um bloco da timeline usa); absoluto = picos em escala real (sem normalizar)
+async function waveform(file, n, trecho, absoluto) {
   let st; try { st = fs.statSync(file); } catch { return []; }
-  const key = `${file}|${st.mtimeMs}|${n}`;
+  const ini = trecho && trecho.ini > 0 ? trecho.ini : 0, dur = trecho && trecho.dur > 0 ? trecho.dur : 0;
+  const key = `${file}|${st.mtimeMs}|${n}` + (ini || dur || absoluto ? `|${ini}|${dur}|${absoluto ? "a" : ""}` : "");
   if (waveCache.has(key)) return waveCache.get(key);
   await vagaWave();
   try {
     const b = await new Promise((res) => {
-      const p = spawn("ffmpeg", ["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", String(WAVE_HZ), "-f", "s16le", "-"], { windowsHide: true });
+      const p = spawn("ffmpeg", ["-v", "error", ...(ini ? ["-ss", String(ini)] : []), ...(dur ? ["-t", String(dur)] : []), "-i", file, "-vn", "-ac", "1", "-ar", String(WAVE_HZ), "-f", "s16le", "-"], { windowsHide: true });
       const bufs = [];
       p.stdout.on("data", (d) => bufs.push(d));
       p.on("error", () => res(null));
       p.on("close", () => res(Buffer.concat(bufs)));
     });
     if (!b) return [];
-    const out = await picosDoBuffer(b, n);
+    const out = await picosDoBuffer(b, n, absoluto);
     waveCache.set(key, out);
     return out;
   } finally { liberaWave(); }
+}
+
+// Recorte de um trecho do áudio (15/12/2026, pedido do editor): o Premiere e o programa só aceitam arrastar um arquivo, então o
+// trecho marcado vira um WAV novo (o original nunca é tocado). Pasta: a do projeto do Premiere (painel manda o caminho do
+// .prproj) ou, sem projeto, a pasta fixa em Documentos, fora do EditClau. A pasta só nasce no primeiro recorte; o mesmo trecho
+// não é cortado duas vezes.
+// 15/12/2026 (2ª versão): o corte feito no EditClau cai numa pasta TEMPORÁRIA em Documentos (Áudio/Vídeo separados); quando o
+// clipe entra na timeline, o painel do Premiere copia o arquivo para "Recortes EditClau/<tipo>" ao lado do projeto, religa o
+// clipe e apaga o temporário (ver editclauMoverRecortes no host.jsx). Cortes pelo painel, com o projeto salvo, já nascem lá.
+const PASTA_RECORTES = "Recortes EditClau";
+const pastaRecortesTemp = () => path.join(HOME, "Documents", "Recortes temporários EditClau");
+function limparRecortesAntigos() { // sobra de quem nunca foi arrastado: some depois de 3 dias
+  try {
+    for (const tipo of fs.readdirSync(pastaRecortesTemp())) {
+      const d = path.join(pastaRecortesTemp(), tipo);
+      let l; try { l = fs.readdirSync(d); } catch { continue; }
+      for (const n of l) { const p = path.join(d, n); try { if (Date.now() - fs.statSync(p).mtimeMs > 3 * 86400000) fs.unlinkSync(p); } catch {} }
+    }
+  } catch {}
+}
+async function cortarAudio(f, ini, fim, pastaProjeto, tipo = "Áudio") {
+  ini = Math.max(0, +ini || 0); fim = +fim || 0;
+  if (!(fim > ini + 0.05)) throw new Error("marque um trecho com entrada e saída");
+  let base = path.join(pastaRecortesTemp(), tipo);
+  if (pastaProjeto) {
+    const p = path.resolve(String(pastaProjeto));
+    let ok = false; try { ok = path.isAbsolute(p) && fs.statSync(p).isDirectory(); } catch {}
+    if (ok) base = path.join(p, PASTA_RECORTES, tipo);
+  }
+  const t = (s) => { s = Math.round(s * 10) / 10; return Math.floor(s / 60) + "m" + String(Math.floor(s % 60)).padStart(2, "0") + (s % 1 ? "," + Math.round((s % 1) * 10) : "") + "s"; };
+  const nome = path.basename(f, path.extname(f)).replace(/[<>:"/\\|?*]+/g, "_").slice(0, 80) + "__" + t(ini) + "-" + t(fim) + ".wav";
+  const dest = path.join(base, nome);
+  if (fs.existsSync(dest) && fs.statSync(dest).size > 1000) return dest;
+  fs.mkdirSync(base, { recursive: true }); limparRecortesAntigos();
+  const tmp = dest + ".tmp.wav";
+  await new Promise((res, rej) => {
+    const p = spawn("ffmpeg", ["-v", "error", "-y", "-ss", String(ini), "-t", String(fim - ini), "-i", f, "-vn", "-c:a", "pcm_s16le", tmp], { windowsHide: true });
+    let err = ""; p.stderr.on("data", (d) => (err += d)); p.on("error", rej);
+    p.on("close", (c) => (c === 0 ? res() : rej(new Error("o ffmpeg não conseguiu cortar: " + err.slice(-200)))));
+  });
+  fs.renameSync(tmp, dest);
+  return dest;
 }
 
 // Forma de onda do que um reprodutor toca (11/12/2026): o reprodutor só sabe a URL do vídeo, e cada tela serve mídia
@@ -3000,7 +3052,7 @@ function desktopChats() {
         try {
           const st = fs.statSync(full), c = chatsArq.get(full);
           let v = c && c.m === st.mtimeMs && c.s === st.size ? c.v : undefined;
-          if (v === undefined) { const j = JSON.parse(fs.readFileSync(full, "utf8")); v = j.cliSessionId ? [j.cliSessionId, { local: j.sessionId, title: j.title, archived: !!j.isArchived }] : null; chatsArq.set(full, { m: st.mtimeMs, s: st.size, v }); }
+          if (v === undefined) { const j = JSON.parse(fs.readFileSync(full, "utf8")); v = j.cliSessionId ? [j.cliSessionId, { local: j.sessionId, title: j.title, archived: !!j.isArchived, arq: full, focado: j.lastFocusedAt || 0, fimTurno: j.lastTurnEdgeAt || 0 }] : null; chatsArq.set(full, { m: st.mtimeMs, s: st.size, v }); }
           if (v) map.set(v[0], v[1]);
         } catch {}
       }
@@ -3111,7 +3163,7 @@ function sessionsFor(dir, leve = false, base = null) {
   };
   const chats = base?.chats || desktopChats();
   return (base?.sessoes || claudeSessions(leve))
-    .map((s) => { const c = chats.get(s.id); return { id: s.id, local: c?.local || null, title: c?.title || s.title, archived: c?.archived || false, updated: s.updated, pedido: s.pedido || 0, editando: s.editando || 0, score: Math.max(0, ...s.cwds.map(score)) }; })
+    .map((s) => { const c = chats.get(s.id); return { id: s.id, local: c?.local || null, title: c?.title || s.title, archived: c?.archived || false, arq: c?.arq || null, focado: c?.focado || 0, fimTurno: c?.fimTurno || 0, updated: s.updated, pedido: s.pedido || 0, editando: s.editando || 0, score: Math.max(0, ...s.cwds.map(score)) }; })
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score || b.updated - a.updated);
 }
@@ -3157,9 +3209,20 @@ function openUrl(url) {
 // Projeto em subpasta (11/12/2026): abre na casa (a pasta do vídeo, acima de <pasta>/EditClau), não na subpasta: o
 // app mostrava "EditClau" como pasta (parecia a do programa) e a sessão ficava sem as gravações (../). Os pedidos
 // continuam citando o caminho da subpasta (MONTAGEM.json, REVISAO.json…), então o Claude acha o projeto.
+// preferência do editor (perfil, fora do programa): os pedidos do EditClau abrem no app do Claude (padrão) ou no chat do EditClau
+const ARQ_DESTINO = path.join(HOME, ".claude", "editclau-pedidos.json");
+const destinoPedidos = () => { try { return JSON.parse(fs.readFileSync(ARQ_DESTINO, "utf8")).destino === "chat" ? "chat" : "app"; } catch { return "app"; } };
+const pedidosChat = new Map(); // token -> { dir, prompt, session, em }
 function abrirAgente(dir, prompt, o = {}) {
   dir = casaDoProjeto(dir);
   const motor = "claude";
+  if (destinoPedidos() === "chat" && chat().existe()) {
+    const token = require("crypto").randomBytes(12).toString("hex"), agora = Date.now();
+    for (const [k, v] of pedidosChat) if (agora - v.em > 10 * 60 * 1000) pedidosChat.delete(k);
+    pedidosChat.set(token, { dir, prompt: String(prompt || ""), session: o.session || null, em: agora });
+    pedidoPend = { token, em: agora };
+    return { ok: true, motor: "chat", url: null };
+  }
   let url;
   if (o.session) { const c = desktopChats().get(o.session); url = c ? `claude://claude.ai/epitaxy/${c.local}` : `claude://resume?session=${o.session}`; }
   else url = `claude://code/new?folder=${encodeURIComponent(dir)}` + (prompt ? `&q=${encodeURIComponent(String(prompt).slice(0, 4000))}` : "");
@@ -3874,7 +3937,9 @@ const server = http.createServer(async (req, res) => {
       if (action === "waveform") {
         const f = mediaPath(dir, u.searchParams.get("file") || "");
         const n = Math.min(4000, Math.max(100, parseInt(u.searchParams.get("n"), 10) || 1600));
-        return f ? send(res, 200, { peaks: await waveform(f, n) }) : send(res, 403, {});
+        // ini/dur: só o pedaço do arquivo que um bloco da timeline usa; abs=1: picos em escala real (o volume do bloco aparece)
+        const ini = Math.max(0, parseFloat(u.searchParams.get("ini")) || 0), dd = Math.max(0, parseFloat(u.searchParams.get("dur")) || 0);
+        return f ? send(res, 200, { peaks: await waveform(f, n, ini || dd ? { ini, dur: Math.min(dd, 7200) } : null, u.searchParams.get("abs") === "1") }) : send(res, 403, {});
       }
       // faixas do projeto para a timeline da revisão (só ver); "desatualizado": o HTML mudou depois do vídeo em revisão
       if (action === "faixas") {
@@ -4809,7 +4874,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { salvos: out });
         }
         // Monta o pedido de geração de um nó de saída e abre o Claude na pasta com o texto pronto.
-        // Imagens por IA (nós Personagem e Imagem IA): grava o pedidoIA no BOARD.json e abre o Claude (conector do Magnific). Ver regras/ia.md.
+        // Imagens por IA (nós Personagem e Imagem IA): grava o pedidoIA no BOARD.json e abre o Claude (gerador de IA ligado no PC). Ver regras/ia.md.
         if (acao === "gerar-ia" && req.method === "POST") {
           const b = await readBody(req);
           const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
@@ -4827,7 +4892,7 @@ const server = http.createServer(async (req, res) => {
           scanDesignCache.t = 0;
           return send(res, 200, { pedidoIA: board.pedidoIA, atualizado: board.atualizado });
         }
-        // Vídeo por IA (nó Vídeo IA): grava o pedidoVideo no BOARD.json e abre o Claude (conector do Magnific/Seedance). Ver regras/ia-video.md.
+        // Vídeo por IA (nó Vídeo IA): grava o pedidoVideo no BOARD.json e abre o Claude (gerador de IA ligado no PC). Ver regras/ia-video.md.
         if (acao === "gerar-video" && req.method === "POST") {
           const b = await readBody(req);
           const bf = path.join(dir, BOARD_FILE), board = JSON.parse(fs.readFileSync(bf, "utf8"));
@@ -5523,20 +5588,88 @@ const server = http.createServer(async (req, res) => {
       if (og && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(og)) return send(res, 403, { erro: "origem não permitida" });
       try {
         const C = chat();
-        if (seg[2] === "estado" && req.method === "GET") return send(res, 200, { existe: C.existe(), modelos: C.MODELOS, modos: C.MODOS });
-        if (seg[2] === "sessoes" && req.method === "GET") { const dir = chatDir(u.searchParams.get("id")); return send(res, 200, C.sessoes(dir)); }
-        if (seg[2] === "abrir" && req.method === "POST") {
-          const b = await readBody(req), dir = chatDir(b.id);
-          if (!fs.existsSync(dir)) return send(res, 404, { erro: "projeto não encontrado" });
-          if (b.sessao && !/^[0-9a-f-]{36}$/i.test(b.sessao)) return send(res, 400, { erro: "sessão inválida" });
+        if (seg[2] === "estado" && req.method === "GET") return send(res, 200, { existe: C.existe(), login: await C.login(), modelos: C.MODELOS, modos: C.MODOS });
+        // para onde vão os pedidos dos botões do EditClau (revisão, montagem, decupagem…): app do Claude ou este chat
+        if (seg[2] === "destino") {
+          if (req.method === "POST") { const b = await readBody(req); try { fs.writeFileSync(ARQ_DESTINO, JSON.stringify({ destino: b.destino === "chat" ? "chat" : "app" }), "utf8"); } catch (e) { return send(res, 500, { erro: "Não consegui guardar a preferência: " + e.message }); } }
+          return send(res, 200, { destino: destinoPedidos(), chat: C.existe() });
+        }
+        // a tela recebeu `chatPedido`: abre a conversa na pasta do pedido e manda o texto (o Claude trabalha como se o botão tivesse aberto o app)
+        if (seg[2] === "pedido" && req.method === "POST") {
+          const b = await readBody(req), p = pedidosChat.get(String(b.token || ""));
+          if (!p) return send(res, 404, { erro: "Esse pedido já foi usado ou expirou. Clique no botão de novo." });
+          pedidosChat.delete(b.token);
+          if (!fs.existsSync(p.dir)) return send(res, 404, { erro: "A pasta do pedido não existe mais." });
           if (!C.existe()) return send(res, 409, { erro: "O Claude Code não foi encontrado neste computador." });
-          return send(res, 200, C.estado(C.abrir({ dir, sessao: b.sessao, modelo: b.modelo, modo: b.modo }), 0));
+          let atual = null; try { atual = chatDir(b.pid); } catch {}
+          const fora = !atual || segsOf(casaDoProjeto(atual)).join("/") !== segsOf(p.dir).join("/");
+          const c = C.abrir({ dir: p.dir, sessao: p.session && /^[0-9a-f-]{36}$/i.test(p.session) ? p.session : null, modelo: "opus", modo: "auto", fora });
+          if (c.estado !== "parado") return send(res, 409, { erro: "O Claude ainda está respondendo nesta conversa. Espere terminar ou pare e clique no botão de novo." });
+          if (String(p.prompt || "").trim()) C.enviar(c, p.prompt, []); // botão que só abre a sessão (sem pedido): abre a conversa sem mandar mensagem vazia
+          return send(res, 200, C.estado(c, 0));
+        }
+        if (seg[2] === "sessoes" && req.method === "GET") { const todas = u.searchParams.get("todas") === "1", dir = todas ? APP : chatDir(u.searchParams.get("id")); return send(res, 200, C.sessoes(dir, u.searchParams.get("arquivadas") === "1", todas)); }
+        // arquivar / desarquivar / excluir uma conversa do histórico (como no app do Claude)
+        if (seg[2] === "sessao" && seg[3] && req.method === "POST") {
+          const b = await readBody(req);
+          if (seg[4] === "arquivar") return send(res, 200, C.arquivar(seg[3], b.arquivar !== false));
+          if (seg[4] === "excluir") return send(res, 200, C.excluir(seg[3]));
+          if (seg[4] === "abrir-app") { // abre a conversa no app do Claude (para excluir, renomear ou fixar por lá)
+            if (!/^[0-9a-f-]{36}$/i.test(seg[3])) return send(res, 400, { erro: "conversa inválida" });
+            const c = desktopChats().get(seg[3]); if (!c || !/^local_[0-9a-f-]{36}$/i.test(c.local || "")) return send(res, 404, { erro: "O app do Claude não conhece esta conversa." });
+            if (!openUrl(`claude://claude.ai/epitaxy/${c.local}`)) return send(res, 409, { erro: SEM_APP_CLAUDE });
+            return send(res, 200, { ok: true });
+          }
+          return send(res, 404, { erro: "rota desconhecida" });
+        }
+        // entrar na conta do Claude pelo botão (claude auth login): abre o navegador e recebe o código que a página mostra
+        if (seg[2] === "entrar") {
+          if (req.method === "GET") return send(res, 200, C.estadoEntrar());
+          const b = await readBody(req);
+          if (seg[3] === "codigo") return send(res, 200, C.enviarCodigo(b.codigo));
+          if (seg[3] === "cancelar") { C.cancelarEntrar(); return send(res, 200, C.estadoEntrar()); }
+          return send(res, 200, C.entrar());
+        }
+        if (seg[2] === "comandos" && req.method === "GET") { const dir = chatDir(u.searchParams.get("id")); if (!fs.existsSync(dir)) return send(res, 404, { erro: "projeto não encontrado" }); return send(res, 200, await C.comandos(dir)); }
+        // projetos para o botão da pasta do chat (leve: sem ler vídeos nem revisão, só nome e a data do projeto)
+        if (seg[2] === "projetos" && req.method === "GET") {
+          if (!scanCache.list.length) scanProjects();
+          const lista = scanCache.list.filter((p) => !/[\\/]trechos[\\/]/i.test(p.dir)).map((p) => {
+            let up = 0; try { up = fs.statSync(path.join(workDir(p.dir), p.type === "hyperframes" ? "index.html" : "package.json")).mtimeMs; } catch {}
+            const rel = path.relative(rootPath(rootOf(p.dir)), casaDoProjeto(p.dir)).replace(/\\/g, "/"), parts = rel.split("/");
+            return { id: idOf(p.dir), nome: CONFIG.names?.[rel] || (parts.length > 1 ? parts.slice(-2).join(" · ") : parts[0]), grupo: rootLabel(rootOf(p.dir)), updated: up };
+          }).sort((a, b) => b.updated - a.updated).slice(0, 40);
+          return send(res, 200, lista);
+        }
+        // imagem ou arquivo colado/arrastado na caixa do chat: grava numa pasta temporária e devolve o caminho
+        if (seg[2] === "anexo" && req.method === "POST") {
+          const nome = String(u.searchParams.get("nome") || "arquivo").replace(/[^\w.\- ()]/g, "_").slice(-80) || "arquivo";
+          const dirA = path.join(os.tmpdir(), "editclau-chat"); fs.mkdirSync(dirA, { recursive: true });
+          const partes = []; let total = 0;
+          for await (const d of req) { total += d.length; if (total > 50 * 1024 * 1024) return send(res, 413, { erro: "Arquivo grande demais para colar (máximo 50 MB). Use o + para escolher o arquivo." }); partes.push(d); }
+          const f = path.join(dirA, Date.now() + "-" + nome); fs.writeFileSync(f, Buffer.concat(partes));
+          return send(res, 200, { path: f, nome });
+        }
+        if (seg[2] === "abrir" && req.method === "POST") {
+          const b = await readBody(req);
+          if (b.sessao && !/^[0-9a-f-]{36}$/i.test(b.sessao)) return send(res, 400, { erro: "sessão inválida" });
+          let dir = chatDir(b.id), fora = false;
+          // conversa de outra pasta (histórico de todas as pastas): só abre na pasta em que a própria conversa já trabalhou
+          if (b.cwd && b.sessao) {
+            const s = claudeSessions(true).find((x) => x.id === b.sessao), alvo = segsOf(b.cwd).join("/");
+            const c = s?.cwds.find((w) => segsOf(w).join("/") === alvo);
+            if (!c || !fs.existsSync(c)) return send(res, 404, { erro: "A pasta desta conversa não existe mais neste computador." });
+            dir = c; fora = true;
+          }
+          if (!fs.existsSync(dir)) return send(res, 404, { erro: "projeto não encontrado" });
+          if (!C.existe()) return send(res, 409, { erro: "O Claude Code não foi encontrado neste computador." });
+          return send(res, 200, C.estado(C.abrir({ dir, sessao: b.sessao, modelo: b.modelo, modo: b.modo, fora }), 0));
         }
         const c = C.achar(seg[2] || ""), acao = seg[3];
         if (acao === "eventos" && req.method === "GET") return send(res, 200, C.estado(c, u.searchParams.get("desde")));
         if (req.method !== "POST") return send(res, 405, { erro: "método não permitido" });
         const b = await readBody(req);
-        if (acao === "enviar") { C.enviar(c, b.texto); return send(res, 200, C.estado(c, b.desde)); }
+        if (acao === "enviar") { C.enviar(c, b.texto, b.anexos); return send(res, 200, C.estado(c, b.desde)); }
         if (acao === "parar") { C.parar(c); return send(res, 200, { ok: true }); }
         if (acao === "permissao") { C.responder(c, String(b.rid || ""), b); return send(res, 200, { ok: true }); }
         if (acao === "config") { C.configurar(c, b); return send(res, 200, C.estado(c, 1e9)); }
@@ -5563,11 +5696,12 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "inserir" && req.method === "POST") {
         const b = await readBody(req);
         if (!audioAllowed(b.f || "")) return cors(403, { erro: "arquivo fora das pastas de áudio" });
-        const item = { id: String(++pr.n), f: path.resolve(b.f), nome: String(b.nome || path.basename(b.f)), dur: +b.dur || 0, criado: agora, entregue: false, resultado: null };
+        const tr = +b.fim > +b.ini + 0.05; // trecho marcado: o painel corta (na pasta do projeto) e insere só ele
+        const item = { id: String(++pr.n), f: path.resolve(b.f), nome: String(b.nome || path.basename(b.f)), dur: tr ? +b.fim - Math.max(0, +b.ini || 0) : +b.dur || 0, ini: tr ? Math.max(0, +b.ini || 0) : null, fim: tr ? +b.fim : null, criado: agora, entregue: false, resultado: null };
         pr.fila.push(item);
         return cors(200, { id: item.id, painel: painelAberto() });
       }
-      if (seg[2] === "fila") { pr.visto = agora; pr.versao = u.searchParams.get("v") || pr.versao; const novos = pr.fila.filter((x) => !x.entregue); novos.forEach((x) => (x.entregue = true)); return cors(200, novos.map(({ id, f, nome, dur }) => ({ id, f, nome, dur }))); }
+      if (seg[2] === "fila") { pr.visto = agora; pr.versao = u.searchParams.get("v") || pr.versao; const novos = pr.fila.filter((x) => !x.entregue); novos.forEach((x) => (x.entregue = true)); return cors(200, novos.map(({ id, f, nome, dur, ini, fim }) => ({ id, f, nome, dur, ini, fim }))); }
       if (seg[2] === "feito" && req.method === "POST") { const b = await readBody(req), x = pr.fila.find((i) => i.id === String(b.id)); if (x) x.resultado = { ok: !!b.ok, msg: String(b.msg || "") }; return cors(200, { ok: true }); }
       if (seg[2] === "estado") { const x = pr.fila.find((i) => i.id === u.searchParams.get("id")); return cors(200, { painel: painelAberto(), versao: pr.versao, instalado: fs.existsSync(pastaPainelPremiere()), entregue: !!x?.entregue, resultado: x?.resultado || null, sumiu: !x }); }
       // banco de áudio no painel do Premiere (12/11/2026, painel 1.2.0): a lista para arrastar cada som até a timeline
@@ -5576,6 +5710,25 @@ const server = http.createServer(async (req, res) => {
         const fav = new Set(audioData.favoritos);
         const list = scanAudio(u.searchParams.has("atualizar")).map((a) => { const i = audioData.info[a.f]; return { f: a.f, name: a.name, root: a.root, pasta: [a.root, a.cat === "(raiz)" ? "" : a.cat, ...String(a.sub || "").split(" / ")].filter(Boolean).join(" › "), fav: fav.has(a.f), dur: i && i.mtime === a.mtime ? i.dur : null }; });
         return cors(200, { list, playlists: (audioData.playlists || []).map(({ id, nome, itens }) => ({ id, nome, itens })) });
+      }
+      // o que está esperando na pasta temporária (o painel confere e move o que já entrou no projeto do Premiere)
+      if (seg[2] === "temporarios") {
+        const dir = pastaRecortesTemp(), arquivos = [];
+        try { for (const t of fs.readdirSync(dir)) { try { for (const n of fs.readdirSync(path.join(dir, t))) if (/\.(wav|mp4|mov)$/i.test(n) && !/\.tmp\./i.test(n)) arquivos.push(t + "/" + n); } catch {} } } catch {}
+        return cors(200, { dir, arquivos });
+      }
+      // apaga um recorte que saiu do projeto (ou foi descartado): só arquivo .wav dentro de "Recortes EditClau/<Áudio|Vídeo>" ou da pasta temporária
+      if (seg[2] === "recorte-apagar" && req.method === "POST") {
+        const b = await readBody(req), f = path.resolve(String(b.f || ""));
+        const dentro = f.toLowerCase().startsWith(pastaRecortesTemp().toLowerCase() + path.sep) || new RegExp("[\\\\/]" + PASTA_RECORTES + "[\\\\/](Áudio|Vídeo)[\\\\/][^\\\\/]+$", "i").test(f);
+        if (!/\.wav$/i.test(f) || !dentro) return cors(403, { erro: "só recortes do EditClau podem ser apagados" });
+        try { fs.unlinkSync(f); return cors(200, { ok: true }); } catch { return cors(200, { ok: false }); }
+      }
+      // trecho do áudio para arrastar (painel 1.9.0): corta na pasta do projeto do Premiere (ou na fixa, sem projeto)
+      if (seg[2] === "recorte" && req.method === "POST") {
+        const b = await readBody(req);
+        if (!audioAllowed(b.f || "")) return cors(403, { erro: "arquivo fora das pastas de áudio" });
+        try { return cors(200, { f: await cortarAudio(path.resolve(b.f), b.ini, b.fim, b.projeto) }); } catch (e) { return cors(400, { erro: e.message }); }
       }
       if (seg[2] === "ouvir") {
         const f = u.searchParams.get("f") || "";

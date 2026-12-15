@@ -1,6 +1,6 @@
 # Regras da equipe: pedido de arte do EditClau Design
 
-O nó de saída do board (aba **Design**) grava o `pedido` no `BOARD.json` e abre o Claude com "EditClau Design: gerar …". A arte é feita **em código (SVG) e renderizada pelo motor do EditClau** (`design/arte.js`, Chrome headless). Não use Figma, HyperFrames nem gerador de imagem para montar a peça. Gerador de imagem só entra para uma foto que falte (e vai para `assets/` antes). Imagens por IA pedidas pelo editor num nó **Personagem** ou **Imagem IA** do board seguem `regras/ia.md` (conector do Magnific), não este arquivo.
+O nó de saída do board (aba **Design**) grava o `pedido` no `BOARD.json` e abre o Claude com "EditClau Design: gerar …". A arte é feita **em código (SVG) e renderizada pelo motor do EditClau** (`design/arte.js`, Chrome headless). Não use Figma, HyperFrames nem gerador de imagem para montar a peça. Gerador de imagem só entra para uma foto que falte (e vai para `assets/` antes). Imagens por IA pedidas pelo editor num nó **Personagem** ou **Imagem IA** do board seguem `regras/ia.md` (gerador de IA ligado no Claude), não este arquivo.
 
 ## 1. Ler antes
 - O `pedido` inteiro: `no`, `referencias` (imagens; `rabiscada` = recado do editor por cima, nunca entra na arte; `gerada: true` = arte sua anterior, use como base), `textos` (HTML dos nós de texto, leia como conteúdo), `largura`/`altura` (de cada imagem), `quantidade`, `extensao`, `saidaEm`, `slidesEm`.

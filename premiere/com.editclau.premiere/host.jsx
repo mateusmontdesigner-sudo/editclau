@@ -37,6 +37,68 @@ function editclauTc(s) {
   return p(Math.floor(s / 3600)) + ":" + p(Math.floor(s / 60) % 60) + ":" + p(s % 60);
 }
 
+// pasta onde o projeto aberto está salvo (os trechos de áudio recortados vão para uma pasta ao lado dele); "" se ainda não foi salvo
+function editclauPastaProjeto() {
+  try {
+    var p = app.project && app.project.path ? String(app.project.path) : "";
+    if (!p) return "";
+    var f = new File(p);
+    return f.parent ? f.parent.fsName : "";
+  } catch (e) { return ""; }
+}
+
+// todos os clipes (não pastas) do projeto, em lista
+function editclauClipes(bin, out) {
+  for (var i = 0; i < bin.children.numItems; i++) {
+    var c = bin.children[i];
+    if (c.type === ProjectItemType.BIN) editclauClipes(c, out);
+    else if (c.type === ProjectItemType.CLIP) out.push(c);
+  }
+}
+
+// Varre o projeto aberto: (1) leva para a pasta do projeto os recortes do EditClau que ainda estão na pasta temporária (copia, religa o
+// clipe com changeMediaPath, confere e só então apaga o temporário); (2) lista os recortes que estão no projeto, para o painel saber
+// quando o clipe foi removido (ele apaga o arquivo da pasta). Devolve "movidos|falhas|totalClipes|caminhoDoProjeto|lista (uma por linha)".
+function editclauVarrerRecortes(tempDir, nomePasta) {
+  try {
+    var proj = app.project;
+    if (!proj || !proj.rootItem) return "0|0|0||";
+    var pre = editclauNorm(tempDir).replace(/\\+$/, "") + "\\";
+    var clipes = [];
+    editclauClipes(proj.rootItem, clipes);
+    var pai = proj.path ? new File(proj.path).parent : null;
+    if (!pai) { // projeto ainda sem salvar: nada se move, mas o painel precisa saber quais recortes já estão nele (para não apagá-los)
+      var soTemp = [];
+      for (var j = 0; j < clipes.length; j++) { try { var q = String(clipes[j].getMediaPath()); if (editclauNorm(q).indexOf(pre) === 0) soTemp.push(q); } catch (e) {} }
+      return "0|0|" + clipes.length + "||" + soTemp.join("\n");
+    }
+    var raizRec = editclauNorm(pai.fsName) + "\\" + editclauNorm(nomePasta) + "\\";
+    var movidos = 0, falhas = 0, lista = [];
+    for (var i = 0; i < clipes.length; i++) {
+      var c = clipes[i], mp = "";
+      try { mp = String(c.getMediaPath()); } catch (e) { continue; }
+      if (editclauNorm(mp).indexOf(pre) === 0) {
+        var rel = mp.substr(pre.length), partes = rel.split("\\");
+        var tipo = partes.length > 1 ? partes[0] : "\u00c1udio", nome = partes[partes.length - 1];
+        var raiz = new Folder(pai.fsName + "\\" + nomePasta), dest = new Folder(raiz.fsName + "\\" + tipo);
+        if (!raiz.exists) raiz.create();
+        if (!dest.exists) dest.create();
+        var arq = new File(dest.fsName + "\\" + nome), origem = new File(mp);
+        if (!arq.exists && !origem.copy(arq.fsName)) { falhas++; continue; }
+        try { c.changeMediaPath(arq.fsName, true); } catch (e) { falhas++; continue; }
+        var depois = ""; try { depois = String(c.getMediaPath()); } catch (e) {}
+        if (editclauNorm(depois) !== editclauNorm(arq.fsName)) { falhas++; continue; }
+        movidos++; mp = depois;
+        try { origem.remove(); } catch (e) {}
+      }
+      if (editclauNorm(mp).indexOf(raizRec) === 0) lista.push(mp);
+    }
+    return movidos + "|" + falhas + "|" + clipes.length + "|" + proj.path + "|" + lista.join("\n");
+  } catch (e) {
+    return "0|0|0||";
+  }
+}
+
 // devolve "ok|mensagem", "bin|mensagem" (só importou) ou "erro|mensagem"
 function editclauInserir(caminho, dur) {
   try {

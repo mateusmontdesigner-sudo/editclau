@@ -104,3 +104,10 @@
 .ed-clip .ed-onda { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--cor) 70%, transparent)); }
 .ed-clip .ed-onda path { fill: color-mix(in srgb, var(--cor) 60%, var(--onda2, #fff)); opacity: .9; stroke: color-mix(in srgb, var(--cor) 35%, #fff); stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .ed-clip:has(.ed-onda) b { position: relative; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+
+/* faixa selecionada (15/12/2026): clique no nome ou num bloco; os atalhos "da faixa" valem para ela */
+.ed-tcab { cursor: pointer; transition: background .12s; }
+.ed-tcab:hover { background: color-mix(in srgb, var(--cor) 10%, var(--panel2)); }
+.ed-tcab.sel { background: color-mix(in srgb, var(--cor) 22%, var(--panel2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cor) 55%, transparent); }
+.ed-tcab.sel .ed-tnome { font-weight: 700; }
+.ed-linha.sel { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cor) 60%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--cor) 60%, transparent); background: color-mix(in srgb, var(--cor) 7%, transparent); }

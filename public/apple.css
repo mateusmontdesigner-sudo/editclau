@@ -421,3 +421,14 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 #dt-mic span:empty { display: none; }
 #dt-mic[data-estado=gravando], :root[data-tema] #dt-mic[data-estado=gravando] { opacity: 1; background: #c0262c; border-color: #c0262c; color: #fff; }
 #dt-mic[data-estado=escrevendo] { opacity: 1; }
+
+/* menus suspensos refinados (15/12/2026): o tema manda no vidro, estas regras só devolvem a forma dos menus novos (app.css) */
+:root[data-tema] .cl-menu, :root[data-tema] .cl-sub.cl-sessoes, :root[data-tema] .ctx-menu { border-radius: 16px; }
+:root[data-tema] .cl-menu button { border-radius: 10px; }
+:root[data-tema] .cl-menu .cl-dest { border-radius: 14px; }
+:root[data-tema] .cl-menu .cl-dest button { border-radius: 10px; }
+:root[data-tema] .cl-menu .cl-mini { border-radius: 999px; }
+:root[data-tema] .cl-menu .cl-ic { border-radius: 9px; }
+:root[data-tema] .cl-menu .cl-dest .cl-ic { border-radius: 12px; }
+:root[data-tema] .ss-novas button { border-radius: 999px; }
+:root[data-tema] .ctx-acoes button { border-radius: 10px; }

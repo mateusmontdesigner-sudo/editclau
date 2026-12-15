@@ -2,7 +2,7 @@
    A escolha é do perfil do editor (pessoal/atalhos-teclado.json).
    Tecla nova na Revisão entra em ACOES (e nos CONJUNTOS), nunca fixa no código; dica de botão usa Teclas.dica(). */
 (() => {
-  const GRUPOS = { tocar: ["Tocar e andar", "#378add"], notas: ["Notas", "#ef9f27"], trecho: ["Trecho", "#1d9e75"], tela: ["Tela", "#7f77dd"] };
+  const GRUPOS = { tocar: ["Tocar e andar", "#378add"], notas: ["Notas", "#ef9f27"], trecho: ["Trecho", "#1d9e75"], tela: ["Tela", "#7f77dd"], linha: ["Linha do tempo", "#e0693d"], faixa: ["Faixa selecionada", "#d4537e"] };
   const ACOES = [ // [id, nome, grupo, ícone]
     ["play", "Tocar e pausar", "tocar", "play"],
     ["rev", "Tocar de trás para frente", "tocar", "tocarTras"],
@@ -26,12 +26,25 @@
     ["full", "Tela cheia", "tela", "tela"],
     ["foco", "Modo foco", "tela", "foco"],
     ["faixas", "Abrir as faixas", "tela", "faixas"],
+    // linha do tempo e faixas (15/12/2026): clicar no nome ou num bloco de uma faixa a seleciona; as ações "da faixa" valem para ela
+    ["tlcaber", "Ver a timeline toda", "linha", "ajustar"],
+    ["tlmais", "Aproximar a timeline", "linha", "zoommais"],
+    ["tlmenos", "Afastar a timeline", "linha", "zoommenos"],
+    ["altmais", "Faixas mais altas", "linha", "cima"],
+    ["altmenos", "Faixas mais baixas", "linha", "baixo"],
+    ["fxtodos", "Mostrar todas as camadas", "linha", "olho"],
+    ["fxant", "Faixa de cima", "faixa", "cima"],
+    ["fxprox", "Faixa de baixo", "faixa", "baixo"],
+    ["fxolho", "Esconder ou mostrar a faixa (olho)", "faixa", "olhooff"],
+    ["fxisolar", "Só esta faixa à vista (esconde as outras)", "faixa", "foco"],
+    ["fxmudo", "Mudo da faixa", "faixa", "som"],
+    ["fxsolo", "Solo da faixa", "faixa", "audio"],
   ];
   // combinação = "C" (Ctrl) e "S" (Shift), barra, e a tecla: "CS|Z", "|Espaço"
-  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", undo: "C|Z", ent: "|I", sai: "|O" };
+  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", undo: "C|Z", ent: "|I", sai: "|O", tlcaber: "|Z", tlmais: "|=", tlmenos: "|-", fxolho: "|V", fxant: "|↑", fxprox: "|↓", fxsolo: "S|S", fxtodos: "S|V" };
   const CONJUNTOS = {
-    editclau: { nome: "EditClau", mapa: { ...COMUM, nova: "|N", redo: "C|Y", full: "|F", foco: "|H" } },
-    premiere: { nome: "Estilo Premiere", mapa: { ...COMUM, rev: "|J", stop: "|K", fwd: "|L", nova: "|M", ant: "CS|M", prox: "S|M", redo: "CS|Z", full: "C|'", foco: "|'" } },
+    editclau: { nome: "EditClau", mapa: { ...COMUM, nova: "|N", redo: "C|Y", full: "|F", foco: "|H", fxmudo: "|M" } },
+    premiere: { nome: "Estilo Premiere", mapa: { ...COMUM, rev: "|J", stop: "|K", fwd: "|L", nova: "|M", ant: "CS|M", prox: "S|M", redo: "CS|Z", full: "C|'", foco: "|'", fxmudo: "C|M" } },
   };
   const LINHAS = [["Esc", "'", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "⌫:1.6"], ["Tab:1.5", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "Home:1.4"],
     ["Caps:1.7", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Enter:2"], ["Shift:2.2", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "End:1.4"], ["Ctrl:1.5", "Alt:1.2", "Espaço:6", "←", "↑", "↓", "→"]];

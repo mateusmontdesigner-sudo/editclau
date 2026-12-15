@@ -4,8 +4,6 @@
 > As **regras de fluxo** (prévia, cor, corte de fala, exportação, antivírus) estão no CLAUDE.md global do usuário.
 > Aqui fica só o mapa técnico do projeto.
 
-> **Trabalho em andamento: chat do Claude dentro do EditClau.** Antes de mexer no chat (`chat.js`, `public/chat.js`, `public/chat.css`, rotas `/api/chat/*`), leia `CONTINUAR-CHAT.md` na raiz: ele diz o que já está pronto, o que falta testar e os próximos passos. Quando o chat for concluído e aprovado, siga a seção "Como encerrar" dele: apagar o arquivo, este parágrafo e qualquer resto no instalador.
-
 ---
 
 ## O que é o EditClau
@@ -89,15 +87,15 @@ Projetos de arte (carrossel, post, capa). Projeto = pasta com `BOARD.json`; raí
 | DELETE | `/api/design/projects/:id/refs` | Remove a imagem do nó (`?no=&f=`) |
 | POST | `/api/design/projects/:id/marcacoes` | Grava as imagens com o rabisco queimado em `referencias/marcacoes/` |
 | POST | `/api/design/projects/:id/gerar` | Monta `pedido` no `BOARD.json` e abre o Claude (body `{no}`) — nó `saida`/`saidaUnica`, arte em SVG (`design/arte.js`) |
-| POST | `/api/design/projects/:id/gerar-ia` | Monta `pedidoIA` no `BOARD.json` e abre o Claude — nó `ia`/`personagem`, imagem pelo Magnific (`regras/ia.md`) |
-| POST | `/api/design/projects/:id/gerar-video` | Monta `pedidoVideo` no `BOARD.json` e abre o Claude — nó `video`, clipe pelo Magnific/Seedance (`regras/ia-video.md`) |
+| POST | `/api/design/projects/:id/gerar-ia` | Monta `pedidoIA` no `BOARD.json` e abre o Claude — nó `ia`/`personagem`, imagem pelo gerador de IA ligado (`regras/ia.md`) |
+| POST | `/api/design/projects/:id/gerar-video` | Monta `pedidoVideo` no `BOARD.json` e abre o Claude — nó `video`, clipe pelo gerador de IA ligado (`regras/ia-video.md`) |
 | GET | `/api/design/projects/:id/saida?no=` | PNGs já prontos na pasta do nó `saida`/`saidaUnica` (polling preenche os slots). As variações de `ia`/`personagem`/`video` NÃO passam por aqui: o Claude grava direto em `n.resultados` no `BOARD.json` e o cliente só compara o board (sem varrer pasta) |
 | GET | `/api/design/projects/:id/media?f=` | Serve um arquivo da pasta do projeto |
 | GET/POST/DELETE | `/api/design/pastas` | Raízes de design (`CONFIG.rootsDesign`) |
 
 **Tipos de nó** (`board.nos[].tipo`): `referencia` (1 imagem), `texto` (HTML rico), `nota` (lembrete solto, sem
-soquetes, com cor no texto), `ia`/`personagem` (prompt + galeria de variações por IA, pelo Magnific — `resultados`/`escolhida`,
-ver `regras/ia.md`), `video` (igual a `ia`, mas gera 1 clipe por pedido com Seedance/Magnific — ver `regras/ia-video.md`),
+soquetes, com cor no texto), `ia`/`personagem` (prompt + galeria de variações por IA, pelo gerador ligado — `resultados`/`escolhida`,
+ver `regras/ia.md`), `video` (igual a `ia`, mas gera 1 clipe por pedido pelo gerador ligado — ver `regras/ia-video.md`),
 `saidaUnica` (1 imagem composta em SVG) e `saida` (N slots — cada slot é uma saída individual com entrada e saída
 próprias, para carrossel/sequência).
 

@@ -84,11 +84,14 @@
     .vazio { color: var(--mute); padding: 10px 2px; }
 
     /* player: sempre da largura do painel; a alça move para cima ou para baixo (duplo clique volta para baixo) */
-    #player { box-sizing: border-box; position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 5; display: none; background: var(--card2); border: 1px solid var(--linha); border-radius: 16px; padding: 9px 12px 11px; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+    #player { box-sizing: border-box; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: none; background: var(--card2); border: 0; border-top: 1px solid var(--linha); border-radius: 0; padding: 6px 10px 0; box-shadow: 0 -10px 22px rgba(0, 0, 0, .45); }
+    #player.solto { border-bottom: 1px solid var(--linha); }
+    #player { user-select: none; -webkit-user-select: none; }
+    #ponda { touch-action: none; }
     body.com-player #player { display: block; }
     body.parado:not([data-aba=audio]) #player { display: none; }
     #player.solto { bottom: auto; }
-    #player .pl1 { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; min-width: 0; }
+    #player .pl1 { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; min-width: 0; }
     #pgrip { color: #5a5a63; cursor: ns-resize; flex: none; display: block; } #pgrip:hover { color: var(--ink); }
     .pb { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; background: var(--enche); border: 1px solid var(--fio); border-radius: 50%; cursor: pointer; flex: none; }
     .pb:hover { border-color: var(--linha-h); }
@@ -100,9 +103,16 @@
     #pnome b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #pnome span { color: var(--mute); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #ptempo { color: var(--mute); font-size: 11px; font-variant-numeric: tabular-nums; flex: none; }
+    #ptrecho { flex: none; background: rgba(45,212,191,.14); color: #2dd4bf; border: 1px solid rgba(45,212,191,.42); border-radius: 999px; font: inherit; font-size: 10.5px; padding: 1px 8px; cursor: pointer; }
+    #ptrecho[hidden] { display: none; }
+    #psel { position: absolute; z-index: 2; cursor: grab; }
+    #psel[hidden] { display: none; }
+    #psel:active { cursor: grabbing; }
+    #psel.espera { cursor: progress; }
+    body.marcando #psel { pointer-events: none; }
     #pfechar { background: none; border: 0; color: var(--mute); cursor: pointer; padding: 3px; flex: none; }
     #pfechar:hover { color: var(--ink); }
-    #ponda { display: block; width: 100%; height: 8vh; min-height: 38px; max-height: 96px; cursor: pointer; background: #101012; border-radius: 9px; }
+    #ponda { display: block; width: calc(100% + 20px); margin: 0 -10px; height: 7vh; min-height: 40px; max-height: 72px; cursor: pointer; background: #0c0c0e; border-radius: 0; border-top: 1px solid var(--fio); }
     @media (max-width: 360px) { #pgrip, #ptempo { display: none; } .pb { width: 26px; height: 26px; } #pplay { width: 32px; height: 32px; } }
 
     /* Meus assets: grade de cartões */
@@ -119,14 +129,18 @@
     li.proj:hover .thumb .tocar { opacity: 1; }
 
     /* visor: o vídeo por cima do painel */
-    #visor { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; display: flex; flex-direction: column; gap: 8px; padding: 10px; box-sizing: border-box; background: rgba(10, 10, 11, .96); }
+    #visor { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; box-sizing: border-box; background: rgba(10, 10, 11, .96); }
+    #vquadro { display: flex; flex-direction: column; width: 100%; max-width: 100%; background: #000; border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; box-shadow: 0 18px 44px rgba(0, 0, 0, .6); }
     #visor[hidden] { display: none; }
-    #visor .v1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    #visor .v1 { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px 5px 12px; background: var(--card2); border-bottom: 1px solid var(--fio); }
+    #visor .v1 .pb { width: 26px; height: 26px; }
     #vnome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #vcaixa { flex: 1; min-height: 0; position: relative; }
-    #vcaixa video, #vcaixa img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
-    #vmsg { color: var(--mute); text-align: center; min-height: 16px; }
-    #vbarra { display: flex; align-items: center; gap: 8px; }
+    #vcaixa { flex: none; position: relative; min-height: 60px; background: #000; }
+    #vcaixa video, #vcaixa img { display: block; width: 100%; height: auto; max-height: calc(100vh - 110px); object-fit: contain; }
+    #vmsg { color: var(--mute); text-align: center; padding: 6px 8px; background: var(--card2); }
+    #vmsg:empty { display: none; }
+    #vbarra { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--card2); border-top: 1px solid var(--fio); }
+    #vbarra .pb { width: 26px; height: 26px; }
     #vbarra[hidden] { display: none; }
     #vplay { background: var(--azul); border-color: var(--azul); color: #fff; }
     #vlinha { flex: 1; min-width: 0; height: 16px; cursor: pointer; position: relative; }
@@ -192,10 +206,12 @@
     <ul id="al"></ul>
   </section>
   <div id="visor" hidden>
+    <div id="vquadro">
     <div class="v1"><b id="vnome"></b><button class="pb" id="vfechar" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
     <div id="vcaixa"></div>
     <div id="vmsg"></div>
     <div id="vbarra" hidden><button class="pb" id="vplay" title="Tocar / pausar (espaço)"></button><div id="vlinha"><i></i></div><span id="vtempo"></span></div>
+    </div>
   </div>
   <div id="player">
     <div class="pl1">
@@ -204,10 +220,12 @@
       <button class="pb" id="pplay" title="Tocar / pausar"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg></button>
       <button class="pb" id="pprox" title="Próximo som"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.5 5.8v12.4a1 1 0 0 0 1.55.83l9.2-6.2a1 1 0 0 0 0-1.66l-9.2-6.2a1 1 0 0 0-1.55.83z"/><rect x="17.1" y="5" width="2.4" height="14" rx="1.2"/></svg></button>
       <div id="pnome" draggable="true" title="Arraste para a timeline"><b></b><span></span></div>
+      <button id="ptrecho" title="Tirar o trecho marcado (Esc)" hidden>trecho ✕</button>
       <span id="ptempo">0:00 / 0:00</span>
       <button id="pfechar" title="Parar e fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
     </div>
-    <canvas id="ponda" title="Clique ou arraste para ir a um ponto"></canvas>
+    <canvas id="ponda" title="Clique para ir a um ponto · deslize para marcar e cortar um trecho (ou use as teclas I e O) · com um trecho marcado, o play toca só ele"></canvas>
+    <div id="psel" draggable="true" hidden></div>
   </div>
   <script src="painel.js"></script>
   <script src="filtro.js"></script>

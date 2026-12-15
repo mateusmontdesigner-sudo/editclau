@@ -7,7 +7,7 @@
 
   // ---- visor: um vídeo (ou imagem) por cima do painel
   const visor = $("#visor"), vc = $("#vcaixa"), vn = $("#vnome"), vm = $("#vmsg");
-  const vb = $("#vbarra"), vp = $("#vplay"), vl = $("#vlinha"), vf = vl.firstElementChild, vt = $("#vtempo");
+  const vq = $("#vquadro"), vb = $("#vbarra"), vp = $("#vplay"), vl = $("#vlinha"), vf = vl.firstElementChild, vt = $("#vtempo");
   // controles próprios: o menu nativo do <video> (baixar, velocidade) abre quebrado no painel do Premiere
   const IC_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg>';
   const IC_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.3"/><rect x="13.5" y="5" width="4" height="14" rx="1.3"/></svg>';
@@ -21,6 +21,13 @@
     vf.style.width = d ? (v.currentTime / d) * 100 + "%" : "0";
     vt.textContent = `${mmss(v.currentTime)} / ${mmss(d)}`;
   }
+  // o quadro abre no tamanho do vídeo (nunca maior que a aba nem que a altura disponível)
+  function ajustar(w, h) {
+    if (!w || !h) return;
+    const maxW = innerWidth - 22, maxH = innerHeight - 22 - 70; // 70 = nome em cima + barra embaixo
+    vq.style.width = Math.max(220, Math.min(w, maxW, maxH * (w / h))) + "px";
+  }
+  window.addEventListener("resize", () => { const v = video(), i = vc.querySelector("img"); if (v && v.videoWidth) ajustar(v.videoWidth, v.videoHeight); else if (i && i.naturalWidth) ajustar(i.naturalWidth, i.naturalHeight); });
   let buscando = false;
   function buscar(e) { const v = video(); if (!v || !isFinite(v.duration)) return; const r = vl.getBoundingClientRect(); v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration; }
   vp.onclick = alternar;
@@ -29,13 +36,13 @@
   window.addEventListener("mouseup", () => { buscando = false; });
   window.addEventListener("keydown", (e) => { if (e.code === "Space" && !visor.hidden && video()) { e.preventDefault(); alternar(); } });
   visor.addEventListener("contextmenu", (e) => e.preventDefault());
-  function fechar() { const v = vc.querySelector("video"); if (v) { v.pause(); v.removeAttribute("src"); v.load(); } vc.innerHTML = ""; visor.hidden = true; vb.hidden = true; }
+  function fechar() { const v = vc.querySelector("video"); if (v) { v.pause(); v.removeAttribute("src"); v.load(); } vc.innerHTML = ""; visor.hidden = true; vb.hidden = true; vq.style.width = ""; }
   window.ecVisor = function (nome, url, tipo, semVideo) {
     fechar(); visor.hidden = false; vn.textContent = nome; vm.textContent = "";
     document.dispatchEvent(new Event("ec-visor"));
-    if (tipo === "imagem") { const i = new Image(); i.src = url; vc.appendChild(i); return; }
+    if (tipo === "imagem") { const i = new Image(); i.onload = () => ajustar(i.naturalWidth, i.naturalHeight); i.src = url; vc.appendChild(i); return; }
     const v = document.createElement("video"); v.autoplay = true;
-    v.onclick = alternar; v.onplay = v.onpause = v.ontimeupdate = v.onloadedmetadata = barra; vb.hidden = false; vf.style.width = "0"; vt.textContent = "0:00 / 0:00"; vp.dataset.t = ""; vp.innerHTML = IC_PLAY;
+    v.onclick = alternar; v.onplay = v.onpause = v.ontimeupdate = barra; v.onloadedmetadata = () => { ajustar(v.videoWidth, v.videoHeight); barra(); }; vb.hidden = false; vf.style.width = "0"; vt.textContent = "0:00 / 0:00"; vp.dataset.t = ""; vp.innerHTML = IC_PLAY;
     // há Premiere cujo navegador não toca MP4: aí o EditClau faz uma cópia leve em WebM
     let leve = !v.canPlayType('video/mp4; codecs="avc1.42E01E"');
     const abrir = () => { vm.textContent = leve ? "Preparando o vídeo…" : "Carregando…"; v.src = url + (leve ? "&webm=1" : ""); v.play().catch(() => {}); };

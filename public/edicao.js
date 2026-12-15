@@ -44,10 +44,27 @@ function montarLinhaDoTempo(id, opts = {}) {
       grupos.forEach((bs, i) => {
         const tid = `${audio ? "a" : "v"}-${f.id}-${i}`;
         trilhas.push({ id: tid, fid: f.id, tipo: audio ? "audio" : "video", nome: f.nome + (i ? " " + (i + 1) : ""), faixa });
-        for (const b of bs) clipes.push({ trilha: tid, ini: b.ini, dur: b.dur, vel: b.som?.rate || 1, nome: b.nome || "" });
+        for (const b of bs) clipes.push({ trilha: tid, ini: b.ini, dur: b.dur, vel: b.som?.rate || 1, nome: b.nome || "", ...(audio && b.som?.src ? { som: b.som } : {}) });
       });
     }
     pronto({ trilhas, clipes, fps: proj.fps || 30, duracao: fx.total || fim || 1 });
+    carregarOndas();
+  }
+  // forma de onda de cada bloco de áudio (15/12/2026): só o pedaço do arquivo que o bloco usa (início no arquivo e velocidade), com o volume
+  // e os fades do bloco. Chega bloco a bloco (4 de cada vez) e a timeline redesenha aos poucos, sem travar a abertura.
+  const ondas = new Map(); // trecho do arquivo -> picos em escala real
+  const comVolume = (pk, s, dur) => { const n = pk.length, vol = s.vol ?? 1; return pk.map((v, i) => { const t = n > 1 ? (i / (n - 1)) * dur : 0; let g = vol; if (s.fi > 0) g *= Math.min(1, t / s.fi); if (s.fo > 0) g *= Math.min(1, (dur - t) / s.fo); return Math.min(1, Math.pow(v * g, 0.6)); }); }; // volume e fades aplicados; o expoente 0,6 só realça o que é baixo (mesma ordem entre volumes)
+  async function carregarOndas() {
+    const meu = ed, fila = meu.clipes.filter((c) => c.som?.src); let tm = null, i = 0;
+    const redesenha = () => { clearTimeout(tm); tm = setTimeout(() => { if (vivo && ed === meu) desenhar(); }, 200); };
+    const um = async (c) => {
+      const s = c.som, usado = c.dur * (s.rate || 1), n = Math.max(100, Math.min(2000, Math.round(c.dur * 30))), k = `${s.src}|${s.media || 0}|${usado.toFixed(3)}|${n}`;
+      let pk = ondas.get(k);
+      if (!pk) { try { pk = (await api(`/api/projects/${id}/waveform?file=${encodeURIComponent(s.src)}&n=${n}&ini=${s.media || 0}&dur=${usado.toFixed(3)}&abs=1`)).peaks || []; } catch { pk = []; } if (ondas.size > 400) ondas.clear(); ondas.set(k, pk); }
+      if (!vivo || ed !== meu) return;
+      c.onda = caminhoOnda(comVolume(pk, s, c.dur)); redesenha();
+    };
+    await Promise.all(Array.from({ length: 4 }, async () => { while (i < fila.length && vivo && ed === meu) await um(fila[i++]); }));
   }
   // vídeo importado (02/12/2026): o arquivo inteiro numa trilha de vídeo e o som dele numa de áudio, com a forma de onda (picos da
   // rota waveform). opts.arquivo() diz qual versão a revisão está tocando
@@ -95,10 +112,13 @@ function montarLinhaDoTempo(id, opts = {}) {
     return `<button data-a="m" class="${p.m ? "on m" : ""}" title="Mudo: cala esta faixa">M</button>` + (p.s == null ? "" : `<button data-a="s" class="${p.s ? "on s" : ""}" title="Solo: ouvir só esta faixa">S</button>`);
   }
   $e("#ed-cab-in").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-a]"), row = e.target.closest(".ed-tcab"); if (!b || !row) return;
-    b.blur(); opts.alternar?.(b.dataset.a, row.dataset.fid); desenhar();
+    const b = e.target.closest("button[data-a]"), row = e.target.closest(".ed-tcab"); if (!row) return;
+    if (!b) return selecionar(row.dataset.fid); // clique no nome: a faixa fica selecionada (atalhos "da faixa", em atalhos.js)
+    b.blur(); opts.selecionarFaixa?.(row.dataset.fid); opts.alternar?.(b.dataset.a, row.dataset.fid); desenhar();
   });
 
+  // faixa selecionada (15/12/2026): o dono do estado é a revisão (opts.faixaSel / opts.selecionarFaixa); aqui só marca e redesenha
+  function selecionar(fid) { if (!fid || opts.faixaSel?.() === fid) return; opts.selecionarFaixa?.(fid); desenhar(); }
   // ---------------------------------------------------------------- desenho da timeline
   const xDe = (s) => s * pps, sDe = (x) => x / pps;
   let altF = 1; // altura das faixas (0,8 a 4,5), a da barra da timeline da revisão
@@ -145,16 +165,17 @@ function montarLinhaDoTempo(id, opts = {}) {
     $e("#ed-ntlin").innerHTML = nl; $e("#ed-ntlin").style.height = alt + "px";
     desenharRegua();
     let h = "", hc = "";
+    const fsel = opts.faixaSel?.() || "";
     for (const { tr, y, h: hh } of hs) {
-      const cor = corDe(tr), p = opts.pista?.(tr.fid) || null;
-      h += `<div class="ed-linha ${tr.tipo}${p?.apagada ? " off" : ""}" data-tr="${tr.id}" style="top:${y}px;height:${hh}px;--cor:${cor}">`;
+      const cor = corDe(tr), p = opts.pista?.(tr.fid) || null, sel = fsel && tr.fid === fsel ? " sel" : "";
+      h += `<div class="ed-linha ${tr.tipo}${p?.apagada ? " off" : ""}${sel}" data-tr="${tr.id}" data-fid="${esc(tr.fid || "")}" style="top:${y}px;height:${hh}px;--cor:${cor}">`;
       for (const c of ed.clipes.filter((x) => x.trilha === tr.id)) {
         const vel = c.vel !== 1;
         h += `<div class="ed-clip" style="left:${xDe(c.ini)}px;width:${Math.max(2, xDe(c.dur))}px" title="${esc(c.nome)}\n${tc(c.ini)} → ${tc(c.ini + c.dur)} (${c.dur.toFixed(2)} s)${vel ? `\nvelocidade ${Math.round(c.vel * 100)}%` : ""}">`
           + `${c.onda || ""}<b>${esc(c.nome)}</b>${vel ? `<em>${Math.round(c.vel * 100)}%</em>` : ""}</div>`;
       }
       h += `</div>`;
-      hc += `<div class="ed-tcab ${tr.tipo}" data-tr="${tr.id}" data-fid="${esc(tr.fid || "")}" style="top:${y}px;height:${hh}px;--cor:${cor}"><span class="ed-tic" title="${esc(tr.nome)}">${ic(iconeTrilha(tr))}<small>${esc(siglaTrilha(tr))}</small></span><span class="ed-tnome">${esc(tr.nome)}</span><span class="ed-tbt">${botoes(tr, p)}</span></div>`;
+      hc += `<div class="ed-tcab ${tr.tipo}${sel}" data-tr="${tr.id}" data-fid="${esc(tr.fid || "")}" style="top:${y}px;height:${hh}px;--cor:${cor}"><span class="ed-tic" title="${esc(tr.nome)}">${ic(iconeTrilha(tr))}<small>${esc(siglaTrilha(tr))}</small></span><span class="ed-tnome">${esc(tr.nome)}</span><span class="ed-tbt">${botoes(tr, p)}</span></div>`;
     }
     linhas.innerHTML = h; $e("#ed-cab-in").innerHTML = hc;
     $e("#ed-cab-in").style.height = alt + "px";
@@ -251,6 +272,7 @@ function montarLinhaDoTempo(id, opts = {}) {
       mk.addEventListener("pointermove", mv); mk.addEventListener("pointerup", up, { once: true });
       return;
     }
+    const lin = ev.target.closest(".ed-linha"); if (lin?.dataset.fid) selecionar(lin.dataset.fid);
     irPara(tempoNoMouse(ev));
     const mv = (e) => irPara(tempoNoMouse(e)), up = () => document.removeEventListener("pointermove", mv);
     document.addEventListener("pointermove", mv); document.addEventListener("pointerup", up, { once: true });
@@ -285,5 +307,12 @@ function montarLinhaDoTempo(id, opts = {}) {
   // zoom (1 a 16×, o mesmo da revisão) e altura das faixas vindos dos controles da timeline da revisão
   const zoomDe = (z, ancoraX) => { if (!ed) return; const s = sDe(area.scrollLeft + (ancoraX ?? area.clientWidth / 2)); pps = Math.min(PPS_MAX, Math.max(PPS_MIN(), PPS_MIN() * z)); desenhar(); area.scrollLeft = xDe(s) - (ancoraX ?? area.clientWidth / 2); };
   const alturaDe = (f) => { altF = Math.min(4.5, Math.max(0.8, f)); if (ed) desenhar(); };
-  return { destruir, zoom: zoomDe, altura: alturaDe, redesenhar: () => ed && desenhar() };
+  // faixas na ordem da tela (para "faixa de cima / de baixo") e rolar até a selecionada
+  const fids = () => [...new Set((ed?.trilhas || []).map((x) => x.fid).filter(Boolean))];
+  function mostrarFaixa() {
+    const el = linhas.querySelector(".ed-linha.sel"); if (!el) return;
+    const t0 = el.offsetTop, t1 = t0 + el.offsetHeight, v0 = area.scrollTop, v1 = v0 + area.clientHeight - 24;
+    if (t0 < v0 + REG) area.scrollTop = Math.max(0, t0 - REG - 4); else if (t1 > v1) area.scrollTop = t1 - area.clientHeight + 28;
+  }
+  return { destruir, zoom: zoomDe, altura: alturaDe, redesenhar: () => ed && desenhar(), fids, mostrarFaixa, rolarInicio: () => { area.scrollLeft = 0; area.scrollTop = 0; } };
 }

@@ -12,7 +12,7 @@ const fs = require("fs"), path = require("path"), os = require("os"), crypto = r
 const OCIOSO = 20 * 60 * 1000;
 const MAX_EVENTOS = 1500;
 const MODELOS = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
-const MODOS = { default: "Perguntar antes de mexer", acceptEdits: "Aceitar edições", plan: "Só planejar" };
+const MODOS = { default: "Perguntar antes de mexer", acceptEdits: "Aceitar edições", auto: "Automático", plan: "Só planejar" };
 
 // onde está o claude.exe (o .cmd do npm só chama ele; sem passar pelo cmd.exe)
 let _exe;
@@ -31,11 +31,21 @@ function acharClaude() {
     }
     return (_exe = f);
   }
+  // sem o Claude Code instalado à parte: o app do Claude traz o dele (AppData\Roaming\Claude\claude-code\<versão>\<hash>\claude.exe)
+  // e ele usa o mesmo login e a mesma pasta ~/.claude
+  try {
+    const raiz = path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "Claude", "claude-code");
+    const ver = (n) => n.split(".").map((x) => parseInt(x, 10) || 0);
+    const versoes = fs.readdirSync(raiz).sort((a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < 4; i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0); return 0; });
+    for (const v of versoes) for (const h of fs.readdirSync(path.join(raiz, v))) { const f = path.join(raiz, v, h, "claude.exe"); if (fs.existsSync(f)) return (_exe = f); }
+  } catch {}
   return (_exe = null);
 }
 
 const cortar = (s, n) => { s = String(s ?? ""); return s.length > n ? s.slice(0, n) + "…" : s; };
 const base = (p) => String(p || "").split(/[\\/]/).filter(Boolean).pop() || "";
+// nome do anexo como o editor vê: sem o carimbo de hora que o EditClau põe nas imagens coladas
+const nomeAnexo = (p) => base(p).replace(/^\d{13}-/, "");
 // uma linha que diz o que a ferramenta vai fazer (a tela mostra isso, não o JSON inteiro)
 function resumoFerramenta(nome, e = {}) {
   if (/^(bash|power.?shell)$/i.test(nome)) return cortar(e.description || e.command, 140);
@@ -51,9 +61,70 @@ function resumoFerramenta(nome, e = {}) {
     default: { const v = Object.values(e).find((x) => typeof x === "string"); return cortar(v || "", 120); }
   }
 }
+const MARCA_ANEXOS = "\n\n[Arquivos anexados]\n";
+// separa a lista de anexos que o chat põe no fim da mensagem (para a conversa antiga voltar com os anexos como chips)
+function semAnexos(t) {
+  t = String(t || ""); const i = t.indexOf(MARCA_ANEXOS);
+  if (i < 0) return { texto: t, anexos: [] };
+  return { texto: t.slice(0, i), anexos: t.slice(i + MARCA_ANEXOS.length).split("\n").map((l) => nomeAnexo(l.replace(/^-\s*/, ""))).filter(Boolean) };
+}
 const textoDeResultado = (c) => Array.isArray(c) ? c.map((x) => x?.text || "").join("\n") : typeof c === "string" ? c : "";
 
-module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects, appDir, logErro }) {
+// ---------- comandos com / ----------
+// O Claude só diz quais comandos existem (skills, comandos de plugin e os dele) depois de receber a 1ª mensagem (evento init).
+// Para o menu abrir antes disso, sondamos com "/context", que ele responde na hora e sem gastar nada, e guardamos 10 minutos.
+const cacheComandos = new Map(); // pasta -> { t, p: Promise<lista> }
+const initResumo = (j) => ({ slash: j.slash_commands || [], skills: j.skills || [], terminal: j.terminal_slash_commands || [], plugins: (j.plugins || []).map((p) => ({ nome: p.name, path: p.path })) });
+// só os comandos do Claude que funcionam pelo chat e fazem sentido para o editor (testados: respondem sem abrir janela)
+const EMBUTIDOS = {
+  compact: "Resume a conversa para liberar contexto", context: "Mostra quanto do contexto está ocupado", usage: "Mostra o uso e os limites do plano",
+  effort: "Nível de raciocínio (low, medium, high, xhigh, max, auto)", rename: "Dá um nome a esta conversa", recap: "Resume o que foi feito até aqui",
+  "security-review": "Revisão de segurança das mudanças", init: "Cria o CLAUDE.md da pasta",
+};
+const descDe = (txt) => {
+  const m = /^description:[ \t]*(.*)$/m.exec(txt.split(/\r?\n---/)[0] || ""); if (!m) return "";
+  let d = m[1].trim();
+  if (/^[>|][-+]?$/.test(d)) { const resto = (txt.split(/^description:.*$/m)[1] || "").split(/\r?\n/).slice(1); const l = []; for (const x of resto) { if (/^\s+\S/.test(x)) l.push(x.trim()); else break; } d = l.join(" "); }
+  d = d.replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim();
+  const ponto = d.search(/[.!?](\s|$)/); if (ponto > 30) d = d.slice(0, ponto + 1);
+  return cortar(d, 110);
+};
+// nome -> descrição, lida das pastas de skills e comandos (do usuário, da pasta e dos plugins ligados)
+function descricoes(cwd, plugins) {
+  const out = {}, lerSkills = (dir, pre) => { let ds = []; try { ds = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const d of ds) { if (!d.isDirectory()) continue; try { const t = fs.readFileSync(path.join(dir, d.name, "SKILL.md"), "utf8"), x = descDe(t); if (x) { out[pre + d.name] = x; out[d.name] ||= x; } } catch {} } };
+  const lerCmds = (dir, pre) => { let fs_ = []; try { fs_ = fs.readdirSync(dir); } catch { return; } for (const f of fs_) { if (!f.endsWith(".md")) continue; try { const x = descDe(fs.readFileSync(path.join(dir, f), "utf8")); if (x) { out[pre + f.slice(0, -3)] = x; out[f.slice(0, -3)] ||= x; } } catch {} } };
+  const home = path.join(os.homedir(), ".claude");
+  lerSkills(path.join(home, "skills"), ""); lerCmds(path.join(home, "commands"), "");
+  lerSkills(path.join(cwd, ".claude", "skills"), ""); lerCmds(path.join(cwd, ".claude", "commands"), "");
+  for (const p of plugins || []) { lerSkills(path.join(p.path, "skills"), p.nome + ":"); lerCmds(path.join(p.path, "commands"), p.nome + ":"); }
+  return out;
+}
+function listaDeComandos(init, cwd) {
+  const term = new Set(init.terminal), sk = new Set(init.skills), desc = descricoes(cwd, init.plugins), lista = [];
+  for (const n of init.slash) {
+    if (n.startsWith("mcp__") || term.has(n)) continue;
+    const plugin = n.includes(":");
+    if (sk.has(n) || plugin) lista.push({ nome: n, tipo: plugin ? "plugin" : "skill", desc: desc[n] || desc[n.split(":").pop()] || "" });
+    else if (EMBUTIDOS[n]) lista.push({ nome: n, tipo: "embutido", desc: EMBUTIDOS[n] });
+  }
+  const ordem = { embutido: 0, skill: 1, plugin: 2 };
+  return lista.sort((a, b) => ordem[a.tipo] - ordem[b.tipo] || a.nome.localeCompare(b.nome));
+}
+function sondarComandos(cwd) {
+  return new Promise((resolve) => {
+    const exe = acharClaude(); if (!exe) return resolve(null);
+    const env = { ...process.env }; delete env.CLAUDECODE;
+    let p, buf = "", fim = false;
+    const fecha = (r) => { if (fim) return; fim = true; clearTimeout(tm); try { p.kill(); } catch {} resolve(r); };
+    try { p = spawn(exe, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "plan", "--no-session-persistence"], { cwd, windowsHide: true, env }); } catch { return resolve(null); }
+    const tm = setTimeout(() => fecha(null), 25000);
+    p.on("error", () => fecha(null));
+    p.stdout.on("data", (d) => { buf += d.toString("utf8"); let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l.startsWith("{")) continue; try { const j = JSON.parse(l); if (j.type === "system" && j.subtype === "init" && Array.isArray(j.slash_commands)) return fecha(initResumo(j)); } catch {} } });
+    p.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: "/context" } }) + "\n");
+  });
+}
+
+module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects, appDir, logErro, refrescaChats, chatsDoApp, todasSessoes }) {
   const convs = new Map(); // id -> conversa
 
   const push = (c, ev) => {
@@ -95,7 +166,10 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
   function evento(c, j) {
     switch (j.type) {
       case "system":
-        if (j.subtype === "init") { c.sessao = j.session_id || c.sessao; c.modeloReal = j.model || c.modeloReal; }
+        if (j.subtype === "init") {
+          c.sessao = j.session_id || c.sessao; c.modeloReal = j.model || c.modeloReal;
+          if (Array.isArray(j.slash_commands)) cacheComandos.delete(c.cwd), (c.init = initResumo(j)); // lista exata de comandos desta pasta
+        }
         return;
       case "stream_event": {
         const e = j.event || {};
@@ -106,8 +180,13 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
       }
       case "assistant": {
         if (j.parent_tool_use_id) return; // o que um sub-agente faz fica fora da conversa
+        const uu = j.message?.usage; // o que a última resposta carregou = quanto da janela de contexto está cheio
+        if (uu) c.contexto = (uu.input_tokens || 0) + (uu.cache_read_input_tokens || 0) + (uu.cache_creation_input_tokens || 0) + (uu.output_tokens || 0);
         for (const b of j.message?.content || []) {
-          if (b.type === "text" && b.text?.trim()) { push(c, { k: "texto", texto: b.text }); c.parcial = ""; }
+          if (b.type === "text" && b.text?.trim()) {
+            push(c, { k: "texto", texto: b.text }); c.parcial = "";
+            if (/Failed to authenticate|Not logged in|Please run \/login/i.test(b.text)) push(c, { k: "erro", texto: "O Claude deste computador está sem login. Abra um terminal e rode: claude.cmd auth login (no PowerShell com scripts bloqueados, use claude.cmd em vez de claude). Depois mande a mensagem de novo." });
+          }
           else if (b.type === "tool_use") push(c, { k: "ferr", id: b.id, nome: b.name, resumo: resumoFerramenta(b.name, b.input) });
         }
         return;
@@ -145,7 +224,8 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
         c.uso.custo = j.total_cost_usd ?? c.uso.custo;
         c.uso.turnos++;
         c.estado = c.pend.size ? "aguardando" : "parado"; c.parcial = ""; c.pensando = false;
-        push(c, { k: "fim", ms: j.duration_ms || 0, erro: j.is_error ? cortar(j.result || j.subtype, 300) : null,
+        const parou = !!c.parando; c.parando = false;
+        push(c, { k: "fim", ms: j.duration_ms || 0, parou, erro: j.is_error && !parou ? cortar(j.result || j.subtype, 300) : null,
           tokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0) });
         return;
       }
@@ -154,28 +234,39 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
 
   const escreve = (c, obj) => { if (c.proc?.stdin.writable) c.proc.stdin.write(JSON.stringify(obj) + "\n"); };
 
-  function abrir({ dir, sessao, modelo, modo }) {
+  function abrir({ dir, sessao, modelo, modo, fora }) {
     if (sessao) { for (const c of convs.values()) if (c.sessao === sessao) return c; }
     const cwd = path.resolve(dir) === path.resolve(appDir) ? dir : casaDoProjeto(dir);
-    const c = { id: crypto.randomUUID(), dir, cwd, sessao: sessao || null, modelo: MODELOS[modelo] ? modelo : "opus", modo: MODOS[modo] ? modo : "default",
+    const c = { id: crypto.randomUUID(), dir, cwd, fora: !!fora, sessao: sessao || null, modelo: MODELOS[modelo] ? modelo : "opus", modo: MODOS[modo] ? modo : "default",
       proc: null, eventos: [], ini: 0, estado: "parado", pend: new Map(), parcial: "", pensando: false, ultimo: Date.now(), uso: { entrada: 0, cache: 0, saida: 0, custo: 0, turnos: 0 }, limite: null };
-    if (sessao) for (const ev of historico(sessao)) c.eventos.push(ev);
+    if (sessao) { const h = historico(sessao); for (const ev of h) c.eventos.push(ev); c.contexto = h.contexto || 0; if (h.modelo) c.modeloReal = h.modelo; }
     convs.set(c.id, c);
     return c;
   }
   const achar = (id) => { const c = convs.get(id); if (!c) throw Object.assign(new Error("conversa não encontrada"), { codigo: 404 }); return c; };
 
-  function enviar(c, texto) {
+  // anexos: caminhos de arquivos do editor (escolhidos pelo "+" ou colados). Vão no texto como lista (o Claude abre com Read)
+  // e as imagens pequenas vão também dentro da mensagem, para ele ver na hora, sem pedir autorização para abrir.
+  const MIME_IMG = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
+  function enviar(c, texto, anexos) {
     texto = String(texto || "").trim();
-    if (!texto) throw new Error("mensagem vazia");
+    const arqs = (Array.isArray(anexos) ? anexos : []).map(String).filter((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }).slice(0, 12);
+    if (!texto && !arqs.length) throw new Error("mensagem vazia");
+    if (!texto) texto = "Veja o que anexei.";
     if (!c.proc) ligar(c);
-    push(c, { k: "eu", texto });
+    c.parando = false;
+    push(c, { k: "eu", texto, ...(arqs.length ? { anexos: arqs.map(nomeAnexo) } : {}) });
     c.estado = c.pend.size ? "aguardando" : "trabalhando";
-    escreve(c, { type: "user", message: { role: "user", content: texto } });
+    const corpo = texto + (arqs.length ? MARCA_ANEXOS + arqs.map((p) => "- " + p).join("\n") : "");
+    let content = corpo;
+    const imgs = arqs.filter((p) => { try { return MIME_IMG[path.extname(p).toLowerCase()] && fs.statSync(p).size <= 5 * 1024 * 1024; } catch { return false; } });
+    if (imgs.length) content = [...imgs.map((p) => ({ type: "image", source: { type: "base64", media_type: MIME_IMG[path.extname(p).toLowerCase()], data: fs.readFileSync(p).toString("base64") } })), { type: "text", text: corpo }];
+    escreve(c, { type: "user", message: { role: "user", content } });
   }
 
   function parar(c) {
     if (!c.proc) return;
+    c.parando = true; // o "result" que vem depois da interrupção não é erro: a tela mostra "Interrompido"
     escreve(c, { type: "control_request", request_id: crypto.randomUUID(), request: { subtype: "interrupt" } });
     const p = c.proc;
     setTimeout(() => { if (c.proc === p && c.estado !== "parado") { c.fechando = true; try { p.kill(); } catch {} setTimeout(() => { c.fechando = false; }, 500); push(c, { k: "erro", texto: "Interrompido." }); c.estado = "parado"; } }, 2500);
@@ -209,10 +300,31 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
 
   function fechar(c) { c.fechando = true; try { c.proc?.kill(); } catch {} c.proc = null; convs.delete(c.id); }
 
+  // nome da conversa: o título que o app do Claude dá à sessão (relido a cada minuto) ou, antes disso, o começo da 1ª mensagem
+  function titulo(c) {
+    if (c.sessao && Date.now() - (c.tituloEm || 0) > 60000) {
+      c.tituloEm = Date.now();
+      try { const s = sessionsFor(c.dir).find((x) => x.id === c.sessao); if (s?.title && !/^sess[ãa]o sem t[ií]tulo$/i.test(s.title.trim())) c.titulo = s.title; } catch {}
+    }
+    if (c.titulo) return c.titulo;
+    const p1 = c.sessao ? primeiraDaSessao(c.sessao) : ""; if (p1) return p1;
+    const e = c.eventos.find((x) => x.k === "eu");
+    return e ? cortar(e.texto.replace(/\s+/g, " "), 60) : null;
+  }
+  // janela de contexto do modelo: 1 milhão no contexto estendido ([1m]) e nos modelos da família 5 (menos o Haiku), senão 200 mil.
+  // Sem saber o modelo real (conversa ainda não rodou), vale o que o editor escolheu; se o uso já passou de 200 mil, só pode ser a de 1 milhão.
+  const janela = (c) => {
+    const m = c.modeloReal || (c.modelo === "haiku" ? "haiku" : "-5-5");
+    if (/\[1m\]/i.test(m) || (/-5-\d/.test(m) && !/haiku/i.test(m))) return 1e6;
+    return c.contexto > 2e5 ? 1e6 : 2e5;
+  };
+
   function estado(c, desde) {
+    if (c.sessao) marcaVista(c.sessao);
     desde = Math.max(c.ini, Number(desde) || 0);
-    return { id: c.id, sessao: c.sessao, modelo: c.modelo, modeloReal: c.modeloReal || null, modo: c.modo, estado: c.estado, pensando: c.pensando, parcial: c.parcial,
-      eventos: c.eventos.slice(desde - c.ini), prox: c.ini + c.eventos.length, uso: c.uso, limite: c.limite, ligado: !!c.proc };
+    return { id: c.id, sessao: c.sessao, fora: c.fora, pasta: c.fora ? path.basename(c.cwd) : null, titulo: titulo(c), modelo: c.modelo, modeloReal: c.modeloReal || null, modo: c.modo, estado: c.estado, pensando: c.pensando, parcial: c.parcial,
+      eventos: c.eventos.slice(desde - c.ini), prox: c.ini + c.eventos.length, uso: c.uso, limite: c.limite, ligado: !!c.proc,
+      contexto: c.contexto ? { usado: c.contexto, janela: Math.max(janela(c), c.contexto) } : null };
   }
 
   // a conversa que já existe no disco (do app, do terminal ou de uma conversa anterior do chat), em eventos da tela
@@ -226,30 +338,134 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
     const f = arquivoDaSessao(id), out = [];
     if (!f) return out;
     let linhas; try { const st = fs.statSync(f), n = Math.min(st.size, 6 * 1024 * 1024), fd = fs.openSync(f, "r"), b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, st.size - n); fs.closeSync(fd); linhas = b.toString("utf8").split("\n"); if (st.size > n) linhas.shift(); } catch { return out; }
+    let contexto = 0, modeloH = "";
+    const eu =(t, em) => { const s = semAnexos(t); return { k: "eu", texto: cortar(s.texto, 4000), ...(s.anexos.length ? { anexos: s.anexos } : {}), em }; };
     for (const l of linhas) {
       if (!l.startsWith("{")) continue;
       let j; try { j = JSON.parse(l); } catch { continue; }
       if (j.isSidechain || j.isMeta) continue;
       const cont = j.message?.content, em = Date.parse(j.timestamp) || 0;
       if (j.type === "user") {
-        if (typeof cont === "string") { if (!ehSistema(cont)) out.push({ k: "eu", texto: cortar(cont, 4000), em }); }
+        if (typeof cont === "string") { if (!ehSistema(cont)) out.push(eu(cont, em)); }
         else if (Array.isArray(cont)) for (const b of cont) {
-          if (b.type === "text" && b.text && !ehSistema(b.text)) out.push({ k: "eu", texto: cortar(b.text, 4000), em });
+          if (b.type === "text" && b.text && !ehSistema(b.text)) out.push(eu(b.text, em));
           else if (b.type === "tool_result") out.push({ k: "res", id: b.tool_use_id, erro: !!b.is_error, texto: cortar(textoDeResultado(b.content), 300), em });
         }
       } else if (j.type === "assistant" && Array.isArray(cont)) {
+        const uu = j.message?.usage; if (uu) contexto = (uu.input_tokens || 0) + (uu.cache_read_input_tokens || 0) + (uu.cache_creation_input_tokens || 0) + (uu.output_tokens || 0);
+        if (j.message?.model && !/^</.test(j.message.model)) modeloH = j.message.model;
         for (const b of cont) {
           if (b.type === "text" && b.text?.trim()) out.push({ k: "texto", texto: b.text, em });
           else if (b.type === "tool_use") out.push({ k: "ferr", id: b.id, nome: b.name, resumo: resumoFerramenta(b.name, b.input), em });
         }
       }
     }
-    return out.slice(-120);
+    const fim = out.slice(-120); fim.contexto = contexto; fim.modelo = modeloH;
+    return fim;
   }
 
-  function sessoes(dir) {
-    const ativas = new Set([...convs.values()].map((c) => c.sessao).filter(Boolean));
-    return sessionsFor(dir).sort((a, b) => b.updated - a.updated).slice(0, 25).map((s) => ({ id: s.id, titulo: s.title, em: s.updated, aberta: ativas.has(s.id) }));
+  // comandos com / desta pasta: do init de uma conversa já aberta nela ou da sondagem (guardada 10 min)
+  function comandos(dir) {
+    const cwd = path.resolve(dir) === path.resolve(appDir) ? dir : casaDoProjeto(dir);
+    const viva = [...convs.values()].find((c) => c.cwd === cwd && c.init);
+    if (viva) return Promise.resolve(listaDeComandos(viva.init, cwd));
+    const hit = cacheComandos.get(cwd);
+    if (hit && Date.now() - hit.t < 10 * 60 * 1000) return hit.p;
+    const p = sondarComandos(cwd).then((init) => { if (!init) { cacheComandos.delete(cwd); return []; } return listaDeComandos(init, cwd); });
+    cacheComandos.set(cwd, { t: Date.now(), p });
+    return p;
+  }
+  // conversa sem título no app: usa o começo da 1ª mensagem do editor (lido do começo do arquivo, guardado em memória)
+  const primeiraMsg = new Map();
+  function primeiraDaSessao(id) {
+    if (primeiraMsg.has(id)) return primeiraMsg.get(id);
+    let t = "";
+    try {
+      const f = arquivoDaSessao(id);
+      if (f) {
+        const fd = fs.openSync(f, "r"), b = Buffer.alloc(96 * 1024), n = fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd);
+        for (const l of b.toString("utf8", 0, n).split("\n")) {
+          if (!l.startsWith("{")) continue;
+          let j; try { j = JSON.parse(l); } catch { continue; }
+          if (j.type !== "user" || j.isMeta || j.isSidechain) continue;
+          const cont = j.message?.content, txt = typeof cont === "string" ? cont : Array.isArray(cont) ? cont.filter((x) => x.type === "text").map((x) => x.text).join(" ") : "";
+          if (txt && !ehSistema(txt)) { t = cortar(semAnexos(txt).texto.replace(/\s+/g, " ").trim(), 70); break; }
+          // conversa que começou por um comando (/context, /colorista…): o título é o comando, como no app
+          const cm = /<command-name>\s*([^<\s]+)\s*<\/command-name>(?:[\s\S]*?<command-args>([^<]*)<\/command-args>)?/.exec(txt || "");
+          if (cm && !t) t = cortar(((cm[1].startsWith("/") ? cm[1] : "/" + cm[1]) + " " + (cm[2] || "")).trim(), 70);
+        }
+      }
+    } catch {}
+    if (t) primeiraMsg.set(id, t);
+    return t;
+  }
+  // ---------- arquivar e excluir conversas (como no app do Claude) ----------
+  // O app marca "arquivada" no local_<id>.json da sessão (isArchived). Conversas que o app não conhece (abertas só pelo chat)
+  // não têm esse arquivo; e o app pode regravar o dele: por isso o chat guarda também a própria lista, fora do programa (perfil do editor).
+  const arqProprio = path.join(os.homedir(), ".claude", "editclau-chat-arquivadas.json");
+  const lerProprias = () => { try { return new Set(JSON.parse(fs.readFileSync(arqProprio, "utf8")).ids || []); } catch { return new Set(); } };
+  const gravarProprias = (set) => { try { fs.writeFileSync(arqProprio, JSON.stringify({ ids: [...set] }), "utf8"); } catch (e) { logErro?.("chat: lista de arquivadas", e); } };
+  // "vista": quando o editor abriu cada conversa aqui (perfil do editor, fora do programa). Serve para o sinal de "terminou e ainda não foi aberta".
+  const arqVistas = path.join(os.homedir(), ".claude", "editclau-chat-vistas.json");
+  let vistas = null, vistasTm = null;
+  const carregaVistas = () => { if (!vistas) { try { vistas = JSON.parse(fs.readFileSync(arqVistas, "utf8")) || {}; } catch { vistas = {}; } } return vistas; };
+  const salvaVistas = () => { if (vistasTm) return; vistasTm = setTimeout(() => { vistasTm = null; try { const v = carregaVistas(), ks = Object.keys(v); if (ks.length > 3000) for (const k of ks.sort((a, b) => v[a] - v[b]).slice(0, ks.length - 2000)) delete v[k]; fs.writeFileSync(arqVistas, JSON.stringify(v), "utf8"); } catch {} }, 2000); vistasTm.unref?.(); };
+  const marcaVista = (id) => { if (!id) return; carregaVistas()[id] = Date.now(); salvaVistas(); };
+  const idOk = (id) => /^[0-9a-f-]{36}$/i.test(String(id || ""));
+  // sinal da linha do histórico: "trabalhando" (o chat está respondendo, ou o arquivo foi mexido há instantes por outro Claude), "pergunta"
+  // (espera a sua resposta) e "nova" (terminou depois da última vez que você abriu aqui ou no app). Sem sinal: tudo lido.
+  function situacaoDe(s) {
+    const v = carregaVistas(), conv = [...convs.values()].find((c) => c.sessao === s.id);
+    if (conv && conv.estado !== "parado") return conv.pend?.size ? "pergunta" : "trabalhando";
+    if (!conv && Date.now() - s.updated < 12000) return "trabalhando";
+    if (conv?.pend?.size) return "pergunta";
+    // conversa que o app conhece: vale o critério do próprio app (o turno terminou depois do último foco) e se você a abriu aqui depois
+    if (s.local && s.fimTurno) return s.fimTurno > Math.max(s.focado || 0, v[s.id] || 0) + 1000 ? "nova" : null;
+    const lido = Math.max(v[s.id] || 0, s.focado || 0);
+    if (!lido) { v[s.id] = s.updated; salvaVistas(); return null; } // primeira vez que a conversa é vista: ponto de partida, nada novo
+    return s.updated > lido + 3000 ? "nova" : null;
+  }
+  function sessoes(dir, arquivadas, todas) {
+    const ativas = new Set([...convs.values()].map((c) => c.sessao).filter(Boolean)), proprias = lerProprias();
+    // todas as pastas: a pasta da conversa é a última em que ela trabalhou e que ainda existe
+    const base = todas ? (todasSessoes?.() || []).map((s) => ({ ...s, cwd: [...s.cwds].reverse().find((w) => { try { return fs.existsSync(w); } catch { return false; } }) || null })).filter((s) => s.cwd) : sessionsFor(dir);
+    return base.filter((s) => (s.archived || proprias.has(s.id)) === !!arquivadas).sort((a, b) => b.updated - a.updated).slice(0, todas ? 150 : 80)
+      .map((s) => ({ ...(todas ? { pasta: path.basename(s.cwd) || s.cwd, cwd: s.cwd } : {}), id: s.id, titulo: /^sess[ãa]o sem t[ií]tulo$/i.test(String(s.title).trim()) ? primeiraDaSessao(s.id) || s.title : s.title, em: s.updated, aberta: ativas.has(s.id),
+        noApp: !!s.local, emUso: !ativas.has(s.id) && Date.now() - s.updated < 30000, situacao: situacaoDe(s) }));
+  }
+  const doApp = (id) => { try { return chatsDoApp?.().get(id) || null; } catch { return null; } };
+  function marcaNoApp(arq, valor) {
+    if (!arq) return false;
+    try { const j = JSON.parse(fs.readFileSync(arq, "utf8")); if (!!j.isArchived === valor) return true; j.isArchived = valor; fs.writeFileSync(arq, JSON.stringify(j), "utf8"); return true; } catch (e) { logErro?.("chat: marcar arquivada no app", e); return false; }
+  }
+  // todas as pastas da conversa: o id pode estar em qualquer projeto, por isso procura pelo id em vez de pela pasta atual
+  function achaSessaoGeral(id) {
+    try { for (const d of fs.readdirSync(claudeProjects)) { const f = path.join(claudeProjects, d, id + ".jsonl"); if (fs.existsSync(f)) return { jsonl: f, pasta: path.join(claudeProjects, d, id) }; } } catch {}
+    return null;
+  }
+  function arquivar(id, valor) {
+    if (!idOk(id)) throw new Error("conversa inválida");
+    const proprias = lerProprias(); if (valor) proprias.add(id); else proprias.delete(id); gravarProprias(proprias);
+    const noApp = marcaNoApp(doApp(id)?.arq, !!valor);
+    refrescaChats?.();
+    for (const c of [...convs.values()]) if (valor && c.sessao === id && c.estado === "parado") fechar(c);
+    return { ok: true, arquivada: !!valor, noApp, doApp: !!doApp(id) };
+  }
+  function excluir(id) {
+    if (!idOk(id)) throw new Error("conversa inválida");
+    // o app do Claude não aceita comando de fora e guarda a lista na memória: apagar o que ele conhece o deixaria com uma conversa quebrada
+    if (doApp(id)) throw new Error("Esta conversa também está no app do Claude, que não aceita comando de fora. Exclua por lá (menu da conversa). Aqui dá para Arquivar.");
+    for (const c of [...convs.values()]) if (c.sessao === id) fechar(c);
+    const g = achaSessaoGeral(id), app = null;
+    let apagou = 0;
+    // confere que cada alvo está mesmo dentro da pasta de sessões do Claude antes de apagar
+    const dentro = (f) => path.resolve(f).toLowerCase().startsWith(path.resolve(claudeProjects).toLowerCase() + path.sep);
+    if (g && dentro(g.jsonl)) { try { fs.unlinkSync(g.jsonl); apagou++; } catch (e) { throw new Error("Não consegui apagar a conversa: " + e.message); } }
+    if (g && dentro(g.pasta)) { try { fs.rmSync(g.pasta, { recursive: true, force: true }); } catch {} }
+    if (app && /local_[0-9a-f-]{36}\.json$/i.test(app)) { try { fs.unlinkSync(app); apagou++; } catch {} }
+    const proprias = lerProprias(); if (proprias.delete(id)) gravarProprias(proprias);
+    primeiraMsg.delete(id); refrescaChats?.();
+    return { ok: true, apagou };
   }
 
   setInterval(() => {
@@ -261,5 +477,60 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
   }, 60 * 1000).unref();
   process.on("exit", () => { for (const c of convs.values()) { try { c.proc?.kill(); } catch {} } });
 
-  return { abrir, achar, enviar, parar, responder, configurar, fechar, estado, sessoes, historico, existe: () => !!acharClaude(), MODELOS, MODOS };
+  // o chat tem como abrir o Claude neste PC? achou = tem o claude.exe; logado = a conta está entrada (claude auth status, rápido e sem custo)
+  let _login = null;
+  function login() {
+    if (_login && Date.now() - _login.t < 5000) return _login.p;
+    const p = new Promise((resolve) => {
+      const exe = acharClaude();
+      if (!exe) return resolve({ achou: false, logado: false, exe: null });
+      let out = "", fim = false;
+      const fecha = (r) => { if (!fim) { fim = true; resolve({ ...r, exe }); } };
+      let cp; try { cp = spawn(exe, ["auth", "status"], { windowsHide: true, env: (() => { const e = { ...process.env }; delete e.CLAUDECODE; return e; })() }); } catch { return fecha({ achou: true, logado: null }); }
+      const tm = setTimeout(() => { try { cp.kill(); } catch {} fecha({ achou: true, logado: null }); }, 10000);
+      cp.stdout.on("data", (d) => { out += d.toString("utf8"); });
+      cp.on("error", () => { clearTimeout(tm); fecha({ achou: true, logado: null }); });
+      cp.on("close", () => { clearTimeout(tm); let j = null; try { j = JSON.parse(out); } catch {} fecha({ achou: true, logado: j ? !!j.loggedIn : false }); });
+    });
+    _login = { t: Date.now(), p };
+    return p;
+  }
+  // ---------- entrar na conta (botão "Entrar na conta do Claude") ----------
+  // Roda `claude auth login --claudeai`: ele abre o navegador sozinho; a pessoa entra na conta lá (a senha é digitada só no site da
+  // Anthropic) e a página mostra um código, que ela cola na tela do EditClau; o código vai para o comando e a conta fica entrada.
+  let _ent = { estado: "parado", url: null, erro: null, proc: null };
+  const estadoEntrar = () => {
+    const s = _ent;
+    // código colado e o comando continua esperando: não aceitou
+    if (s.estado === "confirmando" && s.codigoEm && Date.now() - s.codigoEm > 25000) { s.estado = "aguardando"; s.erro = "O Claude não aceitou o código. Confira se copiou inteiro e cole de novo (ou clique em abrir o navegador para pegar outro)."; }
+    return { estado: s.estado, url: s.url, erro: s.erro };
+  };
+  function entrar() {
+    if (_ent.proc) return estadoEntrar();
+    const exe = acharClaude(); if (!exe) throw new Error("O Claude Code não foi encontrado neste computador.");
+    const st = _ent = { estado: "aguardando", url: null, erro: null, proc: null, saida: "", codigoEm: 0 };
+    const env = { ...process.env }; delete env.CLAUDECODE;
+    const p = spawn(exe, ["auth", "login", "--claudeai"], { windowsHide: true, env }); st.proc = p;
+    const le = (d) => { st.saida = (st.saida + d.toString("utf8")).slice(-4000); if (!st.url) { const m = /https:\/\/[^\s"']+/.exec(st.saida); if (m) st.url = m[0]; } };
+    p.stdout.on("data", le); p.stderr.on("data", le); p.stdin.on("error", () => {});
+    const tm = setTimeout(() => { try { p.kill(); } catch {} }, 5 * 60 * 1000);
+    p.on("error", (e) => { clearTimeout(tm); if (st.estado !== "ok") { st.estado = "erro"; st.erro = "Não consegui abrir o login: " + e.message; } st.proc = null; });
+    p.on("close", async () => {
+      clearTimeout(tm); st.proc = null; _login = null;
+      const r = await login();
+      if (r.logado) st.estado = "ok"; else if (st.estado !== "parado") { st.estado = "erro"; st.erro = "O login não foi concluído. Tente de novo."; }
+    });
+    return estadoEntrar();
+  }
+  function enviarCodigo(codigo) {
+    codigo = String(codigo || "").trim();
+    if (!/^[A-Za-z0-9_\-#.~%+/=]{8,500}$/.test(codigo)) throw new Error("Esse código não parece certo. Copie o código inteiro que a página do Claude mostrou.");
+    if (!_ent.proc) throw new Error("O login não está aberto. Clique em Entrar de novo.");
+    _ent.estado = "confirmando"; _ent.codigoEm = Date.now(); _ent.erro = null;
+    _ent.proc.stdin.write(codigo + "\n");
+    return estadoEntrar();
+  }
+  function cancelarEntrar() { const s = _ent; s.estado = "parado"; s.erro = null; try { s.proc?.kill(); } catch {} s.proc = null; }
+
+  return { abrir, achar, enviar, parar, responder, configurar, fechar, estado, sessoes, historico, login, comandos, entrar, enviarCodigo, arquivar, excluir, cancelarEntrar, estadoEntrar, existe: () => !!acharClaude(), MODELOS, MODOS };
 };

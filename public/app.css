@@ -1661,7 +1661,7 @@ body.sb-tela { overflow: hidden; }
 .d-info b { font-size: 14px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .d-info span { font-size: 11px; }
 
-/* ===================== EditClau Design: canvas (board), estilo Magnific Spaces ===================== */
+/* ===================== EditClau Design: canvas (board), estilo board de nós ===================== */
 body.dfull { height: 100vh; overflow: hidden; }
 body.dfull main { max-width: none; height: calc(100vh - var(--toph, 71px)); padding: 0; margin: 0; }
 .d-canvas-wrap { position: relative; width: 100%; height: 100%; background: var(--fundo-v, var(--bg)); overflow: hidden; }
@@ -3948,3 +3948,111 @@ body.fit .review.vg .grip { display: none; }
 /* Exportar MP4 com render rodando (14/12/2026): o botão vira barra de progresso (--pct vem do exportar-mp4.js) */
 #b-aprovar.exportando, #b-aprovar.exportando:hover { background: linear-gradient(90deg, #3E9E3C var(--pct, 0%), rgba(82, 183, 80, 0.2) var(--pct, 0%)) !important; border-color: rgba(82, 183, 80, 0.7) !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
 #b-aprovar.exportando * { color: #fff !important; }
+
+/* Configuração › Pedidos ao Claude: dois botões lado a lado, ícone + nome */
+#cfg-destino { grid-template-columns: 1fr 1fr; }
+#cfg-destino button { flex-direction: row; align-items: center; gap: 10px; padding: 11px 14px; font-size: 13px; font-weight: 600; }
+#cfg-destino button svg { width: 18px; height: 18px; flex: none; }
+#cfg-destino button.on { background: color-mix(in srgb, var(--c1) 14%, transparent); }
+
+/* Pedidos ao Claude (16/12/2026): o pedido sai ao clicar; esta caixa é só o aviso (sem fundo escuro, sem travar a tela), centralizada embaixo:
+   ícone de estado (girando, ok, alerta), título, o que aconteceu, barrinha do tempo até sumir e botões em pílulas (Copiar, Sessão nova, Abrir/Enviar de novo, Ver texto). */
+.pedido-leve { --pl-cor: var(--t1, #00c4b2); position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; width: min(600px, calc(100vw - 36px)); max-height: min(70vh, 560px); overflow: hidden auto;
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 10px; align-items: start; padding: 14px 14px 13px 14px; font-size: 13px; line-height: 1.45;
+  background: linear-gradient(color-mix(in srgb, var(--pl-cor) 7%, transparent), transparent 60%), linear-gradient(var(--panel), var(--panel)), var(--vidro, #0b1020); /* opaco: o texto da tela não vaza por trás */
+  border: 1px solid color-mix(in srgb, var(--pl-cor) 30%, var(--line)); border-radius: calc(18px * var(--rk, 1));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .06); animation: pl-entra .26s cubic-bezier(.2, .9, .3, 1.15); transition: opacity .2s, transform .2s; }
+.pedido-leve.erro { --pl-cor: var(--warn, #f5a524); }
+.pedido-leve.carregando { --pl-cor: var(--c1, #12b9f2); }
+.pedido-leve.saindo { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+@keyframes pl-entra { from { opacity: 0; transform: translate(-50%, 18px) scale(.97); } }
+.pedido-leve .pl-ic { grid-row: 1 / span 2; position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--pl-cor);
+  background: color-mix(in srgb, var(--pl-cor) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pl-cor) 35%, transparent); }
+.pedido-leve .pl-ic svg { grid-area: 1 / 1; width: 20px; height: 20px; display: none; }
+.pedido-leve.ok .pl-ok, .pedido-leve.erro .pl-er { display: block; animation: pl-pop .3s cubic-bezier(.2, .9, .3, 1.4); }
+.pedido-leve .pl-gira { grid-area: 1 / 1; display: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--pl-cor) 25%, transparent); border-top-color: var(--pl-cor); animation: pl-gira .8s linear infinite; }
+.pedido-leve.carregando .pl-gira { display: block; }
+@keyframes pl-gira { to { transform: rotate(360deg); } }
+@keyframes pl-pop { from { opacity: 0; transform: scale(.4); } }
+.pedido-leve .pl-corpo { min-width: 0; padding-top: 1px; }
+.pedido-leve .pl-h { display: block; font-size: 14px; font-weight: 700; letter-spacing: .005em; }
+.pedido-leve .pl-st { margin: 2px 0 0; color: var(--muted); }
+.pedido-leve .pl-st b { color: var(--text, inherit); font-weight: 600; }
+.pedido-leve .pl-st kbd { padding: 0 5px; border-radius: 5px; border: 1px solid var(--line); background: color-mix(in srgb, var(--text, #fff) 8%, transparent); font: 600 11px/1.5 inherit; }
+.pedido-leve .pl-av { margin: 6px 0 0; color: var(--warn); font-weight: 600; }
+.pedido-leve .pl-x { align-self: start; display: grid; place-items: center; width: 26px; height: 26px; margin: -3px -3px 0 0; padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; }
+.pedido-leve .pl-x:hover { background: color-mix(in srgb, var(--text, #fff) 10%, transparent); color: var(--text, #fff); }
+.pedido-leve .pl-b { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pedido-leve .pl-b button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text, inherit);
+  background: color-mix(in srgb, var(--text, #fff) 7%, transparent); border: 1px solid var(--line); box-shadow: none; transition: background .12s, border-color .12s; }
+.pedido-leve .pl-b button:hover { background: color-mix(in srgb, var(--pl-cor) 16%, transparent); border-color: color-mix(in srgb, var(--pl-cor) 45%, var(--line)); }
+.pedido-leve .pl-b button.pl-ver { margin-left: auto; background: transparent; border-color: transparent; color: var(--muted); font-weight: 500; }
+.pedido-leve .pl-b button.pl-ver:hover { color: var(--text, #fff); background: color-mix(in srgb, var(--text, #fff) 8%, transparent); border-color: transparent; }
+.pedido-leve.aberta .pl-ver { color: var(--text, #fff); }
+.pedido-leve .pl-b svg { width: 13px; height: 13px; }
+.pedido-leve pre { grid-column: 1 / -1; margin: 0; max-height: 240px; overflow: auto; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; background: var(--panel2); border: 1px solid var(--line); border-radius: calc(10px * var(--rk, 1)); padding: 9px 11px; }
+.pedido-leve .pl-tempo { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--pl-cor); opacity: 0; transform-origin: left; pointer-events: none; }
+.pedido-leve.com-tempo .pl-tempo { opacity: .7; animation: pl-tempo var(--dur, 12s) linear forwards; }
+@keyframes pl-tempo { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 520px) { .pedido-leve { grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 10px; } .pedido-leve .pl-ic { width: 34px; height: 34px; } .pedido-leve .pl-b button.pl-ver { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .pedido-leve, .pedido-leve .pl-ok, .pedido-leve .pl-er { animation: none; } .pedido-leve .pl-gira { animation-duration: 2s; } }
+
+/* ===== Menus suspensos mais refinados (15/12/2026) =====
+   Vale para todo .cl-menu (⋯ da revisão, menus de projeto, de etapa…) e para o menu do botão direito. O vidro continua vindo do
+   tema (apple.css); aqui só forma, ritmo, ícones, seções e um cartão de destaque para a ação principal. */
+@keyframes cl-entra { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
+.cl-menu, .cl-sub, .ctx-menu { animation: cl-entra .16s cubic-bezier(.2, .9, .3, 1); }
+.cl-menu { border-radius: calc(16px * var(--rk, 1)); padding: 7px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.cl-menu button { transition: background .12s; }
+.cl-menu.cl-mais { width: 356px; gap: 1px; transform-origin: top right; }
+.cl-menu.cl-mais .cl-sec { display: flex; align-items: center; gap: 9px; padding: 9px 9px 3px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; color: var(--mute); }
+.cl-menu.cl-mais .cl-sec::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line-h, var(--line)), transparent); }
+.cl-menu .com-ico { flex-direction: row; align-items: center; gap: 11px; padding: 6px 9px; }
+.cl-menu .cl-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--c1); background: color-mix(in srgb, var(--c1) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c1) 22%, transparent); transition: background .12s; }
+.cl-menu .cl-ic svg { width: 16px; height: 16px; }
+.cl-menu button:hover:not(:disabled) .cl-ic { background: color-mix(in srgb, var(--c1) 24%, transparent); }
+.cl-menu button:disabled .cl-ic { filter: grayscale(1); opacity: .6; }
+.cl-menu .cl-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cl-menu .cl-tx span { line-height: 1.3; }
+/* cartão em destaque: a ação principal do menu */
+.cl-menu .cl-dest { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; padding: 5px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--c1) 38%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c1) 26%, transparent), color-mix(in srgb, var(--azul, var(--c1)) 9%, transparent));
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--c1) 14%, transparent), inset 0 1px 0 rgba(255, 255, 255, .09); }
+.cl-menu .cl-dest .destaque { flex: 1; min-width: 0; padding: 5px 8px; gap: 12px; }
+.cl-menu .cl-dest .destaque:hover { background: rgba(255, 255, 255, .08); }
+.cl-menu .cl-dest .cl-ic { width: 38px; height: 38px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, var(--c1), var(--azul, var(--c1))); box-shadow: 0 4px 14px color-mix(in srgb, var(--c1) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, .3); }
+.cl-menu .cl-dest .cl-ic svg { width: 19px; height: 19px; }
+.cl-menu .cl-dest b { font-size: 14.5px; }
+.cl-menu .cl-dest .cl-tx span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+.cl-menu .cl-dest .tem-sub::after { display: none; }
+.cl-menu .cl-mini { flex: none; flex-direction: row; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--c1) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--c1) 14%, transparent); }
+.cl-menu .cl-mini span { font-size: 12px; font-weight: 600; color: var(--ink); }
+.cl-menu .cl-mini svg { width: 13px; height: 13px; color: var(--c1); }
+.cl-menu .cl-mini:hover { background: color-mix(in srgb, var(--c1) 28%, transparent); }
+/* janelinha das sessões do projeto */
+.cl-sub.cl-sessoes { width: 316px; border-radius: calc(16px * var(--rk, 1)); padding: 7px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.ss-l { display: flex; align-items: center; gap: 2px; }
+.ss-l .ss-ap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; border: 0; background: transparent; text-align: left; padding: 7px 9px; border-radius: 9px; }
+.ss-l .ss-ap b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-l .ss-ap span { font-size: 11.5px; color: var(--mute); }
+.ss-l .ss-ap:hover, .ss-l .ss-i:hover { background: var(--panel2); }
+.ss-l .ss-i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--mute); }
+.ss-l .ss-i:hover { color: var(--c1); }
+.ss-l .ss-i svg { width: 15px; height: 15px; }
+.ss-novas { display: flex; gap: 6px; margin-top: 5px; padding-top: 7px; border-top: 1px solid var(--line); }
+.ss-novas button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; font-size: 12px; font-weight: 600; }
+.ss-novas button:hover { background: color-mix(in srgb, var(--c1) 14%, transparent); border-color: color-mix(in srgb, var(--c1) 45%, var(--line)); }
+.ss-novas svg { width: 13px; height: 13px; color: var(--c1); }
+/* menu do botão direito: mesma família */
+.ctx-menu { border-radius: calc(16px * var(--rk, 1)); box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.ctx-acoes { padding: 7px; }
+.ctx-acoes button { padding: 7px 10px; border-radius: 10px; }
+.ctx-acoes kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ctx-acoes > div + div { border-top-color: color-mix(in srgb, var(--line) 80%, transparent); margin-top: 5px; padding-top: 5px; }
+@media (prefers-reduced-motion: reduce) { .cl-menu, .cl-sub, .ctx-menu { animation: none; } }
+
+/* correção da janelinha de sessões (15/12/2026): fundo quase opaco (o vídeo atrás não pode vazar no texto) e botões "Nova…" em linha */
+.cl-menu .cl-sub.cl-sessoes, :root[data-tema] .cl-menu .cl-sub.cl-sessoes { background-color: color-mix(in srgb, var(--pop) 95%, transparent); background-image: none; }
+.cl-sub.cl-sessoes .ss-novas button { flex-direction: row; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; white-space: nowrap; }
+.cl-sub.cl-sessoes .ss-novas button span { font-size: 12px; font-weight: 600; color: var(--ink); }
+.cl-sub.cl-sessoes .ss-l .ss-ap { flex-direction: column; align-items: flex-start; }

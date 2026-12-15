@@ -18,7 +18,7 @@ Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditC
 | `recadastro.js` | mandar a prova para o editor aprovar (nível 3) |
 | skill `banco-visual` | onde a ficha mora, e o lado mecânico do cadastro (`adicionar-referencia.md`) |
 
-Nunca use serviço pago para assistir (`vidiq_*_watch*`, `video_analyze` do Magnific): só se as ferramentas locais falharem e o editor autorizar, sabendo o custo.
+Nunca use serviço pago para assistir (`vidiq_*_watch*`, `video_analyze` de gerador de IA): só se as ferramentas locais falharem e o editor autorizar, sabendo o custo.
 
 ## 0. Escolher o modo
 

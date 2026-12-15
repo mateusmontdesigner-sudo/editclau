@@ -34,6 +34,8 @@ const AJ_SECOES = [
       ["claude", "Chat com o Claude", "Em qualquer tela, o ícone do <i>Claude</i> na barra lateral esquerda (ou <i>Ctrl+J</i>) abre um painel ao lado dela, que empurra o conteúdo para o lado (tela dividida). Dentro da Revisão ou da Montagem a conversa já abre na pasta do projeto; nas outras telas é a conversa geral, na pasta do EditClau. Ele pede sua autorização na própria caixa (<i>Permitir</i>, <i>Permitir sempre</i> ou <i>Negar</i>); <i>Conversas</i> reabre as anteriores do projeto, inclusive as do app do Claude. Escolha o modelo e se ele pode editar sem perguntar. O rodapé mostra os tokens da conversa."],
       ["rabisco", "Na revisão", "<i>Rabiscar</i> aponta o lugar, <i>+ Banco</i> pede uma ficha, <i>Mídia</i> anexa um arquivo."],
       ["inserir", "Só um trecho", "<kbd>I</kbd> no começo, <kbd>O</kbd> no fim e <i>Refazer só este trecho</i>."],
+      ["teclado", "Teclas e faixas", "Clique no nome de uma faixa da timeline para selecioná-la e use as teclas: <kbd>V</kbd> esconde ou mostra o olho, <kbd>M</kbd> muda o som, <kbd>Z</kbd> mostra a timeline toda. Troque todas em <i>⋯ → Atalhos de teclado</i>."],
+      ["claude", "Sessão do Claude", "No <i>⋯</i>, o cartão <i>Sessão do Claude</i> abre a conversa atual do projeto no chat do EditClau; <i>No app</i> abre no app do Claude e, passando o mouse, aparecem as outras sessões do projeto."],
       ["render", "Prévia", "A aba <i>Ao vivo</i> mostra a mudança sem render. <i>Renderizar prévia</i> na hora de aprovar ou entregar."],
       ["faixas", "Entrega", "<i>Guardar no banco</i> (no topo depois da entrega; antes dela, no menu ⋯) abre a janela do cadastro com o seu vídeo, para guardar o estilo todo ou só uma legenda, transição ou efeito. <i>Exportar MP4</i> gera o vídeo final; <i>Exportar faixas</i> separa as camadas para o seu programa de edição. Exportar não marca o vídeo como aprovado."],
       ["pasta", "Vídeo de fora", "<i>Importar vídeo para revisar</i> recebe um vídeo de qualquer programa; <i>Nova versão</i> troca o arquivo."],
@@ -98,7 +100,7 @@ const AJ_SECOES = [
     ["pessoa", "Personagem", "Descreva a pessoa ou mascote, gere variações e use a escolhida como referência nos outros nós."],
     ["faisca", "Imagem IA", "Imagem a partir do seu texto e das referências ligadas, com variações para escolher."],
     ["filme", "Vídeo IA", "Um clipe por pedido. O nó <i>Vídeo de referência</i> mostra o movimento ou a câmera que você quer."],
-  ], "tres") + `<p class="hint">Essas gerações usam o Magnific e gastam créditos; o custo aparece antes.</p>` },
+  ], "tres") + `<p class="hint">Essas gerações usam o gerador de IA ligado no Claude e podem gastar créditos; o custo aparece antes.</p>` },
   { id: "board-saida", titulo: "As saídas", html: ajCards([
     ["saida1", "Saída única", "Uma imagem só. Entra tudo o que estiver ligado nela."],
     ["saidaN", "Carrossel", "Várias imagens em sequência (carrossel). Cada <i>slide</i> tem a própria entrada; o que for ligado no nó inteiro vale para todas."],
@@ -113,6 +115,7 @@ const AJ_SECOES = [
     <p>Um painel do EditClau <b>dentro do Adobe Premiere</b>: leva os sons do Banco de áudio e os vídeos feitos aqui para a sua sequência, sem procurar arquivo em pasta. O EditClau precisa estar ligado no mesmo computador.</p>` +
     ajCards([
       ["audio", "Aba Áudios", "Busque, filtre por playlist, favorito ou pasta e ouça. Arraste o som (ou o nome dele) para a timeline."],
+      ["marcar", "Só um trecho do som", "No player, <b>deslize</b> na onda (ou use as teclas <b>I</b> e <b>O</b> na posição tocada) para marcar: o trecho é cortado sozinho e o nome passa a arrastar só ele. Com o trecho marcado, o play toca só ele (começa na entrada e para na saída); arraste perto da borda para ajustar; Esc ou ✕ tira a marca. Dá para arrastar o corte pelo nome ou pela própria marca na onda. O corte fica em <i>Recortes EditClau</i>, ao lado do projeto do Premiere; se você remover o clipe do projeto (ou desfizer com Ctrl+Z), o arquivo sai da pasta também."],
       ["enviar", "Do Banco de áudio", "Na janela do EditClau, arraste a linha do áudio para a timeline. Pelo navegador, com o Premiere conectado, o botão <b>Pr</b> põe o som na agulha."],
       ["faixas", "Aba Projetos", "Cada projeto mostra a miniatura (passe o mouse para vê-la andar e clique para tocar o vídeo ali mesmo). <i>Importar no Premiere</i> monta a sequência com as faixas separadas; <i>Exportar faixas</i> gera essas faixas; <i>EditClau</i> abre o projeto no app do EditClau."],
       ["faixas", "Aba Meus assets", "Os mesmos elementos da aba <i>Meus assets</i> do Banco visual: <b>arraste</b> o cartão para a timeline ou clique para ver grande."],
@@ -136,7 +139,7 @@ const AJ_SECOES = [
     <div class="aj-peso">${[["Histórico da conversa", 100, "o maior"], ["Imagens que ela confere", 55, "médio"], ["O que ela escreve", 50, "médio"], ["Arquivos que ela lê", 20, "pequeno"]].map(([t, p, r]) => `<div><span>${t}</span><i style="--p:${p}%"></i><em>${r}</em></div>`).join("")}</div>` +
     ajCards([["novo", "Sessão limpa por rodada", "É o que mais economiza: o Claude não relê a conversa antiga. A mensagem do pedido já leva o necessário."],
       ["desfazer", "Comando /clear", "No Claude Code, digite <code>/clear</code> para esvaziar a conversa e continuar na mesma pasta. Use depois que uma rodada terminar, nunca no meio dela."],
-      ["lista", "Junte as notas", "Marque todas e finalize de uma vez."], ["aviso", "Magnific à parte", "Imagens e clipes por IA gastam créditos próprios; o Claude mostra o custo antes."]]) },
+      ["lista", "Junte as notas", "Marque todas e finalize de uma vez."], ["aviso", "Gerador de IA à parte", "Imagens e clipes por IA podem gastar créditos do serviço que você ligou; o Claude mostra o custo antes."]]) },
   { id: "atalhos", titulo: "Atalhos", html:
     `<h3 class="aj-sub">Revisão</h3>` + ajTeclas([["Espaço", "Tocar e pausar"], ["← →", "1 quadro"], ["Shift + ← →", "1 segundo"], ["Home End", "Início e fim"], ["N", "Nova nota"], ["Ctrl + Enter", "Marcar a nota"], ["D", "Rabiscar"], ["I O", "Entrada e saída do trecho"], ["F", "Tela cheia"], ["H", "Modo foco"], ["Ctrl + Z", "Desfazer nas notas"], ["Ctrl + Y", "Refazer"]]) +
     `<p>Essas são as teclas de fábrica da Revisão. Para ver e trocar as suas (inclusive no estilo Premiere), use o botão de <b>teclado</b> ao lado do Rabiscar. O <b>botão direito</b> do mouse abre as ações em cima do vídeo e os textos rápidos na caixa da nota (com Shift, o menu normal).</p>` +

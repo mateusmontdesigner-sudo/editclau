@@ -1,13 +1,13 @@
 ---
 name: assistir-video
-description: Assistir um vídeo de qualquer link (Instagram, Reels, YouTube, Shorts, TikTok, Facebook, X, Vimeo e outros) sem gastar créditos, tudo local (yt-dlp + ffmpeg + faster-whisper). Use SEMPRE que o editor mandar um link de vídeo e pedir para assistir, analisar, resumir, transcrever, comentar ou usar como referência, em vez do vidIQ, Magnific ou outro serviço pago.
+description: Assistir um vídeo de qualquer link (Instagram, Reels, YouTube, Shorts, TikTok, Facebook, X, Vimeo e outros) sem gastar créditos, tudo local (yt-dlp + ffmpeg + faster-whisper). Use SEMPRE que o editor mandar um link de vídeo e pedir para assistir, analisar, resumir, transcrever, comentar ou usar como referência, em vez do vidIQ, de um gerador de IA ou de outro serviço pago.
 ---
 
 # Assistir vídeo (grátis, local) — ferramenta da equipe do EditClau
 
 Esta skill é instalada e atualizada pelo servidor do EditClau (cópia de `EditClau/ferramentas/assistir-video/`). Não edite aqui: edite no EditClau, que ele recopia ao ligar. Regra completa: `EditClau/regras/assistir-video.md`.
 
-Não use `vidiq_watch_shortform_content`, `vidiq_video_watch`, `video_analyze` do Magnific nem outro serviço que gasta crédito para assistir vídeo. Só recorra a um pago se este script falhar e o editor autorizar.
+Não use `vidiq_watch_shortform_content`, `vidiq_video_watch`, `video_analyze` de gerador de IA nem outro serviço que gasta crédito para assistir vídeo. Só recorra a um pago se este script falhar e o editor autorizar.
 
 ## 1. Primeiro uso no PC: conferir o que falta
 
