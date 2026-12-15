@@ -6,8 +6,8 @@
 
 const MG_ETAPAS = [
   { key: "briefing", label: "Briefing", dica: "Formato, duração, material e roteiro; o resto é opcional." },
-  { key: "cenas", label: "Decupagem", dica: "Opcional. A IA recorta as cenas pelo roteiro e corta os erros e os silêncios dos vídeos que você marcar." },
-  { key: "estilo", label: "Estilo", max: 1, aviso: "um estilo por vídeo", dica: "Um estilo só para o vídeo inteiro: um estilo do banco (Motion ou Vídeo), as suas referências (link ou arquivo) ou deixe a IA escolher. Ritmo, texto, transições, efeitos e cores seguem ele: o vídeo fica coerente. Para mudar só uma parte, abra os Ajustes do estilo." },
+  { key: "cenas", label: "Decupagem", dica: "Opcional. O Claude recorta as cenas pelo roteiro e corta os erros e os silêncios dos vídeos que você marcar." },
+  { key: "estilo", label: "Estilo", max: 1, aviso: "um estilo por vídeo", dica: "Um estilo só para o vídeo inteiro: um estilo do banco (Motion ou Vídeo), as suas referências (link ou arquivo) ou deixe o Claude escolher. Ritmo, texto, transições, efeitos e cores seguem ele: o vídeo fica coerente. Para mudar só uma parte, abra os Ajustes do estilo." },
   { key: "ritmo", label: "Ritmo de corte", grupo: "Ajustes do estilo", max: 1, dica: "Quanto dura cada plano. Define a energia do vídeo." },
   { key: "legenda", label: "Legendas", grupo: "Ajustes do estilo", max: 2, aviso: "o banco pede no máximo 1 legenda + 1 tipografia de destaque", dica: "Uma legenda para a fala e, se quiser, uma tipografia de destaque." },
   { key: "transicoes", label: "Transições", grupo: "Ajustes do estilo", max: 3, aviso: "o banco pede 2–3 transições por vídeo", dica: "2 ou 3 transições, repetidas com intenção." },
@@ -16,7 +16,7 @@ const MG_ETAPAS = [
   { key: "audio", label: "Áudio", dica: "Trilha e efeitos sonoros do seu Banco de áudio." },
   { key: "fechamento", label: "Fechamento / CTA", max: 1, dica: "Como o vídeo termina e o que pede para quem assiste." },
   { key: "resumo", label: "Resumo", dica: "Confira tudo e envie. O resto do caminho segue na etapa Andamento, sem trocar de tela." },
-  { key: "mapa", label: "Andamento", dica: "A IA monta o vídeo e você acompanha aqui. Esta tela atualiza sozinha; quando ela terminar, a revisão abre ao vivo, direto do projeto, sem esperar render." },
+  { key: "mapa", label: "Andamento", dica: "O Claude monta o vídeo e você acompanha aqui. Esta tela atualiza sozinha; quando ela terminar, a revisão abre ao vivo, direto do projeto, sem esperar render." },
 ];
 // tipos de vídeo: o que muda nas etapas. na = etapa que normalmente não se aplica (fica apagada); dicas = aviso por etapa.
 const MG_TIPOS = [
@@ -50,12 +50,12 @@ const mgEtapas = (m) => mgTrilho(m) === "animacao" ? MG_ETAPAS_ANIM : MG_ETAPAS;
 // opções das etapas "Voz e tempo" e "Visual e cenas" (m.animacao): [valor, rótulo, dica]
 const MG_ANIM = {
   subtipo: [["motion", "Motion / explicativo", "Gráficos, ícones e texto cinético, do banco visual e dos blocos do HyperFrames."], ["desenho", "Desenho de história", "Personagens e cenários desenhados em SVG por código (skill desenhista): grátis e local."], ["ia", "Com imagens ou vídeos de IA", "Personagens, cenas ou clipes gerados no board de Design (Magnific, pago: custo antes de gerar)."]],
-  tempo: [["locucao", "Locução gravada", "Você tem o áudio da narração: o vídeo segue os tempos dela."], ["locucao-ia", "Locução por IA", "A IA gera a narração do roteiro e o vídeo segue os tempos dela."], ["trilha", "Só trilha", "Sem voz: o vídeo segue as batidas da música."], ["texto", "Só texto na tela", "Sem voz e com trilha discreta: o tempo é o de leitura."]],
+  tempo: [["locucao", "Locução gravada", "Você tem o áudio da narração: o vídeo segue os tempos dela."], ["locucao-ia", "Locução por IA", "O Claude gera a narração do roteiro e o vídeo segue os tempos dela."], ["trilha", "Só trilha", "Sem voz: o vídeo segue as batidas da música."], ["texto", "Só texto na tela", "Sem voz e com trilha discreta: o tempo é o de leitura."]],
   visual: [["svg", "Desenho em SVG"], ["icones", "Ícones e formas"], ["texto", "Tipografia animada"], ["graficos", "Gráficos e números"], ["fotos", "Fotos de banco"], ["ia", "Imagens de IA"], ["marca", "Logo e peças da marca"]],
 };
 const mgTempo = (v) => typeof v === "number" ? `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}` : String(v ?? "");
-const MG_MAPA_ST = { pendente: "Plano ainda não proposto", proposto: "Plano aguardando sua aprovação", ajustar: "Ajuste pedido — aguardando a IA", aprovado: "Plano aprovado" };
-const MG_MODOS = { escolher: "Escolher", claude: "IA sugere", pular: "Pular" };
+const MG_MAPA_ST = { pendente: "Plano ainda não proposto", proposto: "Plano aguardando sua aprovação", ajustar: "Ajuste pedido — aguardando o Claude", aprovado: "Plano aprovado" };
+const MG_MODOS = { escolher: "Escolher", claude: "Claude sugere", pular: "Pular" };
 // referências do próprio editor no Estilo (07/12/2026): links ou arquivos que valem só neste projeto, sem cadastrar no banco.
 // Projeto antigo com "vídeo avulso" (etapas.estilo.avulso) vira a primeira referência.
 const mgRefs = (e) => e?.referencias || (e?.avulso?.arquivo ? [{ tipo: "video", ref: e.avulso.arquivo, pegar: ["tudo"], obs: e.avulso.obs || "", principal: true }] : []);
@@ -79,7 +79,7 @@ async function cancelarEspera(p) {
 // existente (lá é Ctrl+V e Enter), por isso copia o pedido antes; só sem sessão nenhuma é que abre uma nova já escrita.
 // Sempre mostra a janela com o pedido (09/11/2026): o link não cola texto numa sessão já aberta e o app pode não vir
 // para a frente, então o editor precisa ver e copiar o que foi enviado. Mesma janela da "Revisão finalizada".
-// Sem id (11/12/2026): pedido do banco visual (Pedir cadastro), que não é de um projeto: abre na pasta do EditClau.
+// Sem id (11/12/2026): pedido do banco visual (Pedir cadastro ao Claude), que não é de um projeto: abre na pasta do EditClau.
 // Ícones dos programas de edição (11/12/2026, pedido do editor): os logos oficiais (public/programas/, fontes no
 // FONTES.md) mostram onde cada entrega abre. lista = chaves de PROG_IC; outros = "+" de "e outros programas".
 const PROG_IC = { premiere: ["Adobe Premiere Pro", "premiere.svg"], davinci: ["DaVinci Resolve", "davinci.svg"], capcut: ["CapCut", "capcut.svg"] };
@@ -98,27 +98,27 @@ function mgRolarPara(y) {
 function progIcones(lista, outros = true) {
   return `<span class="prog-ics">${lista.map((k) => `<img src="/static/programas/${PROG_IC[k][1]}" alt="${PROG_IC[k][0]}" title="${PROG_IC[k][0]}" draggable="false" />`).join("")}${outros ? `<span class="prog-mais" title="e outros programas de edição">+</span>` : ""}</span>`;
 }
-// Comentário da IA (11/12/2026, pedido do editor): todo texto que a IA deixa para o editor sobre um pedido (resposta
+// Comentário do Claude (11/12/2026, pedido do editor): todo texto que o Claude deixa para o editor sobre um pedido (resposta
 // da nota na revisão, resumo da decupagem, do material, do recadastro e da marca, motivo de cada cena) aparece num
-// balão de conversa, com a menção de que foi a IA. texto = texto puro (escapado aqui); o.html = HTML já pronto
+// balão de conversa, com a menção de que foi o Claude. texto = texto puro (escapado aqui); o.html = HTML já pronto
 // (markdown); o.quando = data do comentário; o.mini = balão menor (listas); o.erro = o pedido falhou; o.cls = classe a mais.
 function balaoIA(texto, o = {}) {
   const bruto = o.html != null ? o.html : texto;
   if (!String(bruto ?? "").trim()) return "";
   const corpo = o.html != null ? o.html : esc(String(texto));
   let quando = ""; try { if (o.quando) quando = " · " + new Date(o.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch {}
-  return `<div class="ia-balao${o.mini ? " mini" : ""}${o.erro ? " erro" : ""}${o.cls ? " " + o.cls : ""}"><span class="ia-av" title="Comentário deixado pela IA">${ic("faisca")}</span>`
-    + `<div class="ia-bolha"><span class="ia-quem">${o.erro ? "A IA não conseguiu terminar" : "Comentário da IA"}${o.titulo ? " · " + esc(o.titulo) : ""}${esc(quando)}</span>`
+  return `<div class="ia-balao${o.mini ? " mini" : ""}${o.erro ? " erro" : ""}${o.cls ? " " + o.cls : ""}"><span class="ia-av" title="Comentário deixado pelo Claude">${ic("faisca")}</span>`
+    + `<div class="ia-bolha"><span class="ia-quem">${o.erro ? "O Claude não conseguiu terminar" : "Comentário do Claude"}${o.titulo ? " · " + esc(o.titulo) : ""}${esc(quando)}</span>`
     + `<div class="ia-txt${o.html != null ? " md" : ""}">${corpo}</div></div></div>`;
 }
-async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido à IA") {
+async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido ao Claude") {
   const desde = Date.now(), rotaSes = id ? `/api/projects/${id}/sessions` : `/api/banco/sessions?desde=${desde}`, rotaCl = id ? `/api/projects/${id}/claude` : "/api/banco/claude";
   const onde = id ? "na sessão do projeto" : "numa sessão do " + nomeMotor();
   let copiou = false; try { await navigator.clipboard.writeText(prompt); copiou = true; } catch {}
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in"><h3 style="margin-top:0">${esc(titulo)}</h3>
     <p class="sub" data-st>Abrindo ${id ? "a sessão do projeto" : "uma sessão nova"} no ${nomeMotor()}…</p><pre>${esc(prompt)}</pre>
-    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-nova title="Abrir uma sessão nova, com o texto já escrito">${rot("novo", "Sessão nova")}</button><button data-de-novo title="Abrir de novo a sessão deste pedido">${rot("claude", "Abrir a sessão")}</button><button class="primary" data-c>${rot("copiar", copiou ? "Copiar de novo" : "Copiar mensagem")}</button></div></div>`;
+    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-nova title="Abrir uma sessão nova, com o texto já escrito">${rot("novo", "Sessão nova")}</button><button data-de-novo title="Abrir de novo a sessão deste pedido">${rot("claude", "Abrir a sessão do Claude")}</button><button class="primary" data-c>${rot("copiar", copiou ? "Copiar de novo" : "Copiar mensagem")}</button></div></div>`;
   document.body.appendChild(m);
   const st = m.querySelector("[data-st]");
   const abrir = async (nova) => {
@@ -126,7 +126,7 @@ async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido à IA") {
     const alvo = ses.filter((x) => x.pedido).sort((x, y) => y.pedido - x.pedido)[0] || ses[0]; // a que já trabalhou em pedidos do EditClau
     if (alvo) await api(rotaCl, { method: "POST", body: { session: alvo.id } });
     else await api(rotaCl, { method: "POST", body: { prompt } });
-    st.innerHTML = alvo ? `<b>Sessão “${esc(alvo.title || "do projeto")}” aberta.</b> ${copiou ? "A mensagem está copiada: clique na caixa da IA, <kbd>Ctrl</kbd>+<kbd>V</kbd> e <kbd>Enter</kbd>." : "Copie a mensagem abaixo e envie lá."} Se o app não veio para a frente, use <b>Abrir a sessão</b>.`
+    st.innerHTML = alvo ? `<b>Sessão “${esc(alvo.title || "do projeto")}” aberta.</b> ${copiou ? "A mensagem está copiada: clique na caixa do Claude, <kbd>Ctrl</kbd>+<kbd>V</kbd> e <kbd>Enter</kbd>." : "Copie a mensagem abaixo e envie lá."} Se o app não veio para a frente, use <b>Abrir a sessão do Claude</b>.`
       : "<b>Sessão nova aberta com o texto.</b> Confira e envie lá.";
     return !!alvo;
   };
@@ -143,7 +143,7 @@ async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido à IA") {
 // abre o app do Claude na pasta do projeto com o pedido escrito e marca a montagem como enviada
 async function iniciarNoClaude(p) {
   try {
-    const { reaberta, copiou } = await abrirSessaoDoProjeto(p.id, pedidoMontagem(p.name, p.dir), "Montagem enviada à IA");
+    const { reaberta, copiou } = await abrirSessaoDoProjeto(p.id, pedidoMontagem(p.name, p.dir), "Montagem enviada ao Claude");
     const m = await api("/api/montagem?dir=" + encodeURIComponent(p.dir)).catch(() => null);
     if (m && m.status !== "montada") await api("/api/montagem?dir=" + encodeURIComponent(p.dir), { method: "PUT", body: { ...m, status: "enviada", enviada: new Date().toISOString() } });
     toast(reaberta ? (copiou ? "Sessão já aberta deste projeto: cole (Ctrl+V) e envie lá" : "Sessão já aberta deste projeto: copie o pedido e envie lá") : `Abrindo o ${nomeMotor()} com o pedido — é só enviar a mensagem lá`);
@@ -155,14 +155,14 @@ function avisoSemPrevia(p, onRender) {
   const espera = aguardandoClaude(p), enviada = p.montagem?.status === "enviada";
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in"><h3 style="margin-top:0">Este projeto ainda não tem prévia</h3>
-    ${espera ? `<p class="sub">O vídeo ainda não foi montado pela IA. Para a prévia aparecer aqui:</p>
+    ${espera ? `<p class="sub">O vídeo ainda não foi montado pelo Claude. Para a prévia aparecer aqui:</p>
       <ol class="aviso-passos"><li>Confira a <b>Montagem</b> (ritmo, legendas, transições…).</li>
-        <li>Clique em <b>Iniciar a sessão</b>: o ${nomeMotor()} abre na pasta do projeto com o pedido já escrito — <b>envie a mensagem</b> lá.</li>
-        <li>Quando a IA terminar, a prévia aparece sozinha neste card e a revisão por frame fica disponível.</li></ol>
-      ${enviada ? `<p class="hint">O pedido já foi aberto na IA${p.montagem.atualizado ? " em " + esc(fmtDate(Date.parse(p.montagem.atualizado))) : ""}. Se a mensagem não foi enviada (ou a sessão foi fechada), inicie de novo.</p>` : ""}`
+        <li>Clique em <b>Iniciar a sessão do Claude</b>: o ${nomeMotor()} abre na pasta do projeto com o pedido já escrito — <b>envie a mensagem</b> lá.</li>
+        <li>Quando o Claude terminar, a prévia aparece sozinha neste card e a revisão por frame fica disponível.</li></ol>
+      ${enviada ? `<p class="hint">O pedido já foi aberto no Claude${p.montagem.atualizado ? " em " + esc(fmtDate(Date.parse(p.montagem.atualizado))) : ""}. Se a mensagem não foi enviada (ou a sessão foi fechada), inicie de novo.</p>` : ""}`
     : `<p class="sub">Este projeto veio sem prévia. Renderize para gerar a primeira e poder revisar.</p>`}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Fechar</button>
-      ${espera ? `<button data-mg>${rot("montagem", "Montagem")}</button><button class="primary" data-ini title="Iniciar a sessão">${rot("claude", "Iniciar a sessão")}</button>`
+      ${espera ? `<button data-mg>${rot("montagem", "Montagem")}</button><button class="primary" data-ini title="Iniciar a sessão do Claude">${rot("claude", "Iniciar a sessão do Claude")}</button>`
       : `<button class="primary" data-ren>${rot("render", "Renderizar prévia")}</button>`}</div></div>`;
   document.body.appendChild(m);
   m.onclick = async (e) => {
@@ -227,7 +227,7 @@ async function renderMontagem(rotaId) {
     clearTimeout(saveT);
     const url = "/api/montagem?dir=" + encodeURIComponent(dir), gravar = () => api(url, { method: "PUT", body: { ...m, instrucoes: MG_INSTRUCOES } });
     let reaberta = false, copiou = false;
-    try { ({ reaberta, copiou } = await abrirSessaoDoProjeto(rotaId, pedido(), "Montagem enviada à IA")); }
+    try { ({ reaberta, copiou } = await abrirSessaoDoProjeto(rotaId, pedido(), "Montagem enviada ao Claude")); }
     catch (e) { if (!avisoSemClaude(e)) toast(e.message); gravar().catch(() => {}); draw(); return; }
     m.status = "enviada"; m.enviada = new Date().toISOString();
     try { await gravar(); } catch (e) { toast("Não salvou: " + e.message); }
@@ -282,7 +282,7 @@ async function renderMontagem(rotaId) {
   app.innerHTML = `
     <div class="mg-head">
       <button class="ghost ico mg-volta" onclick="location.hash='#/videos'" title="Voltar para Projetos">${ic("voltar")}</button>
-      <div style="min-width:0;flex:1"><h1>Montagem · ${esc(projeto.name)}</h1><p class="sub" style="margin:0" title="Monte a direção visual em etapas; no fim a IA recebe tudo num pedido só.">${esc(projeto.rel)}</p></div>
+      <div style="min-width:0;flex:1"><h1>Montagem · ${esc(projeto.name)}</h1><p class="sub" style="margin:0" title="Monte a direção visual em etapas; no fim o Claude recebe tudo num pedido só.">${esc(projeto.rel)}</p></div>
       <div class="row"><span class="hint" id="mg-salvo" style="margin:0"></span><button class="ghost" onclick="menuRecentes(this,'${rotaId}')" title="Trocar de projeto: os últimos que você abriu">${ic("lista")} Recentes ▾</button><button class="ghost ico" id="mg-hist" title="Histórico: recuperar uma versão anterior desta montagem">${ic("historico")}</button><button class="ghost ico" id="mg-limpar" title="Recomeçar a montagem do zero">${ic("reabrir")}</button>
         <button id="mg-revtop" data-revisar ${temPrevia() ? "" : "hidden"}>${rot("olho", "Revisar")}</button></div>
     </div>
@@ -335,18 +335,18 @@ async function renderMontagem(rotaId) {
     const cn = m.cenas || [], linhaCen = `<div class="mg-sl"><b>Decupagem</b><div>${m.decupagem?.pulada ? '<span class="mute">decupagem pulada</span>' : cn.length ? `<span class="mg-pill">${cn.length} cena(s)${(m.decupagem?.origem || "cenas") === "brutos" ? " · usando os brutos" : ""}${Object.values(m.decupagem?.upscale || {}).some((x) => x.ok) ? " · upscale" : ""}</span>` : '<span class="mute">—</span>'}</div></div>`;
     const sl = m.silencios || [], linhaSil = `<div class="mg-sl"><b>Cortar silêncios</b><div>${sl.length ? sl.map((x) => `<span class="mg-pill" title="${esc(x.saida)}: tirou ${x.removido} s">${esc(x.saida.split("/").pop())} −${Math.round(x.removido)} s</span>`).join("") : `<span class="mute">—</span>`}</div></div>`;
     const tp = mgTipo(m), linhaTipo = `<div class="mg-sl"><b>Tipo de vídeo</b><div>${tp ? `<span class="mg-pill">${esc(tp.label)}</span>` : `<span class="mute">—</span>`}</div></div>`;
-    const linhaEst = `<div class="mg-sl"><b>Estilo</b><div>${estiloAtivo() ? `<span class="mg-pill">${esc(estiloAtivo())}</span>` : `<span class="mute">a IA escolhe</span>`}</div></div>`;
+    const linhaEst = `<div class="mg-sl"><b>Estilo</b><div>${estiloAtivo() ? `<span class="mg-pill">${esc(estiloAtivo())}</span>` : `<span class="mute">o Claude escolhe</span>`}</div></div>`;
     const anim = mgTrilho(m) === "animacao", linhaTr = `<div class="mg-sl"><b>Trilho</b><div><span class="mg-pill">${anim ? "Animação (sem bruto)" : "Com gravação"}</span></div></div>`;
     const linhaAj = ETP().some((s) => s.grupo === "Ajustes do estilo") && !ajUsados() ? `<div class="mg-sl"><b>Ajustes do estilo</b><div><span class="mute">nenhum: segue o estilo</span></div></div>` : "";
     const p = proj(), linhas = linhaTr + (anim ? linhasAnim() + linhaEst : linhaCen + linhaSil + linhaEst) + linhaAj + ETP().filter((s) => !["briefing", "resumo", "estilo", "cenas", "silencios", "voz", "mapa", "tempo", "anim"].includes(s.key)).filter((s) => !s.grupo || usado(s.key)).map((s) => {
       const e = m.etapas[s.key];
-      let v = !e ? `<span class="mute">—</span>` : e.modo === "pular" ? `<span class="mute">pular</span>` : e.modo === "claude" ? `<span class="mute">o IA sugere</span>` : e.itens.length ? e.itens.map((i) => `<span class="mg-pill" title="${esc(i.name)}">${esc(i.code)}</span>`).join("") : `<span class="mute">—</span>`;
+      let v = !e ? `<span class="mute">—</span>` : e.modo === "pular" ? `<span class="mute">pular</span>` : e.modo === "claude" ? `<span class="mute">o Claude sugere</span>` : e.itens.length ? e.itens.map((i) => `<span class="mg-pill" title="${esc(i.name)}">${esc(i.code)}</span>`).join("") : `<span class="mute">—</span>`;
       if (s.key === "audio" && e?.som && e.modo !== "pular") v = `<span class="mg-pill" title="Estilo sonoro: ${esc(e.som.name)}">${esc(e.som.code)}</span>` + (e.itens.length || e.modo === "claude" ? v : "");
       return `<div class="mg-sl"><b>${s.label}</b><div>${v}</div></div>`;
     }).join("");
     const av = avisos();
     $("#mg-sum").innerHTML = `<div class="box">
-      <h3>Montagem ${m.status === "enviada" ? `<span class="chip finalizada">Enviada à IA</span>` : m.status === "montada" ? `<span class="chip aplicada">Montada</span>` : ""}</h3>
+      <h3>Montagem ${m.status === "enviada" ? `<span class="chip finalizada">Enviada ao Claude</span>` : m.status === "montada" ? `<span class="chip aplicada">Montada</span>` : ""}</h3>
       <div class="mg-proj">${dir ? `<b>${esc(p?.name || dir.split(/[\\/]/).pop())}</b><span>${esc(dir)}</span>` : `<span class="mute">Sem projeto escolhido</span>`}</div>
       ${linhas}
       ${av.length ? `<div class="mg-av">${av.map((a) => `<div>⚠ ${esc(a)}</div>`).join("")}</div>` : ""}
@@ -401,16 +401,16 @@ async function renderMontagem(rotaId) {
       <button type="button" class="ghost mini" data-rotpasta title="Abrir a pasta no Explorer">Abrir pasta</button>
       <button type="button" class="ghost mini ico" data-rottirar title="Tirar o arquivo">×</button>
     </div>
-    <p class="hint" style="margin:0">A IA abre este arquivo quando for montar — não precisa colar o texto aqui. Se o arquivo mudar de lugar, aponte de novo.</p>`;
+    <p class="hint" style="margin:0">O Claude abre este arquivo quando for montar — não precisa colar o texto aqui. Se o arquivo mudar de lugar, aponte de novo.</p>`;
   // ---- roteiro criado com o Claude (13/11/2026): abre a sessão na pasta do projeto com o briefing; o Claude grava Roteiro/Roteiro.md
   // e esta tela (que é quem grava o MONTAGEM.json) liga o arquivo ao Briefing sozinha, sem o Claude mexer no JSON.
   let rotT = 0;
   const arqRoteiroClaude = () => dir.replace(/[\\/]+$/, "") + "\\Roteiro\\Roteiro.md";
   const promptRoteiro = () => {
-    const b = m.briefing, linhas = [["Tipo de vídeo", mgTipo(m)?.label], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o IA escolhe" : b.duracao], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], [mgTrilho(m) === "animacao" ? "Material" : "Material bruto", b.material], ["Observações", b.obs], ...(mgTrilho(m) === "animacao" ? [["Gravação", "nenhuma: é uma animação, o roteiro diz o que aparece"], ...textoTempo(), ...textoVisual()] : [])].filter((x) => x[1]).map(([k, v]) => `- ${k}: ${v}`).join("\n");
+    const b = m.briefing, linhas = [["Tipo de vídeo", mgTipo(m)?.label], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o Claude escolhe" : b.duracao], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], [mgTrilho(m) === "animacao" ? "Material" : "Material bruto", b.material], ["Observações", b.obs], ...(mgTrilho(m) === "animacao" ? [["Gravação", "nenhuma: é uma animação, o roteiro diz o que aparece"], ...textoTempo(), ...textoVisual()] : [])].filter((x) => x[1]).map(([k, v]) => `- ${k}: ${v}`).join("\n");
     return `EditClau Roteiro: criar o roteiro do vídeo do projeto ${dir} junto com o editor. Leia antes regras/roteiro.md (pasta do EditClau), a skill editor-base (montagem.md: estrutura por formato e gancho) e a skill pessoal do editor.\nBriefing até agora:\n${linhas || "- (ainda em branco: pergunte ao editor o que faltar)"}\nSalve o roteiro aprovado em ${arqRoteiroClaude()}: a tela do EditClau detecta o arquivo e liga ao Briefing sozinha. Não edite o MONTAGEM.json.`;
   };
-  const abrirRoteiroNoClaude = () => abrirSessaoDoProjeto(rotaId, promptRoteiro(), "Criar o roteiro com a IA").catch((e) => { if (!avisoSemClaude(e)) toast(e.message); });
+  const abrirRoteiroNoClaude = () => abrirSessaoDoProjeto(rotaId, promptRoteiro(), "Criar o roteiro com o Claude").catch((e) => { if (!avisoSemClaude(e)) toast(e.message); });
   const esperarRoteiro = () => {
     if (rotT) return;
     rotT = setInterval(async () => {
@@ -421,7 +421,7 @@ async function renderMontagem(rotaId) {
       clearInterval(rotT); rotT = 0;
       pd.status = "pronto"; m.briefing.roteiroArquivo = r.arquivo; m.briefing.roteiroModo = "tem";
       recalc(); salvar(); if (etapa === "briefing") drawBriefing();
-      toast("Roteiro criado pela IA: já está no Briefing");
+      toast("Roteiro criado pelo Claude: já está no Briefing");
     }, 3000);
   };
   const pedirRoteiro = async () => {
@@ -445,35 +445,35 @@ async function renderMontagem(rotaId) {
     const camposMais = `
           <label>Outras observações<textarea data-b="obs">${esc(b.obs || "")}</textarea></label>`;
     $("#mg-main").innerHTML = `
-      <div class="mg-sec">${anim ? `<h2>Roteiro</h2><p class="sub">É ele que diz o que aparece na tela. Escreva com a IA, aponte o arquivo ou descreva o vídeo; o que ficar em branco, a IA decide.</p>` : `<h2>Briefing</h2><p class="sub">Formato, duração, material e roteiro são o que mais muda o vídeo. O que ficar em branco, a IA decide.</p>`}</div>
+      <div class="mg-sec">${anim ? `<h2>Roteiro</h2><p class="sub">É ele que diz o que aparece na tela. Escreva com o Claude, aponte o arquivo ou descreva o vídeo; o que ficar em branco, o Claude decide.</p>` : `<h2>Briefing</h2><p class="sub">Formato, duração, material e roteiro são o que mais muda o vídeo. O que ficar em branco, o Claude decide.</p>`}</div>
       <div class="box mg-form ${anim ? "mg-so-roteiro" : ""}">
-        ${p.type === "montagem" ? `<div class="hint" style="margin:0">Esta pasta ainda não tem projeto HyperFrames: a IA cria ao montar.</div>` : ""}
+        ${p.type === "montagem" ? `<div class="hint" style="margin:0">Esta pasta ainda não tem projeto HyperFrames: o Claude cria ao montar.</div>` : ""}
         ${m.receita ? `<div class="hint" style="margin:0">Receita <b>${esc(m.receita.nome)}</b> aplicada: as etapas vêm dela, então aqui bastam formato, duração e material.</div>` : ""}
         <div class="dois">
           <label>Formato<select data-b="formato">${["9:16", "16:9", "1:1", "4:5"].map((f) => `<option ${b.formato === f ? "selected" : ""}>${f}</option>`).join("")}</select></label>
           <label>Duração
-            <div class="mg-dur"><input data-b="duracao" id="mg-dur" value="${esc(b.duracaoAuto ? "" : b.duracao || "")}" placeholder="${b.duracaoAuto ? "o IA escolhe pelo material e pelo roteiro" : "ex.: 60 s"}" ${b.duracaoAuto ? "disabled" : ""} />
-              <button type="button" class="mg-chip ${b.duracaoAuto ? "on" : ""}" data-durauto title="Deixa a IA decidir a duração pelo material e pelo roteiro">✦ IA escolhe</button></div></label>
+            <div class="mg-dur"><input data-b="duracao" id="mg-dur" value="${esc(b.duracaoAuto ? "" : b.duracao || "")}" placeholder="${b.duracaoAuto ? "o Claude escolhe pelo material e pelo roteiro" : "ex.: 60 s"}" ${b.duracaoAuto ? "disabled" : ""} />
+              <button type="button" class="mg-chip ${b.duracaoAuto ? "on" : ""}" data-durauto title="Deixa o Claude decidir a duração pelo material e pelo roteiro">✦ Claude escolhe</button></div></label>
         </div>
         ${anim ? "" : `<label>Material bruto<textarea data-b="material" placeholder="ex.: depoimentos em Brutos/, logo em assets/, narração em off">${esc(b.material || "")}</textarea></label>
         <div id="mg-thumbs"></div>`}
         <div class="mg-rot">
           <div class="mg-rot-top"><b>Roteiro</b>
-            <button type="button" class="mg-chip ${modo === "tem" ? "on" : ""}" data-rotarq title="Abre o Explorer para apontar o arquivo do roteiro (.docx, .pdf, .txt…). Quem lê o arquivo é a IA.">＋ Adicionar roteiro</button>
+            <button type="button" class="mg-chip ${modo === "tem" ? "on" : ""}" data-rotarq title="Abre o Explorer para apontar o arquivo do roteiro (.docx, .pdf, .txt…). Quem lê o arquivo é o Claude.">＋ Adicionar roteiro</button>
             <button type="button" class="mg-chip ${modo === "sem" ? "on" : ""}" data-rotmodo="sem">Não tenho roteiro</button>
-            <button type="button" class="mg-chip ${modo === "claude" ? "on" : ""} ${anim ? "destaque" : ""}" data-rotclaude title="Abre uma sessão da IA na pasta do projeto, com este briefing, para vocês escreverem o roteiro juntos. Quando ela salvar, o roteiro entra aqui sozinho.">✦ Criar com a IA</button></div>
+            <button type="button" class="mg-chip ${modo === "claude" ? "on" : ""} ${anim ? "destaque" : ""}" data-rotclaude title="Abre uma sessão do Claude na pasta do projeto, com este briefing, para vocês escreverem o roteiro juntos. Quando ela salvar, o roteiro entra aqui sozinho.">✦ Criar com o Claude</button></div>
           ${modo === "tem" ? `${cartaoRoteiro(b)}
             <label>${b.roteiroArquivo ? "Roteiro colado (opcional, o arquivo já basta)" : "Roteiro do vídeo"}<textarea data-b="roteiro" class="mg-roteiro" placeholder="Cole aqui o roteiro: falas, cenas, textos na tela… ou use ＋ Adicionar roteiro para apontar o arquivo">${esc(b.roteiro || "")}</textarea></label>
             <details class="mg-mais" ${maisAberto ?? (b.obs || "").trim() ? "open" : ""}>
               <summary>Mais detalhes (opcional) <span class="mute">observações</span></summary>${camposMais}</details>`
           : modo === "claude" ? `${b.roteiroPedido?.status === "aguardando"
               ? `<div class="mg-esperando mg-pulsa">⏳ <b>Roteiro com o ${nomeMotor()}.</b> Converse com ele na sessão aberta na pasta do projeto. Quando ele salvar <code>Roteiro/Roteiro.md</code>, o roteiro entra aqui sozinho.</div>
-                 <div class="row" style="gap:8px"><button type="button" class="ghost" data-rotabrir>${rot("claude", "Abrir a sessão de novo")}</button><button type="button" class="ghost" data-rotcancelar>Cancelar</button></div>`
-              : `<p class="hint" style="margin:0">A IA escreve o roteiro com você numa sessão aberta na pasta do projeto, usando o briefing abaixo.</p>
-                 <div class="row"><button type="button" class="primary" data-rotabrir>${rot("claude", "Abrir a sessão")}</button></div>`}
-            <p class="hint" style="margin:0">Quanto mais você preencher aqui, menos a IA precisa perguntar. Pode completar depois também.</p>${campos}`
-          : modo === "sem" ? `<p class="hint" style="margin:0">Sem roteiro, estas informações guiam a IA. Clique nas sugestões de público e tom para preencher.</p>${campos}`
-          : `<p class="hint" style="margin:0">Tem o roteiro pronto? Clique em ＋ Adicionar roteiro para apontar o arquivo (.docx, .pdf, .txt…) — a IA abre o arquivo na hora de montar. Dá para colar o texto também. Se não tem, descreva o vídeo (objetivo, público, tom) e a IA se guia por isso.</p>`}
+                 <div class="row" style="gap:8px"><button type="button" class="ghost" data-rotabrir>${rot("claude", "Abrir a sessão do Claude de novo")}</button><button type="button" class="ghost" data-rotcancelar>Cancelar</button></div>`
+              : `<p class="hint" style="margin:0">O Claude escreve o roteiro com você numa sessão aberta na pasta do projeto, usando o briefing abaixo.</p>
+                 <div class="row"><button type="button" class="primary" data-rotabrir>${rot("claude", "Abrir a sessão do Claude")}</button></div>`}
+            <p class="hint" style="margin:0">Quanto mais você preencher aqui, menos o Claude precisa perguntar. Pode completar depois também.</p>${campos}`
+          : modo === "sem" ? `<p class="hint" style="margin:0">Sem roteiro, estas informações guiam o Claude. Clique nas sugestões de público e tom para preencher.</p>${campos}`
+          : `<p class="hint" style="margin:0">Tem o roteiro pronto? Clique em ＋ Adicionar roteiro para apontar o arquivo (.docx, .pdf, .txt…) — o Claude abre o arquivo na hora de montar. Dá para colar o texto também. Se não tem, descreva o vídeo (objetivo, público, tom) e o Claude se guia por isso.</p>`}
         </div>
       </div>
       ${doTrilho.length ? `<div class="mg-sec"><h2>Receitas</h2><p class="sub">Combinações salvas: aplicar marca todas as etapas de uma vez (dá para ajustar depois).</p></div>
@@ -504,7 +504,7 @@ async function renderMontagem(rotaId) {
   const refsHtml = (e) => {
     const l = mgRefs(e), doBanco = e.itens?.[0];
     return `<div class="mg-refs">
-      <p class="hint" style="margin:0">Link (Instagram, YouTube, TikTok…) ou arquivo do computador. Vale só neste projeto, sem cadastrar no banco: a IA assiste e tira o jeito, nunca o conteúdo.</p>
+      <p class="hint" style="margin:0">Link (Instagram, YouTube, TikTok…) ou arquivo do computador. Vale só neste projeto, sem cadastrar no banco: o Claude assiste e tira o jeito, nunca o conteúdo.</p>
       <div class="mg-ref-add"><input type="url" data-refurl placeholder="Cole o link e aperte Enter" /><button type="button" class="ghost" data-reflink>${rot("mais1", "Adicionar link")}</button><button type="button" class="ghost" data-reffile>${ic("pasta")} Adicionar arquivos</button></div>
       ${l.length && doBanco ? `<p class="mg-nota" style="margin:0">O estilo do banco (<b>${esc(doBanco.code)}</b>) manda; as referências entram só no que você marcar em cada uma. <button type="button" class="ghost mini" data-estinc="${esc(doBanco.code)}">Tirar o do banco</button></p>` : l.length > 1 ? `<p class="hint" style="margin:0">A <b>principal</b> manda quando elas discordam.</p>` : ""}
       ${l.map((r, i) => `<div class="mg-ref">
@@ -549,9 +549,9 @@ async function renderMontagem(rotaId) {
     const nRefs = mgRefs(e).length, aba = e.modo === "claude" ? "ia" : estAba || (nRefs && !it ? "refs" : "banco");
     return `<div class="box mg-form mg-estilo">
       ${resumo ? `<p style="margin:0"><b>Estilo do vídeo:</b> <span class="mg-pill">${esc(resumo)}</span></p>` : ""}
-      <div class="mg-modo"><div class="seg">${[["banco", "Do banco"], ["refs", "Minhas referências" + (nRefs ? ` (${nRefs})` : "")], ["ia", "IA escolhe"]].map(([v, l]) => `<button type="button" data-estaba="${v}" class="${e.modo !== "pular" && aba === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="mg-modo"><div class="seg">${[["banco", "Do banco"], ["refs", "Minhas referências" + (nRefs ? ` (${nRefs})` : "")], ["ia", "Claude escolhe"]].map(([v, l]) => `<button type="button" data-estaba="${v}" class="${e.modo !== "pular" && aba === v ? "on" : ""}">${l}</button>`).join("")}</div>
         <button type="button" class="mg-chip ${e.modo === "pular" ? "on" : ""}" data-estpular title="Sem estilo: cada parte é escolhida nos Ajustes do estilo">Sem estilo</button></div>
-      <p class="hint" style="margin:0">${e.modo === "pular" ? "Sem estilo: cada parte é escolhida nos Ajustes do estilo (ou pela IA), e o vídeo pode perder a unidade." : aba === "ia" ? "A IA escolhe um estilo do banco que combine com o briefing." : aba === "banco" ? "Escolha um estilo (um só). Sem escolha, a IA escolhe um que combine com o briefing." : ""}${(e.modo === "pular" || aba === "ia") && nRefs ? " As suas referências ficam guardadas, sem uso nesta opção." : ""}</p>
+      <p class="hint" style="margin:0">${e.modo === "pular" ? "Sem estilo: cada parte é escolhida nos Ajustes do estilo (ou pelo Claude), e o vídeo pode perder a unidade." : aba === "ia" ? "O Claude escolhe um estilo do banco que combine com o briefing." : aba === "banco" ? "Escolha um estilo (um só). Sem escolha, o Claude escolhe um que combine com o briefing." : ""}${(e.modo === "pular" || aba === "ia") && nRefs ? " As suas referências ficam guardadas, sem uso nesta opção." : ""}</p>
       ${aba === "refs" && e.modo !== "pular" ? refsHtml(e) : ""}
       ${aba === "banco" || e.modo === "pular" ? `${it && e.modo === "escolher" ? `<div class="mg-est-esc"><div><span class="code">${esc(it.code)}</span> <b>${esc(it.name)}</b> <button type="button" class="ghost mini" data-estinc="${esc(it.code)}">Tirar</button></div>
         <label class="mg-est-obs">Como seguir este estilo (opcional)<textarea data-estobs rows="3" placeholder="ex.: siga o ritmo e as transições; as cores vêm do kit do cliente">${esc(it.obs || "")}</textarea></label></div>` : ""}
@@ -596,7 +596,7 @@ async function renderMontagem(rotaId) {
     };
   }
   // aviso nas outras etapas quando há um estilo completo: elas seguem o estilo, a não ser que o editor escolha algo nelas
-  const estiloAtivo = () => { const e = m.etapas.estilo; if (!e || e.modo === "pular") return null; if (e.modo === "claude") return "o IA escolhe um estilo do banco"; const l = mgRefs(e), mais = (n) => n ? ` + ${n} referência${n > 1 ? "s" : ""}` : ""; if (e.itens?.[0]) return `${e.itens[0].code} · ${e.itens[0].name}` + mais(l.length); const p = l.find((r) => r.principal) || l[0]; return p ? "referência: " + mgRefNome(p) + mais(l.length - 1) : null; };
+  const estiloAtivo = () => { const e = m.etapas.estilo; if (!e || e.modo === "pular") return null; if (e.modo === "claude") return "o Claude escolhe um estilo do banco"; const l = mgRefs(e), mais = (n) => n ? ` + ${n} referência${n > 1 ? "s" : ""}` : ""; if (e.itens?.[0]) return `${e.itens[0].code} · ${e.itens[0].name}` + mais(l.length); const p = l.find((r) => r.principal) || l[0]; return p ? "referência: " + mgRefNome(p) + mais(l.length - 1) : null; };
   function bannerEstilo() {
     const s = estiloAtivo(); if (!s || !["ritmo", "legenda", "transicoes", "layouts", "cores", "audio", "fechamento"].includes(etapa)) return;
     $("#mg-main").insertAdjacentHTML("afterbegin", `<div class="mg-tipoaviso"><b>Estilo completo:</b> ${esc(s)}. Esta etapa segue o estilo. Escolher algo aqui troca só esta parte; em branco, fica tudo no estilo. <button class="ghost mini" data-go="estilo">Ver estilo</button></div>`);
@@ -639,8 +639,8 @@ async function renderMontagem(rotaId) {
           <div class="mute" style="word-break:break-all;font-size:11px">${esc(sel.caminho)}</div></div>
         <label>Como entra<select data-encentrada><option value="corte" ${sel.entrada !== "transicao" ? "selected" : ""}>Corte seco</option><option value="transicao" ${sel.entrada === "transicao" ? "selected" : ""}>Transição curta</option></select></label>
         <label class="mg-enc-obs">Observação (opcional)<input data-encobs value="${esc(sel.obs || "")}" placeholder="ex.: entra depois do botão, sem trilha por cima" /></label>
-        ${off ? `<p class="hint" style="margin:0;grid-column:1/-1">A etapa está em "${e.modo === "pular" ? "Pular" : "IA sugere"}": o encerramento só vale em "Escolher". <button class="ghost mini" data-encvoltar>Usar o encerramento</button></p>` : ""}
-        ${alvo && sel.formato !== alvo ? `<p class="mg-nota" style="grid-column:1/-1">O encerramento é ${esc(sel.formato)} e o vídeo é ${esc(alvo)}: a IA vai avisar em vez de esticar a imagem.</p>` : ""}</div>`
+        ${off ? `<p class="hint" style="margin:0;grid-column:1/-1">A etapa está em "${e.modo === "pular" ? "Pular" : "Claude sugere"}": o encerramento só vale em "Escolher". <button class="ghost mini" data-encvoltar>Usar o encerramento</button></p>` : ""}
+        ${alvo && sel.formato !== alvo ? `<p class="mg-nota" style="grid-column:1/-1">O encerramento é ${esc(sel.formato)} e o vídeo é ${esc(alvo)}: o Claude vai avisar em vez de esticar a imagem.</p>` : ""}</div>`
       : `<p class="hint" style="margin:8px 0 0">Nenhum encerramento escolhido. Use <b>Das marcas…</b> para ver os encerramentos guardados em cada marca, ou <b>Do computador…</b> para um arquivo solto.</p>`}`;
   }
   // janela "Das marcas…": escolhe a marca, vê os encerramentos dela (passando o mouse) e inclui um
@@ -742,7 +742,7 @@ async function renderMontagem(rotaId) {
     const escolhido = (code) => e.itens.find((i) => i.code === code);
     $("#mg-main").innerHTML = `
       <div class="mg-sec"><h2>${s.label}</h2><p class="sub">${esc(s.dica)}</p>${k === "ritmo" ? ritmoNota() : ""}</div>
-      ${k === "estilo" && !ops.length ? `<div class="mg-tipoaviso">Ainda não há estilos de Motion no banco. Para criar um: <b>Banco visual › Referência</b>, categoria <b>Estilo completo (Motion)</b>, e peça o cadastro à IA. Enquanto isso, dá para usar um vídeo avulso aqui embaixo.</div>` : ""}
+      ${k === "estilo" && !ops.length ? `<div class="mg-tipoaviso">Ainda não há estilos de Motion no banco. Para criar um: <b>Banco visual › Referência</b>, categoria <b>Estilo completo (Motion)</b>, e peça o cadastro ao Claude. Enquanto isso, dá para usar um vídeo avulso aqui embaixo.</div>` : ""}
       ${modoBar(k)}
       ${k === "fechamento" ? `<div class="box mg-enc" id="mg-enc"></div>` : ""}
       <div class="mg-list ${e.modo !== "escolher" ? "off" : ""}">${ops.map(({ o }) => { const it = escolhido(o.code);
@@ -780,7 +780,7 @@ async function renderMontagem(rotaId) {
     ["B-roll", [["entrada de b-roll", "Som quando um b-roll ou imagem de apoio entra."], ["saída de b-roll", "Som quando o b-roll sai e volta o plano principal."]]],
     ["Animação", [["entrada de animação", "Som quando uma animação (card, ícone, motion) aparece."], ["saída de animação", "Som quando a animação sai."]]],
     ["Efeitos", [["sfx de impacto", "Hit, batida ou golpe em momento de ênfase que não é legenda (zoom seco, corte de impacto, número que aparece)."], ["sfx de efeito", "Som de efeito visual: glitch, brilho, riser, partículas, magia."], ["clique / interface", "Clique, pop, notificação, digitação: elementos de tela e interface."], ["ambiente", "Ambiência ou som de fundo da cena (rua, escritório, sala)."]]],
-    ["Sem detalhar", [["efeito sonoro", "Uso antigo: a IA decide onde pôr pelo contexto."], ["transição", "Uso antigo: a IA decide se é de cena ou de elemento."]]],
+    ["Sem detalhar", [["efeito sonoro", "Uso antigo: o Claude decide onde pôr pelo contexto."], ["transição", "Uso antigo: o Claude decide se é de cena ou de elemento."]]],
   ];
   const usoConhecido = (u) => AUD_USOS.some(([, l]) => l.some(([v]) => v === u));
   const usoSelect = (i) => `<select data-uso="${esc(i.f)}" title="Para que serve este som no vídeo">${i.uso && !usoConhecido(i.uso) ? `<option selected>${esc(i.uso)}</option>` : ""}${AUD_USOS.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([v, t]) => `<option value="${esc(v)}" title="${esc(t)}" ${i.uso === v ? "selected" : ""}>${esc(v)}</option>`).join("")}</optgroup>`).join("")}</select>`;
@@ -816,10 +816,10 @@ async function renderMontagem(rotaId) {
     return `<div class="box mg-som">
       <div class="mg-tr-h"><b>Estilo sonoro</b><span class="sl-i" tabindex="0" role="img" aria-label="Ajuda: estilo sonoro" data-tip="O jeito do som do vídeo inteiro: quantos efeitos entram, de que tipo, em que volume e como a trilha conversa com os cortes. Um por vídeo, para o som não virar mistura. Deixe em branco e o som segue o estilo do vídeo.">i</span></div>
       <div class="mg-som-grade" role="radiogroup" aria-label="Estilo sonoro">
-        <button type="button" role="radio" aria-checked="${!at}" class="mg-som-op auto ${at ? "" : "on"}" data-somest="" title="O som segue o estilo do vídeo; a IA escolhe pelo briefing"><span class="mg-som-cp">${ic("faisca")}</span><b>Segue o estilo</b><small>a IA escolhe</small></button>
+        <button type="button" role="radio" aria-checked="${!at}" class="mg-som-op auto ${at ? "" : "on"}" data-somest="" title="O som segue o estilo do vídeo; o Claude escolhe pelo briefing"><span class="mg-som-cp">${ic("faisca")}</span><b>Segue o estilo</b><small>o Claude escolhe</small></button>
         ${lista.map((i) => `<button type="button" role="radio" aria-checked="${at?.code === i.code}" class="mg-som-op ${at?.code === i.code ? "on" : ""}" data-somest="${esc(i.code)}" title="${esc(i.tom || "")}"><span class="mg-som-cp" ${i.capa ? `style="background-image:url('${esc(i.capa)}')"` : ""}>${at?.code === i.code ? `<i class="mg-som-ok">${ic("ok")}</i>` : ""}${typeof esPlayBtn === "function" ? esPlayBtn(i.audio, i.code) : ""}</span><b>${esc(i.name)}</b><small>${esc(i.code)}</small></button>`).join("")}
       </div>
-      ${at ?`<ul class="mg-som-l">${(at.bullets || []).slice(0, 3).map((b) => `<li>${esc(b.split(String.fromCharCode(96)).join(""))}</li>`).join("")}</ul>` : `<p class="hint" style="margin:6px 0 0">Com trilha de batida marcada, a IA mede a batida e põe cortes, transições e revelações no tempo da música.</p>`}
+      ${at ?`<ul class="mg-som-l">${(at.bullets || []).slice(0, 3).map((b) => `<li>${esc(b.split(String.fromCharCode(96)).join(""))}</li>`).join("")}</ul>` : `<p class="hint" style="margin:6px 0 0">Com trilha de batida marcada, o Claude mede a batida e põe cortes, transições e revelações no tempo da música.</p>`}
     </div>`;
   }
   const trUrl = (f) => `/api/montagem/trilha?dir=${encodeURIComponent(dir)}&f=${encodeURIComponent(f)}`;
@@ -827,10 +827,10 @@ async function renderMontagem(rotaId) {
   function trilhasBloco(e) {
     const ext = e.itens.filter((i) => i.externa), tom = String(m.briefing?.tom || "").trim(), escolhe = e.trilhaEscolha !== "todas";
     return `<div class="box mg-trilhas">
-      <div class="mg-tr-h"><b>Áudios do computador</b><span class="sl-i" tabindex="0" role="img" aria-label="Ajuda: áudios do computador" data-tip="Traga do computador a trilha (música) ou qualquer outro som: escolha o uso de cada um na lista (trilha, efeito sonoro, abertura…). Com mais de uma trilha, a IA pode escolher a que combina com o tom do briefing. O arquivo não é movido nem alterado: só o caminho fica guardado no projeto.">i</span><span style="flex:1"></span><button class="primary" data-trilha-add title="Escolher um ou mais arquivos de áudio do computador">+ Adicionar do computador</button></div>
-      ${ext.length ? "" : `<p class="hint" style="margin:8px 0 0">Nenhum áudio do computador ainda. Sem trilha, o IA escolhe sozinho no Banco de áudio (ou escolha uma abaixo).</p>`}
+      <div class="mg-tr-h"><b>Áudios do computador</b><span class="sl-i" tabindex="0" role="img" aria-label="Ajuda: áudios do computador" data-tip="Traga do computador a trilha (música) ou qualquer outro som: escolha o uso de cada um na lista (trilha, efeito sonoro, abertura…). Com mais de uma trilha, o Claude pode escolher a que combina com o tom do briefing. O arquivo não é movido nem alterado: só o caminho fica guardado no projeto.">i</span><span style="flex:1"></span><button class="primary" data-trilha-add title="Escolher um ou mais arquivos de áudio do computador">+ Adicionar do computador</button></div>
+      ${ext.length ? "" : `<p class="hint" style="margin:8px 0 0">Nenhum áudio do computador ainda. Sem trilha, o Claude escolhe sozinho no Banco de áudio (ou escolha uma abaixo).</p>`}
       ${ext.length > 1 ? `<div class="mg-tr-esc">
-        <label><input type="radio" name="trilhaEsc" value="claude" ${escolhe ? "checked" : ""} /> O IA escolhe <b>uma</b> entre as minhas, pelo tom do briefing${tom ? ` (“${esc(tom)}”)` : ""}</label>
+        <label><input type="radio" name="trilhaEsc" value="claude" ${escolhe ? "checked" : ""} /> O Claude escolhe <b>uma</b> entre as minhas, pelo tom do briefing${tom ? ` (“${esc(tom)}”)` : ""}</label>
         <label><input type="radio" name="trilhaEsc" value="todas" ${escolhe ? "" : "checked"} /> Usar todas, cada uma no uso marcado (trilha, abertura, fechamento…)</label>
         ${escolhe && !tom ? `<p class="hint" style="margin:2px 0 0">⚠ O campo <b>Tom</b> do briefing está vazio: preencha para ele escolher melhor.</p>` : ""}</div>` : ""}
     </div>`;
@@ -862,13 +862,13 @@ async function renderMontagem(rotaId) {
     const favPl = (f) => { const a = doBanco(f); if (!a) return ""; const em = mgPls.filter((p) => p.itens.includes(f));
       return `<button class="ico a-fav ${a.fav ? "on" : ""}" data-afav="${esc(f)}" title="${a.fav ? "Tirar dos favoritos" : "Favoritar"}">${ic(a.fav ? "estrelacheia" : "estrela")}</button><button class="ico ${em.length ? "on" : ""}" data-apl="${esc(f)}" title="Pôr numa playlist${em.map((p, k) => (k ? ", " : ": ") + p.nome).join("")}">${ic("lista")}</button>`; };
     $("#mg-main").innerHTML = `
-      <div class="mg-sec"><h2>${ETP().find((x) => x.key === "audio").label}</h2><p class="sub">Trilha e efeitos sonoros do Banco de áudio. ▶ ouve; ★ favoritos aparecem primeiro. Marque para que serve cada som: a IA põe cada um no momento certo.</p>
+      <div class="mg-sec"><h2>${ETP().find((x) => x.key === "audio").label}</h2><p class="sub">Trilha e efeitos sonoros do Banco de áudio. ▶ ouve; ★ favoritos aparecem primeiro. Marque para que serve cada som: o Claude põe cada um no momento certo.</p>
         <details class="mg-usos"><summary>Para que serve cada uso</summary><dl>${AUD_USOS.map(([g, l]) => `<dt>${esc(g)}</dt>` + l.map(([v, t]) => `<dd><b>${esc(v)}</b>: ${esc(t)}</dd>`).join("")).join("")}</dl></details></div>
       ${modoBar("audio")}
       ${e.modo !== "pular" ? somBloco(e) : ""}
       ${trilhasBloco(e)}
-      ${e.itens.length ? `<div class="mg-escolhidos">${e.itens.map((i) => `<div class="mg-aud on"><button class="a-play" data-play="${esc(i.f)}" title="Ouvir">${ic("play")}</button><div class="a-info" title="${esc(i.externa ? i.f : "")}"><b>${esc(i.name)}</b><span>${esc(i.uso || "")}${i.externa ? " · do computador" : ""}${i.escolhida ? " · ✓ escolhida pela IA" + (i.motivo ? ": " + esc(i.motivo) : "") : ""}</span></div>
-        <label class="mg-dir" title="A IA pesquisa na web a origem e a licença desta faixa antes de montar e avisa se há restrição (é triagem, não parecer jurídico)"><input type="checkbox" data-direitos="${esc(i.f)}" ${i.direitos ? "checked" : ""} /> conferir direitos</label>
+      ${e.itens.length ? `<div class="mg-escolhidos">${e.itens.map((i) => `<div class="mg-aud on"><button class="a-play" data-play="${esc(i.f)}" title="Ouvir">${ic("play")}</button><div class="a-info" title="${esc(i.externa ? i.f : "")}"><b>${esc(i.name)}</b><span>${esc(i.uso || "")}${i.externa ? " · do computador" : ""}${i.escolhida ? " · ✓ escolhida pelo Claude" + (i.motivo ? ": " + esc(i.motivo) : "") : ""}</span></div>
+        <label class="mg-dir" title="O Claude pesquisa na web a origem e a licença desta faixa antes de montar e avisa se há restrição (é triagem, não parecer jurídico)"><input type="checkbox" data-direitos="${esc(i.f)}" ${i.direitos ? "checked" : ""} /> conferir direitos</label>
         ${usoSelect(i)}${favPl(i.f)}<button data-ainc="${esc(i.f)}" class="ico" title="Tirar">${ic("x")}</button></div>`).join("")}</div>` : ""}
       <div class="mg-ahub ${e.modo !== "escolher" ? "off" : ""}">
         <div class="mg-amain">
@@ -930,7 +930,7 @@ async function renderMontagem(rotaId) {
   mgAudio.onended = () => document.querySelectorAll("[data-play]").forEach((b) => (b.innerHTML = ic("play")));
 
   const modoBar = (k) => { const e = E(k); return `<div class="mg-modo"><div class="seg">${Object.entries(MG_MODOS).map(([v, l]) => `<button data-modo="${v}" class="${e.modo === v ? "on" : ""}">${l}</button>`).join("")}</div>
-    <span class="hint" style="margin:0">${k === "estilo" ? (e.modo === "claude" ? "O IA escolhe um estilo do banco (Motion) que combine com o briefing." : e.modo === "pular" ? "Sem estilo completo: o vídeo é montado por partes." : "Escolha um estilo (um só) ou um vídeo avulso, mais abaixo.") : e.modo === "claude" ? "O IA escolhe nesta etapa, seguindo o briefing e as regras do banco." : e.modo === "pular" ? "Esta etapa não entra no vídeo." : "Inclua uma ou mais opções; anote como usar cada uma."}</span></div>
+    <span class="hint" style="margin:0">${k === "estilo" ? (e.modo === "claude" ? "O Claude escolhe um estilo do banco (Motion) que combine com o briefing." : e.modo === "pular" ? "Sem estilo completo: o vídeo é montado por partes." : "Escolha um estilo (um só) ou um vídeo avulso, mais abaixo.") : e.modo === "claude" ? "O Claude escolhe nesta etapa, seguindo o briefing e as regras do banco." : e.modo === "pular" ? "Esta etapa não entra no vídeo." : "Inclua uma ou mais opções; anote como usar cada uma."}</span></div>
     <label class="mg-eobs">Observações desta etapa<input id="mg-eobs" value="${esc(e.obs || "")}" placeholder="opcional: ex.: transições só entre blocos de depoimento" /></label>`; };
   // ---- trilho de animação: etapas "Voz e tempo" e "Visual e cenas" (m.animacao), resumo e linhas do painel lateral
   const A = () => (m.animacao ||= {});
@@ -940,19 +940,19 @@ async function renderMontagem(rotaId) {
   const textoVisual = () => { const a = m.animacao || {}; return [["Tipo de animação", rotA("subtipo", a.subtipo)], ["Visual", (a.visual || []).map((v) => rotA("visual", v)).join(", ")], ["Arquivos que entram", (a.arquivos || []).map(nomeDe).join(", ")], ["Personagens e elementos", a.elementos], ["Cenas", a.cenas], ["Sobre os arquivos", m.briefing.material]].filter((x) => x[1]); };
   const linhasAnim = () => [["Voz e tempo", textoTempo()], ["Visual e cenas", textoVisual()]].map(([t, l]) => `<div class="mg-sl"><b>${t}</b><div>${l.length ? l.slice(0, 3).map(([, v]) => `<span class="mg-pill">${esc(v.length > 28 ? v.slice(0, 27) + "…" : v)}</span>`).join("") : '<span class="mute">—</span>'}</div></div>`).join("");
   const resumoAnim = () => [["Voz e tempo", "tempo", textoTempo()], ["Visual e cenas", "anim", textoVisual()]].map(([t, k, l]) => `<h3>${t} <button class="ghost mini ico" data-go="${k}" title="Editar">${ic("editar")}</button></h3>
-        ${l.length ? `<dl class="bv-meta">${l.map(([r, v]) => `<dt>${r}</dt><dd style="white-space:pre-line">${esc(v)}</dd>`).join("")}</dl>` : `<p class="mute">Nada escolhido: a IA decide pelo roteiro.</p>`}`).join("");
+        ${l.length ? `<dl class="bv-meta">${l.map(([r, v]) => `<dt>${r}</dt><dd style="white-space:pre-line">${esc(v)}</dd>`).join("")}</dl>` : `<p class="mute">Nada escolhido: o Claude decide pelo roteiro.</p>`}`).join("");
   // desenha "Voz e tempo" (k = "tempo") ou "Visual e cenas" (k = "anim")
   function drawAnim(k) {
     const s = MG_ETAPAS_ANIM.find((x) => x.key === k), a = A(), chips = (g, multi) => MG_ANIM[g].map(([v, l, d]) => `<button type="button" class="mg-chip ${(multi ? (a[g] || []).includes(v) : a[g] === v) ? "on" : ""}" data-an="${g}" data-av="${v}" ${d ? `title="${esc(d)}"` : ""}>${esc(l)}</button>`).join("");
     const dica = (g) => { const x = MG_ANIM[g].find((o) => o[0] === a[g]); return x?.[2] ? `<p class="hint" style="margin:4px 0 0">${esc(x[2])}</p>` : ""; };
     $("#mg-main").innerHTML = `
-      <div class="mg-sec"><h2>${s.label}</h2><p class="sub">${esc(s.dica)} O que ficar em branco, a IA decide pelo roteiro.</p></div>
+      <div class="mg-sec"><h2>${s.label}</h2><p class="sub">${esc(s.dica)} O que ficar em branco, o Claude decide pelo roteiro.</p></div>
       <div class="box mg-form mg-anim">
         ${k === "tempo" ? `<div><b>O que dá o tempo do vídeo</b><div class="mg-presets">${chips("tempo")}</div>${dica("tempo")}
           ${a.tempo === "locucao" ? `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${a.locucaoArquivo ? `<code style="word-break:break-all">${esc(a.locucaoArquivo)}</code><button type="button" class="ghost mini" data-anloc>Trocar</button><button type="button" class="ghost mini" data-anloctirar>Tirar</button>` : `<button type="button" class="ghost" data-anloc>${ic("pasta")} Escolher o áudio da locução</button>`}</div>` : ""}
           ${a.tempo === "trilha" ? `<p class="hint" style="margin:6px 0 0">A música você escolhe em <button type="button" class="ghost mini" data-go="audio">Trilha e efeitos</button>.</p>` : ""}</div>`
         : `<div><b>Tipo de animação</b><div class="mg-presets">${chips("subtipo")}</div>${dica("subtipo")}
-          ${a.subtipo === "desenho" ? `<p class="hint" style="margin:6px 0 0">A IA segue a skill <b>desenhista</b> (regras/desenho-animado.md), com as paradas dela para o seu "sim": visual, planos e vídeo.</p>` : a.subtipo === "ia" ? `<p class="hint" style="margin:6px 0 0">As imagens e clipes de IA saem de um board de Design (nós Personagem, Imagem IA e Vídeo IA). Cada geração é paga: a IA mostra o custo e o saldo antes de gerar.</p>` : ""}</div>
+          ${a.subtipo === "desenho" ? `<p class="hint" style="margin:6px 0 0">O Claude segue a skill <b>desenhista</b> (regras/desenho-animado.md), com as paradas dela para o seu "sim": visual, planos e vídeo.</p>` : a.subtipo === "ia" ? `<p class="hint" style="margin:6px 0 0">As imagens e clipes de IA saem de um board de Design (nós Personagem, Imagem IA e Vídeo IA). Cada geração é paga: o Claude mostra o custo e o saldo antes de gerar.</p>` : ""}</div>
         <div><b>De que é feito o visual</b> <span class="mute">(pode marcar vários)</span><div class="mg-presets">${chips("visual", true)}</div></div>
         <div><b>Arquivos que entram no vídeo</b> <span class="mute">(opcional: logo, imagens, ícones, prints)</span>
           ${(a.arquivos || []).map((f, i) => `<div class="row" style="gap:8px;margin-top:6px"><code style="word-break:break-all">${esc(f)}</code><button type="button" class="ghost mini" data-anarqtirar="${i}">Tirar</button></div>`).join("")}
@@ -982,36 +982,36 @@ async function renderMontagem(rotaId) {
   function drawResumo() {
     const b = m.briefing, av = avisos();
     const anim = mgTrilho(m) === "animacao";
-    const bl = [["Trilho", anim ? "Animação (sem bruto)" : "Com gravação"], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o IA escolhe" : b.duracao], ["Material bruto", anim ? "" : b.material], ["Arquivo do roteiro", b.roteiroArquivo], ["Roteiro", b.roteiro], ["Observações", b.obs]].filter((x) => x[1]);
+    const bl = [["Trilho", anim ? "Animação (sem bruto)" : "Com gravação"], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o Claude escolhe" : b.duracao], ["Material bruto", anim ? "" : b.material], ["Arquivo do roteiro", b.roteiroArquivo], ["Roteiro", b.roteiro], ["Observações", b.obs]].filter((x) => x[1]);
     const blocoGrav = `<h3>Decupagem <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
-        ${m.decupagem?.pulada ? `<p class="mute">Decupagem pulada: a IA monta direto dos brutos.</p>` : (m.cenas || []).length ? `<ul>${m.cenas.map((c) => `<li><b>${esc(c.nome)}</b> <span class="mute">(de ${esc(String(c.origem).split("/").pop())}: ${c.ini.toFixed(2)}–${c.fim.toFixed(2)} s)</span>${balaoIA(c.motivo, { mini: true })}</li>`).join("")}</ul>${(m.decupagem?.origem || "cenas") === "brutos" ? `<p class="mute">Origem escolhida: os brutos inteiros.</p>` : ""}` : `<p class="mute">Nenhuma.</p>`}
+        ${m.decupagem?.pulada ? `<p class="mute">Decupagem pulada: o Claude monta direto dos brutos.</p>` : (m.cenas || []).length ? `<ul>${m.cenas.map((c) => `<li><b>${esc(c.nome)}</b> <span class="mute">(de ${esc(String(c.origem).split("/").pop())}: ${c.ini.toFixed(2)}–${c.fim.toFixed(2)} s)</span>${balaoIA(c.motivo, { mini: true })}</li>`).join("")}</ul>${(m.decupagem?.origem || "cenas") === "brutos" ? `<p class="mute">Origem escolhida: os brutos inteiros.</p>` : ""}` : `<p class="mute">Nenhuma.</p>`}
         <h3>Cortar silêncios <button class="ghost mini ico" data-go="cenas" title="Editar">${ic("editar")}</button></h3>
-        ${(m.silencios || []).length ? `<ul>${m.silencios.map((x) => `<li><b>${esc(x.saida.split("/").pop())}</b> <span class="mute">(de ${esc(x.origem.split("/").pop())}: tirou ${x.removido} s em ${x.cortes} cortes)</span></li>`).join("")}</ul>` : `<p class="mute">Nenhum corte de silêncio aplicado: a IA monta com os takes inteiros.</p>`}`;
+        ${(m.silencios || []).length ? `<ul>${m.silencios.map((x) => `<li><b>${esc(x.saida.split("/").pop())}</b> <span class="mute">(de ${esc(x.origem.split("/").pop())}: tirou ${x.removido} s em ${x.cortes} cortes)</span></li>`).join("")}</ul>` : `<p class="mute">Nenhum corte de silêncio aplicado: o Claude monta com os takes inteiros.</p>`}`;
     $("#mg-main").innerHTML = `
-      <div class="mg-sec"><h2>Resumo</h2><p class="sub">Confira, ajuste o que quiser e mande para a IA. Tudo fica salvo em <code>MONTAGEM.json</code> na pasta do projeto.</p></div>
+      <div class="mg-sec"><h2>Resumo</h2><p class="sub">Confira, ajuste o que quiser e mande para o Claude. Tudo fica salvo em <code>MONTAGEM.json</code> na pasta do projeto.</p></div>
       <div class="box mg-res">
         <h3>${anim ? "Roteiro" : "Briefing"} <button class="ghost mini ico" data-go="briefing" title="Editar">${ic("editar")}</button></h3>
-        ${bl.length ? `<dl class="bv-meta">${bl.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="mute">Vazio — a IA vai perguntar o que faltar.</p>`}
+        ${bl.length ? `<dl class="bv-meta">${bl.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="mute">Vazio — o Claude vai perguntar o que faltar.</p>`}
         ${anim ? resumoAnim() : blocoGrav}
         <h3>Estilo <button class="ghost mini ico" data-go="estilo" title="Editar">${ic("editar")}</button></h3>
-        ${estiloAtivo() ? `<p><b>${esc(estiloAtivo())}</b>${m.etapas.estilo?.itens?.[0]?.obs ? ` <span class="mute">· ${esc(m.etapas.estilo.itens[0].obs)}</span>` : ""}</p>${m.etapas.estilo?.modo !== "claude" && mgRefs(m.etapas.estilo).length ? `<ul>${mgRefs(m.etapas.estilo).map((r) => `<li><b>${esc(mgRefNome(r))}</b>${r.principal && !m.etapas.estilo.itens?.length ? " (principal)" : ""} <span class="mute">· pegar: ${esc((r.pegar || ["tudo"]).map((v) => (MG_PEGAR.find((x) => x[0] === v) || [])[1] || v).join(", ").toLowerCase())}${r.obs ? " · " + esc(r.obs) : ""}</span></li>`).join("")}</ul>` : ""}<p class="mute">As etapas sem escolha seguem o estilo.</p>` : `<p class="mute">A IA escolhe um estilo do banco que combine com o briefing e segue ele no vídeo todo.</p>`}
+        ${estiloAtivo() ? `<p><b>${esc(estiloAtivo())}</b>${m.etapas.estilo?.itens?.[0]?.obs ? ` <span class="mute">· ${esc(m.etapas.estilo.itens[0].obs)}</span>` : ""}</p>${m.etapas.estilo?.modo !== "claude" && mgRefs(m.etapas.estilo).length ? `<ul>${mgRefs(m.etapas.estilo).map((r) => `<li><b>${esc(mgRefNome(r))}</b>${r.principal && !m.etapas.estilo.itens?.length ? " (principal)" : ""} <span class="mute">· pegar: ${esc((r.pegar || ["tudo"]).map((v) => (MG_PEGAR.find((x) => x[0] === v) || [])[1] || v).join(", ").toLowerCase())}${r.obs ? " · " + esc(r.obs) : ""}</span></li>`).join("")}</ul>` : ""}<p class="mute">As etapas sem escolha seguem o estilo.</p>` : `<p class="mute">O Claude escolhe um estilo do banco que combine com o briefing e segue ele no vídeo todo.</p>`}
         <h3>Ajustes do estilo</h3>
         ${ajUsados() ? `<p class="mute">Trocam só estas partes; o resto segue o estilo.</p>` : `<p class="mute">Nenhum: o vídeo segue o estilo inteiro.</p>`}
         ${ETP().filter((s) => !["briefing", "resumo", "estilo", "cenas", "silencios", "voz", "mapa", "tempo", "anim"].includes(s.key) && (!s.grupo || usado(s.key))).map((s) => { const e = m.etapas[s.key];
           return `<h3 ${s.grupo ? 'class="mg-res-aj"' : ""}>${s.label}<button class="ghost mini ico" data-go="${s.key}" title="Editar">${ic("editar")}</button></h3>
           ${s.key === "fechamento" && e?.encerramento && e.modo === "escolher" ? `<p><b>Encerramento pronto:</b> ${esc(e.encerramento.empresa || "")} · ${esc(e.encerramento.titulo || e.encerramento.nome)} <span class="mute">(${esc(e.encerramento.formato)} · ${esc(encDur(e.encerramento.duracao))}${e.encerramento.alpha ? " · fundo transparente" : ""} · ${e.encerramento.entrada === "transicao" ? "entra com transição curta" : "entra em corte seco"})</span></p>` : ""}
-          ${!e || (e.modo === "escolher" && !e.itens.length && !e.encerramento) ? `<p class="mute">Nada escolhido — a IA decide.</p>` : e.modo === "pular" ? `<p class="mute">Pular.</p>` : e.modo === "claude" ? `<p class="mute">O IA sugere.</p>` : `<ul>${e.itens.map((i) => `<li><b>${esc(i.code === "AUD" ? "♪" : i.code)}</b> ${esc(i.name)}${i.uso ? ` <span class="mute">(${esc(i.uso)})</span>` : ""}${i.direitos ? ` <span class="chip" title="${esc(i.direitosResultado?.regra || "A IA confere a licença ao montar")}">${i.direitosResultado ? esc({ livre: "✅ uso livre", condicao: "⚠️ livre com condição", "nao-achei": "❓ origem não achada", restrita: "❌ restrita" }[i.direitosResultado.selo] || i.direitosResultado.selo) : "🔎 conferir direitos"}</span>` : ""}${i.obs ? ` — <i>${esc(i.obs)}</i>` : ""}</li>`).join("")}</ul>`}
+          ${!e || (e.modo === "escolher" && !e.itens.length && !e.encerramento) ? `<p class="mute">Nada escolhido — o Claude decide.</p>` : e.modo === "pular" ? `<p class="mute">Pular.</p>` : e.modo === "claude" ? `<p class="mute">O Claude sugere.</p>` : `<ul>${e.itens.map((i) => `<li><b>${esc(i.code === "AUD" ? "♪" : i.code)}</b> ${esc(i.name)}${i.uso ? ` <span class="mute">(${esc(i.uso)})</span>` : ""}${i.direitos ? ` <span class="chip" title="${esc(i.direitosResultado?.regra || "O Claude confere a licença ao montar")}">${i.direitosResultado ? esc({ livre: "✅ uso livre", condicao: "⚠️ livre com condição", "nao-achei": "❓ origem não achada", restrita: "❌ restrita" }[i.direitosResultado.selo] || i.direitosResultado.selo) : "🔎 conferir direitos"}</span>` : ""}${i.obs ? ` — <i>${esc(i.obs)}</i>` : ""}</li>`).join("")}</ul>`}
           ${s.key === "audio" && e?.som && e.modo !== "pular" ? `<p><b>Estilo sonoro:</b> ${esc(e.som.code)} · ${esc(e.som.name)} <span class="mute">(o vídeo inteiro)</span></p>` : ""}
-          ${s.key === "audio" && e && e.modo !== "pular" && e.itens.filter((i) => i.externa).length > 1 ? `<p class="mg-nota">${e.trilhaEscolha === "todas" ? "Usar todas as trilhas, cada uma no uso marcado." : "O IA escolhe uma das trilhas pelo tom do briefing."}</p>` : ""}
+          ${s.key === "audio" && e && e.modo !== "pular" && e.itens.filter((i) => i.externa).length > 1 ? `<p class="mg-nota">${e.trilhaEscolha === "todas" ? "Usar todas as trilhas, cada uma no uso marcado." : "O Claude escolhe uma das trilhas pelo tom do briefing."}</p>` : ""}
           ${e?.obs ? `<p class="mg-nota">${esc(e.obs)}</p>` : ""}`; }).join("")}
       </div>
       ${av.length ? `<div class="mg-av" style="margin-top:12px">${av.map((a) => `<div>⚠ ${esc(a)}</div>`).join("")}</div>` : ""}
       <div class="box mg-fim">
         <h3>Enviar o pedido</h3>
-        <p class="sub" style="margin:0 0 10px">Abre a IA com o pedido já escrito, é só enviar. Ele monta o vídeo e a revisão abre ao vivo quando terminar.</p>
+        <p class="sub" style="margin:0 0 10px">Abre o Claude com o pedido já escrito, é só enviar. Ele monta o vídeo e a revisão abre ao vivo quando terminar.</p>
         ${dir ? `<pre>${esc(pedido())}</pre>` : ""}
         <div class="row">
-          <button class="primary" id="mg-enviar" title="Abrir a sessão com o pedido" ${dir ? "" : "disabled"}>${rot("claude", "Enviar pedido")}</button>
+          <button class="primary" id="mg-enviar" title="Abrir a sessão do Claude com o pedido" ${dir ? "" : "disabled"}>${rot("claude", "Enviar pedido ao Claude")}</button>
           <button id="mg-copiar" class="ico" title="Copiar pedido" ${dir ? "" : "disabled"}>${ic("copiar")}</button>
           <span style="flex:1"></span>
           <input id="mg-recnome" placeholder="Nome da receita" style="max-width:220px" /><button id="mg-recsalvar" title="Salvar como receita: guarda as escolhas destas etapas para reaproveitar">${rot("receita", "Salvar")}</button>
@@ -1047,8 +1047,8 @@ async function renderMontagem(rotaId) {
   const cnKey = () => {}; // (atalhos da versão manual; mantido para o draw() remover sem erro)
   const decPulada = () => !!m.decupagem?.pulada;
   const pularBar = () => `<div class="cn-pular">${decPulada()
-    ? `<span><b>Decupagem pulada.</b> A IA monta direto dos brutos.</span><button class="ghost mini" data-dec-retomar>Usar a decupagem</button>`
-    : `<span class="mute">Opcional. Se não precisar, pule: a IA monta direto dos brutos.</span><button class="ghost mini" data-dec-pular>Pular a decupagem ${ic("dir")}</button>`}</div>`;
+    ? `<span><b>Decupagem pulada.</b> O Claude monta direto dos brutos.</span><button class="ghost mini" data-dec-retomar>Usar a decupagem</button>`
+    : `<span class="mute">Opcional. Se não precisar, pule: o Claude monta direto dos brutos.</span><button class="ghost mini" data-dec-pular>Pular a decupagem ${ic("dir")}</button>`}</div>`;
   const decAguardando = () => cen?.pedidoDecupagem?.status === "aguardando";
   // orientação num "i": aparece ao passar o mouse (11/11/2026: os textos longos saíram de cima dos botões)
   const dicaI = (txt) => `<span class="sl-i" tabindex="0" role="img" aria-label="Ajuda" data-tip="${esc(txt)}">i</span>`;
@@ -1075,7 +1075,7 @@ async function renderMontagem(rotaId) {
     cen.form.obs = ta.value; dcAtMarcar();
   }
   // ---- comentários por cena, com o ponto exato (11/12/2026), no estilo de um mini chat: cada cena é um card com o vídeo e os dados de um lado
-  // e, do outro, o comentário da IA, os comentários do editor (cada um preso a um ponto do vídeo, com marca na onda) e a caixa de texto.
+  // e, do outro, o comentário do Claude, os comentários do editor (cada um preso a um ponto do vídeo, com marca na onda) e a caixa de texto.
   // "Marcar ponto" só vale com texto: pega o segundo em que o vídeo está e guarda o comentário ali. Ficam neste computador até o pedido ser enviado;
   // vão em pedidoDecupagem.comentarios.
   const cnComChave = () => "editclau.dcCom:" + dir;
@@ -1187,7 +1187,7 @@ async function renderMontagem(rotaId) {
     const c = cen.cenas.find((x) => x.arquivo === box.dataset.cnCom); if (!c) return;
     $(".cn-com-lista", box).innerHTML = cnComLista(c, false); cnComMarcas(box.closest(".cn-item")); cnComAtualizaBotao();
   }
-  function cnComAtualizaBotao() { const n = cnComTotal(), sp = $("[data-dc-refazer-n]"); if (sp) sp.textContent = n ? `Pedir o ajuste (${n} comentário${n > 1 ? "s" : ""})` : "Pedir o ajuste"; }
+  function cnComAtualizaBotao() { const n = cnComTotal(), sp = $("[data-dc-refazer-n]"); if (sp) sp.textContent = n ? `Pedir o ajuste ao Claude (${n} comentário${n > 1 ? "s" : ""})` : "Pedir o ajuste ao Claude"; }
   function cnComAdd(box) {
     const c = cen.cenas.find((x) => x.arquivo === box.dataset.cnCom), inp = $("[data-cn-com-txt]", box), v = cnComVideo(box), txt = (inp.value || "").trim();
     if (!c || !v || !txt) return;
@@ -1245,7 +1245,7 @@ async function renderMontagem(rotaId) {
       else if (op === "apagar") { cnComSnap(); cen.com[arq].splice(+it.dataset.i, 1); cnComGravar(); cnComRedesenha(box); cnComApagou(); }
     };
   }
-  // o que vai para a IA: por comentário, a cena, o clipe que o editor via (a cena ou a cena sem silêncios) e o ponto nele
+  // o que vai para o Claude: por comentário, a cena, o clipe que o editor via (a cena ou a cena sem silêncios) e o ponto nele
   function cnComEnvio() {
     const out = [];
     for (const c of cen.cenas) {
@@ -1262,12 +1262,12 @@ async function renderMontagem(rotaId) {
     const temRoteiro = !!(b.roteiro || b.roteiroArquivo);
     const temRes = !!(cen.cenas.length || (cen.silencios || []).length), iaRes = p && p.status !== "aguardando" ? balaoIA(p.resumo, { titulo: "decupagem" }) : "";
     const pedidoHtml = `<div class="box cn-pedido">
-      <h3 class="cn-tit cn-tit-p">${ic("editar")} Pedido à IA</h3>
+      <h3 class="cn-tit cn-tit-p">${ic("editar")} Pedido ao Claude</h3>
       <div class="cn-g"><b>Vídeos</b><div class="cn-vids">${cen.brutos.map((v) => `<label class="cn-chk" title="${esc(v.rel)}"><input type="checkbox" data-dc-bruto="${esc(v.rel)}" ${f.brutos.includes(v.rel) ? "checked" : ""} ${dis}/><img src="/api/montagem/silencios/miniatura?${sQ()}&f=${encodeURIComponent(v.rel)}" alt="" loading="lazy"/><span>${esc(v.nome)}<br/><span class="mute">${cnFmt(v.dur)}${cnFora(v.rel) ? " · de outra pasta" : v.rel.includes("/") && !/^brutos?\//i.test(v.rel) ? " · " + esc(v.rel.split("/").slice(0, -1).join("/")) : ""}</span></span>${v.extra && cnFora(v.rel) ? `<button type="button" class="ghost mini ico" data-dc-rm="${esc(v.rel)}" title="Tirar da lista (o arquivo não é apagado)" ${dis}>✕</button>` : ""}</label>`).join("")}<button class="ghost cn-add" data-dc-add ${dis}>${ic("mais")} Adicionar vídeo</button></div>${cen.brutos.some((v) => v.solto) ? `<p class="hint" style="margin:0">Sem pasta <code>Bruto</code>: listei os vídeos que achei soltos no projeto. Desmarque o que não for bruto.</p>` : ""}</div>
       <div class="cn-g"><b>Instruções</b><textarea data-dc-obs rows="3" placeholder="opcional: ex.: use só o segundo take da abertura; corte os erros de fala; mantenha a risada no fim" ${dis}>${esc(f.obs)}</textarea>
         <div class="nf-atalhos cn-atalhos">${dcAtHtml(f.obs, dis)}</div>
-        <p class="hint" style="margin:4px 0 0">${temRoteiro ? `${ic("lista")} O roteiro do Briefing vai junto: a IA corta seguindo o roteiro. Clique num atalho para pôr a frase nas instruções; de novo, para tirar.` : `Clique num atalho para pôr a frase nas instruções; de novo, para tirar. Sem roteiro no <button class="ghost mini" data-go="briefing">Briefing</button>: a IA decide pela própria fala.`}</p></div>
-      <div class="row${ag ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${ag ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está decupando… esta tela atualiza sozinha.</span><button class="ghost" data-dc-cancelar>Cancelar pedido</button>` : `<button class="primary" data-dc-pedir>${ic("claude")} ${cen.cenas.length || cen.silencios?.length ? "Pedir de novo" : "Enviar pedido"}</button>`}</div>
+        <p class="hint" style="margin:4px 0 0">${temRoteiro ? `${ic("lista")} O roteiro do Briefing vai junto: o Claude corta seguindo o roteiro. Clique num atalho para pôr a frase nas instruções; de novo, para tirar.` : `Clique num atalho para pôr a frase nas instruções; de novo, para tirar. Sem roteiro no <button class="ghost mini" data-go="briefing">Briefing</button>: o Claude decide pela própria fala.`}</p></div>
+      <div class="row${ag ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${ag ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está decupando… esta tela atualiza sozinha.</span><button class="ghost" data-dc-cancelar>Cancelar pedido</button>` : `<button class="primary" data-dc-pedir>${ic("claude")} ${cen.cenas.length || cen.silencios?.length ? "Pedir de novo" : "Enviar pedido ao Claude"}</button>`}</div>
       ${p && p.status !== "aguardando" ? `<p class="hint" style="margin:6px 0 0">Último pedido: ${esc(p.status)}${p.fim ? " em " + new Date(p.fim).toLocaleString("pt-BR") : ""}${p.comentarios?.length ? ` · ${p.comentarios.length} comentário(s)` : ""}</p>${temRes ? "" : iaRes}${balaoIA(p.erro, { erro: true })}` : ""}
     </div>`;
     // resultado: cenas por bruto (com o motivo) e o que sobrou sem silêncios
@@ -1287,8 +1287,8 @@ async function renderMontagem(rotaId) {
             const ver = s2 ? (s2.previa || s2.saida) : (c.previa || c.arquivo), marca = s2?.em ? `&v=${encodeURIComponent(s2.em)}` : "";
             return `<div class="cn-item cn-card${c.levar === false ? " cn-fora" : ""}"><div class="cn-prev"><video src="${tocar(ver)}${marca}" preload="metadata" playsinline controls></video><div class="cn-info"><label class="cn-levar" title="Desmarcada, a cena fica fora do Levar para outro programa (continua na montagem)"><input type="checkbox" data-cn-levar-cena="${esc(c.arquivo)}" ${c.levar === false ? "" : "checked"} ${ag ? "disabled" : ""}/> levar para outro programa</label><b>${esc(c.nome)}</b> <span class="mute">${cnFmt(c.ini)} → ${cnFmt(c.fim)} do bruto · ${c.dur.toFixed(1)} s${s2 ? ` · sem silêncios −${s2.removido} s → ${(s2.durNova ?? c.dur - s2.removido).toFixed(1)} s` : ""}${up[atual]?.ok ? " · upscale ligado" : ""}</span></div></div>${cnComHtml(c, ag, balaoIA(c.motivo, { mini: true, titulo: "por que esta cena" }))}</div>`; }).join("")}</div>` : ""}
         </div>`; }).join("")}
-      <div class="cn-g"><b>Ajustar com comentários</b><p class="hint" style="margin:0 0 6px">Comente cada vídeo no chat do card dele: pause no momento, escreva e clique em <b>Marcar ponto</b>. A IA recebe o comentário com o tempo exato, e o ponto fica marcado na onda do vídeo (Ctrl+Z desfaz, Ctrl+Y refaz). Botão direito na caixa traz frases prontas (remover respiração, J-Cut…) e deixa criar as suas. Aqui embaixo vai o que vale para tudo (opcional).</p><textarea data-dc-refazer rows="2" placeholder="comentário geral, ex.: troque o take da abertura pelo primeiro; deixe as pausas mais curtas" ${ag ? "disabled" : ""}>${esc(cen.refazerTxt || "")}</textarea>
-        <div class="row" style="justify-content:flex-end"><button class="primary cn-pedir" data-dc-refazer-ir ${ag ? "disabled" : ""}>${ic("claude")} <span data-dc-refazer-n>${cnComTotal() ? `Pedir o ajuste (${cnComTotal()} comentário${cnComTotal() > 1 ? "s" : ""})` : "Pedir o ajuste"}</span></button></div></div>
+      <div class="cn-g"><b>Ajustar com comentários</b><p class="hint" style="margin:0 0 6px">Comente cada vídeo no chat do card dele: pause no momento, escreva e clique em <b>Marcar ponto</b>. O Claude recebe o comentário com o tempo exato, e o ponto fica marcado na onda do vídeo (Ctrl+Z desfaz, Ctrl+Y refaz). Botão direito na caixa traz frases prontas (remover respiração, J-Cut…) e deixa criar as suas. Aqui embaixo vai o que vale para tudo (opcional).</p><textarea data-dc-refazer rows="2" placeholder="comentário geral, ex.: troque o take da abertura pelo primeiro; deixe as pausas mais curtas" ${ag ? "disabled" : ""}>${esc(cen.refazerTxt || "")}</textarea>
+        <div class="row" style="justify-content:flex-end"><button class="primary cn-pedir" data-dc-refazer-ir ${ag ? "disabled" : ""}>${ic("claude")} <span data-dc-refazer-n>${cnComTotal() ? `Pedir o ajuste ao Claude (${cnComTotal()} comentário${cnComTotal() > 1 ? "s" : ""})` : "Pedir o ajuste ao Claude"}</span></button></div></div>
     </div>` : "";
     // ida e volta: levar para o Premiere/CapCut e trazer de volta o que foi feito lá (uma faixa só, o bruto refeito ou já composto)
     const nLevar = cen.cenas.filter((c) => c.levar !== false).length;
@@ -1296,11 +1296,11 @@ async function renderMontagem(rotaId) {
     const upHtml = `<div class="box cn-io">
       <div class="cn-io-l"><div class="cn-io-t"><b>Levar para outro programa</b>${dicaI(temLevar ? "As cenas (já sem silêncios, se tiver) em ordem, na pasta Decupagem. Em \"Com XML\" vai também a sequência montada, que abre no Premiere, no DaVinci e em outros programas que leem XML; \"Só as cenas\" serve para qualquer programa (CapCut e outros). Só vão as cenas marcadas em \"levar\" no Resultado." : cen.cenas.length ? "Nenhuma cena marcada em \"levar\" no Resultado." : "Depois da decupagem, leve as cenas para tratar cor, tirar fundo ou fazer upscale.")}${cen.cenas.length ? ` <span class="mute">${nLevar} de ${cen.cenas.length} cena(s)</span>` : ""}</div>
         <div class="row" style="gap:8px"><button class="ghost" data-cn-levar="premiere" ${temLevar ? "" : "disabled"} title="Cenas + XML com a sequência montada (Premiere, DaVinci e outros programas que abrem XML)">${ic("exportar")} Com XML ${progIcones(["premiere", "davinci"])}</button><button class="ghost" data-cn-levar="capcut" ${temLevar ? "" : "disabled"} title="Só as cenas, numeradas em ordem, para qualquer programa (CapCut e outros)">${ic("exportar")} Só as cenas ${progIcones(["capcut"])}</button></div></div>
-      <div class="cn-io-l"><div class="cn-io-t"><b>Trazer material de outro programa ${progIcones(["premiere", "davinci", "capcut"])}</b>${dicaI(`Exportou do seu programa de edição? Traga vídeos, áudios e imagens (um ou vários, ou uma pasta inteira): o bruto refeito ou já com inserções e elementos, locução, trilha, logos. Cada vez que trouxer, soma ao que já está na lista, e o ✕ tira um. Eles viram o material do vídeo, na ordem da lista: pode ter outra duração, cortes, cor tratada ou fundo removido. A IA segue a partir daí${cen.montada ? " e ajusta a montagem já feita" : ""}. Para vários arquivos: Ctrl ou Shift + clique na janela de escolher.`)}</div>
+      <div class="cn-io-l"><div class="cn-io-t"><b>Trazer material de outro programa ${progIcones(["premiere", "davinci", "capcut"])}</b>${dicaI(`Exportou do seu programa de edição? Traga vídeos, áudios e imagens (um ou vários, ou uma pasta inteira): o bruto refeito ou já com inserções e elementos, locução, trilha, logos. Cada vez que trouxer, soma ao que já está na lista, e o ✕ tira um. Eles viram o material do vídeo, na ordem da lista: pode ter outra duração, cortes, cor tratada ou fundo removido. O Claude segue a partir daí${cen.montada ? " e ajusta a montagem já feita" : ""}. Para vários arquivos: Ctrl ou Shift + clique na janela de escolher.`)}</div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="${mats.length ? "ghost" : "primary"}" data-mt-add ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens. Marque um ou vários (Ctrl ou Shift + clique). Cada vez que trouxer, soma ao que já está na lista">${ic("importar")} ${mats.length ? "Trazer mais arquivos" : "Trazer arquivos"}</button><button class="ghost" data-mt-pasta ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens de uma pasta (cada tipo em ordem de nome). Soma ao que já está na lista">${ic("pasta")} ${mats.length ? "Trazer mais de uma pasta" : "Trazer uma pasta"}</button>${mats.length ? `<button class="ghost" data-mt-limpar ${agM || busy ? "disabled" : ""} title="Tira todos da lista (apaga só as cópias no projeto)">${ic("lixo")} Limpar a lista</button>` : ""}</div>
         ${mb ? `<div class="cn-mats-busy${mb.erro ? " erro" : ""}"><div class="cn-mats-t"><b>${mb.erro ? "Não consegui trazer" : "Trazendo… " + (mb.nomes.length > 1 ? mb.nomes.length + " arquivos" : "1 arquivo")}</b> <span class="mute">${mb.erro ? "" : "copio para o projeto e faço a cópia leve; arquivo grande leva um tempo e a lista abaixo se atualiza sozinha"}</span></div><ol class="cn-mats">${mb.nomes.map((n) => `<li>${mb.erro ? "✕" : "⏳"} <b>${esc(n)}</b></li>`).join("")}</ol>${mb.erro ? `<p class="erro" style="margin:4px 0">${esc(mb.erro)}</p><button class="ghost mini" data-mt-fechar>Fechar</button>` : ""}</div>` : ""}
         ${mats.length ? `<div class="cn-mats-t"><b>Trazido</b> <span class="mute">${[["video", "vídeo(s)"], ["audio", "áudio(s)"], ["imagem", "imagem(ns)"]].map(([t, n]) => [mats.filter((x) => (x.tipo || "video") === t).length, n]).filter((a) => a[0]).map((a) => a[0] + " " + a[1]).join(" · ")} · vídeo: ${cnFmt(mats.filter((x) => (x.tipo || "video") === "video").reduce((a, x) => a + (x.dur || 0), 0))}${mats.length > 1 ? " · a montagem segue esta ordem" : ""}</span></div><ol class="cn-mats">${mats.map((x, k) => `<li>${mats.length > 1 ? `<span class="cn-ord"><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="-1" ${k === 0 || agM ? "disabled" : ""} title="Subir">▲</button><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="1" ${k === mats.length - 1 || agM ? "disabled" : ""} title="Descer">▼</button></span>` : ""}<b>${esc(x.arquivo.split("/").pop())}</b> <input class="cn-rot" data-mt-rot="${esc(x.arquivo)}" list="mt-rotulos" maxlength="60" value="${esc(x.rotulo || "")}" placeholder="O que é? ex.: Apresentador, Apoio, B-roll" title="Nome relevante: sai nos nomes dos arquivos e dos clipes quando levar para outro programa" ${agM ? "disabled" : ""} /> <span class="mute">${x.tipo === "audio" ? "áudio · " + cnFmt(x.dur) : x.tipo === "imagem" ? "imagem · " + x.w + "×" + x.h : cnFmt(x.dur) + " · " + x.w + "×" + x.h}${x.alpha ? " · com transparência" : ""}${x.job?.estado === "rodando" ? ` · cópia leve ${Math.round((x.job.progresso || 0) * 100)}%` : x.job?.estado === "erro" ? " · cópia leve falhou" : ""} · de ${esc(String(x.de).split(/[\\/]/).slice(-2).join("/"))}</span> <button class="ghost mini ico" data-mt-rm="${esc(x.arquivo)}" title="Tirar (apaga só a cópia no projeto)" ${agM ? "disabled" : ""}>✕</button></li>`).join("")}</ol><datalist id="mt-rotulos"><option value="Apresentador"><option value="Entrevistado"><option value="Take de apoio"><option value="B-roll"><option value="Produto"><option value="Locução"><option value="Trilha"><option value="Logo"></datalist>` : ""}
-        ${mats.length ? `<div class="cn-g" style="margin-top:8px"><b>Direcionamento para a IA</b><textarea data-mt-obs rows="3" placeholder="opcional: ex.: o vídeo já tem os textos da abertura e o logo; adicione só legendas e os cards de preço; não cubra a parte de baixo" ${agM ? "disabled" : ""}>${esc(cen.mtObs ?? cen.materialObs ?? "")}</textarea>
+        ${mats.length ? `<div class="cn-g" style="margin-top:8px"><b>Direcionamento para o Claude</b><textarea data-mt-obs rows="3" placeholder="opcional: ex.: o vídeo já tem os textos da abertura e o logo; adicione só legendas e os cards de preço; não cubra a parte de baixo" ${agM ? "disabled" : ""}>${esc(cen.mtObs ?? cen.materialObs ?? "")}</textarea>
           <div class="row${agM ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${agM ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está ${pm.montada ? "atualizando a montagem" : "seguindo"} com o material… esta tela atualiza sozinha.</span><button class="ghost" data-mt-cancelar>Cancelar pedido</button>` : `<button class="primary" data-mt-pedir>${ic("claude")} ${cen.montada ? "Pedir para atualizar a montagem" : (mats.length > 1 ? "Pedir para montar a partir deles" : "Pedir para montar a partir dele")}</button>`}</div>
           ${pm && !agM ? `<p class="hint" style="margin:4px 0 0">Último pedido: ${esc(pm.status)}${pm.fim ? " em " + new Date(pm.fim).toLocaleString("pt-BR") : ""}</p>${balaoIA(pm.resumo, { titulo: "material" })}${balaoIA(pm.erro, { erro: true })}` : ""}</div>` : ""}
       </div></div>`;
@@ -1329,7 +1329,7 @@ async function renderMontagem(rotaId) {
       const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, ...corpo, obs: cen.mtObs } });
       await drawCenas();
       const n = (r.material || []).length;
-      toast(`${n} arquivo(s) na lista do material` + (r.montada ? ": peça à IA para atualizar a montagem" : ": a IA vai montar a partir dele"));
+      toast(`${n} arquivo(s) na lista do material` + (r.montada ? ": peça ao Claude para atualizar a montagem" : ": o Claude vai montar a partir dele"));
     } catch (e) { if (cen) { cen.mtBusy = { nomes, erro: e.message || "erro ao trazer" }; cnPintar(); } }
   }
   async function pedirDecupagem(extra = {}) {
@@ -1340,12 +1340,12 @@ async function renderMontagem(rotaId) {
     const t = r.pedidoDecupagem.tarefas, tarefas = [t.cenas && "recortar cenas", t.silencios && "cortar silêncios"].filter(Boolean).join(", ");
     const prompt = `EditClau Decupagem: ${extra.refazer ? "ajustar a decupagem" : "decupar"} os vídeos do projeto ${dir} (${tarefas}). O pedido está em pedidoDecupagem no MONTAGEM.json${extra.comentarios?.length ? ` (com ${extra.comentarios.length} comentário(s) por cena, cada um com o ponto exato, em pedidoDecupagem.comentarios)` : ""}. Leia antes regras/decupagem.md (pasta do EditClau).`;
     cnPintar(); drawSteps(); cnAcompanhar();
-    try { await abrirSessaoDoProjeto(rotaId, prompt, extra.refazer ? "Ajuste da decupagem pedido à IA" : "Decupagem pedida à IA"); }
+    try { await abrirSessaoDoProjeto(rotaId, prompt, extra.refazer ? "Ajuste da decupagem pedido ao Claude" : "Decupagem pedida ao Claude"); }
     catch (e) { if (!avisoSemClaude(e)) toast(`Pedido gravado, mas não abri o ${nomeMotor()}: ` + e.message); }
   }
   async function drawCenas() {
     clearInterval(cnT);
-    $("#mg-main").innerHTML = `<div class="mg-sec"><h2>Decupagem ${dicaI("Marque os vídeos e diga o que fazer (os atalhos embaixo das instruções ajudam): a IA recorta as cenas seguindo o roteiro, tira os erros e os silêncios e deixa tudo pronto para a montagem (e para upscale, se precisar).")}</h2>
+    $("#mg-main").innerHTML = `<div class="mg-sec"><h2>Decupagem ${dicaI("Marque os vídeos e diga o que fazer (os atalhos embaixo das instruções ajudam): o Claude recorta as cenas seguindo o roteiro, tira os erros e os silêncios e deixa tudo pronto para a montagem (e para upscale, se precisar).")}</h2>
       ${pularBar()}<div id="cn-body"><div class="empty">Procurando os vídeos…</div></div>${navBar("cenas")}`;
     try {
       const r = await api(`/api/montagem/cenas?${sQ()}`), p = r.pedidoDecupagem;
@@ -1443,7 +1443,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
           const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, pedir: true, obs } });
           cen.pedidoMaterial = m.pedidoMaterial = r.pedidoMaterial; cnPintar(); cnAcompanhar();
           const prompt = `EditClau Material: ${r.pedidoMaterial.montada ? "atualizar a montagem com o material que voltou de outro programa" : "montar a partir do material que voltou de outro programa"}. Projeto: ${dir}. O pedido está em pedidoMaterial no MONTAGEM.json. Leia antes regras/decupagem.md (seção Material de outro programa), na pasta do EditClau.`;
-          try { await abrirSessaoDoProjeto(rotaId, prompt, "Material pedido à IA"); }
+          try { await abrirSessaoDoProjeto(rotaId, prompt, "Material pedido ao Claude"); }
           catch (e) { if (!avisoSemClaude(e)) toast(`Pedido gravado, mas não abri o ${nomeMotor()}: ` + e.message); }
           return;
         }
@@ -1461,7 +1461,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
           const txt = (cen.refazerTxt || "").trim(), coms = cnComEnvio(); if (!txt && !coms.length) return toast("Comente uma cena (com o ponto marcado) ou escreva o ajuste geral");
           await pedirDecupagem({ obs: txt, refazer: true, comentarios: coms }); cen.refazerTxt = ""; cen.com = {}; cnHist = []; cnRefaz = []; cnComGravar(); cnPintar(); return;
         }
-        if (t("[data-dc-cancelar]")) { if (!await confirmar("Cancelar o pedido? Se a IA já começou, avise também na sessão.")) return; window.vigiaCancelou?.(); const r = await api("/api/montagem/cenas/pedido", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoDecupagem = m.pedidoDecupagem = r.pedidoDecupagem; clearInterval(cnT); cnPintar(); drawSteps(); return; }
+        if (t("[data-dc-cancelar]")) { if (!await confirmar("Cancelar o pedido? Se o Claude já começou, avise também na sessão.")) return; window.vigiaCancelou?.(); const r = await api("/api/montagem/cenas/pedido", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoDecupagem = m.pedidoDecupagem = r.pedidoDecupagem; clearInterval(cnT); cnPintar(); drawSteps(); return; }
         const og = t("[data-cn-origem]"); if (og) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, origem: og.dataset.cnOrigem } }); cen.decupagem = m.decupagem = r.decupagem; cnPintar(); drawSum(); return; }
         if (t("[data-cn-exportar]")) { const r = await api("/api/montagem/cenas/exportar", { method: "POST", body: { dir } }); toast(`${r.arquivos.length} arquivo(s) em Decupagem/Para upscale: abrindo a pasta`); await drawCenas(); return; }
         if (t("[data-cn-conferir]")) { const r = await api("/api/montagem/cenas/upscale", { method: "POST", body: { dir } }); cen.rel = r.relatorio; cen.decupagem = m.decupagem = r.decupagem; const lig = r.relatorio.filter((x) => x.estado === "ligado").length; toast(lig ? `${lig} upscale(s) ligado(s)` : "Nenhum upscale ligado: veja a lista"); await drawCenas(); return; }
@@ -1484,7 +1484,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
       <div class="mg-sec"><h2>Andamento</h2><p class="sub">${esc(ETP().find((x) => x.key === "mapa").dica)}</p></div>
       ${painelFase()}
       ${navBar("mapa")}`;
-    if (!mapaFresco) { // a IA grava o mapa direto no arquivo: confere a versão do disco ao abrir a etapa
+    if (!mapaFresco) { // o Claude grava o mapa direto no arquivo: confere a versão do disco ao abrir a etapa
       mapaFresco = true;
       api("/api/montagem?dir=" + encodeURIComponent(dir)).then((f) => { const antes = JSON.stringify([m.mapa, m.status]), faseAntes = faseMontagem(); if (f?.mapa) m.mapa = f.mapa; if (f?.status) m.status = f.status; if (f?.montada) m.montada = f.montada; return api("/api/projects/" + rotaId).catch(() => null).then((pj) => { if (pj) projeto = pj; if (etapa === "mapa" && (antes !== JSON.stringify([m.mapa, m.status]) || faseAntes !== faseMontagem())) { drawMapa(); drawSteps(); drawSum(); } esperarPrevia(); }); }).catch(() => {}).finally(() => { setTimeout(() => { mapaFresco = false; }, 3000); });
     }
@@ -1493,9 +1493,9 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   function painelFase() {
     const fase = faseMontagem(), PASSOS = ["Montagem", "Revisão"];
     const idx = { inicio: 0, montando: 0, revisao: 1 }[fase];
-    const esperaBts = `<button class="ghost mini" data-mpacao="enviar">${rot("claude", "Abrir a sessão de novo")}</button><button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
+    const esperaBts = `<button class="ghost mini" data-mpacao="enviar">${rot("claude", "Abrir a sessão do Claude de novo")}</button><button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
     const A = {
-      inicio: ["A IA ainda não montou o vídeo. Ele monta direto.", `<button class="primary" data-mpacao="enviar">${rot("claude", "Enviar pedido")}</button>`],
+      inicio: ["O Claude ainda não montou o vídeo. Ele monta direto.", `<button class="primary" data-mpacao="enviar">${rot("claude", "Enviar pedido ao Claude")}</button>`],
       montando: ["⏳ O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
       revisao: ["Vídeo montado. A revisão abre ao vivo, sem esperar render.", `<button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`],
     }[fase];
@@ -1533,7 +1533,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   const onClick = async (ev) => {
     if (ev.target.closest("[data-revisar]")) { location.hash = "#/p/" + rotaId; return; }
     const da = ev.target.closest("[data-durauto]");
-    if (da) { m.briefing.duracaoAuto = !m.briefing.duracaoAuto; if (m.briefing.duracaoAuto) m.briefing.duracao = "o IA escolhe"; else if (m.briefing.duracao === "o IA escolhe") m.briefing.duracao = ""; recalc(); drawBriefing(); return; }
+    if (da) { m.briefing.duracaoAuto = !m.briefing.duracaoAuto; if (m.briefing.duracaoAuto) m.briefing.duracao = "o Claude escolhe"; else if (m.briefing.duracao === "o Claude escolhe") m.briefing.duracao = ""; recalc(); drawBriefing(); return; }
     if (ev.target.closest("[data-rotarq]")) { escolherRoteiroArquivo(); return; }
     if (ev.target.closest("[data-rotclaude]") || ev.target.closest("[data-rotabrir]")) { pedirRoteiro(); return; }
     if (ev.target.closest("[data-rotcancelar]")) { m.briefing.roteiroPedido = null; m.briefing.roteiroModo = ""; salvar(); drawBriefing(); return; }
@@ -1582,12 +1582,12 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     const janela = document.createElement("div"); janela.className = "modal";
     janela.innerHTML = `<div class="in" style="max-width:600px">
       <h3 style="margin-top:0">Histórico da montagem</h3>
-      <p class="sub" style="margin:0 0 12px">O EditClau guarda uma cópia ao recomeçar, ao enviar à IA, ao aplicar uma receita e ao restaurar. Ficam as 10 últimas. O vídeo montado e a revisão não mudam.</p>
+      <p class="sub" style="margin:0 0 12px">O EditClau guarda uma cópia ao recomeçar, ao enviar ao Claude, ao aplicar uma receita e ao restaurar. Ficam as 10 últimas. O vídeo montado e a revisão não mudam.</p>
       ${lista.length ? `<div style="display:grid;gap:8px;max-height:55vh;overflow:auto">${lista.map((h) => `<div class="box row" style="margin:0;align-items:center;justify-content:space-between;gap:12px">
         <div style="min-width:0"><b>${esc(new Date(h.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}</b> · ${esc(h.motivo || "")}
           <div class="hint" style="margin:2px 0 0">${esc(ST[h.status] || h.status || "")} · ${h.etapas} etapa(s) · ${h.cenas ? `plano ${esc(PL[h.plano] || h.plano)} com ${h.cenas} cena(s)` : "sem plano"}</div></div>
         <button data-hist="${esc(h.id)}">${rot("desfazer", "Restaurar")}</button></div>`).join("")}</div>`
-      : `<p class="mute">Ainda não há cópias desta montagem. A primeira é feita ao recomeçar, enviar à IA ou aplicar uma receita.</p>`}
+      : `<p class="mute">Ainda não há cópias desta montagem. A primeira é feita ao recomeçar, enviar ao Claude ou aplicar uma receita.</p>`}
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-fechar>Fechar</button></div></div>`;
     janela.addEventListener("click", async (ev) => {
       if (ev.target === janela || ev.target.closest("[data-fechar]")) { janela.remove(); return; }

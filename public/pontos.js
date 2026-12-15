@@ -30,7 +30,7 @@ function ladoDoBalao(p, w, h, d) {
   if (dy < 0 ? p.y * h - d < 0 : p.y * h + d > h) dy = -dy;
   return [dx, dy];
 }
-// alfinetes numerados desenhados sobre o quadro (miniatura do histórico e imagem que vai para a IA)
+// alfinetes numerados desenhados sobre o quadro (miniatura do histórico e imagem que vai para o Claude)
 function desenharPinos(g, pontos, w, h, desenharTracos) {
   const r = Math.max(8, Math.min(w, h) * 0.032);
   const formas = pontos.flatMap(pontoTracos);

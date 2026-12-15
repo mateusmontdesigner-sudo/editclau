@@ -9,7 +9,7 @@
   let cancelos = 0, vistos = 0;
   window.vigiaCancelou = () => { cancelos++; };
   const POR = { voce: 0, externo: 1, claude: 2, app: 2, nenhum: 3 };
-  const rot = { voce: "Sua vez", claude: "IA", app: "EditClau", externo: "Aguardando" };
+  const rot = { voce: "Sua vez", claude: "Claude", app: "EditClau", externo: "Aguardando" };
   const idAtual = () => { const h = location.hash.replace(/^#\/?/, ""); const m = /^(?:p|montagem|ed|sb|d)\/([^/?]+)/.exec(h); return m ? decodeURIComponent(m[1]) : null; };
   const destino = (p) => (p.lado === "design" ? "#/d/" : p.vez && p.vez.ir === "rev" ? "#/p/" : "#/montagem/") + p.id;
   const emAndamento = () => lista.filter((p) => p.vez && p.vez.quem !== "nenhum").sort((a, b) => (POR[a.vez.quem] - POR[b.vez.quem]) || (b.vez.desde || 0) - (a.vez.desde || 0));
@@ -42,7 +42,7 @@
     const nVoce = todos.filter((p) => p.vez.quem === "voce").length, nCl = todos.filter((p) => p.vez.quem === "claude" || p.vez.quem === "app").length;
     el.innerHTML = `<button class="and-pill ${nVoce ? "voce" : nCl ? "claude" : ""}" data-and-pill title="Projetos em andamento: clique para trocar de projeto">
         <span class="and-pts">${todos.slice(0, 5).map((p) => `<i class="and-dot ${p.vez.quem}" style="background:${esc(p.cor || "#5b9cf5")}"></i>`).join("")}</span>
-        <b>Em andamento</b><span class="and-n">${nVoce ? nVoce + " sua vez" : ""}${nVoce && nCl ? " · " : ""}${nCl ? nCl + " com a IA" : ""}${!nVoce && !nCl ? todos.length : ""}</span></button>
+        <b>Em andamento</b><span class="and-n">${nVoce ? nVoce + " sua vez" : ""}${nVoce && nCl ? " · " : ""}${nCl ? nCl + " com o Claude" : ""}${!nVoce && !nCl ? todos.length : ""}</span></button>
       ${aberto ? `<div class="and-menu">${todos.map((p) => `<button class="and-row ${p.id === atual ? "atual" : ""}" data-and-id="${esc(p.id)}" title="${esc(p.nome)}">
           <i class="and-dot ${p.vez.quem}" style="background:${esc(p.cor || "#5b9cf5")}"></i>
           <span class="and-t"><b>${esc(p.nome)}</b><small>${p.lado === "design" ? "Board · " : ""}${esc(p.vez.motivo || "")}</small></span>

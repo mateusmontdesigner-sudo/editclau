@@ -4,6 +4,8 @@
 > As **regras de fluxo** (prévia, cor, corte de fala, exportação, antivírus) estão no CLAUDE.md global do usuário.
 > Aqui fica só o mapa técnico do projeto.
 
+> **Trabalho em andamento: chat do Claude dentro do EditClau.** Antes de mexer no chat (`chat.js`, `public/chat.js`, `public/chat.css`, rotas `/api/chat/*`), leia `CONTINUAR-CHAT.md` na raiz: ele diz o que já está pronto, o que falta testar e os próximos passos. Quando o chat for concluído, apague o arquivo e este parágrafo.
+
 ---
 
 ## O que é o EditClau

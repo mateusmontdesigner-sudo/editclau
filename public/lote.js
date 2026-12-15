@@ -114,15 +114,15 @@ function mudarEtapaLote(projetos, depois) {
   const tem = { pr: projetos.length, mg: projetos.filter((p) => p.montagem).length, rv: projetos.filter((p) => p.review).length, en: projetos.filter((p) => p.videos?.some((v) => v.playable)).length };
   const LINHAS = [
     ["pr", "Projeto", [["ativo", "Em andamento"], ["pausado", "Pausado"]]],
-    ["mg", "Montagem", [["rascunho", "Rascunho"], ["enviada", "Enviada à IA"], ["montada", "Montada"]]],
-    ["rv", "Revisão (última rodada)", [["aberta", "Em revisão"], ["finalizada", "Pronta para a IA"], ["aplicada", "Aplicada pela IA"]]],
+    ["mg", "Montagem", [["rascunho", "Rascunho"], ["enviada", "Enviada ao Claude"], ["montada", "Montada"]]],
+    ["rv", "Revisão (última rodada)", [["aberta", "Em revisão"], ["finalizada", "Pronta para o Claude"], ["aplicada", "Aplicada pelo Claude"]]],
     ["en", "Entrega", [["marcar", "Entregue"], ["desmarcar", "Desmarcar entrega"]]],
   ];
   const escolha = { pr: "", mg: "", rv: "", en: "" };
   const m = document.createElement("div"); m.className = "modal";
   const desenhar = () => {
     m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0">Mudar etapa · ${projetos.length} projeto(s)</h3>
-      <p class="sub">Só muda o estado mostrado aqui: não faz o trabalho nem avisa a IA. Cada linha só vale para os projetos que têm aquilo (entre parênteses), e a mudança fica marcada como manual.</p>
+      <p class="sub">Só muda o estado mostrado aqui: não faz o trabalho nem avisa o Claude. Cada linha só vale para os projetos que têm aquilo (entre parênteses), e a mudança fica marcada como manual.</p>
       ${LINHAS.map(([k, t, ops]) => `<div class="etapa-l"><b>${t} <span class="mute">(${tem[k]})</span></b><div class="et-tags">
         ${etapaTag("manter", `data-k="${k}" data-v=""`, "Não mexer", escolha[k] === "")}
         ${ops.map(([v, l]) => etapaTag(v, `data-k="${k}" data-v="${v}"`, l, escolha[k] === v, !tem[k])).join("")}</div></div>`).join("")}

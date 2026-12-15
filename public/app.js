@@ -20,11 +20,7 @@ const REGRA_FAIXAS = "Faixas: monte pensando na exportação em faixas separadas
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-// pedidos que abrem o agente (Claude ou OpenCode): o último fica guardado para o aviso de falha poder repetir no outro motor
-const ROTA_AGENTE = /\/api\/(projects\/[^/]+\/claude|design\/projects\/[^/]+\/gerar(-ia|-video)?|instalacao\/claude|banco\/claude)$/;
-let ultimoAgente = null;
 const api = async (p, o = {}) => {
-  if (o.method === "POST" && ROTA_AGENTE.test(p)) ultimoAgente = { p, o };
   const r = await fetch(p, { headers: { "Content-Type": "application/json" }, ...o, body: o.body ? JSON.stringify(o.body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.erro || r.statusText), { dados: j, status: r.status });
@@ -191,94 +187,29 @@ async function desinstalarModal() {
 }
 // "Abrir/Iniciar no Claude" num PC sem o app do Claude para desktop: explica, leva ao download e deixa copiar o
 // pedido e a pasta (para usar no Claude Code pelo terminal enquanto isso). Devolve true se o erro era esse.
-// Também o caso contrário (26/11/2026): motor OpenCode escolhido e o OpenCode não está no PC. Nos dois, se o outro
-// motor existir, o botão "Abrir no …" repete o mesmo pedido nele (só desta vez; o padrão do PC não muda).
 function avisoSemClaude(er) {
-  const d = er?.dados; if (!d?.semApp && !d?.semOpencode) return false;
-  const oc = !!d.semOpencode, outro = oc ? "claude" : d.temOpencode ? "opencode" : null;
+  const d = er?.dados; if (!d?.semApp) return false;
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = oc ? `<div class="in refform">
-    <h3 style="margin:0">OpenCode não encontrado</h3>
-    <p class="sub" style="margin:0">O motor deste PC está no <b>OpenCode</b>, mas ele não foi achado. Instale o app do OpenCode (opencode.ai) ou volte o motor para o Claude Code na Configuração, caixa <b>Motor do agente</b>.</p>
-    ${d.dir ? `<label>Pasta do projeto<input readonly value="${esc(d.dir)}" /></label>` : ""}
-    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button>${d.prompt ? `<button data-cp="prompt">Copiar pedido</button>` : ""}<button class="primary" data-outro>${rot("claude", "Abrir a sessão")}</button></div>
-  </div>` : `<div class="in refform">
+  m.innerHTML = `<div class="in refform">
     <h3 style="margin:0">App do Claude não encontrado</h3>
     <p class="sub" style="margin:0">Para o EditClau abrir o Claude <b>já na pasta do projeto</b>${d.prompt ? " e com o pedido escrito" : ""}, este computador precisa do <b>app do Claude para desktop</b> (com a aba Code e acesso ao Claude Code na conta).</p>
     <ol class="aviso-passos"><li>Baixe e instale o app: <a href="https://claude.ai/download" target="_blank" rel="noopener">claude.ai/download</a>.</li><li>Abra o app e entre na sua conta.</li><li>Volte aqui e clique de novo.</li></ol>
-    <p class="hint" style="margin:0">${outro ? "Enquanto isso, dá para fazer pelo <b>OpenCode</b> (motor secundário), que está neste PC." : "Enquanto isso, dá para usar o Claude Code pelo terminal: abra-o na pasta do projeto e cole o pedido."}</p>
+    <p class="hint" style="margin:0">Enquanto isso, dá para usar o Claude Code pelo terminal: abra-o na pasta do projeto e cole o pedido.</p>
     ${d.dir ? `<label>Pasta do projeto<input readonly value="${esc(d.dir)}" /></label>` : ""}
-    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button>${d.dir ? `<button data-cp="dir">Copiar pasta</button>` : ""}${d.prompt ? `<button data-cp="prompt">Copiar pedido</button>` : ""}${outro ? `<button class="primary" data-outro>Abrir no OpenCode</button>` : `<a class="btn primary" href="https://claude.ai/download" target="_blank" rel="noopener">Baixar o app do Claude</a>`}</div>
+    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button>${d.dir ? `<button data-cp="dir">Copiar pasta</button>` : ""}${d.prompt ? `<button data-cp="prompt">Copiar pedido</button>` : ""}<a class="btn primary" href="https://claude.ai/download" target="_blank" rel="noopener">Baixar o app do Claude</a></div>
   </div>`;
   document.body.appendChild(m);
   const tecla = (e) => { if (e.key === "Escape") fechar(); };
   const fechar = () => { m.remove(); document.removeEventListener("keydown", tecla); };
   document.addEventListener("keydown", tecla);
-  const repetir = ultimoAgente;
-  m.onclick = async (e) => {
+  m.onclick = (e) => {
     if (e.target.closest("[data-x]") || e.target === m) return fechar();
     const cp = e.target.closest("[data-cp]"); if (cp) copyText(cp.dataset.cp === "dir" ? d.dir : d.prompt, cp.dataset.cp === "dir" ? "Pasta copiada" : "Pedido copiado");
-    if (e.target.closest("[data-outro]") && outro && repetir) {
-      const body = { ...(repetir.o.body || {}), motor: outro };
-      if (outro === "opencode") { delete body.session; if (!body.prompt && d.prompt) body.prompt = d.prompt; }
-      try { await api(repetir.p, { ...repetir.o, body }); fechar(); toast(`Aberto no ${outro === "opencode" ? "OpenCode" : "Claude"}`); }
-      catch (er2) { toast("Não abriu: " + er2.message); }
-    }
   };
   return true;
 }
-// ---------------------------------------------------------------- motor do agente (26/11/2026)
-// Claude Code (principal) ou OpenCode (secundário), escolhido por PC no botão do rodapé da barra lateral. O servidor usa
-// o motor do PC em todo pedido que abre o agente; o estado dos pedidos fica nos arquivos do projeto (REVISAO.json,
-// BOARD.json, MONTAGEM.json), então um motor continua de onde o outro parou.
-let motorEstado = { motor: "claude", opencode: {} };
-const nomeMotor = () => (motorEstado.motor === "opencode" ? "OpenCode" : "Claude");
-// Motor (26/11/2026): saiu da barra lateral (trocava sem querer) e foi para a caixa "Motor do agente" da Configuração,
-// com confirmação na troca. pintarMotor() repinta essa caixa quando ela está aberta.
-function htmlMotorCfg() {
-  const oc = motorEstado.motor === "opencode", tem = !!motorEstado.opencode?.instalado;
-  return `<div class="tema-op motor-op">
-      <button type="button" data-motor-op="claude" class="${oc ? "" : "on"}"><b>Claude Code</b><small>Principal</small></button>
-      <button type="button" data-motor-op="opencode" class="${oc ? "on" : ""}" ${tem ? "" : "disabled"}><b>OpenCode</b><small>${tem ? "Secundário · " + esc(motorEstado.opencode.modelo || "") : "Não encontrado neste PC"}</small></button></div>
-    <div class="row" style="gap:8px;margin-top:6px"><span class="hint" style="margin:0;flex:1">Em uso: <b>${nomeMotor()}</b>. Os próximos pedidos abrem nele.</span><button type="button" class="ghost mini" data-motor-modelos ${tem ? "" : "disabled"}>Modelos do OpenCode…</button></div>`;
-}
-function pintarMotor() { document.querySelectorAll("[data-motor-cfg]").forEach((el) => { el.innerHTML = htmlMotorCfg(); }); }
-function ligarMotorCfg(raiz) {
-  raiz.addEventListener("click", async (e) => {
-    if (e.target.closest("[data-motor-modelos]")) return modelosOpencodeModal();
-    const b = e.target.closest("[data-motor-op]"); if (!b || b.disabled) return;
-    const v = b.dataset.motorOp; if (v === motorEstado.motor) return;
-    const nome = v === "opencode" ? "OpenCode" : "Claude Code";
-    if (!await confirmar(`Trocar o motor para o ${nome}? Os próximos pedidos do EditClau abrem nele.`)) return;
-    if (await definirMotor({ motor: v })) toast(`Motor: ${nome}. Os próximos pedidos abrem nele.`);
-  });
-}
-async function carregarMotor() { try { motorEstado = await api("/api/config/motor"); } catch {} pintarMotor(); return motorEstado; }
-async function definirMotor(body) {
-  try { motorEstado = await api("/api/config/motor", { method: "POST", body }); pintarMotor(); return true; }
-  catch (e) { toast("Erro: " + e.message); return false; }
-}
-async function modelosOpencodeModal() {
-  const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in refform motor-modelos" style="max-width:560px"><h3 style="margin:0">Modelos do OpenCode</h3>
-    <p class="sub" style="margin:0">Carregando os modelos deste PC…</p></div>`;
-  document.body.appendChild(m);
-  m.onclick = (e) => { if (e.target === m || e.target.closest("[data-x]")) m.remove(); };
-  let st; try { st = await api("/api/config/motor?modelos=1"); } catch (e) { m.querySelector(".sub").textContent = "Não deu: " + e.message; return; }
-  const o = st.opencode || {}, lista = o.modelos?.length ? o.modelos : [o.modelo, o.modeloImagem].filter(Boolean);
-  const sel = (nome, atual) => `<select name="${nome}">${[...new Set([atual, ...lista])].map((x) => `<option ${x === atual ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
-  m.querySelector(".in").innerHTML = `<h3 style="margin:0">Modelos do OpenCode</h3>
-    <p class="sub" style="margin:0">Valem quando o motor está no OpenCode. Os gratuitos terminam em <code>-free</code>.</p>
-    <label>Código (montagem, notas, roteiro, decupagem)${sel("modelo", o.modelo)}<span class="hint">Padrão: ${esc(o.padrao?.modelo || "")}</span></label>
-    <label>Imagem (Design: arte, imagem e vídeo por IA)${sel("modeloImagem", o.modeloImagem)}<span class="hint">Padrão: ${esc(o.padrao?.modeloImagem || "")}. Precisa ler imagem (modelos "VL").</span></label>
-    <p class="hint" style="margin:0">Modelos gratuitos podem usar o que você envia para treinar o modelo: confira os termos antes de mandar material de cliente.</p>
-    <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button data-pad>Voltar ao padrão</button><button class="primary" data-ok>Salvar</button></div>`;
-  m.querySelector("[data-pad]").onclick = async () => { if (await definirMotor({ modelo: "", modeloImagem: "" })) { m.remove(); toast("Modelos padrão"); } };
-  m.querySelector("[data-ok]").onclick = async () => {
-    const f = (n) => m.querySelector(`[name=${n}]`).value;
-    if (await definirMotor({ modelo: f("modelo"), modeloImagem: f("modeloImagem") })) { m.remove(); toast("Modelos salvos"); }
-  };
-}
+// o agente é sempre o Claude (o motor OpenCode saiu em 15/12/2026)
+const nomeMotor = () => "Claude";
 // aviso com um botão de ação (ex.: "Desfazer"), some sozinho depois de alguns segundos
 function toastAcao(texto, rotulo, fn) {
   document.querySelector(".toast-acao")?.remove();
@@ -306,7 +237,7 @@ const pad = (n) => String(n).padStart(2, "0");
 const fmtSeg = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}.${Math.floor((s % 1) * 10 + 1e-6)}`;
 const tcOf = (frame, fps) => { const f = Math.max(0, Math.round(frame)); const fr = Math.round(fps); const s = Math.floor(f / fr); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % fr)}`; };
 const mediaUrl = (id, rel) => `/api/projects/${id}/media?f=${encodeURIComponent(rel)}`;
-const STATUS = { aberta: "Em revisão", finalizada: "Pronta para a IA", aplicada: "Aplicada pela IA" };
+const STATUS = { aberta: "Em revisão", finalizada: "Pronta para o Claude", aplicada: "Aplicada pelo Claude" };
 const STATUS_IC = { aberta: "editar", finalizada: "enviar", aplicada: "faisca" };
 
 // trabalhos em andamento (render de prévia, exportação de faixas): card no canto do cabeçalho, em qualquer tela.
@@ -563,16 +494,16 @@ const etapaIco = (k) => { const [i, c] = ETAPA_VIS[k] || ETAPA_VIS.manter; retur
 const etapaTag = (k, attr, rotulo, on, off) => `<button type="button" class="et-tag ${on ? "on" : ""}" style="--et:${(ETAPA_VIS[k] || ETAPA_VIS.manter)[1]}" aria-pressed="${!!on}" ${attr} ${off ? "disabled" : ""}>${etapaIco(k)}<b>${rotulo}</b><span class="et-ck">${ic("ok")}</span></button>`;
 // estados parados do card (pausado, entregue, arte pronta) ganham ícone e cor próprios no lugar da bolinha
 const vezMarca = (v) => { const m = v?.motivo || "", k = /^Pausado/.test(m) ? "pausado" : /^(Exportado|Entregue)/.test(m) ? "entregue" : /^Arte pronta/.test(m) ? "pronto" : ""; return k ? { cls: " vez-et vez-" + k, ico: etapaIco(k), texto: m.replace(" ✓", "").replace("Exportado", "Entregue") } : { cls: "", ico: '<i class="vez-ic"></i>', texto: m }; };
-const VEZ_ROT = { voce: "Sua vez", claude: "IA trabalhando", app: "EditClau trabalhando", externo: "Esperando outro programa", nenhum: "Sem pendência" };
+const VEZ_ROT = { voce: "Sua vez", claude: "Claude trabalhando", app: "EditClau trabalhando", externo: "Esperando outro programa", nenhum: "Sem pendência" };
 const FILTROS = [
-  { key: "vez", label: "De quem é a vez", of: (p) => p.vez?.quem || "nenhum", opts: [["voce", "Sua vez"], ["claude", "IA trabalhando"], ["app", "EditClau trabalhando"], ["externo", "Esperando outro programa"], ["nenhum", "Sem pendência"]] },
+  { key: "vez", label: "De quem é a vez", of: (p) => p.vez?.quem || "nenhum", opts: [["voce", "Sua vez"], ["claude", "Claude trabalhando"], ["app", "EditClau trabalhando"], ["externo", "Esperando outro programa"], ["nenhum", "Sem pendência"]] },
   { key: "tipo", label: "Tipo", of: (p) => p.type, opts: [["hyperframes", "HyperFrames"], ["video", "Vídeo importado"], ["montagem", "Em montagem"]] },
-  { key: "rev", label: "Revisão", of: (p) => p.review?.status || "sem", opts: [["sem", "Sem revisão"], ["aberta", "Em revisão"], ["finalizada", "Pronta para a IA"], ["aplicada", "Aplicada"]] },
+  { key: "rev", label: "Revisão", of: (p) => p.review?.status || "sem", opts: [["sem", "Sem revisão"], ["aberta", "Em revisão"], ["finalizada", "Pronta para o Claude"], ["aplicada", "Aplicada"]] },
   { key: "previa", label: "Prévia", of: (p) => (p.videos.some((v) => v.playable) ? "com" : "sem"), opts: [["com", "Com prévia"], ["sem", "Sem prévia"]] },
   { key: "pasta", label: "Pasta", of: (p) => p.grupo, opts: null }, // opções vêm dos projetos achados
 ];
 
-let esperaHub = 0; // consulta da tela Projetos enquanto algum card aguarda a IA
+let esperaHub = 0; // consulta da tela Projetos enquanto algum card aguarda o Claude
 // ---------------------------------------------------------------- exportar projeto (.zip): vídeo e design
 // Compacta o projeto (o servidor faz, com progresso). Salva ao lado da pasta do projeto ou onde o editor escolher.
 const fmtBytes = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2).replace(".", ",") + " GB" : n >= 1048576 ? Math.round(n / 1048576) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
@@ -705,7 +636,7 @@ function criarCardsVideo() {
   const principais = (p) => {
     // ainda esperando o Claude montar: a ação principal é entrar na Montagem (dá pra acompanhar/mexer); revisar continua travado
     if (esperandoClaude(p)) return [["montar", "Montagem"], ["trava", "Revisar"]];
-    if (aguardandoClaude(p)) return [["montar", p.montagem?.codigos?.length ? "Montagem" : "Montar"]]; // o envio à IA fica só dentro de cada etapa (evita clicar por engano)
+    if (aguardandoClaude(p)) return [["montar", p.montagem?.codigos?.length ? "Montagem" : "Montar"]]; // o envio ao Claude fica só dentro de cada etapa (evita clicar por engano)
     if (p.type === "video") return [["rev", "Revisar"], ["versao", "Nova versão"]];
     // HyperFrames sem prévia: a revisão já abre ao vivo (o projeto toca do código); o render fica para aprovar e exportar
     if (!temPrevia(p) && p.type === "hyperframes") return p.montagem?.status === "montada" ? [["rev", "Revisar"], ["render", "Renderizar prévia"]] : [["rev", "Revisar"], ["montar", p.montagem ? "Continuar montagem" : "Montar"], ["render", "Renderizar prévia"]];
@@ -716,13 +647,13 @@ function criarCardsVideo() {
     const ja = principais(p).map((x) => x[0]), itens = [];
     if (p.type === "hyperframes") {
       itens.push(["studio", "Abrir timeline (Studio)", "Editar à mão; depois renderize a prévia"]);
-      if (aguardandoClaude(p)) itens.push(["render", "Renderizar prévia", "Disponível depois que a IA montar o vídeo", true]);
+      if (aguardandoClaude(p)) itens.push(["render", "Renderizar prévia", "Disponível depois que o Claude montar o vídeo", true]);
       else if (!ja.includes("render")) itens.push(["render", "Renderizar prévia", "Gera a prévia de novo a partir do projeto"]);
       if (!ja.includes("montar")) itens.push(["montar", p.montagem ? "Montagem" : "Montar", "Ritmo, legendas, transições, efeitos, cores, áudio e fechamento"]);
       if (!ja.includes("rev") && temPrevia(p)) itens.push(["rev", "Revisar", ""]);
     }
     if (esperandoClaude(p)) itens.push(["iniciar", "Abrir o pedido de novo ↗", "Se a mensagem não foi enviada ou a sessão foi fechada"], ["cancelar", "Cancelar a espera", "A montagem volta a rascunho; nada é apagado"]);
-    itens.push(["claude", "Abrir a sessão ↗", "O chat em que o projeto foi feito"]);
+    itens.push(["claude", "Abrir a sessão do Claude ↗", "O chat em que o projeto foi feito"]);
     if (!ja.includes("folder")) itens.push(["folder", "Abrir pasta", ""]);
     itens.push(["cor", "Trocar a cor…", "A cor do marcador deste projeto"]);
     itens.push(["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"]);
@@ -751,7 +682,7 @@ function criarCardsVideo() {
   // faixa de "de quem é a vez" entre a capa e os dados: o editor vê de relance o que precisa dele e o que o Claude está fazendo
   const vezSelo = (p) => {
     const v = p.vez; if (!v || (v.quem === "nenhum" && !v.motivo)) return "";
-    const rot = { voce: "Sua vez", claude: "IA", app: "EditClau", externo: "Aguardando", nenhum: "" }[v.quem] || "";
+    const rot = { voce: "Sua vez", claude: "Claude", app: "EditClau", externo: "Aguardando", nenhum: "" }[v.quem] || "";
     const desde = v.desde && v.quem !== "nenhum" ? ` · desde ${fmtDate(v.desde)}` : "";
     const mk = vezMarca(v);
     return `<div class="vez vez-${v.quem}${mk.cls}" title="${esc(VEZ_ROT[v.quem] || "")}${esc(desde)}">${mk.ico}${rot ? `<b>${rot}</b>` : ""}<span>${esc(mk.texto)}</span></div>`;
@@ -764,7 +695,7 @@ function criarCardsVideo() {
   const botoesDe = (p) => {
     const acs = principais(p);
     const base = acs.map(([a, t], i) => a === "trava"
-      ? `<button class="trava" data-a="trava" aria-disabled="true" title="A revisão libera quando a IA publicar a prévia">${rot("trava", t)}</button>`
+      ? `<button class="trava" data-a="trava" aria-disabled="true" title="A revisão libera quando o Claude publicar a prévia">${rot("trava", t)}</button>`
       : i === 0 ? `<button class="primary" data-a="${a}" title="${t.replace(" ↗", "")}">${rot(ICA[a], t.replace(" ↗", ""))}</button>`
       : `<button class="ico sec" data-a="${a}" title="${t.replace(" ↗", "")}">${ic(ICA[a])}</button>`).join("");
     return base + `<button class="ghost mais ico" data-a="mais" title="Mais ações">${ic("mais")}</button>`;
@@ -773,15 +704,15 @@ function criarCardsVideo() {
   const etiqueta = (p, temVez) => {
     const a = p.exportacao, r = p.review, mg = p.montagem;
     const entregas = a ? [a.mp4 && (a.mp4.manual ? "entregue" : "MP4 final"), ...(a.faixas || []).map((x) => "faixas " + (x.editor === "capcut" ? "numeradas" : "com XML"))].filter(Boolean) : [];
-    const dica = [a && (entregas.length ? "Exportado: " + entregas.map((x) => x === "entregue" ? "entregue fora do EditClau" : x).join(", ") : "MP4 final pedido à IA, aguardando a exportação"),
+    const dica = [a && (entregas.length ? "Exportado: " + entregas.map((x) => x === "entregue" ? "entregue fora do EditClau" : x).join(", ") : "MP4 final pedido ao Claude, aguardando a exportação"),
       r && `Revisão: ${STATUS[r.status] || r.status} · ${r.notas} nota(s)${r.pendentes ? `, ${r.pendentes} pendente(s)` : ""}`,
-      mg && `Montagem${mg.status === "montada" ? " ✓" : mg.status === "enviada" ? " enviada à IA" : " (rascunho)"}${mg.codigos.length ? ": " + mg.codigos.join(" · ") : ""}`,
+      mg && `Montagem${mg.status === "montada" ? " ✓" : mg.status === "enviada" ? " enviada ao Claude" : " (rascunho)"}${mg.codigos.length ? ": " + mg.codigos.join(" · ") : ""}`,
       ...[a?.mp4?.manual && a.mp4.em, r?.manual, mg?.manual].filter(Boolean).slice(0, 1).map((d) => `Etapa alterada à mão em ${fmtDate(Date.parse(d))}`)].filter(Boolean).join("\n");
     let cls, txt;
     if (a && !r?.pendentes) [cls, txt] = entregas.length ? ["aplicada", `Exportado · ${entregas.join(" + ")} ✓`] : ["finalizada", "Exportando o MP4 final…"];
     else if (r && r.status === "aplicada" && r.pendentes) [cls, txt] = ["pendente", `Aplicada · ${r.pendentes} pendente(s)`];
     else if (r) [cls, txt] = [r.status, `${STATUS[r.status] || r.status} · ${r.notas} nota(s)`];
-    else if (mg) [cls, txt] = ["mgc", mg.status === "montada" ? "Montagem ✓" : mg.status === "enviada" ? (temPrevia(p) ? "Montagem enviada à IA" : `Aguardando o ${nomeMotor()}`) : "Montagem: rascunho"];
+    else if (mg) [cls, txt] = ["mgc", mg.status === "montada" ? "Montagem ✓" : mg.status === "enviada" ? (temPrevia(p) ? "Montagem enviada ao Claude" : `Aguardando o ${nomeMotor()}`) : "Montagem: rascunho"];
     else [cls, txt] = ["", "Sem revisão"];
     const pausa = p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia. É só uma marca; nada no disco muda.">${ic("pause")} Pausado</span> ` : "";
     if (!temVez) return { chip: pausa + `<span class="chip ${cls}" title="${esc(dica || txt)}">${txt}</span>`, texto: "" };
@@ -855,7 +786,7 @@ function ligarCardsVideo(grid, getLista, recarregar) {
       try { await api(`/api/projects/${id}/lixeira`, { method: "POST" }); toast("Movido para a lixeira (restaure pelo botão Lixeira)"); recarregar(); window.__atuLixeira && window.__atuLixeira(); } catch (er) { toast("Erro: " + er.message); }
     }
     if (a === "iniciar") { await iniciarNoClaude(p); recarregar(); }
-    if (a === "trava") toast("A revisão libera quando a IA publicar a prévia");
+    if (a === "trava") toast("A revisão libera quando o Claude publicar a prévia");
     if (a === "cancelar") { try { await cancelarEspera(p); toast("Espera cancelada: a montagem voltou a rascunho"); recarregar(); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "etapa") mudarEtapa(p, () => recarregar());
     if (a.startsWith("etapa|")) aplicarEtapa(p, a.slice(6), () => recarregar());
@@ -972,7 +903,7 @@ async function renderHub(force) {
     vis.forEach((p) => (grupos[p.grupo] = grupos[p.grupo] || []).push(p));
     document.querySelectorAll(".seg [data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === hub.view));
     vista(hub.view);
-    { // primeiro os que estão em andamento (sua vez antes da IA), uma divisória e depois os entregues/pausados por pasta
+    { // primeiro os que estão em andamento (sua vez antes do Claude), uma divisória e depois os entregues/pausados por pasta
       const and = vis.filter(emAndamentoP).sort((a, b) => ordenaAndamento(a, b, "updated")), ent = vis.filter((p) => !emAndamentoP(p)), gEnt = {};
       ent.forEach((p) => (gEnt[p.grupo] = gEnt[p.grupo] || []).push(p));
       const gcls = `grid ${hub.view === "lista" ? "list" : ""}`;
@@ -982,9 +913,9 @@ async function renderHub(force) {
           + Object.entries(gEnt).map(([g, ps]) => `<section class="grp"><div class="grp-title">${esc(g)} · ${ps.length}</div><div class="${gcls}">${ps.map(card).join("")}</div></section>`).join("")
         : `<div class="empty">Nenhum projeto com esses filtros.</div>`;
     }
-    { // atalhos: só o que é meu / o que a IA está fazendo
+    { // atalhos: só o que é meu / o que o Claude está fazendo
       const n = (q) => list.filter((p) => (Array.isArray(q) ? q : [q]).includes(p.vez?.quem)).length, on = (k) => (hub.f.vez || []).join() === k;
-      $("#vez-rap").innerHTML = `<button class="vez-btn ${on("voce") ? "on" : ""}" data-vez="voce" title="Só os projetos em que a ação é sua">Sua vez <b>${n("voce")}</b></button><button class="vez-btn ${on("claude,app") ? "on" : ""}" data-vez="claude,app" title="Só os projetos em que a IA ou o EditClau estão trabalhando">IA <b>${n(["claude", "app"])}</b></button>`;
+      $("#vez-rap").innerHTML = `<button class="vez-btn ${on("voce") ? "on" : ""}" data-vez="voce" title="Só os projetos em que a ação é sua">Sua vez <b>${n("voce")}</b></button><button class="vez-btn ${on("claude,app") ? "on" : ""}" data-vez="claude,app" title="Só os projetos em que o Claude ou o EditClau estão trabalhando">Claude <b>${n(["claude", "app"])}</b></button>`;
     }
     $("#count").textContent = vis.length === list.length ? `${list.length} projeto(s)` : `${vis.length} de ${list.length} projeto(s)`;
   };
@@ -1048,7 +979,7 @@ async function openStudio(id, btn) {
 async function openClaude(id, btn) {
   document.querySelectorAll(".cl-menu").forEach((m) => m.remove());
   const go = async (session) => {
-    try { await api(`/api/projects/${id}/claude`, { method: "POST", body: session ? { session } : {} }); toast(session && motorEstado.motor !== "opencode" ? `Abrindo a sessão no ${nomeMotor()}…` : `Abrindo sessão nova no ${nomeMotor()}…`); }
+    try { await api(`/api/projects/${id}/claude`, { method: "POST", body: session ? { session } : {} }); toast(session ? `Abrindo a sessão no ${nomeMotor()}…` : `Abrindo sessão nova no ${nomeMotor()}…`); }
     catch (e) { if (!avisoSemClaude(e)) toast("Erro: " + e.message); }
   };
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = "Procurando sessões…";
@@ -1058,7 +989,7 @@ async function openClaude(id, btn) {
   if (list.length === 1) return go(list[0].id);
   const m = document.createElement("div"); m.className = "cl-menu";
   m.innerHTML = (list.length ? `<div class="cl-h">Sessões deste projeto</div>` + list.slice(0, 8).map((s) => `<button data-s="${s.id}"><b>${esc(s.title)}</b><span>${fmtDate(s.updated)}</span></button>`).join("")
-    : `<div class="cl-h">Nenhuma sessão da IA achada para este projeto</div>`) + `<button data-s=""><b>+ Sessão nova nesta pasta</b></button>`;
+    : `<div class="cl-h">Nenhuma sessão do Claude achada para este projeto</div>`) + `<button data-s=""><b>+ Sessão nova nesta pasta</b></button>`;
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect();
   m.style.top = Math.min(r.bottom + 6, window.innerHeight - m.offsetHeight - 8) + "px";
@@ -1242,7 +1173,7 @@ function openMidiaPicker(id, onAdd) {
           <button id="mpp-in" title="Marcar a entrada no ponto em que o áudio está (tecla I)">Entrada <b id="mpp-in-t">—</b></button>
           <button id="mpp-out" title="Marcar a saída no ponto em que o áudio está (tecla O)">Saída <b id="mpp-out-t">—</b></button>
           <button class="ghost ico" id="mpp-limpar" title="Limpar entrada e saída" hidden>${ic("x")}</button>
-          <span class="hint" id="mpp-dica" style="margin:0">Marque entrada e saída para a IA usar só esse trecho.</span>
+          <span class="hint" id="mpp-dica" style="margin:0">Marque entrada e saída para o Claude usar só esse trecho.</span>
           <span style="flex:1"></span>
           <button class="ghost" id="mpp-cancelar" title="Parar o áudio e fechar esta janela">Cancelar</button>
           <button class="primary" id="mpp-usar">Usar inteiro</button>
@@ -1541,7 +1472,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       rev = atual; rev.rodadas = rev.rodadas || [];
       rodada = rev.rodadas.find((r) => r.id === cur) || rev.rodadas[rev.rodadas.length - 1] || null;
       renderSelectors(); renderNotes(); renderAprovacao();
-      try { await gravarRevisao(); toast("Revisão mesclada com o que a IA gravou ✓"); return true; }
+      try { await gravarRevisao(); toast("Revisão mesclada com o que o Claude gravou ✓"); return true; }
       catch { toast("Não salvei: a revisão mudou de novo. Recarreguei o que está gravado; confira e refaça se faltar algo."); return false; }
     }
   };
@@ -1589,7 +1520,7 @@ async function renderReview(id, params = new URLSearchParams()) {
         <button id="b-vg" class="ghost ico" aria-label="Vídeo grande">${ic("arranjo")}</button>
         <button id="b-mais" class="ghost mais ico" title="Mais ações: Claude, timeline, pasta, foco">${ic("mais")}</button>
         <!-- ações raras: ficam escondidas e guardam o estado (desativado/oculto); o menu ⋯ usa elas -->
-        <span hidden><button id="b-claude">Abrir a sessão</button><button id="b-studio" title="Abrir a timeline do projeto (Studio)">Timeline</button>
+        <span hidden><button id="b-claude">Abrir a sessão do Claude</button><button id="b-studio" title="Abrir a timeline do projeto (Studio)">Timeline</button>
           <button id="b-pasta">Pasta</button><button id="b-foco">Foco</button></span>
       </div>
     </div>
@@ -1622,7 +1553,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <span class="tc" id="tc">00:00:00:00</span><span class="tc-dur" id="tcdur" title="Duração do vídeo"></span>
           <span class="pv-ops">
             <label class="pv-sel" title="Zoom da prévia (Ctrl + roda ou pinça no touchpad sobre o vídeo; com zoom, arraste para deslizar)">${ic("busca")}<select id="zsel"><option value="1">Caber</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select></label>
-            <button class="pv-modo rb-modo" id="b-rabisco" title="Rabiscar na prévia (D): círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para a IA.">${ic("rabisco")}Rabiscar</button>
+            <button class="pv-modo rb-modo" id="b-rabisco" title="Rabiscar na prévia (D): círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para o Claude.">${ic("rabisco")}Rabiscar</button>
             <span class="pv-info" id="vinfo" title="Dados do vídeo">${ic("info")}</span>
             <button type="button" class="ghost mini ico tk-abre" id="b-teclas" title="Atalhos de teclado: ver e trocar as teclas" aria-label="Atalhos de teclado">${ic("teclado")}</button>
             <span id="audio-chip"></span>
@@ -1640,7 +1571,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <button type="button" class="ghost mini vg-faixas-b" id="b-faixas-ver"></button>
           <label class="tlz tlf" title="Zoom da timeline (Alt + roda do mouse sobre a timeline). Dois cliques: o vídeo inteiro cabe na timeline">${ic("busca")}<input type="range" id="s-zoom" min="0" max="1000" value="0" /><span id="zlbl">1×</span></label>
           <label class="tlz tlf" title="Altura das faixas (Shift + roda do mouse sobre a timeline). Dois cliques: todas as faixas cabem na janela"><span class="tla">↕</span><input type="range" id="s-alt" min="0" max="1000" value="0" /></label>
-          <button class="ghost mini tl-ed" id="tl-ed" hidden title="Editar a timeline: arraste o bloco para mover, puxe as bordas para aparar, arraste para outra faixa para trocar; botão direito no bloco para dividir no cursor e mais. Cada mudança vai direto para o projeto e para AJUSTES-TIMELINE.json (a IA não desfaz). Depois, renderize a prévia.">✎ Editar faixas</button>
+          <button class="ghost mini tl-ed" id="tl-ed" hidden title="Editar a timeline: arraste o bloco para mover, puxe as bordas para aparar, arraste para outra faixa para trocar; botão direito no bloco para dividir no cursor e mais. Cada mudança vai direto para o projeto e para AJUSTES-TIMELINE.json (o Claude não desfaz). Depois, renderize a prévia.">✎ Editar faixas</button>
           <button class="ghost mini" id="tl-desf" hidden title="Desfaz a última mudança feita na timeline">↶ Desfazer</button>
           <span class="tl-somnota" id="tl-somnota" hidden></span>
           <span class="hint">Espaço play · Clique na tela comentar (arraste: área ou seta) · ← → frame · Shift+← → 1 s · Home/End início/fim · F tela cheia · D rabiscar · N nota · Ctrl+Enter marcar · I/O trecho · H foco · Ctrl+Z desfazer</span>
@@ -1670,7 +1601,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <div class="notes" id="notes"></div>
           <div class="row" style="margin-top:12px;justify-content:space-between">
             <button id="b-new" class="ghost" title="Nova rodada">${rot("mais1", "Rodada")}</button>
-            <button id="b-fin" class="primary" title="Finalizar revisão e gerar a mensagem para a IA">${rot("enviar", "Finalizar")}</button>
+            <button id="b-fin" class="primary" title="Finalizar revisão e gerar a mensagem para o Claude">${rot("enviar", "Finalizar")}</button>
           </div>
         </div>
       </aside>
@@ -2499,7 +2430,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (modoVivo()) { montarVivo(voltarAoFrame); return; }
     if (!videoRel) {
       player.innerHTML = aguardandoClaude(proj)
-        ? `<div class="empty sem-previa"><b>Ainda sem prévia</b><br/>A IA ainda não montou este vídeo.<br/>Inicie a sessão com o pedido; quando ela terminar, a prévia aparece aqui sozinha.<br/><br/><button class="primary" id="b-iniciar">Iniciar a sessão ↗</button> <button id="b-irmont">Abrir a Montagem</button></div>`
+        ? `<div class="empty sem-previa"><b>Ainda sem prévia</b><br/>O Claude ainda não montou este vídeo.<br/>Inicie a sessão com o pedido; quando ela terminar, a prévia aparece aqui sozinha.<br/><br/><button class="primary" id="b-iniciar">Iniciar a sessão do Claude ↗</button> <button id="b-irmont">Abrir a Montagem</button></div>`
         : `<div class="empty">Nenhuma prévia renderizada.<br/><br/><button class="primary" onclick="document.getElementById('b-render').click()">Renderizar prévia</button></div>`;
       $("#b-iniciar") && ($("#b-iniciar").onclick = () => iniciarNoClaude(proj));
       $("#b-irmont") && ($("#b-irmont").onclick = () => (location.hash = "#/montagem/" + id));
@@ -2551,7 +2482,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     const v = proj.videos?.find((x) => x.rel === videoRel) || proj.videos?.find((x) => x.playable);
     const quando = v?.mtime ? new Date(v.mtime).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "";
     const desat = !!(v && proj.previaDesatualizada);
-    const tVivo = "Toca o projeto direto do código, sem esperar render: o que a IA mudar aparece na hora.";
+    const tVivo = "Toca o projeto direto do código, sem esperar render: o que o Claude mudar aparece na hora.";
     const tMp4 = !v ? "Ainda não há nenhum MP4 renderizado deste projeto."
       : "O MP4 renderizado: é ele que vale para aprovar e exportar." + (desat ? " O projeto mudou depois deste render." : "");
     box.innerHTML = `<button class="pv-modo ${vivo ? "on" : ""}" data-modo="vivo" title="${esc(tVivo)}">Prévia rápida</button>`
@@ -2658,7 +2589,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     const notas = (rodada?.notas || []).slice().sort((a, b) => a.frame - b.frame);
     $("#rinfo").innerHTML = (rodada ? `<span class="chip ${rodada.status}">${ic(STATUS_IC[rodada.status])}${STATUS[rodada.status]}</span>` : `<span class="chip">${ic("chat")}sem notas</span>`)
       + (notas.length ? `<span class="rv-n" title="Notas nesta rodada">${notas.length}</span>` : "")
-      + (revRodadaNova ? `<span class="rev-nova" title="Rodada nova da IA nesta revisão">● nova rodada</span>` : "");
+      + (revRodadaNova ? `<span class="rev-nova" title="Rodada nova do Claude nesta revisão">● nova rodada</span>` : "");
     const cartao = (n) => `
       <div class="note ${selNote === n.id ? "sel" : ""}" data-id="${n.id}" style="--nc:${corNota(n)}">
         ${n.thumb ? `<img src="${n.thumb}" data-go="${n.frame}" alt="" ${n.ponto ? 'class="pt-th"' : ""} />` : `<div></div>`}
@@ -2667,12 +2598,12 @@ async function renderReview(id, params = new URLSearchParams()) {
           <div class="txt">${esc(n.texto)}</div>
           ${n.fichas?.length ? `<div class="nf-chips">${fichaChips(n.fichas, BY)}</div>` : ""}
           ${n.midias?.length ? `<div class="nf-chips" data-nmd="${n.id}">${midiaChips(n.midias, rodada.status === "aberta" && n.status !== "feito", id)}</div>` : ""}
-          ${n.marcacao ? `<div class="nf-chips"><span class="chip mc" data-mc="${n.id}" title="Abrir o quadro marcado (vai junto para a IA)">${ic("rabisco")} ${n.marcacao.pontos ? "quadro" : "marcação"}</span></div>` : ""}
+          ${n.marcacao ? `<div class="nf-chips"><span class="chip mc" data-mc="${n.id}" title="Abrir o quadro marcado (vai junto para o Claude)">${ic("rabisco")} ${n.marcacao.pontos ? "quadro" : "marcação"}</span></div>` : ""}
         </div>
           ${n.resposta ? balaoIA(n.resposta, { cls: "resp" }) : ""}
           <div class="na">
             ${n.status === "feito"
-              ? `<button data-st="${n.id}" class="ico" title="Reabrir: o resultado não ficou bom, a nota volta a pendente para a IA refazer">${ic("reabrir")}</button>`
+              ? `<button data-st="${n.id}" class="ico" title="Reabrir: o resultado não ficou bom, a nota volta a pendente para o Claude refazer">${ic("reabrir")}</button>`
               : `<button data-edit="${n.id}" class="ico" title="Editar o texto" ${rodada.status !== "aberta" ? "disabled" : ""}>${ic("editar")}</button>`}
             ${n.status !== "feito" && rodada.status === "aberta" ? `<button data-anexar="${n.id}" class="ico" title="Anexar imagem, vídeo ou som">${ic("midia")}</button>` : ""}
             <button data-dup="${n.id}" class="ico" title="Duplicar no frame da agulha (se a agulha estiver nela, 1 s adiante). Na timeline: Alt + arrastar o marcador.">${ic("copiar")}</button>
@@ -2849,7 +2780,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (await save()) toast(`Comentário ${n.ponto.num} marcado em ${n.tc}`);
     if (vivoAgora) completarNotaVivo(n);
   }
-  // ao finalizar: uma imagem por instante, com todos os alfinetes numerados daquele quadro (o que a IA abre)
+  // ao finalizar: uma imagem por instante, com todos os alfinetes numerados daquele quadro (o que o Claude abre)
   async function montarImagensPontos(r) {
     const porFrame = new Map();
     for (const n of r.notas) if (n.ponto) porFrame.set(n.frame, [...(porFrame.get(n.frame) || []), n]);
@@ -3159,7 +3090,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       <p class="sub" id="fin-st">Abrindo a sessão do projeto no ${nomeMotor()}…</p><pre>${esc(prompt)}</pre>
       <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-nova title="Abrir uma sessão nova nesta pasta, com o texto já escrito">${rot("novo", "Sessão nova")}</button><button class="primary" data-c>${rot("copiar", "Copiar de novo")}</button></div></div>`;
     document.body.appendChild(m);
-    const st = $("#fin-st", m), fim = (r, nova) => { if (st) st.innerHTML = r ? `<b>${esc(r)}.</b> ${nova ? "Confira e envie." : copiou ? "A mensagem está copiada: clique na caixa da IA, <kbd>Ctrl</kbd>+<kbd>V</kbd> e <kbd>Enter</kbd>." : "Copie a mensagem abaixo e envie lá."}` : `Não abri o ${nomeMotor()}: copie a mensagem e cole na sessão do projeto.`; };
+    const st = $("#fin-st", m), fim = (r, nova) => { if (st) st.innerHTML = r ? `<b>${esc(r)}.</b> ${nova ? "Confira e envie." : copiou ? "A mensagem está copiada: clique na caixa do Claude, <kbd>Ctrl</kbd>+<kbd>V</kbd> e <kbd>Enter</kbd>." : "Copie a mensagem abaixo e envie lá."}` : `Não abri o ${nomeMotor()}: copie a mensagem e cole na sessão do projeto.`; };
     abrir(false).then((r) => fim(r, r?.startsWith("Sessão nova")));
     acompanharClaude(true);
     m.onclick = async (e) => {
@@ -3201,7 +3132,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     else if (renderMp4?.estado === "erro" && !entregas.length) { b.innerHTML = rot("ok", "Exportar MP4 · falhou"); b.title = "A última exportação do MP4 falhou: " + (renderMp4.erro || "") + "\nClique para pedir de novo"; }
     $("#aprov-chip") && ($("#aprov-chip").innerHTML = "");
   }
-  // Guardar no banco (07/12/2026): a mesma janela do cadastro, com o vídeo do projeto; quem escreve a ficha é a IA (regras/guardar-estilo.md)
+  // Guardar no banco (07/12/2026): a mesma janela do cadastro, com o vídeo do projeto; quem escreve a ficha é o Claude (regras/guardar-estilo.md)
   $("#b-estilo").onclick = () => {
     const arq = expDe(rev, proj?.exportacao?.invalidas).mp4?.arquivo || "", app_ = String(proj.previaJs || "").replace(/[\\/]previa\.js$/i, "");
     const noDir = (p) => (/^([a-z]:|[\\/])/i.test(p) ? p : proj.dir + "\\" + p.replace(/\//g, "\\"));
@@ -3231,7 +3162,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     m.innerHTML = `<div class="in"><h3 style="margin-top:0">${ja ? "Exportação do MP4 pedida ✔" : "Exportar o MP4 final?"}</h3>
       <p class="sub" id="ap-txt">${ja ? "Cole a mensagem no Claude Code ou abra a sessão do projeto: ele exporta o arquivo final em qualidade máxima e marca aqui como exportado." : `O Claude exporta o MP4 em qualidade máxima a partir da prévia de ${fmtDate(v.mtime)}. Isso não aprova nem finaliza o vídeo: você pode continuar editando depois.`}${pend && !ja ? `<br/><br/><b style="color:var(--warn)">Atenção: ${pend} nota(s) ainda pendente(s) nesta rodada.</b>` : ""}</p>
       <pre>${esc(msg)}</pre>
-      <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>${ja ? "Fechar" : "Cancelar"}</button>${ja ? "" : `<button class="primary" data-ok>Pedir e copiar mensagem</button>`}<button data-cl ${ja ? "" : "hidden"}>Abrir a sessão</button><button class="primary" data-c ${ja ? "" : "hidden"}>Copiar mensagem</button></div></div>`;
+      <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>${ja ? "Fechar" : "Cancelar"}</button>${ja ? "" : `<button class="primary" data-ok>Pedir e copiar mensagem</button>`}<button data-cl ${ja ? "" : "hidden"}>Abrir a sessão do Claude</button><button class="primary" data-c ${ja ? "" : "hidden"}>Copiar mensagem</button></div></div>`;
     document.body.appendChild(m);
     const copiar = async () => { try { await navigator.clipboard.writeText(msg); toast("Mensagem copiada"); } catch { toast("Copie manualmente"); } };
     m.onclick = async (e) => {
@@ -3365,8 +3296,8 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     }
     startRender(id, $("#jobline"), btn, () => atualizarPrevia());
   };
-  if (aguardandoClaude(proj)) { // nada para renderizar até a IA montar o vídeo
-    const b = $("#b-render"); b.disabled = true; b.title = "Disponível depois que a IA montar o vídeo (Iniciar a sessão)";
+  if (aguardandoClaude(proj)) { // nada para renderizar até o Claude montar o vídeo
+    const b = $("#b-render"); b.disabled = true; b.title = "Disponível depois que o Claude montar o vídeo (Iniciar a sessão do Claude)";
     $("#b-studio").disabled = true; $("#b-studio").title = b.title;
   }
   if (proj.previaDesatualizada) { // alguém mexeu no projeto (Studio, código) depois da última prévia
@@ -3668,7 +3599,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
       try { await api(`/api/projects/${r.id}/claude`, { method: "POST", body: { prompt } }); }
       catch (er) { st = null; if (!avisoSemClaude(er)) toast("Erro: " + er.message); }
       m.querySelector(".in").innerHTML = `<h3 style="margin-top:0">Trecho “${esc(r.info.nome)}” criado ✔</h3>
-        <p class="sub">${st ? `<b>${st}.</b> Confira e envie.` : copiou ? `Não abri o ${nomeMotor()}: a mensagem está copiada, cole numa sessão (Ctrl+V).` : "Copie a mensagem abaixo e envie à IA."} A prévia do trecho está sendo renderizada.</p><pre>${esc(prompt)}</pre>
+        <p class="sub">${st ? `<b>${st}.</b> Confira e envie.` : copiou ? `Não abri o ${nomeMotor()}: a mensagem está copiada, cole numa sessão (Ctrl+V).` : "Copie a mensagem abaixo e envie ao Claude."} A prévia do trecho está sendo renderizada.</p><pre>${esc(prompt)}</pre>
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Ficar aqui</button><button class="primary" data-ir>Abrir o trecho</button></div>`;
       m.querySelector("[data-ir]").onclick = () => { m.remove(); location.hash = "#/p/" + r.id; };
       trechoSel.ini = trechoSel.fim = null;
@@ -3771,7 +3702,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     dica("#b-m1f", Teclas.dica("l1", "Voltar 1 quadro"));
     dica("#b-p1f", Teclas.dica("r1", "Avançar 1 quadro"));
     dica("#b-fs", Teclas.dica("full", "Tela cheia"));
-    dica("#b-rabisco", `${Teclas.dica("rab", "Rabiscar na prévia")}: círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para a IA.`);
+    dica("#b-rabisco", `${Teclas.dica("rab", "Rabiscar na prévia")}: círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para o Claude.`);
     const h = rv.querySelector(".tl-barra .hint");
     if (h) h.textContent = [["play", "play"], ["l1", "quadro atrás"], ["r1", "quadro à frente"], ["full", "tela cheia"], ["rab", "rabiscar"], ["nova", "nota"], ["marcar", "marcar"], ["ent", "entrada"], ["sai", "saída"], ["foco", "foco"], ["undo", "desfazer"]]
       .filter(([id]) => Teclas.nome(id)).map(([id, t]) => `${Teclas.nome(id)} ${t}`).join(" · ") + " · Clique na tela para comentar (arraste: área ou seta)";
@@ -3785,7 +3716,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   // menu ⋯: as ações raras, com o mesmo estado dos botões escondidos
   $("#b-mais").onclick = (ev) => {
     const mais = ev.currentTarget, st = $("#b-studio");
-    const itens = [["claude", "Abrir a sessão ↗", "A sessão em que o projeto foi feito"]];
+    const itens = [["claude", "Abrir a sessão do Claude ↗", "A sessão em que o projeto foi feito"]];
     if (!ehTrecho && proj.type === "hyperframes") itens.push(["trecho", "✂ Refazer só um trecho…", `${Teclas.dica("ent", "Marque entrada")} e ${Teclas.dica("sai", "saída")}: vira um projeto à parte, sem mexer no vídeo inteiro`]);
     if (!st.hidden) itens.push(["studio", "Abrir timeline (Studio)", st.disabled ? st.title : "Editar à mão; depois renderize a prévia", st.disabled]);
     itens.push(["teclas", "Atalhos de teclado…", "Ver e trocar as teclas da Revisão"], ["pasta", "Abrir pasta", "No Explorador"], ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"], ["foco", "Modo foco", "Esconde as barras de cima (tecla H)"],
@@ -3837,7 +3768,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   function abrirAudioModal(a) {
     const m = document.createElement("div"); m.className = "modal";
     m.innerHTML = `<div class="in"><h3 style="margin-top:0">Checagem de áudio da prévia</h3>
-      <p class="sub">Medida automaticamente quando a prévia é publicada (a IA mede, não “ouve”): volume geral ${a.lufs != null ? `<b>${a.lufs.toFixed(1)} LUFS</b>` : "—"} · pico ${a.pico != null ? `<b>${a.pico.toFixed(1)} dBFS</b>` : "—"}${a.vozTrilha ? ` · voz ${a.vozTrilha.voz?.toFixed(1)} / trilha ${a.vozTrilha.trilha?.toFixed(1)} LUFS` : ""}.</p>
+      <p class="sub">Medida automaticamente quando a prévia é publicada (o Claude mede, não “ouve”): volume geral ${a.lufs != null ? `<b>${a.lufs.toFixed(1)} LUFS</b>` : "—"} · pico ${a.pico != null ? `<b>${a.pico.toFixed(1)} dBFS</b>` : "—"}${a.vozTrilha ? ` · voz ${a.vozTrilha.voz?.toFixed(1)} / trilha ${a.vozTrilha.trilha?.toFixed(1)} LUFS` : ""}.</p>
       ${a.avisos.length ? `<ul class="aud-lista">${a.avisos.map((x, i) => `<li class="${x.nivel}"><span>${x.nivel === "atencao" ? "⚠" : "ℹ"}</span><div>${esc(x.texto)}</div><button data-ir="${i}">Ir para ${fmtDur(x.ini)}</button></li>`).join("")}</ul>` : `<p>Nada a apontar: volume, picos, silêncios e trilha × voz dentro do esperado.</p>`}
       <p class="hint">Se algo soar errado, marque uma nota no trecho dizendo o quê (ex.: “trilha alta de 0:05 a 0:09”, “voz baixa no depoimento 2”).</p>
       <div class="row" style="justify-content:flex-end"><button class="primary" data-x>Fechar</button></div></div>`;
@@ -4281,7 +4212,7 @@ const dhub = { view: "grade", f: {}, open: {} };
 try { Object.assign(dhub, JSON.parse(localStorage.getItem("dhub") || "{}")); } catch {}
 const saveDhub = () => { try { localStorage.setItem("dhub", JSON.stringify(dhub)); } catch {} };
 const D_FILTROS = [
-  { key: "vez", label: "De quem é a vez", of: (p) => p.vez?.quem || "nenhum", opts: [["voce", "Sua vez"], ["claude", "IA trabalhando"], ["nenhum", "Sem pendência"]] },
+  { key: "vez", label: "De quem é a vez", of: (p) => p.vez?.quem || "nenhum", opts: [["voce", "Sua vez"], ["claude", "Claude trabalhando"], ["nenhum", "Sem pendência"]] },
   { key: "formato", label: "Formato", of: (p) => p.formato || "1:1", opts: [["1:1", "1:1 quadrado"], ["4:5", "4:5 feed"], ["9:16", "9:16 stories"], ["16:9", "16:9 capa"], ["3:4", "3:4"]] },
   { key: "estado", label: "Estado", of: (p) => (p.pedido === "aguardando" ? "aguardando" : p.gerados ? "pronto" : "vazio"), opts: [["vazio", "Sem arte"], ["aguardando", `Aguardando o ${nomeMotor()}`], ["pronto", "Com arte"]] },
   { key: "tipo", label: "Saídas", of: (p) => (p.slots > 1 ? "sequencia" : "unica"), opts: [["unica", "Imagem única"], ["sequencia", "Sequência / carrossel"]] },
@@ -4296,7 +4227,7 @@ function marcarClaudeCards(raiz, ativos) {
   raiz.querySelectorAll(".card[data-id], .d-card[data-id]").forEach((card) => {
     // etiqueta no canto da miniatura, junto da "Prévia desatualizada" (uma embaixo da outra); sem miniatura, nos dados do card
     const t = ativos[card.dataset.id], capa = card.querySelector(".thumb, .d-capa"), info = card.querySelector(".meta, .d-info");
-    card.classList.toggle("claude-on", t !== undefined || card.dataset.vezq === "claude"); // sessão da IA aberta no projeto OU pedido em aberto com ele
+    card.classList.toggle("claude-on", t !== undefined || card.dataset.vezq === "claude"); // sessão do Claude aberta no projeto OU pedido em aberto com ele
     if (t === undefined) { card.querySelectorAll(".claude-ed").forEach((x) => x.remove()); return; }
     if (card.querySelector(".claude-ed")) return;
     const tit = `O ${nomeMotor()} está editando este projeto agora${t ? "\nSessão: " + esc(t) : ""}`;
@@ -4408,7 +4339,7 @@ const cardDesign = (p) => {
     : `<span class="chip pendente">sem arte</span>`;
   // mesmo esquema dos cards de Vídeo: cor no topo, etiqueta da etapa na capa e selo de quem tem a vez
   let vz = p.vez; if (vz?.conferir && !temNovidade(p)) vz = { quem: "nenhum", motivo: "Arte pronta ✓" }; // já viu o que chegou: não cobra de novo
-  const mkD = vezMarca(vz), vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}${mkD.cls}" title="${esc(VEZ_ROT[vz.quem] || "")}">${mkD.ico}${{ voce: "<b>Sua vez</b>", claude: "<b>IA</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando</b>", nenhum: "" }[vz.quem] || ""}<span>${esc(mkD.texto)}</span></div>` : "";
+  const mkD = vezMarca(vz), vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}${mkD.cls}" title="${esc(VEZ_ROT[vz.quem] || "")}">${mkD.ico}${{ voce: "<b>Sua vez</b>", claude: "<b>Claude</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando</b>", nenhum: "" }[vz.quem] || ""}<span>${esc(mkD.texto)}</span></div>` : "";
   const comp = [p.slots ? `${p.slots} slide(s)` : "", p.saidas > 1 ? `${p.saidas} saídas` : "", p.grupo?.startsWith("Avulsos") ? "avulso" : ""];
   return `<article class="d-card${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""} vez-${vz?.quem || "nenhum"}${vz?.quem === "claude" ? " claude-on" : ""}"${p.cor ? ` style="--pc:${esc(p.cor)}"` : ""} data-id="${p.id}" data-vezq="${vz?.quem || ""}" title="${esc(p.dir)}">
     ${olhoCard(p.id)}${balaoNova(p)}
@@ -4492,7 +4423,7 @@ async function criarBoardVazio() { try { const r = await api("/api/design/rascun
 
 async function renderDesignHub(force) {
   app.innerHTML = `
-    <div class="topo-fixo"><div class="hero"><h1>Board de Nós</h1><p class="sub" style="margin:4px 0 0">Carrosséis, capas, posts e vídeos por IA. A IA monta a arte em código (SVG) ou gera imagem/vídeo pelo Magnific, direto nos nós do board.</p></div>
+    <div class="topo-fixo"><div class="hero"><h1>Board de Nós</h1><p class="sub" style="margin:4px 0 0">Carrosséis, capas, posts e vídeos por IA. O Claude monta a arte em código (SVG) ou gera imagem/vídeo pelo Magnific, direto nos nós do board.</p></div>
     <div class="toolbar">
       <input id="dq" type="search" placeholder="Buscar projeto…" />
       <div class="seg" role="group" aria-label="Visualização">
@@ -4542,7 +4473,7 @@ async function renderDesignHub(force) {
     const vis = visiveis();
     $("#d-count").textContent = vis.length + (vis.length === 1 ? " projeto" : " projetos");
     { const n = (q) => lista.filter((p) => (Array.isArray(q) ? q : [q]).includes(p.vez?.quem)).length, on = (k) => (dhub.f.vez || []).join() === k;
-      $("#d-vez-rap").innerHTML = `<button class="vez-btn ${on("voce") ? "on" : ""}" data-dvez="voce" title="Só os boards em que a ação é sua">Sua vez <b>${n("voce")}</b></button><button class="vez-btn ${on("claude,app") ? "on" : ""}" data-dvez="claude,app" title="Só os boards em que o ${nomeMotor()} está gerando">IA <b>${n(["claude", "app"])}</b></button>`; }
+      $("#d-vez-rap").innerHTML = `<button class="vez-btn ${on("voce") ? "on" : ""}" data-dvez="voce" title="Só os boards em que a ação é sua">Sua vez <b>${n("voce")}</b></button><button class="vez-btn ${on("claude,app") ? "on" : ""}" data-dvez="claude,app" title="Só os boards em que o ${nomeMotor()} está gerando">Claude <b>${n(["claude", "app"])}</b></button>`; }
     drawFiltros(); marcarView();
     if (!lista.length) {
       $("#d-grupos").innerHTML = `<div class="empty">Nenhum projeto do board ainda.<br/><br/>
@@ -4899,7 +4830,7 @@ async function renderDesignProjeto(id) {
         <button class="d-pill d-salvo" id="b-salvo" title="Estado do salvamento (clique para gravar agora)"></button>
       </div>
       <div class="d-topo-dir">
-        <select class="d-pill d-marca" id="d-marca" title="Marca deste board: a paleta e as fontes dela aparecem na barra de cores, e a IA recebe a identidade nos pedidos"><option value="">Sem marca</option></select>
+        <select class="d-pill d-marca" id="d-marca" title="Marca deste board: a paleta e as fontes dela aparecem na barra de cores, e o Claude recebe a identidade nos pedidos"><option value="">Sem marca</option></select>
         <button class="d-pill" id="b-etapa" title="Mudar a etapa do board à mão (de quem é a vez)">Etapa</button>
         <button class="d-pill d-pill-ico" id="b-undo" title="Desfazer (Ctrl+Z)" disabled>${ic("desfazer")}</button>
         <button class="d-pill d-pill-ico" id="b-redo" title="Refazer (Ctrl+Shift+Z)" disabled>${ic("refazer")}</button>
@@ -5229,15 +5160,15 @@ async function renderDesignProjeto(id) {
       <div class="dn-ia-cfg">
         <label>Proporção<select data-ia-cfg="proporcao" data-no="${n.id}">${opc(Object.keys(PROPORCOES), c.proporcao)}</select></label>
         <label>Variações<select data-ia-cfg="quantidade" data-no="${n.id}">${opc([1, 2, 3, 4, 6, 8], c.quantidade)}</select></label>
-        <label>Modelo<select data-ia-cfg="modelo" data-no="${n.id}" title="Automático: o IA escolhe o modelo pelo pedido">${opcPar(IA_MODELOS, c.modelo)}</select></label>
+        <label>Modelo<select data-ia-cfg="modelo" data-no="${n.id}" title="Automático: o Claude escolhe o modelo pelo pedido">${opcPar(IA_MODELOS, c.modelo)}</select></label>
         <label>Qualidade<select data-ia-cfg="qualidade" data-no="${n.id}" title="Rascunho para testar o prompt; Alta para a versão final">${opcPar(IA_QUALIDADES, c.qualidade)}</select></label>
       </div>
-      <label class="dn-ia-chk"><input type="checkbox" data-ia-cfg="perguntarCusto" data-no="${n.id}" ${c.perguntarCusto ? "checked" : ""}/> A IA pergunta o custo antes de gerar</label>
+      <label class="dn-ia-chk"><input type="checkbox" data-ia-cfg="perguntarCusto" data-no="${n.id}" ${c.perguntarCusto ? "checked" : ""}/> O Claude pergunta o custo antes de gerar</label>
       ${pers ? `<label class="dn-ia-chk"><input type="checkbox" data-ia-cfg="folha" data-no="${n.id}" ${c.folha ? "checked" : ""}/> Folha de personagem (frente, perfil e costas)</label>` : ""}
       ${res.length ? `<div class="dn-ia-gal-t">${res.length} variaç${res.length > 1 ? "ões" : "ão"} · clique para usar</div>
         <div class="dn-ia-gal">${res.map((r) => `<div class="dn-ia-th${n.escolhida === r.rel ? " on" : ""}" data-ia-pick="${n.id}" data-rel="${esc(r.rel)}" title="${esc((r.modelo ? r.modelo + " · " : "") + (r.custo ? r.custo + " créditos" : ""))}">
           <img src="${midia(r.rel)}" alt="" loading="lazy" /><button type="button" class="dn-ia-ver" data-ver="${esc(r.rel)}" title="Abrir em tamanho grande">⤢</button>${n.escolhida === r.rel ? `<span class="dn-ia-usada">usada</span>` : ""}</div>`).join("")}</div>` : ""}
-      ${espera ? `<button type="button" class="dn-gerar" data-ia-cancelar="${n.id}" title="Parar de esperar (a IA pode já estar gerando)">Aguardando o ${nomeMotor()}… · cancelar</button>`
+      ${espera ? `<button type="button" class="dn-gerar" data-ia-cancelar="${n.id}" title="Parar de esperar (o Claude pode já estar gerando)">Aguardando o ${nomeMotor()}… · cancelar</button>`
         : `<button type="button" class="dn-gerar" data-ia-gerar="${n.id}" ${pode ? "" : "disabled title='Escreva o prompt ou ligue um nó de texto ou de imagem'"}>${rot("claude", res.length ? "Gerar mais" : "Gerar")}</button>`}`;
   };
 
@@ -5289,7 +5220,7 @@ async function renderDesignProjeto(id) {
       <div class="dn-ia-cfg">
         <label>Proporção<select data-ia-cfg="proporcao" data-no="${n.id}">${opc(Object.keys(PROPORCOES), c.proporcao)}</select></label>
         <label>Duração${c.duracaoLivre
-          ? `<span class="dn-dur-livre"><input type="number" min="1" max="60" step="1" value="${c.duracao}" data-ia-cfg="duracao" data-no="${n.id}" title="Duração em segundos (a IA ajusta ao que o modelo aceitar e avisa)"/><span>s</span><button type="button" data-dur-lista="${n.id}" title="Voltar às opções">▾</button></span>`
+          ? `<span class="dn-dur-livre"><input type="number" min="1" max="60" step="1" value="${c.duracao}" data-ia-cfg="duracao" data-no="${n.id}" title="Duração em segundos (o Claude ajusta ao que o modelo aceitar e avisa)"/><span>s</span><button type="button" data-dur-lista="${n.id}" title="Voltar às opções">▾</button></span>`
           : `<select data-ia-cfg="duracao" data-no="${n.id}">${(() => {
             const refs = videosNaEntrada(n), ref = c.duracaoRef && refs.find((v) => v.id === c.duracaoRef);
             const lista = [...new Set([...VIDEO_DURACOES, ...(ref ? [] : [c.duracao])])].sort((a, b) => a - b);
@@ -5297,11 +5228,11 @@ async function renderDesignProjeto(id) {
               + `<option value="outro">Outro valor…</option>`
               + (refs.length ? `<optgroup label="Igual a uma referência">${refs.map((v) => `<option value="ref:${v.id}" ${ref?.id === v.id ? "selected" : ""}>${esc(v.titulo)} (${mmss(v.dur)})</option>`).join("")}</optgroup>` : "");
           })()}</select>`}</label>
-        <label>Modelo<select data-ia-cfg="modelo" data-no="${n.id}" title="Automático: o IA escolhe o modelo pelo pedido">${opcPar(VIDEO_MODELOS, c.modelo)}</select></label>
+        <label>Modelo<select data-ia-cfg="modelo" data-no="${n.id}" title="Automático: o Claude escolhe o modelo pelo pedido">${opcPar(VIDEO_MODELOS, c.modelo)}</select></label>
         <label>Qualidade<select data-ia-cfg="qualidade" data-no="${n.id}" title="Rascunho para testar o prompt; Alta para a versão final">${opcPar(IA_QUALIDADES, c.qualidade)}</select></label>
       </div>
       <label class="dn-ia-chk"><input type="checkbox" data-ia-cfg="comSom" data-no="${n.id}" ${c.comSom ? "checked" : ""}/> Com áudio/som do próprio modelo</label>
-      <label class="dn-ia-chk"><input type="checkbox" data-ia-cfg="perguntarCusto" data-no="${n.id}" ${c.perguntarCusto ? "checked" : ""}/> A IA pergunta o custo antes de gerar</label>
+      <label class="dn-ia-chk"><input type="checkbox" data-ia-cfg="perguntarCusto" data-no="${n.id}" ${c.perguntarCusto ? "checked" : ""}/> O Claude pergunta o custo antes de gerar</label>
       ${(() => { const r = clipeVisto(n); if (!r) return ""; const usado = n.escolhida === r.rel;
         return `<div class="dn-uma dn-vid dn-vid-ia${usado ? " on" : ""}" style="height:${altClipe(n)}px" data-ver-video="${esc(r.rel)}" title="Clique para abrir em tamanho grande">
           <video src="${midia(r.rel)}#t=0.1" muted playsinline preload="metadata"></video><div class="scrub"><i></i></div><span class="scrub-t"></span>
@@ -5310,7 +5241,7 @@ async function renderDesignProjeto(id) {
       ${res.length > 1 ? `<div class="dn-ia-gal-t">${res.length} clipes · clique para ver</div>
         <div class="dn-ia-gal">${res.map((r) => `<div class="dn-ia-th${n.escolhida === r.rel ? " on" : ""}${clipeVisto(n)?.rel === r.rel ? " vendo" : ""}" data-video-ver-no="${n.id}" data-rel="${esc(r.rel)}" title="${esc((r.modelo ? r.modelo + " · " : "") + (r.duracao ? r.duracao + "s · " : "") + (r.custo ? r.custo + " créditos" : ""))}">
           <video src="${midia(r.rel)}#t=0.1" muted preload="metadata"></video><div class="scrub"><i></i></div><button type="button" class="dn-ia-ver" data-ver-video="${esc(r.rel)}" title="Abrir em tamanho grande">⤢</button>${n.escolhida === r.rel ? `<span class="dn-ia-usada">usado</span>` : ""}</div>`).join("")}</div>` : ""}
-      ${espera ? `<button type="button" class="dn-gerar" data-video-cancelar="${n.id}" title="Parar de esperar (a IA pode já estar gerando)">Aguardando o ${nomeMotor()}… · cancelar</button>`
+      ${espera ? `<button type="button" class="dn-gerar" data-video-cancelar="${n.id}" title="Parar de esperar (o Claude pode já estar gerando)">Aguardando o ${nomeMotor()}… · cancelar</button>`
         : `<button type="button" class="dn-gerar" data-video-gerar="${n.id}" ${pode ? "" : "disabled title='Escreva o prompt ou ligue um nó de texto, imagem ou vídeo'"}>${rot("claude", res.length ? "Gerar mais" : "Gerar")}</button>`}`;
   };
 
@@ -6657,7 +6588,7 @@ async function renderDesignProjeto(id) {
       if (recente && n.arquivo !== recente.rel) { n.arquivo = recente.rel; mudouNo = true; }
     } else (n.slots || []).forEach((s, i) => { if (arq[i] && s.arquivo !== arq[i].rel) { s.arquivo = arq[i].rel; mudouNo = true; } });
     // Imagem nova entregue para um pedido deste nó: o rabisco que foi junto já foi atendido e sai da saída (e do slot).
-    // Só limpa o rabisco feito antes do pedido; um traço novo, feito enquanto a IA trabalhava, fica.
+    // Só limpa o rabisco feito antes do pedido; um traço novo, feito enquanto o Claude trabalhava, fica.
     const ped = board.pedido, pedEm = ped?.no === n.id ? Date.parse(ped.em) : NaN;
     if (pedEm) {
       const mt = (rel) => arq.find((a) => a.rel === rel)?.mtime || 0;
@@ -7041,7 +6972,7 @@ async function renderEstilosSom() {
   app.innerHTML = `<div class="topo-fixo"><div class="hero"><h1>Banco de áudio</h1></div>${abasAudio("estilos")}</div><div class="area-rola"><div id="es-lista"><div class="empty">Carregando…</div></div></div>`;
   let r; try { r = await api("/api/audio/estilos"); } catch (e) { $("#es-lista").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
   const tira = (t) => esc(String(t).split(String.fromCharCode(96)).join("")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
-  $("#es-lista").innerHTML = `<p class="sub" style="margin:0 0 14px;max-width:820px">O jeito do som do vídeo inteiro: quantos efeitos entram, de que tipo, em que volume, que trilha e quanto seguir a batida. Um por vídeo, para o som não virar mistura. Escolha na etapa <b>Áudio</b> da Montagem ou peça numa nota da revisão (ex.: "som no estilo S53"). Para mudar ou criar um estilo, peça à IA: eles ficam no <code>estilos-sonoros.md</code> do EditClau. O ${ic("play")} na capa toca um exemplo curto de cada estilo (trilha e efeitos do banco gratuito; a voz é de locutor de IA, só para mostrar como a trilha abaixa na fala).</p>
+  $("#es-lista").innerHTML = `<p class="sub" style="margin:0 0 14px;max-width:820px">O jeito do som do vídeo inteiro: quantos efeitos entram, de que tipo, em que volume, que trilha e quanto seguir a batida. Um por vídeo, para o som não virar mistura. Escolha na etapa <b>Áudio</b> da Montagem ou peça numa nota da revisão (ex.: "som no estilo S53"). Para mudar ou criar um estilo, peça ao Claude: eles ficam no <code>estilos-sonoros.md</code> do EditClau. O ${ic("play")} na capa toca um exemplo curto de cada estilo (trilha e efeitos do banco gratuito; a voz é de locutor de IA, só para mostrar como a trilha abaixa na fala).</p>
     <div class="es-barra"><button type="button" class="ghost mini" id="es-todos" data-aberto="0">Mostrar todos os detalhes</button></div>
     <div class="es-grid">${(r.estilos || []).map((e) => `<div class="box es-card">${e.capa ? `<div class="es-capa" style="background-image:url('${esc(e.capa)}')"><span class="es-selo">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}</div>` : ""}<div class="es-top">${e.capa ? "" : `<span class="es-code">${esc(e.code)}</span>${esPlayBtn(e.audio, e.code)}`}<b>${esc(e.name)}</b></div><p class="es-tom">${esc(e.tom)}</p><div class="es-det" hidden><ul>${e.bullets.map((x) => `<li>${tira(x)}</li>`).join("")}</ul></div><button type="button" class="ghost mini es-ver" data-esver aria-expanded="false"><span>Ver detalhes</span>${ic("seta")}</button></div>`).join("") || `<div class="empty">Nenhum estilo sonoro encontrado.</div>`}</div>`;
   // detalhes de cada estilo: recolhidos por padrão (11/12/2026); o botão de cima abre ou fecha todos
@@ -7315,7 +7246,7 @@ const bv = { query: "", noCut: false, soPessoal: false };
 const prevUrl = (r) => `/api/banco/previews/${encodeURIComponent(r)}.jpg`;
 const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 const motorDoNovo = (d) => (d.categoria === "estilo" ? "motion" : d.categoria === "design" ? "design" : "video"); // design = arte parada (modo Arte do analista, 08/12/2026)
-const LABEL_NOVO = { estilo: "Estilo completo (Motion): o vídeo todo como referência", design: "Arte parada (Design): post, carrossel, capa, cartaz", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, a IA classifica" };
+const LABEL_NOVO = { estilo: "Estilo completo (Motion): o vídeo todo como referência", design: "Arte parada (Design): post, carrossel, capa, cartaz", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, o Claude classifica" };
 const cutBadge = (c) => c === true ? `<span class="chip cut">✂ recorte</span>` : c === "recomendado" ? `<span class="chip cut">✂ recomendado</span>` : c === "opcional" ? `<span class="chip">✂ opcional</span>` : "";
 const kitBadge = (k) => k ? `<span class="chip kit" title="Estilo do cliente ${esc(k)}">${esc(k)}</span>` : "";
 
@@ -7350,7 +7281,7 @@ async function renderBanco(rota) {
   vigiaBanco = { marca: marcaAval(idx.recadastros), rota };
   const aguarda = (n) => n.status !== "cadastrado" && !novosEmAval.has(n.id);
   let novos = (idx.novos || []).slice().reverse(), pend = novos.filter(aguarda);
-  const pendTodos = pend.length; // o pedido de cadastro à IA vale para todas as pendentes, de qualquer motor
+  const pendTodos = pend.length; // o pedido de cadastro ao Claude vale para todas as pendentes, de qualquer motor
   // rota: "" | <aba> | arquivo/<arquivo.md>  (links antigos: previews, fichas/x.md)
   if (rota === "previews") rota = "referencias";
   if (rota === "desenhista") rota = "desenhos";
@@ -7415,7 +7346,7 @@ async function renderBanco(rota) {
         <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}${motor === "design" ? `<span><b>${artes.total}</b> estilo${artes.total === 1 ? "" : "s"} de arte</span>` : ""}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span>${recads.length ? `<span class="bv-recad-n"><b>${recads.length}</b> recadastro${recads.length === 1 ? "" : "s"} para aprovar</span>` : ""}</div>
       </div>
       <div class="row">
-        ${pendTodos ? `<button id="b-cad" title="Pede à IA o cadastro de todas as referências que aguardam (de qualquer motor)">${rot("claude", "Pedir cadastro (" + pendTodos + ")")}</button>` : ""}
+        ${pendTodos ? `<button id="b-cad" title="Pede ao Claude o cadastro de todas as referências que aguardam (de qualquer motor)">${rot("claude", "Pedir cadastro ao Claude (" + pendTodos + ")")}</button>` : ""}
         <button class="primary" id="b-addref" title="Adicionar referência">${rot("novo", "Referência")}</button>
       </div>
     </div>
@@ -7489,7 +7420,7 @@ async function renderBanco(rota) {
     return `<article class="bv-card"><div class="bv-thumb" data-novo="${d.id}" title="Ver detalhes"${clipAttr(clip)}>${img ? `<img src="/api/banco/${img}" loading="lazy" alt=""/>` : clip ? `<video src="${clip}#t=0.5" muted preload="metadata" loading="lazy"></video>` : folha ? `<img src="${prevUrl(folha)}" loading="lazy" alt=""/>` : `<div class="none">sem imagem</div>`}</div>
     <div class="bv-body">
       <div class="bv-top"><span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂</span>` : ""}</div>
-      <h3 data-novo="${d.id}" title="Ver detalhes">${esc(d.nome || "Referência sem nome (a IA dá o nome)")}</h3><p class="tom">${esc(LABEL_NOVO[d.categoria] || d.categoria || "Sem categoria")}${d.tom ? " · " + esc(d.tom) : ""}</p>
+      <h3 data-novo="${d.id}" title="Ver detalhes">${esc(d.nome || "Referência sem nome (o Claude dá o nome)")}</h3><p class="tom">${esc(LABEL_NOVO[d.categoria] || d.categoria || "Sem categoria")}${d.tom ? " · " + esc(d.tom) : ""}</p>
     </div></article>`; };
   const urlRc = (r, p) => "/api/banco/" + p + "?v=" + encodeURIComponent(r.enviado || "");
   const rotuloRc = (r) => r.status === "ajuste" ? "Ajuste pedido" : r.primeiro ? "Primeira versão · avaliar" : "Recadastro · aguardando aprovação";
@@ -7525,14 +7456,14 @@ async function renderBanco(rota) {
       const q = (r) => [r.codigo, r.nome || BY[r.codigo]?.name, r.resumo, r.tom].join(" ").toLowerCase();
       const lista = listaAval.filter((r) => !bv.query || bv.query.split(/\s+/).every((w) => q(r).includes(w)));
       main.innerHTML = lista.length ? section("Para você avaliar", "primeira versão do cadastro e fichas refeitas", lista.map(recadCard))
-        : `<div class="empty">${listaAval.length ? "Nada encontrado com esse filtro." : "Nenhuma ficha esperando a sua avaliação."}<br/><span class="mute">Quando a IA cadastrar uma referência nova ou refizer uma ficha, ela aparece aqui.</span></div>`;
+        : `<div class="empty">${listaAval.length ? "Nada encontrado com esse filtro." : "Nenhuma ficha esperando a sua avaliação."}<br/><span class="mute">Quando o Claude cadastrar uma referência nova ou refizer uma ficha, ela aparece aqui.</span></div>`;
       return;
     }
     if (motor === "design") {
       if (tab === "conhecimento") { $("#bmain").innerHTML = artes.conhecimento(); return; }
       const espera = pend.filter(casaBusca), cards = artes.cards(bv.query);
       const avaliar = emAval.filter((r) => r.tipo === "arte" && (!bv.query || bv.query.split(/\s+/).every((w) => [r.codigo, r.nome, r.tom].join(" ").toLowerCase().includes(w))));
-      $("#bmain").innerHTML = (avaliar.length ? section("Para você avaliar", "primeira versão do cadastro", avaliar.map(recadCard)) : "") + (espera.length ? section("Aguardando cadastro", "peça em Pedir cadastro, no topo", espera.map(novoCard)) : "") + (artes.total ? section("Estilos de arte", "modo Arte do analista", cards) : avaliar.length ? "" : artes.vazio);
+      $("#bmain").innerHTML = (avaliar.length ? section("Para você avaliar", "primeira versão do cadastro", avaliar.map(recadCard)) : "") + (espera.length ? section("Aguardando cadastro", "peça em Pedir cadastro ao Claude, no topo", espera.map(novoCard)) : "") + (artes.total ? section("Estilos de arte", "modo Arte do analista", cards) : avaliar.length ? "" : artes.vazio);
       return;
     }
     { const soltas = pend.filter((d) => !catsNoMotor.some((c) => c.key === CAT_DO_NOVO[d.categoria] && c.key !== "ritmo") && casaBusca(d)); if (soltas.length && tab !== "referencias" && tab !== "ritmo") h += section("Aguardando cadastro", "banco-visual/novos/novos.json", soltas.map(novoCard)); }
@@ -7557,7 +7488,7 @@ async function renderBanco(rota) {
       const cods = [...espelhos].filter((r) => B.REFS[r] && (!bv.query || bv.query.split(/\s+/).every((w) => (r + " " + B.REFS[r].desc + " " + B.REFS[r].fichas).toLowerCase().includes(w))));
       if (cods.length) h += section("Referências completas", "também em Vídeo › Referências", cods.map((c) => refCard(c, true)));
     }
-    if (motor === "motion" && tab === "tudo" && !itemsNoMotor.length && !pend.length && !espelhos.size && !desenhos.total) h =`<div class="empty">Ainda não há estilos de Motion.<br/><br/>Um estilo é um vídeo inteiro de referência que a Montagem pode seguir no vídeo todo. Para criar: <b>+ Referência</b>, categoria <b>Estilo completo (Motion)</b>, e depois <b>Pedir cadastro</b> no topo.</div>`;
+    if (motor === "motion" && tab === "tudo" && !itemsNoMotor.length && !pend.length && !espelhos.size && !desenhos.total) h =`<div class="empty">Ainda não há estilos de Motion.<br/><br/>Um estilo é um vídeo inteiro de referência que a Montagem pode seguir no vídeo todo. Para criar: <b>+ Referência</b>, categoria <b>Estilo completo (Motion)</b>, e depois <b>Pedir cadastro ao Claude</b> no topo.</div>`;
     main.innerHTML = h;
     pintarSel();
 
@@ -7586,7 +7517,7 @@ async function renderBanco(rota) {
       + (idx.medidas?.[code] ? `<div class="bv-duo-acts"><span class="chip bv-st-medida">Medida · ainda não testada numa filmagem real</span>${linkMedidas(code)}</div>` : "");
   }
   // pedido de ajuste ao Claude: mesma janela da revisão, numa sessão nova
-  const pedirAoClaude = (texto) => abrirSessaoDoProjeto(null, texto, "Ajuste pedido à IA").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
+  const pedirAoClaude = (texto) => abrirSessaoDoProjeto(null, texto, "Ajuste pedido ao Claude").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
   // AVALIAÇÃO (11/12/2026): janela cheia (avaliacao.js) com palco + rabisco + notas; aqui só se monta o que ela mostra e o que cada botão faz
   function openRecad(id) {
     const r = (idx.recadastros || []).find((x) => x.id === id); if (!r) return;
@@ -7605,7 +7536,7 @@ async function renderBanco(rota) {
     if (resultado) palcos.push({ id: "res", rotulo: "Resultado", itens: [resultado] });
     if (referencia) palcos.push({ id: "ref", rotulo: resultado ? "Referência" : "Prévia da ficha", itens: [referencia] });
     if (resultado && referencia) palcos.push({ id: "duo", rotulo: "Lado a lado", itens: [resultado, referencia] });
-    if (a.comparar) palcos.push({ id: "cmp", rotulo: "Comparativo da IA", itens: [it(u(a.comparar), "Referência original × resultado")] });
+    if (a.comparar) palcos.push({ id: "cmp", rotulo: "Comparativo do Claude", itens: [it(u(a.comparar), "Referência original × resultado")] });
     if (a.tira) palcos.push({ id: "tira", rotulo: "Tira quadro a quadro", itens: [it(u(a.tira), "Quadro a quadro")] });
     if (!palcos.length) return toast("Esta avaliação ainda não tem prévia para mostrar");
     // painel: abas de informação ao lado das notas
@@ -7641,19 +7572,19 @@ async function renderBanco(rota) {
       id: r.id + "-v" + (r.versao || 1), lateral: !arte, titulo: nome, palcos, paineis, voltar: "Banco visual",
       codigo: r.codigo,
       tags: `<span class="av-status${r.status === "ajuste" ? " ajuste" : ""}">${r.status === "ajuste" ? "Ajuste pedido" : r.primeiro ? "Primeira versão · aguardando sua avaliação" : "Recadastro · aguardando aprovação"}</span><button type="button" class="av-meta" data-ir="${(r.notas || []).length ? "hist" : "ficha"}" title="${(r.notas || []).length ? "Ver o histórico de ajustes" : "Ver a ficha"}">versão ${r.versao || 1}</button><span class="av-meta">enviada ${esc(quando)}</span>`,
-      aviso: r.status === "ajuste" ? "Você pediu ajuste: a IA refaz e reenvia uma versão nova para aprovar." : "",
+      aviso: r.status === "ajuste" ? "Você pediu ajuste: o Claude refaz e reenvia uma versão nova para aprovar." : "",
       acoes: [
         { id: "aprovar", rotulo: r.primeiro ? "Aprovar" : "Aprovar e publicar", cls: "primary", titulo: r.primeiro ? "Confirma o cadastro" : "Publica a prévia real no card e marca a ficha como testada" },
         ...(r.primeiro ? [{ id: "editar", rotulo: rot("editar", "Editar"), titulo: "Corrigir o texto do cartão e da ficha" }] : []),
         { id: "recusar", rotulo: "Recusar", cls: "ghost perigo-btn", titulo: "Recusar (pede confirmação)" },
       ],
-      enviarRotulo: "Pedir ajuste à IA", dicaEnvio: "Manda todos os comentários, com o quadro de cada um, de uma vez; a IA refaz e reenvia.",
+      enviarRotulo: "Pedir ajuste ao Claude", dicaEnvio: "Manda todos os comentários, com o quadro de cada um, de uma vez; o Claude refaz e reenvia.",
       async onAcao(acao, ctx) {
         try {
           if (acao === "editar") { if (!arte) { ctx.fechar(); return editarFicha(r.codigo); } return editarArte(ctx); }
           if (acao === "aprovar") {
             const n = ctx.notas().length;
-            if (n && !await confirmar(`Aprovar com ${n} ${n === 1 ? "comentário" : "comentários"} sem enviar?\n\nAprovar não pede ajuste à IA; os comentários ficam guardados neste rascunho.`)) return;
+            if (n && !await confirmar(`Aprovar com ${n} ${n === 1 ? "comentário" : "comentários"} sem enviar?\n\nAprovar não pede ajuste ao Claude; os comentários ficam guardados neste rascunho.`)) return;
             await api(`/api/banco/recadastros/${r.id}/aprovar`, { method: "POST", body: { texto: "" } });
             ctx.limparRascunho(); ctx.fechar(); toast(`${r.codigo} aprovada`); return renderBanco(rota);
           }
@@ -7693,7 +7624,7 @@ async function renderBanco(rota) {
       + (i.video ? `<figure class="bv-sheet"><video src="/api/banco/${i.video}" controls preload="metadata"></video><figcaption>Vídeo de referência do estilo (a Montagem segue este vídeo todo)</figcaption></figure>` : "")
       + (i.bullets ? `<ul class="bv-bullets">${i.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>` : "")
       + sheets(i.refs || []),
-      `<div class="bv-acts"><button data-editar title="Mudar o texto da ficha e o card">${rot("editar", "Editar")}</button><button data-ajuste title="Escrever o que mudar e pedir à IA">${rot("claude", "Pedir o ajuste")}</button><button data-mover title="Levar a ficha para outra aba (ex.: de Vídeo para Motion)">${rot("seta", "Mover de aba")}</button><button data-copiar title="Criar uma cópia em outra aba, com código novo">${rot("copiar", "Copiar para outra aba")}</button><button data-copy1 title="Copiar o pedido só desta ficha">${rot("copiar", "Pedido")}</button>${origemDe(code) ? `<button data-origem title="A referência que gerou esta ficha (dá para desfazer o cadastro por lá)">${rot("olho", "Referência de origem")}</button>` : ""}<button data-excluir class="perigo" title="Tirar a ficha do banco (fica cópia em backups/)">${rot("lixo", "Excluir")}</button></div>`);
+      `<div class="bv-acts"><button data-editar title="Mudar o texto da ficha e o card">${rot("editar", "Editar")}</button><button data-ajuste title="Escrever o que mudar e pedir ao Claude">${rot("claude", "Pedir o ajuste ao Claude")}</button><button data-mover title="Levar a ficha para outra aba (ex.: de Vídeo para Motion)">${rot("seta", "Mover de aba")}</button><button data-copiar title="Criar uma cópia em outra aba, com código novo">${rot("copiar", "Copiar para outra aba")}</button><button data-copy1 title="Copiar o pedido só desta ficha">${rot("copiar", "Pedido")}</button>${origemDe(code) ? `<button data-origem title="A referência que gerou esta ficha (dá para desfazer o cadastro por lá)">${rot("olho", "Referência de origem")}</button>` : ""}<button data-excluir class="perigo" title="Tirar a ficha do banco (fica cópia em backups/)">${rot("lixo", "Excluir")}</button></div>`);
     m.addEventListener("click", (e) => {
       if (e.target.closest("[data-recad]")) { m.remove(); return openRecad(e.target.closest("[data-recad]").dataset.recad); }
       if (e.target.closest("[data-duo-sync]")) { m.querySelectorAll("video[data-duo]").forEach((v) => { v.currentTime = 0; v.play().catch(() => {}); }); return; }
@@ -7719,7 +7650,7 @@ async function renderBanco(rota) {
       <div class="dois"><label>Cores<input name="cores" value="${esc(c.cores || "")}" /></label><label>Fontes<input name="fontes" value="${esc(c.fontes || "")}" /></label></div>
       ${f.motor === "motion" ? `<label>Tipo<select name="tipo">${Object.entries(tipos).map(([k, l]) => `<option value="${k}" ${(c.tipo || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
       <label>Tópicos do card (um por linha)<textarea name="bullets" rows="6">${esc((c.bullets || []).join("\n"))}</textarea></label>` : ""}
-      ${f.md ? `<label><span>Ficha completa (<code>${esc(f.md.arquivo)}</code>): é o que a IA lê para montar. A 1ª linha precisa continuar começando com <code>## ${esc(code)}</code>.</span><textarea name="md" rows="14" class="ef-md">${esc(f.md.texto)}</textarea></label>`
+      ${f.md ? `<label><span>Ficha completa (<code>${esc(f.md.arquivo)}</code>): é o que o Claude lê para montar. A 1ª linha precisa continuar começando com <code>## ${esc(code)}</code>.</span><textarea name="md" rows="14" class="ef-md">${esc(f.md.texto)}</textarea></label>`
         : `<p class="hint">Esta ficha não tem texto em .md (só o card).</p>`}
       <p class="hint" style="margin:0">Antes de salvar, uma cópia dos arquivos vai para <code>backups/</code> do EditClau.</p>
       <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Salvar</button></div>
@@ -7744,7 +7675,7 @@ async function renderBanco(rota) {
     m.innerHTML = `<div class="in" style="max-width:560px"><h3 style="margin-top:0">Mover a ficha <span class="code">${esc(code)}</span> de aba</h3>
       <p class="sub" style="margin:0 0 10px">${esc(i.name)} · hoje em <b>${esc(NOMES[i.motor || "video"])} › ${esc((B.CATS.find((c) => c.key === i.cat) || {}).label || i.cat)}</b></p>
       <label>Para<select data-para>${["video", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<optgroup label="${NOMES[mo]}">${l.map((c) => `<option value="${c.key}" ${c.key === "estilos-m" ? "selected" : ""}>${NOMES[mo]} › ${esc(c.label)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>
-      <p class="hint">O código <b>${esc(code)}</b> não muda: projetos e receitas que já usam a ficha continuam achando. O texto da ficha vai para o arquivo da aba nova e uma cópia de antes fica em <code>backups/</code>. Para virar um estilo completo de verdade, depois use <b>Pedir o ajuste</b> para ele reescrever no formato de estilo.</p>
+      <p class="hint">O código <b>${esc(code)}</b> não muda: projetos e receitas que já usam a ficha continuam achando. O texto da ficha vai para o arquivo da aba nova e uma cópia de antes fica em <code>backups/</code>. Para virar um estilo completo de verdade, depois use <b>Pedir o ajuste ao Claude</b> para ele reescrever no formato de estilo.</p>
       <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Mover</button></div></div>`;
     m.addEventListener("click", async (e) => {
       if (e.target.closest("[data-x]") || e.target === m) return m.remove();
@@ -7754,7 +7685,7 @@ async function renderBanco(rota) {
       catch (er) { ok.disabled = false; ok.textContent = "Mover"; toast(er.message); }
     });
   }
-  // Pedir ajuste: o editor escreve o que mudar e o Claude edita a ficha e o card juntos (e refaz a prévia, se precisar)
+  // Pedir ajuste ao Claude: o editor escreve o que mudar e o Claude edita a ficha e o card juntos (e refaz a prévia, se precisar)
   function pedirAjusteFicha(code, i) {
     const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
     m.innerHTML = `<div class="in" style="max-width:620px"><h3 style="margin-top:0">Pedir ajuste da ficha <span class="code">${esc(code)}</span></h3>
@@ -7791,14 +7722,14 @@ async function renderBanco(rota) {
     const tela = telaDaCat(d.categoria), T = REF_TELAS[tela], arte = tela === "design"; // os campos seguem a aba da referência
     m.innerHTML = `<form class="in refform" style="max-width:640px">
       <h3 style="margin-top:0">Editar a referência</h3>
-      <p class="sub" style="margin:0">Ainda não foi cadastrada: o que mudar aqui a IA usa no cadastro.</p>
+      <p class="sub" style="margin:0">Ainda não foi cadastrada: o que mudar aqui o Claude usa no cadastro.</p>
       <label>O que chamou atenção<textarea name="descricao" rows="3" required>${esc(d.descricao || "")}</textarea></label>
       <label>Onde viu (link ou caminho)<input name="onde" value="${esc(d.onde || "")}" /></label>
       ${T.tipos ? `<div class="${arte ? "dois" : ""}">${campoTipo(T, d.tipo)}${arte ? `<label>Marca (opcional)<input name="marca" value="${esc(d.marca || "")}" placeholder="se o estilo é de um cliente" /></label>` : ""}</div>` : ""}
-      <div class="dois"><label>Nome<input name="nome" value="${esc(d.nome || "")}" placeholder="(a IA dá o nome)" /></label>
+      <div class="dois"><label>Nome<input name="nome" value="${esc(d.nome || "")}" placeholder="(o Claude dá o nome)" /></label>
         <label>Categoria<select name="categoria">${Object.entries(LABEL_NOVO).map(([k, l]) => `<option value="${k}" ${(d.categoria || "outro") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
-      <div class="dois"><label>Tom<input name="tom" value="${esc(d.tom || "")}" placeholder="(a IA decide)" /></label><label>Cores<input name="cores" value="${esc(d.cores || "")}" placeholder="${T.cores}" /></label></div>
-      <div class="dois" ${arte ? "hidden" : ""}><label ${tela === "motion" ? "hidden" : ""}>Recorte da pessoa ✂<select name="recorte"><option value="" ${d.recorte == null ? "selected" : ""}>A IA decide</option><option value="sim" ${d.recorte === true ? "selected" : ""}>Precisa recortar</option><option value="nao" ${d.recorte === false ? "selected" : ""}>Não precisa</option></select></label>
+      <div class="dois"><label>Tom<input name="tom" value="${esc(d.tom || "")}" placeholder="(o Claude decide)" /></label><label>Cores<input name="cores" value="${esc(d.cores || "")}" placeholder="${T.cores}" /></label></div>
+      <div class="dois" ${arte ? "hidden" : ""}><label ${tela === "motion" ? "hidden" : ""}>Recorte da pessoa ✂<select name="recorte"><option value="" ${d.recorte == null ? "selected" : ""}>O Claude decide</option><option value="sim" ${d.recorte === true ? "selected" : ""}>Precisa recortar</option><option value="nao" ${d.recorte === false ? "selected" : ""}>Não precisa</option></select></label>
         <div class="dois" style="gap:8px"><label>Trecho: início<input name="trechoIni" value="${esc(fmt(d.trecho?.ini))}" placeholder="ex.: 0:12" /></label><label>Fim<input name="trechoFim" value="${esc(fmt(d.trecho?.fim))}" placeholder="ex.: 0:16" /></label></div></div>
       <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Salvar</button></div>
     </form>`;
@@ -7828,7 +7759,7 @@ async function renderBanco(rota) {
         ${lista(imp.refs, (f) => `<li><span class="code">${esc(f.codigo)}</span> a referência (ficha de origem e miniatura)</li>`)}
         <p class="hint" style="margin:4px 0 0">${imp.arquivos.length} arquivo(s) de prévia. Os códigos seguintes não mudam: o apagado fica vago.</p></div>
       ${imp.mantidas.length ? `<div class="dz-sec"><b>Fica no banco</b>${lista(imp.mantidas, (x) => `<li><span class="code">${esc(x.codigo)}</span> <span class="mute">${esc(x.motivo)}</span></li>`)}</div>` : ""}
-      ${usos.length ? `<div class="dz-sec dz-aviso"><b>⚠ Está em uso</b>${lista(usos, (x) => `<li>${x}</li>`)}<p class="hint" style="margin:4px 0 0">Esses projetos e receitas continuam com o código, mas a ficha deixa de existir: a IA não vai achar o que ela diz.</p></div>` : ""}
+      ${usos.length ? `<div class="dz-sec dz-aviso"><b>⚠ Está em uso</b>${lista(usos, (x) => `<li>${x}</li>`)}<p class="hint" style="margin:4px 0 0">Esses projetos e receitas continuam com o código, mas a ficha deixa de existir: o Claude não vai achar o que ela diz.</p></div>` : ""}
       ${imp.citadas.length ? `<div class="dz-sec"><b>Outras fichas citam</b>${lista(imp.citadas, (x) => `<li><span class="code">${esc(x.em)}</span> menciona a <span class="code">${esc(x.codigo)}</span> no texto <span class="mute">(o texto fica como está)</span></li>`)}</div>` : ""}
       ${imp.aviso.length ? `<p class="hint">${imp.aviso.map(esc).join("<br/>")}</p>` : ""}
       <div class="dz-sec"><b>O que fazer com a referência?</b>
@@ -7853,7 +7784,7 @@ async function renderBanco(rota) {
     const d = novos.find((x) => x.id === id) || (idx.novos || []).find((x) => x.id === id); if (!d) return;
     const done = d.status === "cadastrado";
     const midia = (a) => /\.(jpe?g|png|webp|gif)$/i.test(a) ? `<figure class="bv-sheet"><img src="/api/banco/${a}" alt=""/></figure>` : /\.(mp4|webm|m4v)$/i.test(a) ? `<figure class="bv-sheet"><video src="/api/banco/${a}" controls preload="metadata"></video></figure>` : `<p><a href="/api/banco/${a}" target="_blank" class="chip">${esc(a.split("/").pop())}</a></p>`;
-    const m = dialog(`<span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂ recorte</span>` : ""}`, d.nome || "Referência sem nome (a IA dá o nome)",
+    const m = dialog(`<span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂ recorte</span>` : ""}`, d.nome || "Referência sem nome (o Claude dá o nome)",
       meta([["Categoria", esc(LABEL_NOVO[d.categoria] || d.categoria || "—")], ["Tipo", esc(d.tipo)], ["Marca", esc(d.marca)], ["Tom / uso", esc(d.tom)],
         ["Onde viu", d.onde && (/^https?:\/\//i.test(d.onde) ? `<a href="${esc(d.onde)}" target="_blank" style="color:var(--c1);word-break:break-all">${esc(d.onde)}</a>` : `<code style="word-break:break-all">${esc(d.onde)}</code>`)],
         ["Cores / fontes", esc(d.cores)], ["Guardado em", fmtDate(Date.parse(d.criada))], ["Ficha", done && d.codigo ? esc(d.codigo + (d.arquivo ? " em " + d.arquivo : "")) : ""]])
@@ -7862,10 +7793,10 @@ async function renderBanco(rota) {
       + (d.descricao ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(d.descricao)}</p>` : "")
       // análise cena a cena do vidIQ (feita pelo Claude no cadastro, guardada em novos/<id>_analise.md)
       + (d.analise ? `<details class="bv-analise" open><summary>Análise do vídeo pelo vidIQ (cena a cena)</summary><div class="md" id="an-md">Carregando…</div></details>`
-        : d.analisar && !done ? `<p class="hint">Análise com o vidIQ pedida: a IA assiste o vídeo pelo link no cadastro.</p>` : "")
+        : d.analisar && !done ? `<p class="hint">Análise com o vidIQ pedida: o Claude assiste o vídeo pelo link no cadastro.</p>` : "")
       + (d.arquivos || []).map(midia).join("")
       + (done ? (d.base ? "" : `<div class="row" style="margin-top:12px"><button class="ghost" data-desfazer>Desfazer cadastro…</button><span class="hint" style="margin:0">Tira as fichas que esta referência gerou do banco.</span></div>`)
-        : `<div class="bv-howto">Para virar ficha, use “Pedir cadastro” no topo do banco.</div><div class="row" id="delrow" style="margin-top:12px"><button class="ghost" data-editnovo>Editar</button><button class="ghost" data-del>Remover da lista</button></div>`));
+        : `<div class="bv-howto">Para virar ficha, use “Pedir cadastro ao Claude” no topo do banco.</div><div class="row" id="delrow" style="margin-top:12px"><button class="ghost" data-editnovo>Editar</button><button class="ghost" data-del>Remover da lista</button></div>`));
     if (d.analise) fetch("/api/banco/" + d.analise.split("/").map(encodeURIComponent).join("/")).then((r) => r.text()).then((t) => ($("#an-md", m).innerHTML = md(t))).catch(() => ($("#an-md", m).textContent = "Não consegui abrir a análise."));
     m.addEventListener("click", async (e) => {
       if (e.target.closest("[data-del]")) $("#delrow", m).innerHTML = `Remover esta referência? <button class="primary" data-sim>Sim, remover</button><button class="ghost" data-nao>Cancelar</button>`;
@@ -8054,7 +7985,7 @@ async function renderBanco(rota) {
     else if (b.dataset.ref) openRef(b.dataset.ref);
     else if (b.dataset.novo) openNovo(b.dataset.novo);
     else if (b.hasAttribute("data-add")) $("#b-addref").click();
-    else if (b.id === "b-cad") abrirSessaoDoProjeto(null, `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}${(idx.novos || []).some((d) => d.categoria === "design" && aguarda(d)) ? "\nAs de categoria design são arte parada: skill analista-de-referencia, modo Arte (arte.md), nível 3." : ""}`, "Cadastro pedido à IA").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
+    else if (b.id === "b-cad") abrirSessaoDoProjeto(null, `EditClau: cadastrar as ${pendTodos} referência(s) pendente(s) do banco visual\n${idx.novosArquivo}${(idx.novos || []).some((d) => d.categoria === "design" && aguarda(d)) ? "\nAs de categoria design são arte parada: skill analista-de-referencia, modo Arte (arte.md), nível 3." : ""}`, "Cadastro pedido ao Claude").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
   };
   // botão direito em qualquer card do banco (10/12/2026): na ficha, as ações dela (ou de todas as marcadas); nos outros cards, os botões do próprio card
   $("#bmain").addEventListener("contextmenu", (e) => {
@@ -8074,7 +8005,7 @@ async function renderBanco(rota) {
     const estilo = motor !== "design" ? [[meu ? "equipe" : "pessoal", meu ? "Tirar do Meu estilo" : "Mover para Meu estilo"]] : [];
     const itens = varias
       ? [["mover", `Mover ${n} fichas para…`], ["copiar", `Copiar ${n} fichas para…`], ...estilo, ["excluir", `Excluir ${n} fichas`], ["todas", "Selecionar todas"], ["limpar", "Desmarcar tudo"]]
-      : [["ver", "Ver ficha"], ["pedido", "Copiar pedido"], ["editar", "Editar ficha"], ["ajuste", "Pedir o ajuste"], ["mover1", "Mover de aba…"], ["copiar", "Copiar para outra aba…"], ...estilo,
+      : [["ver", "Ver ficha"], ["pedido", "Copiar pedido"], ["editar", "Editar ficha"], ["ajuste", "Pedir o ajuste ao Claude"], ["mover1", "Mover de aba…"], ["copiar", "Copiar para outra aba…"], ...estilo,
         ...(origemDe(code) ? [["origem", "Referência de origem"]] : []), [sel.has(code) ? "limpar" : "selecionar", sel.has(code) ? "Desmarcar" : "Selecionar"], ["excluir", "Excluir"]];
     menuEm(ponto, itens, (v) => {
       if (v === "ver") openItem(code);
@@ -8133,7 +8064,7 @@ function artesDoBanco(idx) {
   const x = (idx.skills || []).find((s) => s.nome === "analista-de-referencia") || { nome: "analista-de-referencia", titulo: "Analista", estilos: [] }, c = x.conhecimento || {};
   const doEditor = (c.editor || "").split(/^### /m).length - 1;
   return { ...estilosSalvos(x, { busca: "arte design estilo", dica: "Copia a frase para colar num nó de texto do Board de Nós", copiado: "Copiado: cole num nó de texto ligado à saída do Board",
-    vazio: "Nenhum estilo de arte salvo ainda. Clique em <b>Referência</b>, anexe uma arte e diga o que chamou atenção. Depois use <b>Pedir cadastro</b>: a IA mede, refaz o jeito com outro conteúdo e, com o seu sim, o estilo aparece aqui." }),
+    vazio: "Nenhum estilo de arte salvo ainda. Clique em <b>Referência</b>, anexe uma arte e diga o que chamou atenção. Depois use <b>Pedir cadastro ao Claude</b>: o Claude mede, refaz o jeito com outro conteúdo e, com o seu sim, o estilo aparece aqui." }),
     nConhecimento: doEditor,
     conhecimento: () => `<div class="bv-head"><h2>Seu conhecimento</h2><span class="file">do seu perfil</span></div>${c.editor ? `<div class="md">${md(c.editor)}</div>` : `<div class="empty">Ainda vazio. Mande uma arte ou uma dica na conversa do Claude e peça: <b>anota no conhecimento de arte</b>.</div>`}
       <div class="bv-head"><h2>Conhecimento da equipe</h2><span class="file">pesquisa com fontes</span></div><div class="md">${c.equipe ? md(c.equipe.replace(/^# .*\r?\n/, "")) : "Não encontrado."}</div>` };
@@ -8229,8 +8160,8 @@ function linhasEtapa(p) {
   const linhas = [], entregue = !!p.exportacao?.mp4;
   // "Pausado": começado, para continuar outro dia. "Entregue": pronto (mesmo feito fora do EditClau).
   linhas.push(["Projeto", [["pr:ativo", "Em andamento"], ["pr:pausado", "Pausado"], ["pr:entregue", "Entregue"]], p.pausado ? "pr:pausado" : entregue ? "pr:entregue" : "pr:ativo"]);
-  if (p.montagem) linhas.push(["Montagem", [["mg:rascunho", "Rascunho"], ["mg:enviada", "Enviada à IA"], ["mg:montada", "Montada"]], "mg:" + p.montagem.status]);
-  if (p.review) linhas.push(["Revisão (última rodada)", [["rv:aberta", "Em revisão"], ["rv:finalizada", "Pronta para a IA"], ["rv:aplicada", "Aplicada pela IA"]], "rv:" + p.review.status]);
+  if (p.montagem) linhas.push(["Montagem", [["mg:rascunho", "Rascunho"], ["mg:enviada", "Enviada ao Claude"], ["mg:montada", "Montada"]], "mg:" + p.montagem.status]);
+  if (p.review) linhas.push(["Revisão (última rodada)", [["rv:aberta", "Em revisão"], ["rv:finalizada", "Pronta para o Claude"], ["rv:aplicada", "Aplicada pelo Claude"]], "rv:" + p.review.status]);
   return linhas;
 }
 // com o Claude trabalhando no projeto (o card brilha), a etapa não se muda à mão: ele grava por cima
@@ -8271,7 +8202,7 @@ function mudarEtapa(p, depois) {
   const linhas = linhasEtapa(p);
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0">Mudar etapa · ${esc(p.name)}</h3>
-    <p class="sub">Só muda o estado mostrado: não faz o trabalho nem avisa a IA. A mudança fica marcada como manual. <b>Pausado</b> é para continuar outro dia; <b>Entregue</b> é o vídeo pronto, mesmo que feito fora do EditClau.</p>
+    <p class="sub">Só muda o estado mostrado: não faz o trabalho nem avisa o Claude. A mudança fica marcada como manual. <b>Pausado</b> é para continuar outro dia; <b>Entregue</b> é o vídeo pronto, mesmo que feito fora do EditClau.</p>
     ${linhas.map(([t, ops, atual]) => `<div class="etapa-l"><b>${t}</b><div class="et-tags">${ops.map(([v, l]) => etapaTag(v.split(":")[1], `data-v="${v}"`, l, v === atual)).join("")}</div></div>`).join("")}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Fechar</button></div></div>`;
   document.body.appendChild(m);
@@ -8284,7 +8215,7 @@ function mudarEtapa(p, depois) {
 
 // Mudar etapa do board à mão: só muda o que o card mostra (de quem é a vez); não faz o trabalho nem avisa o Claude.
 // Vale até o Claude receber um pedido novo; "Automática" volta a deduzir do que o board tem.
-const ETAPAS_BOARD = [["auto", "Automática", "O EditClau deduz pelo que o board tem"], ["monte", "Montando o board", "Sua vez: referências, textos, prompts"], ["gerar", "Pronto para gerar", "Sua vez: pedir a arte ou as imagens"], ["gerando", "Gerando com a IA", "A vez é da IA"], ["escolher", "Escolher a variação", "Sua vez: ver as variações e escolher"], ["conferir", "Conferir a arte", "Sua vez: revisar o que chegou"], ["pronto", "Arte pronta", "Nada pendente"], ["entregue", "Entregue", "Arte publicada ou enviada"], ["pausado", "Pausado", "Continuar outro dia"]];
+const ETAPAS_BOARD = [["auto", "Automática", "O EditClau deduz pelo que o board tem"], ["monte", "Montando o board", "Sua vez: referências, textos, prompts"], ["gerar", "Pronto para gerar", "Sua vez: pedir a arte ou as imagens"], ["gerando", "Gerando com o Claude", "A vez é do Claude"], ["escolher", "Escolher a variação", "Sua vez: ver as variações e escolher"], ["conferir", "Conferir a arte", "Sua vez: revisar o que chegou"], ["pronto", "Arte pronta", "Nada pendente"], ["entregue", "Entregue", "Arte publicada ou enviada"], ["pausado", "Pausado", "Continuar outro dia"]];
 const subEtapaBoard = (p) => [{ ops: ETAPAS_BOARD.map(([v, t]) => ["etapa|" + v, t, v, v === (p?.vez?.manual || "auto")]) }];
 async function aplicarEtapaBoard(p, etapa, depois) {
   try { await api(`/api/design/projects/${p.id}/etapa`, { method: "POST", body: { etapa } }); toast(etapa === "auto" ? "Etapa automática" : "Etapa alterada à mão"); depois && depois(); return true; }
@@ -8293,7 +8224,7 @@ async function aplicarEtapaBoard(p, etapa, depois) {
 function mudarEtapaBoard(p, depois) {
   const atual = p?.vez?.manual || "auto", m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in refform" style="max-width:520px"><h3 style="margin:0">Mudar etapa · ${esc(p?.name || "board")}</h3>
-    <p class="hint" style="margin:0">Só muda o que o card mostra: não faz o trabalho nem avisa a IA. Vale até a IA receber um pedido novo neste board.</p>
+    <p class="hint" style="margin:0">Só muda o que o card mostra: não faz o trabalho nem avisa o Claude. Vale até o Claude receber um pedido novo neste board.</p>
     <div class="etapa-bd">${ETAPAS_BOARD.map(([v, t, d]) => `<button class="etapa-op ${v === atual ? "on" : ""}" data-v="${v}" style="--et:${ETAPA_VIS[v][1]}">${etapaIco(v)}<div><b>${t}</b><span>${d}</span></div><i class="et-ck">${ic("ok")}</i></button>`).join("")}</div>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div></div>`;
   document.body.appendChild(m);
@@ -8855,7 +8786,7 @@ async function novoProjetoModal() {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<form class="in refform">
     <h3 style="margin-top:0">Novo projeto</h3>
-    <p class="sub" style="margin:0">Cria a pasta do vídeo e abre a <b>Montagem</b> para você definir ritmo, legendas, transições e o resto. A IA monta o vídeo a partir dela.</p>
+    <p class="sub" style="margin:0">Cria a pasta do vídeo e abre a <b>Montagem</b> para você definir ritmo, legendas, transições e o resto. O Claude monta o vídeo a partir dela.</p>
     <label>Nome do vídeo<input name="nome" required placeholder="ex.: Campanha de lançamento — vídeo 1" /></label>
     ${trilhoEscolhaHtml()}
     <div class="im-col"><label>Salvar em<input name="pasta" required placeholder="C:\\…\\pasta onde fica o projeto" /></label><button type="button" data-escolher-dest>${ic("pasta")} Escolher pasta…</button></div>
@@ -9051,7 +8982,7 @@ function configModal(done) {
   document.addEventListener("keydown", tecla);
   // Configuração em abas (01/12/2026): janela maior, abas à esquerda (em cima, na tela estreita). A aba escolhida fica
   // lembrada neste navegador (localStorage cfg-aba).
-  const ABAS_CFG = [["geral", "Geral", "Aparência, editor e motor", "config"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub", "atualizar"], ["perfil", "Perfil", "Perfil e outro PC: exportar, instalador e importar", "pessoa"], ["mods", "Mods do chat", "Faixa acima do chat", "chat"], ["manutencao", "Manutenção", "Cache e desinstalar", "chave"]];
+  const ABAS_CFG = [["geral", "Geral", "Aparência e editor", "config"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub", "atualizar"], ["perfil", "Perfil", "Perfil e outro PC: exportar, instalador e importar", "pessoa"], ["mods", "Mods do chat", "Faixa acima do chat", "chat"], ["manutencao", "Manutenção", "Cache e desinstalar", "chave"]];
   m.innerHTML = `<div class="in refform cfg-modal">
     <div class="cfg-topo"><h3 style="margin:0">Configuração</h3><button type="button" class="ghost ico" data-x title="Fechar (Esc)">✕</button></div>
     <div class="cfg-corpo">
@@ -9065,9 +8996,6 @@ function configModal(done) {
       <p class="hint" style="margin:0 0 8px" title="O que é pessoal fica na skill editor-<nome> e na seção &quot;Editor deste PC&quot; do CLAUDE.md. Editor novo: a skill nasce vazia e aprende com as revisões.">Tudo o que o EditClau aprende (gosto, lições, banco visual, marcas) fica no perfil deste editor.</p>
       <div class="dois" style="grid-template-columns:1fr auto"><label>Nome<input id="cfg-editor" placeholder="ex.: Ana" /></label><button type="button" id="cfg-editor-salvar">Salvar</button></div>
       <div class="hint" id="cfg-editor-info" style="margin:4px 0 0"></div></div>
-    <div class="box cfg-box"><h3>Motor do agente</h3>
-      <p class="hint" style="margin:0 0 6px">Quem faz os pedidos do EditClau. O Claude Code é o principal; troque só se precisar.</p>
-      <div data-motor-cfg>${htmlMotorCfg()}</div></div>
     </section>
     <section data-aba="mods" hidden>
     <div class="box cfg-box" data-faixa hidden><h3>Faixa acima do chat</h3>
@@ -9307,7 +9235,6 @@ Não vai para a Lixeira.`)) return;
   };
   carregarGh();
   // editor deste PC
-  ligarMotorCfg(m.querySelector("[data-motor-cfg]")); carregarMotor();
   const infoEditor = (ed) => { $("#cfg-editor", m).value = ed.nome || ""; $("#cfg-editor-info", m).innerHTML = ed.nome ? `Skill pessoal: <code>${esc(ed.skill)}</code>${ed.skillExiste === false ? " (ainda não existe: salve para criar)" : ""}${ed.criouSkill ? " — criada agora, vazia; ela aprende com as revisões" : ""}${ed.juncao ? ` — a skill <code>${esc(ed.juncao.de)}</code> foi ${ed.juncao.acao === "mesclada" ? "mesclada nesta (" + (ed.juncao.licoesTrazidas || 0) + " lição(ões) trazida(s); a antiga foi arquivada em ~/.claude/skills-arquivadas)" : "renomeada, sem criar outra"}` : ""}.` : "Nenhum editor definido neste PC: diga o nome para separar o que é pessoal."; };
   api("/api/config/editor").then(infoEditor).catch(() => {});
   m.querySelector("#cfg-editor-salvar").onclick = async () => {
@@ -9557,20 +9484,20 @@ const REF_EX = {
 // Uma tela por aba do banco (08/12/2026): Vídeo (filmagem: legenda, layout, transição…), Motion (o vídeo animado inteiro) e
 // Design (arte parada). cats = categorias que a tela oferece; com uma só, ela nem aparece. tipos = campo "tipo" do item no novos.json.
 const REF_TELAS = {
-  video: { titulo: "Adicionar referência de vídeo", sub: "Só o essencial: de onde vem e o que chamou atenção. Nome, categoria, tom, cores e recorte a IA decide ao cadastrar (ou preencha em “Detalhes”).",
+  video: { titulo: "Adicionar referência de vídeo", sub: "Só o essencial: de onde vem e o que chamou atenção. Nome, categoria, tom, cores e recorte o Claude decide ao cadastrar (ou preencha em “Detalhes”).",
     cats: ["legenda", "layout", "transicao", "efeito", "paleta", "ritmo", "outro"], onde: "Onde está — link ou caminho do vídeo no computador", ondeEx: "https://www.instagram.com/reel/…  ou  C:\\Users\\…\\video.mp4", anexo: "…ou anexe o vídeo / prints", aceita: "image/*,video/*,.pdf",
-    dica: "Pode ser curto: “a legenda”, “a transição do segundo 5”, “o card de vidro”. Um vídeo tem vários estilos; isto diz à IA qual cadastrar.", tom: "(a IA decide) ex.: tech escuro, energético", cores: "(a IA tira dos quadros)", falta: "Cole o link (ou o caminho) ou anexe o vídeo/print." },
+    dica: "Pode ser curto: “a legenda”, “a transição do segundo 5”, “o card de vidro”. Um vídeo tem vários estilos; isto diz ao Claude qual cadastrar.", tom: "(o Claude decide) ex.: tech escuro, energético", cores: "(o Claude tira dos quadros)", falta: "Cole o link (ou o caminho) ou anexe o vídeo/print." },
   motion: { titulo: "Adicionar referência de Motion", sub: "Um vídeo animado inteiro vira um estilo: movimento, formas, cores, textos, ritmo e som. A Montagem pode seguir esse estilo no vídeo todo.",
     cats: ["estilo"], onde: "Onde está — link ou caminho do vídeo animado", ondeEx: "https://www.instagram.com/reel/…  ou  C:\\Users\\…\\motion.mp4", anexo: "…ou anexe o vídeo animado", aceita: "video/*,image/*",
     tipo: "Como é o vídeo", tipos: ["Só animação, com locução", "Só animação, sem voz", "Animação com gravação (pessoa ou takes)"],
-    dica: "O que faz esse motion ser bom? Ex.: “os textos entram com peso”, “as formas viram a próxima cena”.", tom: "(a IA decide) ex.: limpo, divertido, tecnológico", cores: "(a IA tira dos quadros)", trecho: "Melhor trecho para a prévia", falta: "Cole o link (ou o caminho) ou anexe o vídeo animado." },
-  design: { titulo: "Adicionar arte de referência", sub: "Uma arte parada vira um estilo para o Board de Nós. A IA mede, refaz o jeito com outro conteúdo e só salva com o seu sim.",
+    dica: "O que faz esse motion ser bom? Ex.: “os textos entram com peso”, “as formas viram a próxima cena”.", tom: "(o Claude decide) ex.: limpo, divertido, tecnológico", cores: "(o Claude tira dos quadros)", trecho: "Melhor trecho para a prévia", falta: "Cole o link (ou o caminho) ou anexe o vídeo animado." },
+  design: { titulo: "Adicionar arte de referência", sub: "Uma arte parada vira um estilo para o Board de Nós. O Claude mede, refaz o jeito com outro conteúdo e só salva com o seu sim.",
     cats: ["design"], onde: "Onde está — link ou caminho do arquivo no computador (melhor para PSD grande)", ondeEx: "https://www.instagram.com/p/…  ou  C:\\Users\\…\\arte.png", anexo: "…ou anexe a arte (imagem, PDF, PSD ou AI), ou cole um print com Ctrl+V. Carrossel: todos os slides", aceita: ".jpg,.jpeg,.png,.webp,.gif,.pdf,.psd,.psb,.ai,.eps",
     tipo: "Que peça é", tipos: ["Post único", "Carrossel", "Story / capa de Reels", "Thumbnail", "Cartaz / banner", "Identidade visual", "Tela (site ou app)"],
-    dica: "Pode ser curto: “o estilo inteiro”, “o tratamento do título”, “a luz na pessoa recortada”.", tom: "(a IA decide) ex.: premium, divertido, editorial", cores: "(a IA mede na arte)", falta: "Cole o link (ou o caminho) ou anexe a arte." },
+    dica: "Pode ser curto: “o estilo inteiro”, “o tratamento do título”, “a luz na pessoa recortada”.", tom: "(o Claude decide) ex.: premium, divertido, editorial", cores: "(o Claude mede na arte)", falta: "Cole o link (ou o caminho) ou anexe a arte." },
 };
 const telaDaCat = (c) => (c === "estilo" ? "motion" : c === "design" ? "design" : "video");
-const campoTipo = (T, v = "") => T.tipos ? `<label>${T.tipo}<select name="tipo"><option value="">A IA decide</option>${T.tipos.map((t) => `<option ${t === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : "";
+const campoTipo = (T, v = "") => T.tipos ? `<label>${T.tipo}<select name="tipo"><option value="">O Claude decide</option>${T.tipos.map((t) => `<option ${t === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : "";
 // opt (07/12/2026): a mesma janela, aberta na revisão para guardar o estilo de um vídeo do editor:
 // { projeto: { nome, dir, mp4 }, onde, nome, marca, video (URL para o miniplayer) }
 function addRefModal(done, catPadrao = "outro", opt = null) {
@@ -9579,9 +9506,9 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<form class="in refform" data-tela="${tela}">
     <h3 style="margin-top:0">${opt ? "Guardar no banco visual" : T.titulo}</h3>
-    <p class="sub" style="margin:0">${opt ? "O seu vídeo já vem preenchido: diga o que guardar. A IA lê o projeto (movimento, tempos, fontes, cores, ritmo e som) e cadastra o jeito, nunca os textos, logos ou imagens. Nome, tom, cores e recorte em branco ela decide." : T.sub}</p>
+    <p class="sub" style="margin:0">${opt ? "O seu vídeo já vem preenchido: diga o que guardar. O Claude lê o projeto (movimento, tempos, fontes, cores, ritmo e som) e cadastra o jeito, nunca os textos, logos ou imagens. Nome, tom, cores e recorte em branco ela decide." : T.sub}</p>
     <label>${T.onde}<input name="onde" placeholder="${T.ondeEx}" /></label>
-    <label class="chk vq" hidden><input type="checkbox" name="analisar" checked /> Analisar com o vidIQ no cadastro: a IA recebe a descrição cena a cena, com os tempos (≈ 10 créditos do vidIQ por vídeo curto)</label>
+    <label class="chk vq" hidden><input type="checkbox" name="analisar" checked /> Analisar com o vidIQ no cadastro: o Claude recebe a descrição cena a cena, com os tempos (≈ 10 créditos do vidIQ por vídeo curto)</label>
     <label>${T.anexo}<input type="file" name="arquivos" multiple accept="${T.aceita}" /></label>
     <div class="ref-artes" hidden></div>
     <div class="ref-mini" hidden>
@@ -9607,14 +9534,14 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
     </div>` : ""}
     <details class="ref-det"${opt ? " open" : ""}><summary>Detalhes (opcional)</summary>
       <div class="ref-det-in">
-        <label>Nome<input name="nome" placeholder="(a IA dá o nome)" /></label>
+        <label>Nome<input name="nome" placeholder="(o Claude dá o nome)" /></label>
         <div class="dois">
           <label ${umaCat ? "hidden" : ""}>Categoria<select name="categoria">${cats.map((k) => `<option value="${k}" ${k === catPadrao ? "selected" : ""}>${LABEL_NOVO[k]}</option>`).join("")}</select></label>
           <label>Tom<input name="tom" placeholder="${T.tom}" /></label>${umaCat ? `<label>Cores<input name="cores" placeholder="${T.cores}" /></label>` : ""}
         </div>
         <div class="dois" ${umaCat ? "hidden" : ""}>
           ${umaCat ? "" : `<label>Cores<input name="cores" placeholder="${T.cores}" /></label>`}
-          <label>Recorte da pessoa ✂<select name="recorte"><option value="">A IA decide</option><option value="sim">Sim, precisa recortar</option><option value="nao">Não precisa</option></select></label>
+          <label>Recorte da pessoa ✂<select name="recorte"><option value="">O Claude decide</option><option value="sim">Sim, precisa recortar</option><option value="nao">Não precisa</option></select></label>
         </div>
         <div class="dois" ${arte ? "hidden" : ""}>
           <label>${T.trecho || "Trecho do estilo"}: início<input name="trechoIni" placeholder="ex.: 0:12" /></label>
@@ -9624,7 +9551,7 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
       </div>
     </details>
     <div class="job" hidden></div>
-    <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">${opt ? rot("claude", "Guardar e pedir à IA") : "Guardar referência"}</button></div>
+    <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">${opt ? rot("claude", "Guardar e pedir ao Claude") : "Guardar referência"}</button></div>
   </form>`;
   document.body.appendChild(m);
   const form = $("form", m);
@@ -9808,7 +9735,7 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
       body.analisar = !arte && linkPublico(form.onde.value) && form.analisar.checked;
       if (opt) Object.assign(body, { projeto: opt.projeto, marca: form.marca.value, previaBanco: form.previa.value });
       const item = await api("/api/banco/novos", { method: "POST", body });
-      artes.forEach((a) => a.url && URL.revokeObjectURL(a.url)); m.remove(); toast(opt ? "Guardado no banco: falta a IA escrever a ficha" : "Referência guardada"); done && done(item);
+      artes.forEach((a) => a.url && URL.revokeObjectURL(a.url)); m.remove(); toast(opt ? "Guardado no banco: falta o Claude escrever a ficha" : "Referência guardada"); done && done(item);
     } catch (er) { job.textContent = "Erro: " + er.message; btn.disabled = enviando = false; }
   };
 }
@@ -9842,7 +9769,6 @@ function md(src) {
 // ---------------------------------------------------------------- rodapé da barra lateral: tema, atualizações, ajuda e configuração
 function ligarRodapeLateral() {
   const tema = $("#lat-tema"); if (!tema) return;
-  carregarMotor(); // o motor se troca na Configuração (caixa "Motor do agente")
   // menu de tema (04/12/2026): estreito, com a amostra de cada tema (a mesma da Configuração) e prévia ao passar o mouse
   tema.onclick = (e) => {
     const atual = temaAtual().tema, raiz = document.documentElement;

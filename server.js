@@ -2257,7 +2257,7 @@ function projectInfoDesign(dir) {
   const nomeB = board?.nome || path.basename(dir), relB = (grupo ? grupo + "/" : "") + path.basename(dir);
   let corB = {}; try { corB = capasMod().cor(relB, nomeB, board?.marca) || {}; } catch {}
   const vezB = (() => { try { return vezMod().vezBoard(dir, renders.length); } catch { return { quem: "nenhum", motivo: "" }; } })();
-  // etapa que a capa mostra (o board não tem prévia de vídeo: a capa é a arte final, as variações da IA ou o mapa do canvas)
+  // etapa que a capa mostra (o board não tem prévia de vídeo: a capa é a arte final, as variações do Claude ou o mapa do canvas)
   const algumResultado = (board?.nos || []).some((n) => (n.resultados || []).length);
   const capaRotulo = vezB.quem === "claude" ? "Gerando…" : renders.length ? "Arte pronta" : algumResultado ? "Variações" : (board?.nos || []).length ? "Estrutura" : "";
   return {
@@ -2363,8 +2363,6 @@ function infoTrechos(dir) {
 const capasMod = () => (global.__capas ||= require("./capas")({ APP, readJson, pastaEntrega, lerMarcas: () => marcasMod().ler().marcas, jobRodando: (d) => jobs[idOf(d)]?.state === "rodando" }));
 // de quem é a vez (vez.js): Claude trabalhando, editor, esperando outro programa ou nada pendente
 const vezMod = () => (global.__vez ||= require("./vez")({ readJson }));
-// motor do agente (motor.js, 26/11/2026): Claude Code (principal) ou OpenCode (secundário); Configuração → Motor
-const motorMod = () => (global.__motor ||= require("./motor")({ CONFIG, salvarConfig, APP, HOME }));
 const vezDoProjeto = (dir, type) => { try { const j = jobs[idOf(dir)]; return vezMod().vezDe(dir, type, { pausado: (CONFIG.pausados || []).some((o) => mesmo(o, dir)), job: j?.state === "rodando" ? j.kind : null }); } catch { return { quem: "nenhum", motivo: "" }; } };
 function projectInfo(dir, type) {
   const root = rootOf(dir);
@@ -2686,6 +2684,11 @@ function instalarSkillsFerramentas() {
 }
 
 // ---------------------------------------------------------------- http helpers
+// chat do Claude dentro do EditClau (15/12/2026): ver chat.js
+// conversa geral (fora de projeto): id "geral" abre o Claude na própria pasta do EditClau
+const chatDir = (id) => (String(id || "") === "geral" ? APP : pathOf(String(id || "")));
+let _chat;
+const chat = () => (_chat = _chat || require("./chat")({ casaDoProjeto, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro }));
 let _ditado;
 const ditado = () => (_ditado = _ditado || require("./ditado")({
   python: () => acharPython()?.exe,
@@ -3121,8 +3124,6 @@ function claudeAtivo(dir, base) {
   const s = cands.filter((x) => x.editando).sort((a, b) => b.editando - a.editando)[0];
   const ha = s ? Date.now() - s.editando : null;
   if (ha != null && ha < 90000) return { ativo: true, ha, titulo: s?.title || null, motor: "claude" };
-  // OpenCode (motor secundário): sessão dele nesta pasta ocupada ou mexida há pouco
-  try { const o = motorMod().ativo(casaDoProjeto(dir)); if (o.ativo) return o; } catch {} // abre na casa (abrirAgente)
   return { ativo: false, ha, titulo: s?.title || null };
 }
 // App do Claude para desktop: o instalador põe o claude.exe em %LOCALAPPDATA%\AnthropicClaude\app-<versão>\ (e um
@@ -3152,29 +3153,21 @@ function openUrl(url) {
   spawn("explorer.exe", [url], { detached: true, windowsHide: true }).unref();
   return true;
 }
-// abre o agente na pasta (26/11/2026): o motor do pedido (o.motor) ou o padrão do PC (Configuração → Motor).
-// Claude: sessão o.session (chat do app ou importada da CLI) ou nova com o pedido escrito. OpenCode: janela própria,
-// sessão nova com o pedido (ou a última dele na pasta, sem pedido); sessão do Claude não vale lá e é ignorada.
-// o.tarefa "imagem" = trabalho que precisa enxergar imagem (Design): no OpenCode usa o modelo de imagem.
-const SEM_OPENCODE = "O OpenCode não foi encontrado neste computador.";
+// abre o Claude na pasta: sessão o.session (chat do app ou importada da CLI) ou nova com o pedido escrito.
 // Projeto em subpasta (11/12/2026): abre na casa (a pasta do vídeo, acima de <pasta>/EditClau), não na subpasta: o
 // app mostrava "EditClau" como pasta (parecia a do programa) e a sessão ficava sem as gravações (../). Os pedidos
 // continuam citando o caminho da subpasta (MONTAGEM.json, REVISAO.json…), então o Claude acha o projeto.
 function abrirAgente(dir, prompt, o = {}) {
   dir = casaDoProjeto(dir);
-  const motor =o.motor === "opencode" || o.motor === "claude" ? o.motor : motorMod().motor();
-  if (motor === "opencode") {
-    if (!motorMod().abrir(dir, prompt, o.tarefa)) return { ok: false, motor, erro: SEM_OPENCODE, semOpencode: true };
-    return { ok: true, motor };
-  }
+  const motor = "claude";
   let url;
   if (o.session) { const c = desktopChats().get(o.session); url = c ? `claude://claude.ai/epitaxy/${c.local}` : `claude://resume?session=${o.session}`; }
   else url = `claude://code/new?folder=${encodeURIComponent(dir)}` + (prompt ? `&q=${encodeURIComponent(String(prompt).slice(0, 4000))}` : "");
-  if (!openUrl(url)) return { ok: false, motor, erro: SEM_APP_CLAUDE, semApp: true, temOpencode: !!motorMod().exe() };
+  if (!openUrl(url)) return { ok: false, motor, erro: SEM_APP_CLAUDE, semApp: true };
   return { ok: true, motor, url };
 }
-// resposta 409 padrão quando o agente não abriu (a tela oferece copiar o pedido ou abrir no outro motor)
-const falhaAgente = (res, r, dir, prompt) => send(res, 409, { erro: r.erro, semApp: !!r.semApp, semOpencode: !!r.semOpencode, temOpencode: !!r.temOpencode, motor: r.motor, dir, prompt });
+// resposta 409 padrão quando o Claude não abriu (a tela oferece copiar o pedido)
+const falhaAgente = (res, r, dir, prompt) => send(res, 409, { erro: r.erro, semApp: !!r.semApp, motor: r.motor, dir, prompt });
 
 // ---------------------------------------------------------------- banco de áudio
 // Músicas e efeitos das pastas em "audioRoots" do config. Categoria = primeira subpasta dentro da raiz.
@@ -3463,7 +3456,7 @@ function estilosDeArte(textos) {
 // mostra, tirado dos próprios arquivos (cabeçalho do SKILL.md, 1ª linha de cada regra, comentário do topo de cada script), então
 // nunca fica velho. Grupos: papéis da equipe, skills de tarefa (pacote), do perfil do editor, outras instaladas no PC, regras e scripts.
 const PAPEIS = ["diretor", "editor-base", "motion", "designer", "sonorizador", "colorista"];
-const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js"]);
+const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js", "chat.js", "ditado.js"]);
 function lerSkillMd(dir) {
   let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { return null; }
   const fm = (t.match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || "";
@@ -3516,7 +3509,7 @@ function publicarEstiloDeArte(item) {
   const src = rascunhoDe(item), j = src && readJson(path.join(src, "estilo.json"), null);
   if (!j) return "falta o rascunho do estilo";
   const dirE = path.join(BANCO, "skills", "analista-de-referencia", "estilos"); fs.mkdirSync(dirE, { recursive: true });
-  if (fs.readdirSync(dirE).some((n) => readJson(path.join(dirE, n, "estilo.json"), {}).codigo === item.codigo)) return `o código ${item.codigo} já é de outro estilo salvo; peça à IA para reenviar com o próximo livre`;
+  if (fs.readdirSync(dirE).some((n) => readJson(path.join(dirE, n, "estilo.json"), {}).codigo === item.codigo)) return `o código ${item.codigo} já é de outro estilo salvo; peça ao Claude para reenviar com o próximo livre`;
   const nome = String(j.nome || "estilo").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 3).join("-");
   const copiar = (de, para) => { fs.mkdirSync(para, { recursive: true }); for (const e of fs.readdirSync(de, { withFileTypes: true })) e.isDirectory() ? copiar(path.join(de, e.name), path.join(para, e.name)) : fs.copyFileSync(path.join(de, e.name), path.join(para, e.name)); };
   const dest = path.join(dirE, `${item.codigo}-${nome}`), agora = new Date(); copiar(src, dest);
@@ -3792,7 +3785,7 @@ const server = http.createServer(async (req, res) => {
       if (!action) return send(res, 200, projectInfo(dir, type));
       if (action === "capa" && req.method === "GET") return capasMod().servir(req, res, u, dir, type, send, streamFile);
       if (action === "exportar-zip") return rotaExportarZip(req, res, u, dir, seg[4], "video");
-      if (type === "montagem" && ["render", "studio"].includes(action)) return send(res, 400, { erro: "ainda em montagem: a IA cria o projeto ao montar" });
+      if (type === "montagem" && ["render", "studio"].includes(action)) return send(res, 400, { erro: "ainda em montagem: o Claude cria o projeto ao montar" });
       if (type === "video" && ["render", "studio"].includes(action)) return send(res, 400, { erro: "vídeo importado: não tem timeline nem render (importe a nova versão)" });
       if (action === "ocultar" && req.method === "POST") { // some da lista; nada muda no disco
         CONFIG.ocultos = [...(CONFIG.ocultos || []).filter((o) => !mesmo(o, dir)), dir]; salvarConfig(); scanCache.t = 0;
@@ -3807,7 +3800,7 @@ const server = http.createServer(async (req, res) => {
       if (action === "lixeira" && req.method === "POST") { // lixeira do EditClau: dá para restaurar
         if (pastaProtegida(dir)) return send(res, 403, { erro: pastaProtegida(dir) });
         if (!dentroDasRaizes(dir) || CONFIG.roots.some((r) => mesmo(rootPath(r), dir))) return send(res, 403, { erro: "só pastas de projeto dentro das pastas monitoradas" });
-        if (!(await paraLixeira(dir))) return send(res, 500, { erro: "o Windows não deixou mover a pasta: algum programa está com ela aberta (um terminal ou sessão da IA aberta nessa pasta, o Studio/preview, o Premiere com mídia dela ou o Explorador dentro dela). Feche e tente de novo" });
+        if (!(await paraLixeira(dir))) return send(res, 500, { erro: "o Windows não deixou mover a pasta: algum programa está com ela aberta (um terminal ou sessão do Claude aberta nessa pasta, o Studio/preview, o Premiere com mídia dela ou o Explorador dentro dela). Feche e tente de novo" });
         CONFIG.avulsos = (CONFIG.avulsos || []).filter((a) => !mesmo(a, dir)); salvarConfig(); scanCache.t = 0;
         return send(res, 200, { ok: true });
       }
@@ -3851,7 +3844,7 @@ const server = http.createServer(async (req, res) => {
         // nota a nota nesse meio-tempo), não sobrescreve — devolve a versão atual para o cliente mesclar e tentar de novo
         const atual = readJson(rf, null);
         if (atual && atual.atualizado && body.atualizado && atual.atualizado !== body.atualizado)
-          return send(res, 409, { erro: "a revisão mudou desde que você abriu (a IA pode ter gravado uma nota); recarregue antes de salvar", atual });
+          return send(res, 409, { erro: "a revisão mudou desde que você abriu (o Claude pode ter gravado uma nota); recarregue antes de salvar", atual });
         body.projeto = dir;
         body.atualizado = new Date().toISOString();
         fs.writeFileSync(rf, JSON.stringify(body, null, 2), "utf8");
@@ -3897,7 +3890,7 @@ const server = http.createServer(async (req, res) => {
         if (type !== "hyperframes") return send(res, 400, { erro: "a timeline só é editável em projetos HyperFrames" });
         const b = await readBody(req);
         const ca = claudeAtivo(dir);
-        if (ca.ativo && !b.forcar) return send(res, 409, { erro: `a IA está editando este projeto agora${ca.titulo ? ` ("${ca.titulo}")` : ""}; espere ela terminar para mexer na timeline`, claudeAtivo: true });
+        if (ca.ativo && !b.forcar) return send(res, 409, { erro: `o Claude está editando este projeto agora${ca.titulo ? ` ("${ca.titulo}")` : ""}; espere ela terminar para mexer na timeline`, claudeAtivo: true });
         try {
           const r = action === "timeline-editar" ? timelineEd.editar(dir, b) : timelineEd.desfazer(dir);
           scanCache.t = 0;
@@ -3909,19 +3902,14 @@ const server = http.createServer(async (req, res) => {
         if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
         try { return streamFile(req, res, await somDaFaixa(dir, f)); } catch (e) { return send(res, 422, { erro: e.message }); }
       }
-      // sessões para reabrir: as do Claude. Com o OpenCode como motor, nenhuma: a tela abre sessão nova com o pedido,
-      // que o OpenCode já envia sozinho (a sessão do Claude não serve lá)
-      if (action === "sessions") {
-        const m = u.searchParams.get("motor") || motorMod().motor();
-        return send(res, 200, m === "opencode" ? [] : sessionsFor(dir));
-      }
+      // sessões do Claude para reabrir
+      if (action === "sessions") return send(res, 200, sessionsFor(dir));
       if (action === "claude-ativo") return send(res, 200, claudeAtivo(dir));
       if (action === "claude" && req.method === "POST") {
         // abre o agente: no Claude, a sessão pedida (chat do app ou claude://resume) ou uma nova na pasta do projeto;
-        // no OpenCode, sempre na janela dele (abrirAgente)
         const b = await readBody(req);
         if (b.session && !/^[0-9a-f-]{36}$/i.test(b.session)) return send(res, 400, { erro: "sessão inválida" });
-        // pedido que manda conferir quadros ou rabiscos precisa enxergar imagem (no OpenCode: modelo de imagem)
+        // pedido que manda conferir quadros ou rabiscos precisa enxergar imagem 
         const tarefa = b.tarefa || (/quadros\.js|marcac|rabisco|\.png|\.jpe?g/i.test(String(b.prompt || "")) ? "imagem" : "codigo");
         const r = abrirAgente(dir, b.prompt, { session: b.session, motor: b.motor, tarefa });
         if (!r.ok) return falhaAgente(res, r, dir, b.prompt);
@@ -4251,11 +4239,6 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "editor") { // editor deste PC: define o que é pessoal no CLAUDE.md, na skill e no perfil
         if (req.method === "GET") { const ed = editorAtual(); return send(res, 200, { ...ed, skillExiste: !!ed.skill && fs.existsSync(path.join(pastaSkill(ed.skill), "SKILL.md")) }); }
         if (req.method === "POST") { const b = await readBody(req); try { return send(res, 200, definirEditor(b.nome)); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
-      }
-      // motor do agente (Claude Code ou OpenCode) e modelos do OpenCode; ?modelos=1 lista os do OpenCode deste PC
-      if (seg[2] === "motor") {
-        if (req.method === "GET") { const e = motorMod().estado(); if (u.searchParams.get("modelos") === "1") e.opencode.modelos = await motorMod().modelos(); return send(res, 200, e); }
-        if (req.method === "POST") { const b = await readBody(req).catch(() => ({})); try { return send(res, 200, motorMod().definir(b || {})); } catch (e) { return send(res, e.code || 500, { erro: e.message }); } }
       }
       if (seg[2] === "atualizacoes" && req.method === "GET") return send(res, 200, atualizacoes());
       // atualizar pelo GitHub: GET confere a versão (?estado=1 só o andamento; ?forcar=1 sem cache); POST {repositorio} grava o
@@ -5534,6 +5517,33 @@ const server = http.createServer(async (req, res) => {
     // Premiere: o Banco de áudio pede "inserir na agulha" e o painel EditClau dentro do Premiere (premiere/) busca
     // a fila daqui a cada segundo, importa o arquivo e coloca na timeline. Só local; o painel vem de file:// (CORS liberado).
     // ditado das notas (05/12/2026): o navegador manda o áudio gravado e o Whisper local devolve o texto
+    // chat do Claude (15/12/2026). Roda o Claude com as permissões do editor: só aceita pedido da própria tela (Origin local)
+    if (seg[0] === "api" && seg[1] === "chat") {
+      const og = req.headers.origin;
+      if (og && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(og)) return send(res, 403, { erro: "origem não permitida" });
+      try {
+        const C = chat();
+        if (seg[2] === "estado" && req.method === "GET") return send(res, 200, { existe: C.existe(), modelos: C.MODELOS, modos: C.MODOS });
+        if (seg[2] === "sessoes" && req.method === "GET") { const dir = chatDir(u.searchParams.get("id")); return send(res, 200, C.sessoes(dir)); }
+        if (seg[2] === "abrir" && req.method === "POST") {
+          const b = await readBody(req), dir = chatDir(b.id);
+          if (!fs.existsSync(dir)) return send(res, 404, { erro: "projeto não encontrado" });
+          if (b.sessao && !/^[0-9a-f-]{36}$/i.test(b.sessao)) return send(res, 400, { erro: "sessão inválida" });
+          if (!C.existe()) return send(res, 409, { erro: "O Claude Code não foi encontrado neste computador." });
+          return send(res, 200, C.estado(C.abrir({ dir, sessao: b.sessao, modelo: b.modelo, modo: b.modo }), 0));
+        }
+        const c = C.achar(seg[2] || ""), acao = seg[3];
+        if (acao === "eventos" && req.method === "GET") return send(res, 200, C.estado(c, u.searchParams.get("desde")));
+        if (req.method !== "POST") return send(res, 405, { erro: "método não permitido" });
+        const b = await readBody(req);
+        if (acao === "enviar") { C.enviar(c, b.texto); return send(res, 200, C.estado(c, b.desde)); }
+        if (acao === "parar") { C.parar(c); return send(res, 200, { ok: true }); }
+        if (acao === "permissao") { C.responder(c, String(b.rid || ""), b); return send(res, 200, { ok: true }); }
+        if (acao === "config") { C.configurar(c, b); return send(res, 200, C.estado(c, 1e9)); }
+        if (acao === "fechar") { C.fechar(c); return send(res, 200, { ok: true }); }
+        return send(res, 404, { erro: "rota não encontrada" });
+      } catch (e) { return send(res, e.codigo || 500, { erro: String(e.message || e) }); }
+    }
     if (seg[0] === "api" && seg[1] === "ditado" && req.method === "GET") return send(res, 200, estadoDitado());
     if (seg[0] === "api" && seg[1] === "ditado" && req.method === "POST") {
       try {

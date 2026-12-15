@@ -1290,10 +1290,6 @@ nav a svg.ic { margin-right: 6px; opacity: .85; }
 .tema-op button { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; text-align: left; font-size: 12.5px; }
 .tema-op button.on { border-color: var(--c1); box-shadow: 0 0 0 1px var(--c1); }
 /* Motor do agente (Configuração, 26/11/2026) */
-.motor-op { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.motor-op button { padding: 10px 12px; gap: 3px; }
-.motor-op small { color: var(--mute); font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
-.motor-op button[disabled] { opacity: .5; cursor: default; }
 .tema-op i { display: block; height: 42px; border-radius: calc(6px * var(--rk)); border: 1px solid rgba(255, 255, 255, .08); }
 .tema-op i[data-t=original] { background: radial-gradient(ellipse 80% 80% at 0 0, rgba(10, 42, 214, .7), transparent 70%), linear-gradient(90deg, transparent 60%, rgba(0, 220, 200, .35)), #03050f; }
 .tema-op i[data-t=escuro] { background: linear-gradient(#0e0e10 0 30%, #050506 30%); box-shadow: inset 6px 0 0 #2f6fe4; }
@@ -2195,9 +2191,6 @@ body.d-ver .d-topo, body.d-ver .d-topo-dir, body.d-ver .d-side, body.d-ver .d-se
 .lat-ic:hover { background: var(--panel2); color: var(--ink); }
 .lat-ic.on { background: var(--c1); color: #fff; }
 .lat-ic .lat-n { position: absolute; top: 1px; right: 4px; display: grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--c1); color: #fff; font-size: 10px; font-style: normal; font-weight: 800; }
-/* motor do agente (26/11/2026): com o OpenCode, selo "OC" no botão */
-.motor-modelos label { display: grid; gap: 4px; }
-.motor-modelos select { width: 100%; }
 body.lat-fechada .lat-rodape { flex-direction: column; align-items: center; }
 body.lat-fechada .lat-ic { flex: none; width: 44px; }
 @media (max-width: 760px) { .lat-rodape { flex-direction: column; align-items: center; } .lat-ic { flex: none; width: 44px; } }

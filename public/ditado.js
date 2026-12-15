@@ -1,10 +1,12 @@
 // EditClau - Criado por Mateus Silva, 2026
-// Ditado por voz nas notas da revisão (05/12/2026): botão #b-ditar grava o microfone e põe o texto em #ntext.
+// Ditado por voz (05/12/2026): botão #b-ditar nas notas da revisão; nas outras caixas de texto longo e nos nós de
+// texto do Board, um microfone discreto aparece no canto da caixa em foco (14/12/2026).
 "use strict";
 (() => {
-  let rec = null, ocupado = false;
+  let rec = null, ocupado = false, mic = null, alvo = null, trecho = null, quadro = 0;
   // o miolo do botão só é refeito quando o estado muda: refazer a cada tique engolia o clique de parar
   const pintar = (b, estado, seg = 0) => {
+    if (b === mic) return pintarMic(estado, seg);
     const caixa = b.closest(".nt-caixa"), sinal = caixa?.querySelector("#nt-sinal"), t = Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0");
     if (b.dataset.estado !== estado) {
       b.dataset.estado = estado;
@@ -62,9 +64,9 @@
     try { est = await api("/api/ditado"); } catch {}
     ocupado = false;
     if (est && (!est.python || est.falta.length)) return preparar(est);
-    return comecar(b);
+    return comecar(b, b === mic ? porNaCaixa : inserir);
   }
-  async function comecar(b) {
+  async function comecar(b, por) {
     if (!navigator.mediaDevices?.getUserMedia) return toast("Este navegador não libera o microfone aqui: abra o EditClau por http://localhost:4000");
     let som;
     try { som = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
@@ -85,12 +87,82 @@
         const j = await r.json();
         if (!r.ok) throw new Error(j.erro || "falhou");
         if (!b.isConnected) return;
-        if (j.texto) inserir(j.texto); else toast("Não ouvi fala nenhuma: confira o microfone");
+        if (j.texto) por(j.texto); else toast("Não ouvi fala nenhuma: confira o microfone");
       } catch (er) { toast("Ditado: " + er.message); }
       finally { ocupado = false; pintar(b, "parado"); }
     };
     mr.start(); pintar(b, "gravando", 0);
   }
+  // ---------- microfone das caixas de texto longo ----------
+  // Um botão só, que acompanha a caixa em foco: toda <textarea> (menos a da nota, que tem o Ditar dela) e os nós de texto do Board.
+  const CAIXAS = "textarea:not(#ntext):not([readonly]):not([disabled]):not([data-sem-ditado]), .dn-rico";
+  function pintarMic(estado, seg) {
+    const t = Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0");
+    if (mic.dataset.estado !== estado) {
+      mic.dataset.estado = estado;
+      mic.disabled = estado === "escrevendo";
+      mic.innerHTML = ic(estado === "gravando" ? "pause" : "mic") + "<span></span>";
+      mic.title = estado === "gravando" ? "Parar e escrever (Esc cancela)" : estado === "escrevendo" ? "Escrevendo o que você disse…" : "Ditar neste campo";
+      mic.setAttribute("aria-label", mic.title);
+      if (estado === "parado" && !alvo?.contains(document.activeElement)) requestAnimationFrame(sumir);
+    }
+    mic.lastElementChild.textContent = estado === "gravando" ? t : estado === "escrevendo" ? "Escrevendo…" : "";
+  }
+  // segue a caixa (rolagem, arrasto do board, caixa que cresce) enquanto o botão está na tela
+  function seguir() {
+    if (!alvo) return;
+    if (!alvo.isConnected && !rec && !ocupado) return sumir();
+    const r = alvo.getBoundingClientRect(), fora = !alvo.isConnected || r.width < 80 || r.bottom < 0 || r.top > innerHeight;
+    mic.style.visibility = fora && !rec && !ocupado ? "hidden" : "visible";
+    mic.style.left = Math.max(4, Math.min(innerWidth - 4, r.right - 5) - mic.offsetWidth) + "px";
+    mic.style.top = Math.max(4, Math.min(innerHeight - 4, r.bottom - 5) - mic.offsetHeight) + "px";
+    quadro = requestAnimationFrame(seguir);
+  }
+  function sumir() { if (rec || ocupado) return; cancelAnimationFrame(quadro); mic?.remove(); alvo = null; trecho = null; }
+  function mostrar(el) {
+    if (rec || ocupado) return; // gravando: o botão fica na caixa onde começou
+    cancelAnimationFrame(quadro);
+    if (!mic) {
+      mic = document.createElement("button"); mic.type = "button"; mic.id = "dt-mic";
+      mic.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (ocupado) return; if (rec) parar(); else { guardarTrecho(); aoClicar(mic); } });
+    }
+    alvo = el; trecho = null;
+    // dentro de um <dialog> aberto o botão precisa ser filho dele para ficar por cima
+    (el.closest("dialog") || document.body).appendChild(mic);
+    pintarMic("parado", 0); seguir();
+  }
+  // nos nós de texto o cursor é uma seleção da página: guarda para escrever no mesmo lugar depois da transcrição
+  function guardarTrecho() {
+    const sel = getSelection();
+    trecho = alvo && !("value" in alvo) && sel.rangeCount && alvo.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+  }
+  function porNaCaixa(texto) {
+    const t = alvo;
+    if (!t?.isConnected) { navigator.clipboard?.writeText(texto).catch(() => {}); return toast("A caixa saiu da tela: o ditado foi copiado, cole com Ctrl+V"); }
+    const focada = document.activeElement === t;
+    t.focus();
+    if ("value" in t) {
+      const a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a, antes = t.value.slice(0, a);
+      const junta = (antes && !/\s$/.test(antes) ? " " : "") + texto;
+      t.value = antes + junta + t.value.slice(z);
+      t.selectionStart = t.selectionEnd = antes.length + junta.length;
+      t.dispatchEvent(new Event("input", { bubbles: true }));
+      // texto posto por código não dispara "change" sozinho: várias telas salvam nele
+      if (focada) t.addEventListener("blur", () => t.dispatchEvent(new Event("change", { bubbles: true })), { once: true });
+      else t.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    const sel = getSelection(), r = trecho && t.contains(trecho.startContainer) ? trecho : document.createRange();
+    if (r !== trecho) { r.selectNodeContents(t); r.collapse(false); }
+    sel.removeAllRanges(); sel.addRange(r);
+    const antes = document.createRange(); antes.selectNodeContents(t); antes.setEnd(r.startContainer, r.startOffset);
+    const junto = antes.toString(); // execCommand: entra no desfazer (Ctrl+Z) e dispara o "input" que salva o nó
+    document.execCommand("insertText", false, (junto && !/\s$/.test(junto) ? " " : "") + texto);
+  }
+  // no window e na captura: antes de tudo, para o cursor continuar na caixa e os menus que fecham com clique fora não fecharem
+  for (const ev of ["pointerdown", "mousedown"]) window.addEventListener(ev, (e) => { if (e.target.closest?.("#dt-mic")) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener("focusin", (e) => { const el = e.target.closest?.(CAIXAS); if (el) mostrar(el); });
+  document.addEventListener("focusout", () => setTimeout(() => { if (alvo && !alvo.contains(document.activeElement) && document.activeElement !== mic) sumir(); }, 150));
   function parar(cancelar) { if (!rec) return; rec.cancelado = !!cancelar; if (rec.mr.state !== "inactive") rec.mr.stop(); }
   document.addEventListener("click", (e) => { const b = e.target.closest("#b-ditar"); if (!b || ocupado) return; if (rec) parar(); else aoClicar(b); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && rec) { e.preventDefault(); e.stopImmediatePropagation(); parar(true); } }, true);

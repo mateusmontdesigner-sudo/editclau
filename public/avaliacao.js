@@ -3,7 +3,7 @@
 // Palco à esquerda (resultado, referência, lado a lado) e painel de informações à direita. Em vídeo e motion o comentário é
 // escrito na caixa fixa do painel, com os atalhos da Revisão, e vale para o instante atual; clicar no quadro não marca nada.
 // Na arte, clicar no ponto abre a caixinha e vira um alfinete numerado. Rabiscar usa a barra vertical móvel. Cada comentário
-// guarda o tempo, o texto, o rabisco e o quadro; "Pedir ajuste" entrega todos juntos. O módulo só cuida da tela: o que
+// guarda o tempo, o texto, o rabisco e o quadro; "Pedir ajuste ao Claude" entrega todos juntos. O módulo só cuida da tela: o que
 // fazer com aprovar, recusar e enviar é do app.js (openRecad), por cfg.onAcao e cfg.onEnviar.
 // Rascunho dos comentários fica no navegador (localStorage).
 // Em vídeo (13/12/2026): linha do tempo com miniaturas e os marcadores dos comentários, trecho com I e O e, quando há dois
@@ -38,7 +38,7 @@
     }
     g.restore();
   }
-  // alfinete numerado, igual ao da tela, queimado no quadro que vai para a IA
+  // alfinete numerado, igual ao da tela, queimado no quadro que vai para o Claude
   function desenharPin(g, x, y, num, h) {
     const r = Math.max(13, h * 0.024);
     g.save(); g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = r * 0.4;
@@ -440,7 +440,7 @@
       guardar(); caixa.el.remove(); caixa = null; sel = null; assin = ""; montarPins(); pintar(); compositorParado(); listarNotas();
     }
 
-    // quadro atual em JPEG, com o alfinete e o rabisco do comentário queimados: é o que a IA abre
+    // quadro atual em JPEG, com o alfinete e o rabisco do comentário queimados: é o que o Claude abre
     function capturar(n) {
       try {
         const ms = cenas.map((c) => c.m), nat = (m) => [m.videoWidth || m.naturalWidth || 0, m.videoHeight || m.naturalHeight || 0];
@@ -494,7 +494,7 @@
       montarTabs(); montarPins(); marcarLinha();
       if (!$("#av-env")) return;
       $("#av-env").disabled = !notas.length;
-      $("#av-env").textContent = notas.length ? `${cfg.enviarRotulo || "Enviar à IA"} (${notas.length})` : (cfg.enviarRotulo || "Enviar à IA");
+      $("#av-env").textContent = notas.length ? `${cfg.enviarRotulo || "Enviar ao Claude"} (${notas.length})` : (cfg.enviarRotulo || "Enviar ao Claude");
       const l = $("#av-lista"); if (!l) return;
       l.innerHTML = notas.length ? notas.map((n, i) => `<div class="av-nt${sel === n.id ? " sel" : ""}" data-id="${E(n.id)}">
           <span class="av-pin-mini">${n.x == null && !lateral ? "•" : i + 1}</span>

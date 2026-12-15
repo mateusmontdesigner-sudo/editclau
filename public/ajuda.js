@@ -11,9 +11,9 @@ const ajTeclas = (itens) => `<div class="aj-teclas">${itens.map(([k, d]) => `<di
 
 const AJ_SECOES = [
   { id: "visao", titulo: "Como o EditClau trabalha", html: `
-    <p><b>Você decide e revisa; a IA edita</b> o vídeo em código (HyperFrames). Tudo roda neste computador (<code>http://localhost:4000</code>).</p>
+    <p><b>Você decide e revisa; o Claude edita</b> o vídeo em código (HyperFrames). Tudo roda neste computador (<code>http://localhost:4000</code>).</p>
     <h3 class="aj-sub">${ic("midia")} Vídeo com gravação</h3>
-    ${ajFluxo([["montagem", "Montagem", "Briefing e estilos"], ["claude", "A IA monta", "<i>Enviar pedido</i>"], ["marcar", "Revisão", "Notas no quadro"], ["faisca", "A IA aplica", "<i>Finalizar revisão</i>"], ["exportar", "Entrega", "MP4 ou faixas"]])}
+    ${ajFluxo([["montagem", "Montagem", "Briefing e estilos"], ["claude", "O Claude monta", "<i>Enviar pedido ao Claude</i>"], ["marcar", "Revisão", "Notas no quadro"], ["faisca", "O Claude aplica", "<i>Finalizar revisão</i>"], ["exportar", "Entrega", "MP4 ou faixas"]])}
     <h3 class="aj-sub">${ic("filme")} Vídeo de animação (sem gravação)</h3>
     ${ajFluxo([["novo", "Animação", "<i>Criar vídeo → Animação (sem bruto)</i>"], ["texto", "Briefing", "Ideia e roteiro"], ["som", "Voz e visual", "Locução, elementos e cenas"], ["montagem", "Estilo e áudio", "Sem decupagem"], ["marcar", "Revisão e entrega", "Igual ao vídeo gravado"]])}
     <p class="hint">Desenho animado de história? Peça <i>EditClau Desenho: …</i> (skill Desenhista). Arte parada (post, carrossel, capa)? <i>Board de Nós</i>.</p>` },
@@ -21,16 +21,17 @@ const AJ_SECOES = [
     ["casa", "Início", "Tudo junto: projetos recentes e os botões de criar."],
     ["filme", "Vídeo", "Os projetos de vídeo e animação."],
     ["saidaN", "Board de Nós", "Posts, carrosséis, capas e IA num quadro."],
-    ["montagem", "Montagem", "Define o vídeo antes de a IA começar."],
+    ["montagem", "Montagem", "Define o vídeo antes do Claude começar."],
     ["marcar", "Revisão", "Vídeo por quadro, timeline e notas."],
     ["banco", "Banco visual", "Estilos de vídeo, motion, desenho e arte."],
     ["audio", "Áudio", "Músicas, efeitos e estilos sonoros."],
     ["marca", "Marcas", "Kits de identidade: logos, cores, fontes e encerramentos."],
   ], "tres") + `<p class="hint">No rodapé da barra lateral: <i>Tema</i>, <i>Atualizações</i>, <i>Guia e ajuda</i> e <i>Configuração</i>.</p>` },
   { id: "fluxo", titulo: "Fazer um vídeo", html:
-    ajFluxo([["novo", "1. Criar", "Do zero, de uma pasta ou importando"], ["texto", "2. Briefing", "Formato, duração, material e roteiro"], ["versao", "3. Preparar", "Gravação: decupagem. Animação: voz e visual"], ["faisca", "4. Estilo", "Escolher, deixar a IA sugerir ou pular"], ["enviar", "5. Enviar", "Envie a mensagem que abre pronta"], ["marcar", "6. Revisar", "Uma nota por mudança"], ["exportar", "7. Entregar", "MP4 final ou faixas"]]) +
+    ajFluxo([["novo", "1. Criar", "Do zero, de uma pasta ou importando"], ["texto", "2. Briefing", "Formato, duração, material e roteiro"], ["versao", "3. Preparar", "Gravação: decupagem. Animação: voz e visual"], ["faisca", "4. Estilo", "Escolher, deixar o Claude sugerir ou pular"], ["enviar", "5. Enviar", "Envie a mensagem que abre pronta"], ["marcar", "6. Revisar", "Uma nota por mudança"], ["exportar", "7. Entregar", "MP4 final ou faixas"]]) +
     ajCards([
-      ["mic", "Ditar a nota", "<i>Ditar</i> escreve o que você fala. A transcrição é feita no seu computador; confira o texto antes de marcar. Se faltar algo neste PC, o primeiro clique mostra o que baixar, com o botão <i>Instalar</i>."],
+      ["mic", "Ditar a nota", "<i>Ditar</i> escreve o que você fala. A transcrição é feita no seu computador; confira o texto antes de marcar. Se faltar algo neste PC, o primeiro clique mostra o que baixar, com o botão <i>Instalar</i>. Nas caixas de texto longo (briefing, pedidos, comentários) e nos nós de texto e de prompt do Board de Nós, o mesmo ditado está no microfone pequeno no canto da caixa em que você está digitando; <i>Esc</i> cancela."],
+      ["claude", "Chat com o Claude", "Em qualquer tela, o ícone do <i>Claude</i> na barra lateral esquerda (ou <i>Ctrl+J</i>) abre um painel ao lado dela, que empurra o conteúdo para o lado (tela dividida). Dentro da Revisão ou da Montagem a conversa já abre na pasta do projeto; nas outras telas é a conversa geral, na pasta do EditClau. Ele pede sua autorização na própria caixa (<i>Permitir</i>, <i>Permitir sempre</i> ou <i>Negar</i>); <i>Conversas</i> reabre as anteriores do projeto, inclusive as do app do Claude. Escolha o modelo e se ele pode editar sem perguntar. O rodapé mostra os tokens da conversa."],
       ["rabisco", "Na revisão", "<i>Rabiscar</i> aponta o lugar, <i>+ Banco</i> pede uma ficha, <i>Mídia</i> anexa um arquivo."],
       ["inserir", "Só um trecho", "<kbd>I</kbd> no começo, <kbd>O</kbd> no fim e <i>Refazer só este trecho</i>."],
       ["render", "Prévia", "A aba <i>Ao vivo</i> mostra a mudança sem render. <i>Renderizar prévia</i> na hora de aprovar ou entregar."],
@@ -40,19 +41,19 @@ const AJ_SECOES = [
       <li><b>Diretor:</b> entra no roteiro, na montagem de um vídeo novo e na escolha das tomadas da decupagem; o seu briefing e o seu estilo mandam.</li>
       <li><b>Animação (sem bruto):</b> os passos são outros: <i>Roteiro</i>, <i>Voz e tempo</i> e <i>Visual e cenas</i>, sem Decupagem; logo e imagens entram escolhendo o arquivo.</li>
       <li><b>Projeto:</b> pasta com material aparece como <i>pasta nova sem projeto</i> → <i>Transformar em projeto</i>.</li>
-      <li><b>Briefing:</b> sem roteiro, <i>Criar com a IA</i> escreve com você. Em <i>Estilo</i>, escolha um do banco, use <i>Minhas referências</i> (link ou arquivo, sem cadastrar) ou deixe a IA escolher.</li>
+      <li><b>Briefing:</b> sem roteiro, <i>Criar com o Claude</i> escreve com você. Em <i>Estilo</i>, escolha um do banco, use <i>Minhas referências</i> (link ou arquivo, sem cadastrar) ou deixe o Claude escolher.</li>
       <li><b>Decupagem:</b> recorta as cenas pelo roteiro, tira erros e silêncios; <i>Levar para…</i> e <i>Trazer material</i> conversam com o seu programa de edição (Premiere, DaVinci, CapCut ou outro).</li>
-      <li><b>Finalizar revisão:</b> copia a mensagem e abre a IA; ela aplica nota por nota e confere o antes e o depois.</li></ul>`) },
+      <li><b>Finalizar revisão:</b> copia a mensagem e abre o Claude; ele aplica nota por nota e confere o antes e o depois.</li></ul>`) },
   { id: "card", titulo: "O que o card do projeto diz", html: ajCards([
     ["olho", "Miniatura", "Passe o mouse para percorrer; clique para revisar."],
     ["aviso", "Sem prévia ainda", "Falta montar: envie o pedido e a mensagem."],
-    ["sino", "Aguardando a IA", "Pedido aberto. Fechou sem montar? <i>⋯ → Cancelar a espera</i>."],
+    ["sino", "Aguardando o Claude", "Pedido aberto. Fechou sem montar? <i>⋯ → Cancelar a espera</i>."],
     ["atualizar", "Prévia desatualizada", "O projeto mudou depois do último render."],
-    ["faisca", "Selo roxo", "A IA está trabalhando nele agora."],
-    ["pessoa", "De quem é a vez", "<i>Sua vez</i>, <i>IA</i>, <i>EditClau</i> ou <i>Aguardando</i>. O filtro <i>Sua vez</i> mostra só o que depende de você."],
+    ["faisca", "Selo roxo", "O Claude está trabalhando nele agora."],
+    ["pessoa", "De quem é a vez", "<i>Sua vez</i>, <i>Claude</i>, <i>EditClau</i> ou <i>Aguardando</i>. O filtro <i>Sua vez</i> mostra só o que depende de você."],
     ["mais", "Botão ⋯", "Montagem, renderizar, abrir, mudar etapa, exportar (inclusive .zip), ocultar e lixeira."],
   ], "tres") },
-  { id: "padroes", titulo: "O que a IA sempre respeita", html: ajCards([
+  { id: "padroes", titulo: "O que o Claude sempre respeita", html: ajCards([
     ["midia", "Gravação limpa", "Nada por cima da filmagem fora do efeito pedido."],
     ["gota", "Cor intocada", "Sem LUT nem correção: a cor é sua."],
     ["faixas", "Tudo separado", "Cortes, camadas, voz, trilha e efeitos em faixas próprias."],
@@ -63,12 +64,12 @@ const AJ_SECOES = [
   { id: "bancos", titulo: "Banco visual", html: ajCards([
     ["banco", "Estilos", "Fichas de <i>Vídeo</i> e <i>Motion</i>, com prévia ao passar o mouse. Cada uma tem um código para citar no pedido."],
     ["olho", "Ficha e combinação", "Clicar na prévia ou no título do card mostra as regras do estilo; <i>+ Combinar</i> junta vários e copia o pedido."],
-    ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo, com uma tela para cada aba: <i>Vídeo</i>, <i>Motion</i> ou <i>Design</i>; <i>Pedir cadastro</i> abre uma sessão nova com o pedido escrito (é só enviar) e a IA transforma em ficha. A primeira versão aparece no banco como <i>avaliar</i> (veja <i>Avaliar uma ficha</i>). Só para ideias ou entender um estilo, mande o link na conversa: a IA analisa sem cadastrar."],
-    ["olho", "Avaliar uma ficha", "Em Vídeo, Motion e Design, a aba <i>Para avaliar</i> (uma bolinha azul na aba e no botão de cada motor conta as fichas esperando; com o Banco visual aberto ela se atualiza sozinha) lista só o que aguarda a sua avaliação: primeiras versões e fichas refeitas. <i>Avaliar</i> abre uma tela grande no lugar do Banco visual (a barra lateral continua; <i>Banco visual</i> ou Esc voltam). À esquerda, o palco: <i>Resultado</i>, <i>Referência</i>, <i>Lado a lado</i> (tocam juntos), o comparativo e a tira da IA, com tocar, quadro a quadro, velocidade e zoom (<b>Ctrl + roda</b> do mouse, no ponto sob o cursor; botão do meio ou arrastar move). <b>Comentar</b>: em Vídeo e Motion a aba <i>Comentários</i>, ao lado, tem a caixa sempre à esquerda e o <i>Histórico</i> dos salvos à direita (clicar num deles volta ao momento e abre para editar), com os mesmos atalhos de texto da Revisão; o comentário vale para o instante em que você está (clicar no vídeo não marca nada). Em Design, a caixinha abre no ponto clicado. Ctrl+Enter salva; <b>Ctrl+Z</b> desfaz e <b>Ctrl+Shift+Z</b> refaz (comentário salvo, editado ou apagado e traço; com texto na caixa, desfaz o texto). Embaixo do palco ficam a <b>linha do tempo</b> com miniaturas (clique ou arraste para ir ao quadro; a roda anda um quadro; cada comentário vira um marcador clicável) e uma linha só com o player, o trecho (<b>I</b> e <b>O</b>: o comentário passa a valer para o trecho), <i>Rabiscar</i> e o zoom. Com prévia e referência, <i>Sobrepostos</i> mostra a referência por cima do resultado (transparência ou <i>Diferença</i>), e o <i>Atraso da referência</i> (um quadro por clique) alinha os dois. <i>Rabiscar</i> (D) abre uma barra vertical que você arrasta pela alça ⠿ (duplo clique volta ao canto), com caneta, seta, elipse e retângulo em três cores; o traço vai junto com o comentário. À direita, as abas <i>Comentários</i>, <i>Resumo</i>, <i>Ficha</i>, <i>Medidas</i> e <i>Histórico</i>. <i>Pedir ajuste à IA</i> manda todos os comentários, cada um com o seu quadro. <i>Aprovar</i>, <i>Editar</i> e <i>Recusar</i> (em vermelho, pede confirmação) ficam no topo, e a tela de trás fica escondida. Os comentários ficam de rascunho se você sair. Atalhos: Espaço, ← →, D, G, I, O, Esc."],
+    ["novo", "Referência nova", "<i>+ Referência</i> guarda o link ou arquivo, com uma tela para cada aba: <i>Vídeo</i>, <i>Motion</i> ou <i>Design</i>; <i>Pedir cadastro ao Claude</i> abre uma sessão nova com o pedido escrito (é só enviar) e o Claude transforma em ficha. A primeira versão aparece no banco como <i>avaliar</i> (veja <i>Avaliar uma ficha</i>). Só para ideias ou entender um estilo, mande o link na conversa: o Claude analisa sem cadastrar."],
+    ["olho", "Avaliar uma ficha", "Em Vídeo, Motion e Design, a aba <i>Para avaliar</i> (uma bolinha azul na aba e no botão de cada motor conta as fichas esperando; com o Banco visual aberto ela se atualiza sozinha) lista só o que aguarda a sua avaliação: primeiras versões e fichas refeitas. <i>Avaliar</i> abre uma tela grande no lugar do Banco visual (a barra lateral continua; <i>Banco visual</i> ou Esc voltam). À esquerda, o palco: <i>Resultado</i>, <i>Referência</i>, <i>Lado a lado</i> (tocam juntos), o comparativo e a tira do Claude, com tocar, quadro a quadro, velocidade e zoom (<b>Ctrl + roda</b> do mouse, no ponto sob o cursor; botão do meio ou arrastar move). <b>Comentar</b>: em Vídeo e Motion a aba <i>Comentários</i>, ao lado, tem a caixa sempre à esquerda e o <i>Histórico</i> dos salvos à direita (clicar num deles volta ao momento e abre para editar), com os mesmos atalhos de texto da Revisão; o comentário vale para o instante em que você está (clicar no vídeo não marca nada). Em Design, a caixinha abre no ponto clicado. Ctrl+Enter salva; <b>Ctrl+Z</b> desfaz e <b>Ctrl+Shift+Z</b> refaz (comentário salvo, editado ou apagado e traço; com texto na caixa, desfaz o texto). Embaixo do palco ficam a <b>linha do tempo</b> com miniaturas (clique ou arraste para ir ao quadro; a roda anda um quadro; cada comentário vira um marcador clicável) e uma linha só com o player, o trecho (<b>I</b> e <b>O</b>: o comentário passa a valer para o trecho), <i>Rabiscar</i> e o zoom. Com prévia e referência, <i>Sobrepostos</i> mostra a referência por cima do resultado (transparência ou <i>Diferença</i>), e o <i>Atraso da referência</i> (um quadro por clique) alinha os dois. <i>Rabiscar</i> (D) abre uma barra vertical que você arrasta pela alça ⠿ (duplo clique volta ao canto), com caneta, seta, elipse e retângulo em três cores; o traço vai junto com o comentário. À direita, as abas <i>Comentários</i>, <i>Resumo</i>, <i>Ficha</i>, <i>Medidas</i> e <i>Histórico</i>. <i>Pedir ajuste ao Claude</i> manda todos os comentários, cada um com o seu quadro. <i>Aprovar</i>, <i>Editar</i> e <i>Recusar</i> (em vermelho, pede confirmação) ficam no topo, e a tela de trás fica escondida. Os comentários ficam de rascunho se você sair. Atalhos: Espaço, ← →, D, G, I, O, Esc."],
     ["rabisco", "Desenho animado", "Em <i>Motion</i>, os estilos de desenho que você aprovou (DS01, DS02…), com a prévia tocando. Clicar na prévia ou no título mostra a receita e <i>Usar</i> copia o pedido de uma história nova."],
     ["ajustar", "Botão direito no card", "Ver, editar, mover, copiar, marcar como Meu estilo, selecionar ou excluir a ficha. Em Meus assets: ver maior, favoritar, copiar o caminho ou mostrar na pasta."],
     ["pasta", "Meus assets", "Os elementos do seu PC. <i>+ Pasta</i> só inclui o que tem imagem ou vídeo. Na lista, <b>Ctrl</b> ou <b>Shift + clique</b> marca várias e o <b>botão direito</b> remove, mostra no Explorer ou expande (remover não apaga nada do disco)."],
-    ["saidaN", "Design", "Os estilos de arte que você aprovou (AD01, AD02…). <i>+ Referência</i> guarda uma arte (anexe imagem, PDF, PSD ou AI, ou cole um print com Ctrl+V; do PSD o Claude lê camadas, textos e efeitos com os números) e <i>Pedir cadastro</i> manda a IA medir e refazer o jeito. <i>Usar</i> copia a frase para colar num nó de texto ligado à saída do Board."],
+    ["saidaN", "Design", "Os estilos de arte que você aprovou (AD01, AD02…). <i>+ Referência</i> guarda uma arte (anexe imagem, PDF, PSD ou AI, ou cole um print com Ctrl+V; do PSD o Claude lê camadas, textos e efeitos com os números) e <i>Pedir cadastro ao Claude</i> manda o Claude medir e refazer o jeito. <i>Usar</i> copia a frase para colar num nó de texto ligado à saída do Board."],
     ["olho", "Conhecimento de arte", "Em <i>Design</i>, a pesquisa da equipe e o que você ensina. Mande uma arte ou dica na conversa e peça <i>anota no conhecimento de arte</i>."],
   ], "tres") },
   { id: "banco-audio", titulo: "Banco de áudio", html: ajCards([
@@ -84,10 +85,10 @@ const AJ_SECOES = [
     ["lixo", "Excluir várias", "Marque a caixinha dos cards e escolha <i>Excluir</i> no <b>botão direito</b>. Os arquivos originais ficam no computador."],
   ]) },
   { id: "design", titulo: "Como funciona", html:
-    `<p>Um quadro livre para artes paradas (post, carrossel, capa, thumbnail): você coloca o material em <b>nós</b>, liga na saída e a IA monta a arte.</p>` +
-    ajFluxo([["imagem", "Junte", "O material em nós"], ["no", "Ligue", "Puxe a linha até a saída"], ["enviar", "Gerar", "A IA monta a arte e grava os PNGs"], ["rabisco", "Ajuste", "Rabisque o que mudar e gere de novo"]]) },
+    `<p>Um quadro livre para artes paradas (post, carrossel, capa, thumbnail): você coloca o material em <b>nós</b>, liga na saída e o Claude monta a arte.</p>` +
+    ajFluxo([["imagem", "Junte", "O material em nós"], ["no", "Ligue", "Puxe a linha até a saída"], ["enviar", "Gerar", "O Claude monta a arte e grava os PNGs"], ["rabisco", "Ajuste", "Rabisque o que mudar e gere de novo"]]) },
   { id: "board-material", titulo: "O material", html: ajCards([
-    ["imagem", "Imagem", "Foto, print, logo ou referência. É o que a IA vê para seguir ou usar na arte."],
+    ["imagem", "Imagem", "Foto, print, logo ou referência. É o que o Claude vê para seguir ou usar na arte."],
     ["texto", "Texto", "O conteúdo que deve aparecer na arte, ligado à saída."],
     ["titulo", "Título e texto corrido", "Escritos soltos no quadro, para organizar. Não se ligam a nada."],
     ["nota", "Nota", "Lembrete para você. Também não se liga a nenhum nó."],
@@ -103,7 +104,7 @@ const AJ_SECOES = [
     ["saidaN", "Carrossel", "Várias imagens em sequência (carrossel). Cada <i>slide</i> tem a própria entrada; o que for ligado no nó inteiro vale para todas."],
   ]) + `<p class="hint">Só o que está ligado à saída entra no pedido: nó solto fica de fora.</p>` },
   { id: "board-ajuste", titulo: "Ajustar e organizar", html: ajCards([
-    ["rabisco", "Rabisco", "Circule, aponte ou escreva em cima da imagem e gere de novo. A IA <b>faz a mudança pedida</b>; os traços não aparecem na imagem final."],
+    ["rabisco", "Rabisco", "Circule, aponte ou escreva em cima da imagem e gere de novo. O Claude <b>faz a mudança pedida</b>; os traços não aparecem na imagem final."],
     ["grade", "Agrupar e alinhar", "Selecione vários nós para alinhar pelas bordas ou agrupar (<kbd>Ctrl</kbd>+<kbd>G</kbd>)."],
     ["mao", "Navegar", "<kbd>V</kbd> seleciona, <kbd>H</kbd> desliza o quadro; <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz."],
     ["exportar", "Levar o projeto", "<i>Exportar .zip</i> leva o board, as referências e as artes para outro lugar."],
@@ -126,16 +127,16 @@ const AJ_SECOES = [
     ["marcar", "Uma nota, uma mudança", "\"Aumentar o título e entrar com corte seco\" é melhor que \"mais dinâmico\"."],
     ["som", "Nota de som", "Diga onde e o quê: \"trilha alta de 0:05 a 0:09\"."],
     ["faisca", "Estilo com moderação", "1 legenda + 1 destaque e 2 a 3 transições."],
-    ["pasta", "Não mova a pasta", "Enquanto a IA trabalha nela."],
+    ["pasta", "Não mova a pasta", "Enquanto o Claude trabalha nela."],
     ["desfazer", "Errou a nota?", "<kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz nas notas."],
     ["render", "Uma prévia por projeto", "Cada render substitui a anterior."],
   ], "tres") },
-  { id: "economia", titulo: "Gastar menos uso da IA", html: `
-    <p>Reprodutor, notas, renders, faixas e bancos <b>não gastam</b>. Gasta quando a IA lê, pensa e escreve.</p>
+  { id: "economia", titulo: "Gastar menos uso do Claude", html: `
+    <p>Reprodutor, notas, renders, faixas e bancos <b>não gastam</b>. Gasta quando o Claude lê, pensa e escreve.</p>
     <div class="aj-peso">${[["Histórico da conversa", 100, "o maior"], ["Imagens que ela confere", 55, "médio"], ["O que ela escreve", 50, "médio"], ["Arquivos que ela lê", 20, "pequeno"]].map(([t, p, r]) => `<div><span>${t}</span><i style="--p:${p}%"></i><em>${r}</em></div>`).join("")}</div>` +
-    ajCards([["novo", "Sessão limpa por rodada", "É o que mais economiza: a IA não relê a conversa antiga. A mensagem do pedido já leva o necessário."],
+    ajCards([["novo", "Sessão limpa por rodada", "É o que mais economiza: o Claude não relê a conversa antiga. A mensagem do pedido já leva o necessário."],
       ["desfazer", "Comando /clear", "No Claude Code, digite <code>/clear</code> para esvaziar a conversa e continuar na mesma pasta. Use depois que uma rodada terminar, nunca no meio dela."],
-      ["lista", "Junte as notas", "Marque todas e finalize de uma vez."], ["aviso", "Magnific à parte", "Imagens e clipes por IA gastam créditos próprios; a IA mostra o custo antes."]]) },
+      ["lista", "Junte as notas", "Marque todas e finalize de uma vez."], ["aviso", "Magnific à parte", "Imagens e clipes por IA gastam créditos próprios; o Claude mostra o custo antes."]]) },
   { id: "atalhos", titulo: "Atalhos", html:
     `<h3 class="aj-sub">Revisão</h3>` + ajTeclas([["Espaço", "Tocar e pausar"], ["← →", "1 quadro"], ["Shift + ← →", "1 segundo"], ["Home End", "Início e fim"], ["N", "Nova nota"], ["Ctrl + Enter", "Marcar a nota"], ["D", "Rabiscar"], ["I O", "Entrada e saída do trecho"], ["F", "Tela cheia"], ["H", "Modo foco"], ["Ctrl + Z", "Desfazer nas notas"], ["Ctrl + Y", "Refazer"]]) +
     `<p>Essas são as teclas de fábrica da Revisão. Para ver e trocar as suas (inclusive no estilo Premiere), use o botão de <b>teclado</b> ao lado do Rabiscar. O <b>botão direito</b> do mouse abre as ações em cima do vídeo e os textos rápidos na caixa da nota (com Shift, o menu normal).</p>` +
@@ -147,7 +148,7 @@ const AJ_SECOES = [
     ["versao", "Git", "Usado pelos scripts."],
     ["texto", "Python", "Baixar e transcrever vídeos."],
     ["render", "HyperFrames", "Monta e renderiza."],
-    ["claude", "Motor da IA", "App do Claude ou OpenCode: é quem edita."],
+    ["claude", "Chat com o Claude", "Ícone na barra lateral: conversa com o Claude dentro do EditClau."],
   ], "tres") + ajMais("Instalar num PC novo", `<ol class="aj-passos">
       <li>No PC que já tem: <i>Configuração → Perfil → Gerar instalador</i>, marcando as ferramentas que vão junto.</li>
       <li>No PC novo: descompacte e dê dois cliques em <b>Instalar EditClau</b>.</li>
@@ -156,7 +157,7 @@ const AJ_SECOES = [
     ajMais("A janela do EditClau", `<p>O EditClau abre na própria janela, pelo ícone; é por ela que se arrasta dos <i>Meus assets</i> para o editor de vídeo. Se a janela faltar, baixe em <i>Configuração → Atualizar aplicativo → Baixar o que falta</i>.</p>`) +
     ajMais("Desinstalar ou levar para outro PC", `<p><i>Configuração → Manutenção</i> desinstala (projetos e entregas ficam). Programa e regras vêm pelo GitHub; <i>Meu perfil</i> leva só o que é seu, e <i>Importar</i> junta com o que já existe.</p>`) },
   { id: "config", titulo: "A Configuração", html: ajCards([
-    ["config", "Geral", "Tema, nome do editor e motor da IA (Claude ou OpenCode)."],
+    ["config", "Geral", "Tema e nome do editor."],
     ["atualizar", "Atualizações", "Avisa quando há versão nova no GitHub e mostra o histórico; quem decide atualizar é você."],
     ["pessoa", "Perfil", "Leva o que é seu (gosto, bancos, marcas) para outro PC e gera o instalador."],
     ["chat", "Mods do chat", "Faixa acima do chat com contexto e limites de uso (só no Claude Code)."],
@@ -165,7 +166,7 @@ const AJ_SECOES = [
   { id: "problemas", titulo: "Se algo não funcionar", html: [
     ["A página não abre", "Abra o atalho <b>EditClau</b>. Se continuar, veja o <code>editclau.log</code>."],
     ["Meu projeto não aparece", "Atualize a lista, confira as <i>Pastas de projetos</i> e os <i>Ocultos</i>."],
-    ["Enviei o pedido e nada mudou", "O pedido só vale depois de <b>enviar a mensagem</b> no motor escolhido em <i>Configuração → Geral</i>. No <b>Claude</b>, use o modelo Opus. No <b>OpenCode</b>, confira se ele abriu na pasta do projeto e se há um modelo escolhido e respondendo."],
+    ["Enviei o pedido e nada mudou", "O pedido só vale depois de <b>enviar a mensagem</b> no Claude (app ou chat do EditClau). Use o modelo Opus e confira se ele abriu na pasta do projeto."],
     ["A revisão não mostra a mudança", "A aba <i>Ao vivo</i> mostra a mudança na hora e recarrega sozinha, sem render: confira se é ela que está aberta. A aba <i>Último render</i> mostra o MP4 e só muda quando você renderiza de novo."],
     ["Grão ou escurecido no vídeo todo", "Escreva uma nota pedindo para limpar."],
     ["Vídeo importado não toca", "ProRes e .mkv são convertidos; arquivos grandes demoram."],
