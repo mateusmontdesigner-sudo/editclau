@@ -53,9 +53,13 @@ Protocolo do Claude Code usado (testado na v2.1.x): entrada `{"type":"user","mes
 - Reiniciar o servidor sozinho depois de mexer no `server.js` ou no `chat.js` (`Parar EditClau.vbs /silencioso` e depois `explorer.exe "<pasta>\Religar EditClau.vbs"`; conferir 200 em http://localhost:4000).
 - Programa × perfil separados: nada pessoal do editor no código nem nos arquivos que sobem para o GitHub.
 
-## Como encerrar (quando o chat estiver concluído)
+## Como encerrar (quando o chat estiver concluído e aprovado pelo editor)
 
-1. Apague `CONTINUAR-CHAT.md` (este arquivo).
+Só com a aprovação do editor. Apague **tudo o que existe só por causa deste contexto**, inclusive o que vai no instalador:
+
+1. Apague `CONTINUAR-CHAT.md` (este arquivo). Ele entra no instalador e no pacote do Atualizar porque o programa inteiro é empacotado; apagar da pasta basta para o próximo instalador sair sem ele.
 2. Em `.claude/CLAUDE.md`, apague o parágrafo "Trabalho em andamento: chat do Claude" (a linha que manda ler este arquivo).
-3. Em `regras/codigo.md`, deixe a entrada "Chat do Claude dentro do projeto" como a descrição definitiva (sem "em andamento").
-4. Publique (`/publicar-editclau`) para o arquivo sumir do GitHub e dos outros PCs.
+3. Procure outros restos deste contexto no programa e no instalador e apague: `grep -rIl "CONTINUAR-CHAT" .` (fora de `backups/` e `node_modules/`) tem de voltar vazio; confira também `instalador/` (`LEIA-ME.txt`, `instalar.js`) e `modelos/`, e qualquer rascunho ou arquivo de teste do chat (`zz-*`, `teste-*`) criado nesse trabalho. Cópias em `backups/` não sobem e podem ficar.
+4. Em `regras/codigo.md`, deixe a entrada "Chat do Claude dentro do projeto" como a descrição definitiva (sem "em andamento").
+5. Publique (`/publicar-editclau`): o Atualizar dos outros PCs apaga sozinho o arquivo que saiu do GitHub (se ele não foi mexido lá).
+6. Prova final: em *Configuração → Gerar instalador*, gere o .zip e confirme que ele **não** contém `CONTINUAR-CHAT.md`.
