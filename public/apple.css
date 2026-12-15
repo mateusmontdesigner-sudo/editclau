@@ -8,7 +8,7 @@
 
 /* ---------- base comum a todos os temas ---------- */
 :root, :root[data-tema] {
-  --rk: 1; --rp: 18px; --r: 18px; --r-g: 24px; --r-m: 12px;
+  --rk: .6; --rp: 10px; --r: 12px; --r-g: 16px; --r-m: 8px; /* cantos iguais em todos os temas (14/12/2026) */
   --fonte: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --fonte-t: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --fio: color-mix(in srgb, var(--ink) 9%, transparent);          /* linha fina (hairline) */
@@ -34,7 +34,7 @@ h2 { font-weight: 700; }
 .grp-title, .fside-h, .vlabel, .cl-menu .cl-h { letter-spacing: .02em; text-transform: none; font-size: 13px; font-weight: 600; color: var(--mute); }
 .grp-title { font-size: 15px; color: var(--ink); font-weight: 700; letter-spacing: -.01em; }
 
-/* botões em pílula. --rp é o teto de 18px: até ~36px de altura continua pílula; botão grande (bloco, cartão, duas linhas) vira retângulo arredondado, nunca oval (14/12/2026) */
+/* botões com cantos discretos: --rp é o raio de todos eles (14/12/2026) */
 button { border-radius: var(--rp); border: 1px solid transparent; background: var(--enche); padding: 7px 16px; font-weight: 500; transition: background .15s, color .15s, border-color .15s, box-shadow .15s, transform .1s; }
 button:hover { background: var(--enche-h); border-color: transparent; color: var(--ink); }
 button:active:not(:disabled) { transform: scale(.97); }
@@ -206,7 +206,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
   --vidro-a: rgba(255, 255, 255, .025); --vidro-blur: blur(48px) saturate(160%); --enche: rgba(255, 255, 255, .075); --enche-h: rgba(255, 255, 255, .14);
   --sel: rgba(255, 255, 255, .24); --brilho: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(255, 255, 255, .06);
   --fio: rgba(255, 255, 255, .15); --fio-h: rgba(255, 255, 255, .3); --cor-janela: #0e111b; --onda-fundo: .8;
-  --lat-ic: #fff; --lat-ic-on: #fff; --r: 24px; --r-g: 32px; --r-m: 14px;
+  --lat-ic: #fff; --lat-ic-on: #fff; 
 }
 :root[data-tema=vidro] :is(.card, .box, .stage, .fside, .h-card, .d-card, .lateral, .modal .in, .cl-menu, .d-side, .d-pill, .d-selbar, .dn) {
   border-color: rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .3);
@@ -274,8 +274,8 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=vidro] :is(.d-pop, .pl-menu) { background: rgba(22, 22, 24, .56); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
 /* caixinha do comentário na tela: fica em cima do vídeo, então é quase opaca para o texto não se misturar com a imagem */
 :root[data-tema=vidro] .pt-caixa { background: rgba(22, 22, 24, .9); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
-/* cabeçalhos fixos da timeline: o conteúdo passa por baixo, então ficam quase opacos */
-:root[data-tema=vidro] :is(.tl-canto, .pn-tl .timeline .ruler, .ed-canto, .ed-tcab, .ed-regua) { background-color: rgba(22, 22, 24, .72); }
+/* cabeçalhos fixos da timeline (régua e nomes das faixas): o conteúdo passa por baixo, então quase opacos, no mesmo azul do vidro (14/12/2026) */
+:root[data-tema=vidro] :is(.tl-canto, .pn-tl .timeline .ruler, .ed-canto, .ed-tcab, .ed-regua) { background: rgba(41, 47, 66, .94); }
 
 /* Vidro sem cor na frente (05/12/2026): botões, selos e cartões são só vidro; a cor vem do fundo.
    O significado continua no texto e nos pontinhos. Mídia, clipes da timeline e a cor do projeto não mudam. */
@@ -352,3 +352,65 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=vidro] .dn { background-color: rgba(255, 255, 255, .075); border-color: rgba(255, 255, 255, .2); border-top-color: rgba(255, 255, 255, .32); box-shadow: 0 10px 30px rgba(0, 0, 0, .35), var(--brilho); }
 :root[data-tema=vidro] #dots circle { fill: rgba(255, 255, 255, .09); }
 :root[data-tema=vidro] .d-no.sel .dn { box-shadow: 0 8px 28px rgba(0, 0, 0, .3), 0 0 0 1px #009dff; }
+/* cantos discretos também no que tinha medida fixa, em todos os temas (14/12/2026) */
+:root[data-tema] :is(.note, .player, .viewport, .cl-menu, .cl-sub, .and-menu, .toast-acao, .ed-toast, .d-menu) { border-radius: 10px; }
+:root[data-tema] :is(.lateral nav a, .lat-ic, .cl-menu button, .fgrp-h, .fopt, .note img) { border-radius: 7px; }
+:root[data-tema] :is(.d-side, .d-side-flyout, .tema-op button) { border-radius: 12px; }
+/* Prata: os marcadores de nota têm cor clara e sumiam no metal: cor mais viva, contorno bem leve na cabeça e linha reforçada (14/12/2026) */
+:root[data-tema=prata] :is(.ed-nt, .timeline .mk) { box-shadow: 0 0 0 1px rgba(17, 26, 38, .2), 0 1px 3px rgba(10, 18, 30, .25); filter: saturate(1.5) brightness(.95); }
+:root[data-tema=prata] :is(.ed-ntlin i, .ed-haste, .timeline .mk::after) { width: 2.5px; background: color-mix(in srgb, var(--nc) 82%, #111a26); filter: saturate(1.4); }
+:root[data-tema=prata] .ed-ntlin i.feito { background: color-mix(in srgb, var(--nc) 80%, #111a26); opacity: .75; }
+/* ---------- cores por tema (14/12/2026): cada tema com a sua cor, só na paleta da marca (azul profundo, azul, ciano, turquesa e roxo) ---------- */
+/* Original: degradê azul e ciano da logo */
+:root[data-tema=original] {
+  --bg: #060b1f; --panel: rgba(16, 26, 61, .72); --panel2: rgba(27, 40, 88, .7); --panel3: #101a3d; --pop: #0e1636; --vidro: #060b1f; --fundo-v: #04081a;
+  --line: rgba(64, 96, 200, .24); --line-h: #2f4fa8; --b1: #1b52e0; --b2: #1b6cf2; --c1: #12b9f2; --t1: #00c4b2; --azul: #1b6cf2;
+  --grad: linear-gradient(90deg, #1b52e0, #139fd6); --aprov: linear-gradient(90deg, #17b3a5, #2aaede); --agulha-c: #12b9f2;
+  --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(27, 82, 224, .12), transparent 60%), linear-gradient(180deg, #070d24 0%, #050a1b 100%);
+}
+/* Escuro: preto e turquesa */
+:root[data-tema=escuro] {
+  --b1: #00a898; --b2: #00c4b2; --c1: #2fe6d4; --t1: #00c4b2; --azul: #00c4b2; --grad: #00c4b2; --aprov: #2fe6d4; --c1-t: #8ff3e8;
+  --agulha: #2fe6d4; --agulha-c: #2fe6d4; --acento-t: #021614; --lat-ic: #7fe9dd;
+  --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(47, 230, 212, .06), transparent 60%);
+}
+:root[data-tema=escuro] :is(button.primary, button.primary:hover, .btn.primary, .code, .mg-pill, .fsel, .sb-rod.on, .mg-step.ok .n, .arow.cur .a-play) { color: #021614; }
+/* Grafite: azul liso */
+:root[data-tema=grafite] {
+  --bg: #161618; --panel: rgba(36, 36, 39, .72); --panel2: rgba(48, 48, 53, .7); --panel3: #1d1d20; --pop: #242427;
+  --b1: #1656cc; --b2: #1b6cf2; --c1: #6ea8ff; --t1: #3f9fe0; --azul: #1b6cf2; --grad: #1b6cf2; --aprov: #6ea8ff; --c1-t: #b9d4ff;
+  --agulha: #6ea8ff; --agulha-c: #6ea8ff; --lat-ic: #9ec3ff;
+}
+/* Misto: azul para roxo */
+:root[data-tema=misto] {
+  --bg: #0f0d22; --panel: rgba(27, 24, 64, .72); --panel2: rgba(40, 35, 90, .7); --panel3: #1b1840; --pop: #191637; --vidro: #0f0d22; --fundo-v: #0a0818;
+  --line: #2e2960; --line-h: #4b4292; --tick: #332e68; --tick2: #5a539c;
+  --b1: #3147dc; --b2: #6a55e6; --c1: #b9a2ff; --t1: #8a4ee0; --azul: #6a55e6; --grad: linear-gradient(90deg, #3147dc, #8a4ee0); --aprov: linear-gradient(90deg, #8fa2ff, #c29bff); --c1-t: #d6c8ff;
+  --onda1: #3147dc; --onda2: #6a55e6; --onda3: #8a4ee0; --onda-a: #463e88; --agulha-c: #b9a2ff; --lat-ic: #c4b4ff;
+  --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(106, 85, 230, .16), transparent 65%), radial-gradient(ellipse 60% 45% at 100% 100%, rgba(138, 78, 224, .08), transparent 65%);
+}
+/* Vidro: botão branco com destaque turquesa */
+:root[data-tema=vidro] { --c1: #4ff0dd; --t1: #00dcc8; --b2: #17a99b; --azul: #17a99b; --c1-t: #b8fbf2; --agulha-c: #4ff0dd; }
+:root[data-tema=vidro] :is(button.primary, button.primary:hover, .btn.primary) { background: rgba(255, 255, 255, .9); color: #12151f; }
+:root[data-tema=vidro] :is(button.primary, button.primary:hover, .btn.primary):hover { background: #fff; }
+/* Prata: azul profundo sobre o metal */
+:root[data-tema=prata] { --b1: #0a2ad6; --b2: #0a2ad6; --c1: #06636e; --azul: #0a2ad6; --grad: #0a2ad6; --agulha-c: #0a2ad6; }
+/* amostras de tema (menu e Configuração) com as cores novas */
+:root :is(.tema-op, .tema-menu) i[data-t=original] { background: linear-gradient(90deg, #1b52e0, #139fd6) bottom / 100% 6px no-repeat, #060b1f; box-shadow: none; }
+:root :is(.tema-op, .tema-menu) i[data-t=escuro] { background: linear-gradient(#00c4b2, #00c4b2) bottom / 100% 6px no-repeat, #050505; box-shadow: none; }
+:root :is(.tema-op, .tema-menu) i[data-t=grafite] { background: linear-gradient(#1b6cf2, #1b6cf2) bottom / 100% 6px no-repeat, #242427; box-shadow: none; }
+:root :is(.tema-op, .tema-menu) i[data-t=misto] { background: linear-gradient(90deg, #3147dc, #8a4ee0) bottom / 100% 6px no-repeat, #0f0d22; box-shadow: none; }
+/* Prata: verdes e azuis claros em cor cheia (14/12/2026); os claros sumiam no metal */
+:root[data-tema=prata] :is(.chip.ok, .chip.feito, .chip.aplicada, .chip.bv-st-real, .chip.novo-tag, .chip.kit, .chip.md:not(.audio), .vez.vez-voce, .vez-voce:not(.card, .d-card, .h-card)) { background: #00705c; color: #fff; border-color: #00705c; }
+:root[data-tema=prata] :is(.vez-voce:not(.card, .d-card, .h-card)) .vez-ic { background: #fff; }
+:root[data-tema=prata] :is(.chip.hf, .chip.rm, .chip.finalizada, .chip.emp, .chip.nf:not(.video, .abertura)) { background: #05607a; color: #fff; border-color: #05607a; }
+:root[data-tema=prata] .rv-head button.aprovar { background: #00705c !important; color: #fff !important; border-color: #00705c !important; }
+:root[data-tema=prata] button.aprovar { background: #00705c; color: #fff; border-color: #00705c; }
+:root[data-tema=prata] .sw-card:has(.sw:checked) { background: #e9f7f3; border: 2px solid #00705c; }
+:root[data-tema=prata] :is(.refform input.sw:checked, .sw:checked) { background: #00705c; border-color: #00705c; }
+:root[data-tema=prata] .sk-tipo.seu { background: #00705c; color: #fff; border-color: #00705c; }
+:root[data-tema=prata] .sk-tipo.papel { background: #05607a; color: #fff; border-color: #05607a; }
+:root[data-tema=prata] .vez.vez-voce, :root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce .vez.vez-voce :is(b, span), :root[data-tema=prata] .vez.vez-voce :is(b, span) { color: #fff !important; }
+:root[data-tema=prata] .vez.vez-voce .vez-ic { background: #fff; }
+:root[data-tema=prata] .vez.vez-et:is(.vez-entregue, .vez-pronto) { background: #00705c; color: #fff !important; border-color: #00705c; }
+:root[data-tema=prata] .vez.vez-et:is(.vez-entregue, .vez-pronto) :is(b, span) { color: #fff !important; }
