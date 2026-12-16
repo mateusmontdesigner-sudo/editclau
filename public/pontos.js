@@ -175,7 +175,7 @@ function criarPontos(o) {
       for (const ev of ["pointerdown", "wheel"]) caixa.addEventListener(ev, (e) => e.stopPropagation());
       const ta = caixa.querySelector("textarea"); ta.value = texto;
       ta.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); confirmar(); }
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) confirmar(); }
         else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(); }
       });
       caixa.addEventListener("click", (e) => {

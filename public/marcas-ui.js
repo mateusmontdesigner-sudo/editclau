@@ -91,7 +91,7 @@ Só os kits somem: os arquivos originais e os encerramentos continuam no computa
       : [["abrir", "Abrir"], ["renomear", "Renomear"], ...(marca.n.logos || marca.n.icones || marca.n.outros ? [["pasta", "Mostrar arquivos na pasta"]] : []),
         sel.has(id) ? ["limpar", "Desmarcar"] : ["selecionar", "Selecionar"], ["excluir", "Excluir"]];
     const ponto = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY - 6 }) };
-    menuEm(ponto, itens, async (v) => {
+    menuEm(ponto, menuIcones(itens), async (v) => {
       if (v === "abrir") location.hash = "#/marcas/" + id;
       else if (v === "selecionar") { sel.add(id); ultimo = id; pintaSel(); }
       else if (v === "limpar") { sel.clear(); pintaSel(); }
@@ -211,7 +211,7 @@ async function renderMarcaProposta(pid) {
       const ab = t.closest("[data-abre]"); if (ab) { guardarNome(); abertos.has(ab.dataset.abre) ? abertos.delete(ab.dataset.abre) : abertos.add(ab.dataset.abre); return pinta(); }
       const td = t.closest("[data-todos]"), nn = t.closest("[data-nenhum]"); if (td || nn) { guardarNome(); const k = (td || nn).dataset.todos || (td || nn).dataset.nenhum; P.itens.filter((x) => x.secao === k).forEach((x) => (x.marcado = !!td)); return pinta(); }
       const mm = t.closest("[data-mpmais]"); if (mm) { e.stopPropagation(); guardarNome(); const x = P.itens.find((y) => y.i === +mm.dataset.mpmais); const ehVideo = !!x.video;
-        return menuEm(mm, [["ver", "Ver maior"], ["ren", "Renomear"], ...(x.url || x.previa ? [capaI === x.i ? ["semcapa", "Deixar de ser a capa"] : ["capa", "Usar como capa"]] : []), ...MP_SECOES.filter(([k]) => k !== x.secao && (ehVideo ? ["encerramentos", "ignorado"].includes(k) : k !== "encerramentos")).map(([k, tit]) => ["mv:" + k, k === "ignorado" ? "Deixar de fora" : "Mover para " + tit])], (k) => {
+        return menuEm(mm, menuIcones([["ver", "Ver maior"], ["ren", "Renomear"], ...(x.url || x.previa ? [capaI === x.i ? ["semcapa", "Deixar de ser a capa"] : ["capa", "Usar como capa"]] : []), ...MP_SECOES.filter(([k]) => k !== x.secao && (ehVideo ? ["encerramentos", "ignorado"].includes(k) : k !== "encerramentos")).map(([k, tit]) => ["mv:" + k, k === "ignorado" ? "Deixar de fora" : "Mover para " + tit])], { "mv:ignorado": "olhooff" }), (k) => {
           if (k === "ver") return x.video ? window.open(x.video) : marcaVer({ ...x, url: x.url || x.previa, previa: x.url ? null : x.previa });
           if (k === "capa") { capaI = x.i; x.marcado = true; if (["duvida", "ignorado"].includes(x.secao)) x.secao = "logos"; abertos.add(x.secao); toast("Será a capa da marca"); return pinta(); }
           if (k === "semcapa") { capaI = null; return pinta(); }
@@ -375,7 +375,7 @@ async function renderMarcaKit(mid) {
   // ----- menu de um arquivo
   const menuItem = (btn, i) => {
     const mv = Object.keys(MARCA_SECOES).filter((k) => k !== i.secao);
-    menuEm(btn, [["abrir", "Mostrar no Explorador"], ["ren", "Renomear"], ...((i.imagem && i.url) || i.previa ? [kit.capa === i.id ? ["semcapa", "Deixar de ser a capa"] : ["capa", "Usar como capa"]] : []), ...mv.map((k) => ["mv:" + k, "Mover para " + MARCA_SECOES[k][0]]), ...(i.existe ? [] : [["vinc", "Vincular ao arquivo novo…"]]), ["rm", i.copia ? "Tirar do kit (apaga a cópia guardada)" : "Tirar do kit (o arquivo continua no PC)"]], async (k) => {
+    menuEm(btn, menuIcones([["abrir", "Mostrar no Explorador"], ["ren", "Renomear"], ...((i.imagem && i.url) || i.previa ? [kit.capa === i.id ? ["semcapa", "Deixar de ser a capa"] : ["capa", "Usar como capa"]] : []), ...mv.map((k) => ["mv:" + k, "Mover para " + MARCA_SECOES[k][0]]), ...(i.existe ? [] : [["vinc", "Vincular ao arquivo novo…"]]), ["rm", i.copia ? "Tirar do kit (apaga a cópia guardada)" : "Tirar do kit (o arquivo continua no PC)"]], { abrir: "pasta" }), async (k) => {
       try {
         if (k === "abrir") await api(B + "/abrir", { method: "POST", body: { item: i.id } });
         else if (k === "ren") marcaPedir("Renomear", [{ k: "nome", rot: "Nome", valor: i.nome }], "", async (v) => set(await api(`${B}/itens/${i.id}`, { method: "PATCH", body: { nome: v.nome } })));

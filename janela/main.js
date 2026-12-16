@@ -81,6 +81,15 @@ app.whenReady().then(() => {
     else if (cmd === "aprender" && typeof v === "string") w.session.addWordToSpellCheckerDictionary(v);
   });
 
+  // abre só pasta (ou arquivo de fonte, para o visualizador do Windows); arquivo qualquer é só mostrado, nunca executado
+  ipcMain.on("abrir-pasta", (e, alvo, selecionar) => {
+    if (!doEditClau(e.senderFrame.url) || typeof alvo !== "string" || !path.isAbsolute(alvo)) return;
+    const f = path.resolve(alvo);
+    let st; try { st = fs.statSync(f); } catch { return; }
+    if (selecionar) shell.showItemInFolder(f);
+    else if (st.isDirectory() || /\.(ttf|otf|ttc|woff2?)$/i.test(f)) shell.openPath(f);
+  });
+
   ipcMain.on("controles", (e, cor) => {
     if (!doEditClau(e.senderFrame.url) || typeof cor !== "string" || !/^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(cor)) return;
     try { janela.setTitleBarOverlay({ color: "#00000000", symbolColor: cor, height: 32 }); } catch {}

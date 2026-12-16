@@ -1056,6 +1056,7 @@ async function renderMontagem(rotaId) {
           <span style="flex:1"></span>
           <input id="mg-recnome" placeholder="Nome da receita" style="max-width:220px" /><button id="mg-recsalvar" title="Salvar como receita: guarda as escolhas destas etapas para reaproveitar">${rot("receita", "Salvar")}</button>
         </div>
+        <div class="mg-recok" id="mg-recok" role="status" hidden></div>
         <div class="mg-revbox" id="mg-revbox" hidden></div>
       </div>
       ${navBar("resumo")}`;
@@ -1063,9 +1064,29 @@ async function renderMontagem(rotaId) {
     drawRev();
     $("#mg-enviar")?.addEventListener("click", enviarAoClaude);
     $("#mg-copiar").onclick = () => { copyText(pedido(), "Pedido copiado"); marcar(); };
-    $("#mg-recsalvar").onclick = async () => {
-      const nome = $("#mg-recnome").value.trim(); if (!nome) return $("#mg-recnome").focus();
-      try { receitas.push(await api("/api/montagem/receitas", { method: "POST", body: { nome, etapas: { ...m.etapas, ...(m.etapas.estilo ? { estilo: { ...m.etapas.estilo, referencias: undefined, avulso: undefined } } : {}) }, trilho: mgTrilho(m) } })); toast("Receita salva"); $("#mg-recnome").value = ""; } catch (e) { toast(e.message); }
+    // a resposta aparece junto do botão (o aviso do topo passava despercebido e a lista de receitas fica no Briefing)
+    const recInp = $("#mg-recnome"), recBt = $("#mg-recsalvar"), recOk = $("#mg-recok");
+    let recT = 0;
+    const recMsg = (html, erro) => { recOk.classList.toggle("erro", !!erro); recOk.innerHTML = html; recOk.hidden = false; recOk.scrollIntoView({ block: "nearest" }); };
+    recInp.oninput = () => { recInp.classList.remove("falta"); if (recOk.classList.contains("erro")) recOk.hidden = true; };
+    recInp.onkeydown = (e) => { if (e.key === "Enter") recBt.click(); };
+    recBt.onclick = async () => {
+      const nome = recInp.value.trim();
+      if (!nome) { recInp.classList.add("falta"); recInp.focus(); return recMsg(`<span>Escreva um nome para a receita.</span>`, true); }
+      const anim = mgTrilho(m) === "animacao";
+      const iguais = receitas.filter((r) => (r.trilho === "animacao") === anim && r.nome.trim().toLowerCase() === nome.toLowerCase());
+      if (iguais.length && !await confirmar(`${iguais.length > 1 ? `Já existem ${iguais.length} receitas` : "Já existe uma receita"} "${nome}".\n\nSubstituir pelas escolhas desta montagem?`)) return;
+      recBt.disabled = true;
+      try {
+        receitas.push(await api("/api/montagem/receitas", { method: "POST", body: { nome, etapas: { ...m.etapas, ...(m.etapas.estilo ? { estilo: { ...m.etapas.estilo, referencias: undefined, avulso: undefined } } : {}) }, trilho: mgTrilho(m) } }));
+        for (const r of iguais) { await api("/api/montagem/receitas/" + r.id, { method: "DELETE" }); receitas = receitas.filter((x) => x.id !== r.id); }
+        recInp.value = "";
+        recBt.classList.add("mg-recfeito"); recBt.innerHTML = rot("ok", "Salva");
+        clearTimeout(recT); recT = setTimeout(() => { recBt.classList.remove("mg-recfeito"); recBt.innerHTML = rot("receita", "Salvar"); }, 2500);
+        recMsg(`${ic("ok")}<span>Receita <b>${esc(nome)}</b> salva. Ela fica no Briefing, em Receitas.</span><button type="button" class="ghost mini">Ver</button>`);
+        $("button", recOk).onclick = () => { etapa = "briefing"; draw(); setTimeout(() => $(".mg-rec")?.scrollIntoView({ block: "center" }), 80); };
+      } catch (e) { recMsg(`<span>Não salvou: ${esc(e.message)}</span>`, true); }
+      finally { recBt.disabled = false; }
     };
   }
 
@@ -1183,8 +1204,9 @@ async function renderMontagem(rotaId) {
     });
   }
   // botão direito numa caixa de texto da Decupagem: o que o menu do navegador tinha + as frases prontas + novo atalho
-  function cnTextoMenu(ev, ta) {
-    ev.preventDefault(); document.querySelectorAll(".cn-menu").forEach((x) => x.remove());
+  function cnTextoMenu(ev, ta, p) {
+    if (!ta.isConnected) return;
+    document.querySelectorAll(".cn-menu").forEach((x) => x.remove());
     ta.focus(); const s = ta.selectionStart, e = ta.selectionEnd, sel = s !== e, pro = cnAtalhosProprios(), todos = [...CN_ATALHOS, ...pro];
     const m = document.createElement("div"); m.className = "cl-menu cn-menu cn-menu-c";
     const op = (id, rot, off) => `<button type="button" data-op="${id}" ${off ? "disabled" : ""}><b>${rot}</b></button>`;
@@ -1192,6 +1214,7 @@ async function renderMontagem(rotaId) {
       + `<div class="cn-menu-sep"></div><div class="cl-h">Frases prontas</div>`
       + todos.map(([r, t], i) => `<button type="button" data-at="${i}" title="${esc(t)}"><b>${esc(r)}</b>${i >= CN_ATALHOS.length ? `<span class="cn-menu-x" data-rm="${i - CN_ATALHOS.length}" title="Apagar este atalho">×</span>` : ""}</button>`).join("")
       + `<div class="cn-menu-sep"></div>` + op("novo", "+ Adicionar novo atalho…", false);
+    const corr = blocoCorretor(p, () => fecha()); if (corr) m.prepend(corr);
     document.body.appendChild(m);
     m.style.top = Math.max(8, Math.min(ev.clientY, innerHeight - m.offsetHeight - 8)) + "px"; m.style.left = Math.max(8, Math.min(ev.clientX, innerWidth - m.offsetWidth - 8)) + "px";
     m.addEventListener("pointerdown", (x) => x.preventDefault()); // o clique no menu não tira o foco nem a seleção da caixa
@@ -1202,7 +1225,7 @@ async function renderMontagem(rotaId) {
       const rm = x.target.closest("[data-rm]"), b = x.target.closest("button"); if (!b || b.disabled) return;
       fecha(); ta.focus(); ta.setSelectionRange(s, e);
       if (rm) { const l = [...cnAtalhosProprios()]; l.splice(+rm.dataset.rm, 1); cnAtalhosGravar(l); toast("Atalho apagado"); return; }
-      if (b.dataset.at != null) { cnAtalhoInserir(ta, todos[+b.dataset.at][1], s, e); return; }
+      if (b.dataset.at != null) { cnAtalhoInserir(ta, todos[+b.dataset.at][1], p?.errada ? e : s, e); return; } // com palavra errada selecionada, a frase entra depois dela
       const o = b.dataset.op;
       if (o === "cortar") document.execCommand("cut");
       else if (o === "copiar") document.execCommand("copy");
@@ -1211,7 +1234,31 @@ async function renderMontagem(rotaId) {
       else if (o === "novo") { const r = await cnAtalhoNovo(ta.value.slice(s, e).trim()); if (r) { cnAtalhosGravar([...cnAtalhosProprios(), r]); toast("Atalho criado: " + r[0] + " (botão direito na caixa)"); } }
     };
   }
-  const cnComHtml = (c, dis, iaHtml) => `<div class="cn-chat cn-com" data-cn-com="${esc(c.arquivo)}"><div class="cn-chat-msgs">${iaHtml || ""}<div class="cn-com-lista">${cnComLista(c, dis)}</div></div><div class="cn-com-novo"><textarea class="cn-com-txt" data-cn-com-txt rows="3" maxlength="1500" placeholder="Comente este vídeo: pause no momento, escreva aqui e clique em Marcar ponto (Ctrl+Enter também marca). Botão direito: frases prontas" ${dis ? "disabled" : ""}></textarea><div class="cn-com-acao"><button type="button" class="primary mini" data-cn-ponto disabled title="Escreva o comentário primeiro: o ponto marcado é o tempo em que o vídeo está">${ic("novo")}<span>Marcar ponto</span><b>0:00</b></button></div></div></div>`;
+  // comentários das rodadas já enviadas (16/12/2026): continuam no card da cena, marcados como feitos, enquanto a rodada nova se escreve
+  function cnRodadas() {
+    const p = cen?.pedidoDecupagem; if (!p) return [];
+    const out = (p.rodadas || []).map((r) => ({ lista: r.comentarios || [], est: "feito" }));
+    if (p.comentarios?.length) out.push({ lista: p.comentarios, est: p.status === "pronto" ? "feito" : p.status === "aguardando" ? "indo" : "nao" });
+    return out.map((r, i) => ({ ...r, n: i + 1 }));
+  }
+  // a cena de hoje a que um comentário antigo pertence: o mesmo arquivo; se o Claude refez a cena, o mesmo nome; senão, a que mais cobre o mesmo pedaço do bruto
+  function cnCenaDoCom(x) {
+    let c = cen.cenas.find((y) => y.arquivo === x.cena); if (c) return c;
+    const doBruto = cen.cenas.filter((y) => y.origem === x.bruto);
+    c = doBruto.find((y) => x.nome && y.nome === x.nome); if (c) return c;
+    let melhor = null, max = 0;
+    for (const y of doBruto) { const s = Math.min(y.fim, x.cenaFim ?? -1) - Math.max(y.ini, x.cenaIni ?? 0); if (s > max) { max = s; melhor = y; } }
+    return melhor;
+  }
+  const FEITO_ROT = { feito: "Feito", indo: "Enviado, em andamento", nao: "Não concluído" };
+  function cnComFeitos(c) {
+    const rs = cnRodadas().map((r) => ({ ...r, lista: r.lista.filter((x) => (c ? cnCenaDoCom(x) === c : !cnCenaDoCom(x))) })).filter((r) => r.lista.length);
+    if (!rs.length) return "";
+    const rod = (r) => `<div class="cn-rodada ${r.est}"><div class="cn-rodada-t">${r.est === "indo" ? "⏳" : r.est === "feito" ? ic("ok") : ic("x")}<b>Rodada ${r.n}</b><span>${FEITO_ROT[r.est]}</span></div>${r.lista.map((x) => `<div class="cn-feito-it">${x.t == null ? "" : `<span class="cn-feito-t">${cnFmt(x.t)}</span>`}<span class="cn-feito-tx">${esc(x.texto)}</span></div>`).join("")}</div>`;
+    const antes = rs.slice(0, -1);
+    return `<div class="cn-feitos">${antes.length ? `<details><summary>${antes.length === 1 ? "1 rodada anterior" : antes.length + " rodadas anteriores"}</summary>${antes.map(rod).join("")}</details>` : ""}${rod(rs[rs.length - 1])}</div>`;
+  }
+  const cnComHtml = (c, dis, iaHtml) => `<div class="cn-chat cn-com" data-cn-com="${esc(c.arquivo)}"><div class="cn-chat-msgs">${iaHtml || ""}${cnComFeitos(c)}<div class="cn-com-lista">${cnComLista(c, dis)}</div></div><div class="cn-com-novo"><textarea class="cn-com-txt" data-cn-com-txt rows="3" maxlength="1500" placeholder="Comente este vídeo: pause no momento, escreva aqui e clique em Marcar ponto (Ctrl+Enter também marca). Botão direito: frases prontas" ${dis ? "disabled" : ""}></textarea><div class="cn-com-acao"><button type="button" class="primary mini" data-cn-ponto disabled title="Escreva o comentário primeiro: o ponto marcado é o tempo em que o vídeo está">${ic("novo")}<span>Marcar ponto</span><b>0:00</b></button></div></div></div>`;
   const cnComVideo = (box) => box.closest(".cn-item")?.querySelector("video");
   function cnComTempo(box) { const v = cnComVideo(box), b = $("[data-cn-ponto] b", box); if (v && b) b.textContent = cnFmt(v.currentTime); }
   // as marcas do vídeo na onda: um traço por comentário com ponto (reprodutor.js: v.maMarcas)
@@ -1327,6 +1374,7 @@ async function renderMontagem(rotaId) {
             const ver = s2 ? (s2.previa || s2.saida) : (c.previa || c.arquivo), marca = s2?.em ? `&v=${encodeURIComponent(s2.em)}` : "";
             return `<div class="cn-item cn-card${c.levar === false ? " cn-fora" : ""}"><div class="cn-prev"><video src="${tocar(ver)}${marca}" preload="metadata" playsinline controls></video><div class="cn-info"><label class="cn-levar" title="Desmarcada, a cena fica fora do Levar para outro programa (continua na montagem)"><input type="checkbox" data-cn-levar-cena="${esc(c.arquivo)}" ${c.levar === false ? "" : "checked"} ${ag ? "disabled" : ""}/> levar para outro programa</label><b>${esc(c.nome)}</b> <span class="mute">${cnFmt(c.ini)} → ${cnFmt(c.fim)} do bruto · ${c.dur.toFixed(1)} s${s2 ? ` · sem silêncios −${s2.removido} s → ${(s2.durNova ?? c.dur - s2.removido).toFixed(1)} s` : ""}${up[atual]?.ok ? " · upscale ligado" : ""}</span></div></div>${cnComHtml(c, ag, balaoIA(c.motivo, { mini: true, titulo: "por que esta cena" }))}</div>`; }).join("")}</div>` : ""}
         </div>`; }).join("")}
+      ${(() => { const o = cnComFeitos(null); return o ? `<div class="cn-g"><b>Comentários de cenas que saíram</b>${o}</div>` : ""; })()}
       <div class="cn-g"><b>Ajustar com comentários</b><p class="hint" style="margin:0 0 6px">Comente cada vídeo no chat do card dele: pause no momento, escreva e clique em <b>Marcar ponto</b>. O Claude recebe o comentário com o tempo exato, e o ponto fica marcado na onda do vídeo (Ctrl+Z desfaz, Ctrl+Y refaz). Botão direito na caixa traz frases prontas (remover respiração, J-Cut…) e deixa criar as suas. Aqui embaixo vai o que vale para tudo (opcional).</p><textarea data-dc-refazer rows="2" placeholder="comentário geral, ex.: troque o take da abertura pelo primeiro; deixe as pausas mais curtas" ${ag ? "disabled" : ""}>${esc(cen.refazerTxt || "")}</textarea>
         <div class="row" style="justify-content:flex-end"><button class="primary cn-pedir" data-dc-refazer-ir ${ag ? "disabled" : ""}>${ic("claude")} <span data-dc-refazer-n>${cnComTotal() ? `Pedir o ajuste ao Claude (${cnComTotal()} comentário${cnComTotal() > 1 ? "s" : ""})` : "Pedir o ajuste ao Claude"}</span></button></div></div>
     </div>` : "";
@@ -1339,12 +1387,27 @@ async function renderMontagem(rotaId) {
       <div class="cn-io-l"><div class="cn-io-t"><b>Trazer material de outro programa ${progIcones(["premiere", "davinci", "capcut"])}</b>${dicaI(`Exportou do seu programa de edição? Traga vídeos, áudios e imagens (um ou vários, ou uma pasta inteira): o bruto refeito ou já com inserções e elementos, locução, trilha, logos. Cada vez que trouxer, soma ao que já está na lista, e o ✕ tira um. Eles viram o material do vídeo, na ordem da lista: pode ter outra duração, cortes, cor tratada ou fundo removido. O Claude segue a partir daí${cen.montada ? " e ajusta a montagem já feita" : ""}. Para vários arquivos: Ctrl ou Shift + clique na janela de escolher.`)}</div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="${mats.length ? "ghost" : "primary"}" data-mt-add ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens. Marque um ou vários (Ctrl ou Shift + clique). Cada vez que trouxer, soma ao que já está na lista">${ic("importar")} ${mats.length ? "Trazer mais arquivos" : "Trazer arquivos"}</button><button class="ghost" data-mt-pasta ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens de uma pasta (cada tipo em ordem de nome). Soma ao que já está na lista">${ic("pasta")} ${mats.length ? "Trazer mais de uma pasta" : "Trazer uma pasta"}</button>${mats.length ? `<button class="ghost" data-mt-limpar ${agM || busy ? "disabled" : ""} title="Tira todos da lista (apaga só as cópias no projeto)">${ic("lixo")} Limpar a lista</button>` : ""}</div>
         ${mb ? `<div class="cn-mats-busy${mb.erro ? " erro" : ""}"><div class="cn-mats-t"><b>${mb.erro ? "Não consegui trazer" : "Trazendo… " + (mb.nomes.length > 1 ? mb.nomes.length + " arquivos" : "1 arquivo")}</b> <span class="mute">${mb.erro ? "" : "copio para o projeto e faço a cópia leve; arquivo grande leva um tempo e a lista abaixo se atualiza sozinha"}</span></div><ol class="cn-mats">${mb.nomes.map((n) => `<li>${mb.erro ? "✕" : "⏳"} <b>${esc(n)}</b></li>`).join("")}</ol>${mb.erro ? `<p class="erro" style="margin:4px 0">${esc(mb.erro)}</p><button class="ghost mini" data-mt-fechar>Fechar</button>` : ""}</div>` : ""}
-        ${mats.length ? `<div class="cn-mats-t"><b>Trazido</b> <span class="mute">${[["video", "vídeo(s)"], ["audio", "áudio(s)"], ["imagem", "imagem(ns)"]].map(([t, n]) => [mats.filter((x) => (x.tipo || "video") === t).length, n]).filter((a) => a[0]).map((a) => a[0] + " " + a[1]).join(" · ")} · vídeo: ${cnFmt(mats.filter((x) => (x.tipo || "video") === "video").reduce((a, x) => a + (x.dur || 0), 0))}${mats.length > 1 ? " · a montagem segue esta ordem" : ""}</span></div><ol class="cn-mats">${mats.map((x, k) => `<li>${mats.length > 1 ? `<span class="cn-ord"><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="-1" ${k === 0 || agM ? "disabled" : ""} title="Subir">▲</button><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="1" ${k === mats.length - 1 || agM ? "disabled" : ""} title="Descer">▼</button></span>` : ""}<b>${esc(x.arquivo.split("/").pop())}</b> <input class="cn-rot" data-mt-rot="${esc(x.arquivo)}" list="mt-rotulos" maxlength="60" value="${esc(x.rotulo || "")}" placeholder="O que é? ex.: Apresentador, Apoio, B-roll" title="Nome relevante: sai nos nomes dos arquivos e dos clipes quando levar para outro programa" ${agM ? "disabled" : ""} /> <span class="mute">${x.tipo === "audio" ? "áudio · " + cnFmt(x.dur) : x.tipo === "imagem" ? "imagem · " + x.w + "×" + x.h : cnFmt(x.dur) + " · " + x.w + "×" + x.h}${x.alpha ? " · com transparência" : ""}${x.job?.estado === "rodando" ? ` · cópia leve ${Math.round((x.job.progresso || 0) * 100)}%` : x.job?.estado === "erro" ? " · cópia leve falhou" : ""} · de ${esc(String(x.de).split(/[\\/]/).slice(-2).join("/"))}</span> <button class="ghost mini ico" data-mt-rm="${esc(x.arquivo)}" title="Tirar (apaga só a cópia no projeto)" ${agM ? "disabled" : ""}>✕</button></li>`).join("")}</ol><datalist id="mt-rotulos"><option value="Apresentador"><option value="Entrevistado"><option value="Take de apoio"><option value="B-roll"><option value="Produto"><option value="Locução"><option value="Trilha"><option value="Logo"></datalist>` : ""}
+        ${mats.length ? `<div class="cn-mats-t"><b>Trazido</b> <span class="mute">${[["video", "vídeo(s)"], ["audio", "áudio(s)"], ["imagem", "imagem(ns)"]].map(([t, n]) => [mats.filter((x) => (x.tipo || "video") === t).length, n]).filter((a) => a[0]).map((a) => a[0] + " " + a[1]).join(" · ")} · vídeo: ${cnFmt(mats.filter((x) => (x.tipo || "video") === "video").reduce((a, x) => a + (x.dur || 0), 0))}${mats.length > 1 ? " · a montagem segue esta ordem" : ""}</span></div><ol class="cn-mats cn-mats-v">${mats.map((x, k) => `<li>${cnMatMini(x)}${mats.length > 1 ? `<span class="cn-ord"><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="-1" ${k === 0 || agM ? "disabled" : ""} title="Subir">▲</button><button class="ghost mini ico" data-mt-mover="${esc(x.arquivo)}" data-passo="1" ${k === mats.length - 1 || agM ? "disabled" : ""} title="Descer">▼</button></span>` : ""}<b>${esc(x.arquivo.split("/").pop())}</b> <input class="cn-rot" data-mt-rot="${esc(x.arquivo)}" list="mt-rotulos" maxlength="60" value="${esc(x.rotulo || "")}" placeholder="O que é? ex.: Apresentador, Apoio, B-roll" title="Nome relevante: sai nos nomes dos arquivos e dos clipes quando levar para outro programa" ${agM ? "disabled" : ""} /> <span class="mute">${x.tipo === "audio" ? "áudio · " + cnFmt(x.dur) : x.tipo === "imagem" ? "imagem · " + x.w + "×" + x.h : cnFmt(x.dur) + " · " + x.w + "×" + x.h}${x.alpha ? " · com transparência" : ""}${x.job?.estado === "rodando" ? ` · cópia leve ${Math.round((x.job.progresso || 0) * 100)}%` : x.job?.estado === "erro" ? " · cópia leve falhou" : ""} · de ${esc(String(x.de).split(/[\\/]/).slice(-2).join("/"))}</span> <button class="ghost mini ico" data-mt-rm="${esc(x.arquivo)}" title="Tirar (apaga só a cópia no projeto)" ${agM ? "disabled" : ""}>✕</button></li>`).join("")}</ol><datalist id="mt-rotulos"><option value="Apresentador"><option value="Entrevistado"><option value="Take de apoio"><option value="B-roll"><option value="Produto"><option value="Locução"><option value="Trilha"><option value="Logo"></datalist>` : ""}
         ${mats.length ? `<div class="cn-g" style="margin-top:8px"><b>Direcionamento para o Claude</b><textarea data-mt-obs rows="3" placeholder="opcional: ex.: o vídeo já tem os textos da abertura e o logo; adicione só legendas e os cards de preço; não cubra a parte de baixo" ${agM ? "disabled" : ""}>${esc(cen.mtObs ?? cen.materialObs ?? "")}</textarea>
           <div class="row${agM ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${agM ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está ${pm.montada ? "atualizando a montagem" : "seguindo"} com o material… esta tela atualiza sozinha.</span><button class="ghost" data-mt-cancelar>Cancelar pedido</button>` : `<button class="primary" data-mt-pedir>${ic("claude")} ${cen.montada ? "Pedir para atualizar a montagem" : (mats.length > 1 ? "Pedir para montar a partir deles" : "Pedir para montar a partir dele")}</button>`}</div>
           ${pm && !agM ? `<p class="hint" style="margin:4px 0 0">Último pedido: ${esc(pm.status)}${pm.fim ? " em " + new Date(pm.fim).toLocaleString("pt-BR") : ""}</p>${balaoIA(pm.resumo, { titulo: "material" })}${balaoIA(pm.erro, { erro: true })}` : ""}</div>` : ""}
       </div></div>`;
     body.innerHTML = pedidoHtml + res + upHtml; cnComMarcas(); cnAtCarregar();
+  }
+  // miniatura de cada arquivo trazido; o clique abre no miniplayer
+  const cnMatUrl = (x, leve) => `/api/montagem/cenas/material-ver?${sQ()}&f=${encodeURIComponent(x.arquivo)}${leve ? "&leve=1" : ""}`;
+  function cnMatMini(x) {
+    const tipo = x.tipo || "video", nome = x.arquivo.split("/").pop();
+    const dentro = tipo === "imagem" ? `<img src="${esc(cnMatUrl(x))}" alt="" loading="lazy" />`
+      : tipo === "audio" ? ic("audio")
+      : `<img src="/api/montagem/silencios/miniatura?${sQ()}&f=${encodeURIComponent(x.previa || x.arquivo)}" alt="" loading="lazy" onerror="this.remove()" /><i>${ic("play")}</i>`;
+    return `<button type="button" class="cn-mt-mini ${tipo}" data-mt-ver="${esc(x.arquivo)}" title="Abrir ${esc(nome)}">${dentro}</button>`;
+  }
+  function cnMatVer(rel) {
+    const x = (cen.material || []).find((y) => y.arquivo === rel); if (!x || !window.miniplayer) return;
+    const tipo = x.tipo || "video";
+    window.miniplayer({ url: cnMatUrl(x, tipo === "video"), tipo, nome: x.arquivo.split("/").pop(),
+      mostrar: () => api("/api/montagem/cenas/material-ver", { method: "POST", body: { dir, f: x.arquivo } }).catch((e) => toast(e.message)) });
   }
   function cnAcompanhar() {
     clearInterval(cnT);
@@ -1432,7 +1495,7 @@ async function renderMontagem(rotaId) {
     document.addEventListener("keydown", document._cnZ, true);
     if (!mm._cnComOuve) { mm._cnComOuve = true;
       mm.addEventListener("contextmenu", (ev) => { if (etapa !== "cenas" || !cen) return;
-        const cx = ev.target.closest?.("[data-cn-com-txt], .cn-com-edit, [data-dc-refazer]"); if (cx && cx.tagName === "TEXTAREA" && !cx.disabled) { ev.preventDefault(); cnAtCarregar().then(() => cnTextoMenu(ev, cx)); return; }
+        const cx = ev.target.closest?.("[data-cn-com-txt], .cn-com-edit, [data-dc-refazer]"); if (cx && cx.tagName === "TEXTAREA" && !cx.disabled) { menuTextoCom(ev, (p) => cnAtCarregar().then(() => cnTextoMenu(ev, cx, p))); return; }
         const it = ev.target.closest?.(".cn-com-it"); if (it && !ev.target.closest(".cn-com-edit")) cnComMenu(ev, it); });
       // o tempo no botão acompanha o vídeo da cena (timeupdate não borbulha: captura)
       for (const nome of ["timeupdate", "seeked", "pause"]) mm.addEventListener(nome, (ev) => { if (etapa !== "cenas" || !cen || ev.target.tagName !== "VIDEO") return; const box = ev.target.closest(".cn-item")?.querySelector(".cn-com"); if (box) cnComTempo(box); }, true);
@@ -1455,6 +1518,7 @@ async function renderMontagem(rotaId) {
         if (t("[data-dec-retomar]")) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, pulada: false } }); m.decupagem = r.decupagem; draw(); return; }
         const lv = t("[data-cn-levar]"); if (lv) { const r = await api("/api/montagem/cenas/levar", { method: "POST", body: { dir, editor: lv.dataset.cnLevar } }); toast(`${r.arquivos} arquivo(s) prontos (${lv.dataset.cnLevar === "capcut" ? "só as cenas" : "com XML"}): abrindo a pasta`); return; }
         if (t("[data-mt-fechar]")) { cen.mtBusy = null; cnPintar(); return; }
+        const mvr = t("[data-mt-ver]"); if (mvr) { cnMatVer(mvr.dataset.mtVer); return; }
         const ma = t("[data-mt-add]"); if (ma) {
           if (cen.mtBusy && !cen.mtBusy.erro) return;
           const ps = await escolherCaminhos("material", "Escolher vídeos, áudios e imagens que voltaram do outro programa (Ctrl ou Shift + clique para vários)"); if (!ps.length) return;

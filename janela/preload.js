@@ -8,4 +8,6 @@ contextBridge.exposeInMainWorld("editclauJanela", {
   // botão direito nos campos de texto: a janela avisa, a página desenha o menu (public/direito.js) e pede a ação
   aoMenuTexto: (fn) => ipcRenderer.on("menu-texto", (e, p) => fn(p)),
   editar: (cmd, v) => ipcRenderer.send("editar", cmd, v),
+  // pasta ou arquivo a mostrar no Explorador: quem abre é a janela, para ele vir na frente
+  abrirPasta: (p, selecionar) => ipcRenderer.send("abrir-pasta", p, !!selecionar),
 });

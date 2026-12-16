@@ -9,33 +9,43 @@
   const MODELOS_DESC = { opus: "O mais capaz (recomendado para montar e revisar)", sonnet: "Equilibrado, gasta menos", haiku: "Rápido e o mais barato" };
   const MODOS_CURTO = { default: "Perguntar antes", acceptEdits: "Aceitar edições", auto: "Automático", plan: "Só planejar" };
   const MODOS_DESC = { default: "Pede permissão antes de editar ou rodar", acceptEdits: "Edita arquivos sem perguntar; comandos ainda pedem", auto: "Roda sozinho o que é seguro e só pergunta o que for arriscado (como o app)", plan: "Só mostra o plano, não mexe em nada" };
-  const S = { abertos: new Set(), aberto: false, pid: null, rota: null, conv: null, desde: 0, itens: [], parcial: "", pensando: false, estado: "parado", timer: null, tick: 0, pend: new Map(), uso: null, limite: null, contexto: null, titulo: null, sessaoId: null, anexos: [], projetos: null, nomes: {}, ss: null, busca: "", modelo: "opus", modo: "default", sessoes: null, erro: "", cmds: {}, verArq: false, todas: false, agrupar: "pasta", fechadas: new Set(), confirma: null, pastaConv: null, cmdsCarr: null, sug: null, sugFecha: null, sugQ: null };
+  const S = { ger: 0, vez: 0, revisar: null, projeto: null, emUso: false, procurando: false, procura: null, abertos: new Set(), aberto: false, pid: null, rota: null, conv: null, desde: 0, itens: [], parcial: "", pensando: false, estado: "parado", timer: null, tick: 0, pend: new Map(), uso: null, limite: null, contexto: null, titulo: null, sessaoId: null, anexos: [], projetos: null, nomes: {}, ss: null, busca: "", modelo: "opus", modo: "auto", sessoes: null, erro: "", cmds: {}, verArq: false, todas: false, agrupar: "pasta", fechadas: new Set(), confirma: null, pastaConv: null, cmdsCarr: null, sug: null, sugFecha: null, sugQ: null };
   // os limites de 5 h e 7 d são da conta, não da conversa: o último valor lido vale até o Claude informar um novo
   try { const l = JSON.parse(localStorage.getItem("chat.limite") || "null"); if (l) S.limite = l; } catch {}
   const guardado = () => { try { return JSON.parse(sessionStorage.getItem("chat.convs") || "{}"); } catch { return {}; } };
   const guardar = (pid, id) => { const g = guardado(); if (id) g[pid] = id; else delete g[pid]; try { sessionStorage.setItem("chat.convs", JSON.stringify(g)); } catch {} };
-  try { Object.assign(S, JSON.parse(localStorage.getItem("chat.prefs") || "{}")); } catch {}
-  const prefs = () => { try { localStorage.setItem("chat.prefs", JSON.stringify({ modelo: S.modelo, modo: S.modo })); } catch {} };
+  // v 2 (16/12/2026): o modo Automático passou a ser o padrão; o "Perguntar antes" guardado de antes disso era só o padrão antigo
+  try { const p = JSON.parse(localStorage.getItem("chat.prefs") || "{}"); if (MODELOS[p.modelo]) S.modelo = p.modelo; if (p.v >= 2 && MODOS[p.modo]) S.modo = p.modo; } catch {}
+  const prefs = () => { try { localStorage.setItem("chat.prefs", JSON.stringify({ modelo: S.modelo, modo: S.modo, v: 2 })); } catch {} };
   // jeito de ver o histórico (agrupar por pasta ou data, pastas recolhidas): lembrado neste navegador
   try { const hp = JSON.parse(localStorage.getItem("chat.hist") || "{}"); if (hp.agrupar === "data" || hp.agrupar === "pasta") S.agrupar = hp.agrupar; if (hp.todas === true) S.todas = true; if (Array.isArray(hp.fechadas)) S.fechadas = new Set(hp.fechadas.slice(0, 200)); } catch {}
   const guardaHist = () => { try { localStorage.setItem("chat.hist", JSON.stringify({ agrupar: S.agrupar, todas: S.todas, fechadas: [...S.fechadas] })); } catch {} };
 
-  const projetoDaRota = () => { const m = location.hash.match(/^#\/(?:p|montagem)\/([A-Za-z0-9_-]+)/); return m ? m[1] : null; };
+  // projeto aberto na tela: revisão, montagem ou board de nós (a espiada no board pelo card, ?ver=1, não conta)
+  const projetoDaRota = () => { const h = location.hash; if (/^#\/d\//.test(h) && /[?&]ver=1/.test(h)) return null; const m = h.match(/^#\/(?:p|montagem|d)\/([A-Za-z0-9_-]+)/); return m ? m[1] : null; };
   // fora de um projeto a conversa é a geral (Claude aberto na pasta do EditClau)
   const contexto = () => projetoDaRota() || "geral";
-  const nomeDo = (pid) => { if (pid === "geral") return "Geral"; try { const p = decodeURIComponent(escape(atob(pid.replace(/-/g, "+").replace(/_/g, "/")))); return p.split(/[\\/]/).filter(Boolean).pop() || "Projeto"; } catch { return "Projeto"; } };
+  // nome do projeto = o da pasta do vídeo: projeto em subpasta (…/<vídeo>/EditClau) leva o nome da pasta-mãe
+  const nomeDo = (pid) => { if (pid === "geral") return "Geral"; try { const s = decodeURIComponent(escape(atob(pid.replace(/-/g, "+").replace(/_/g, "/")))).split(/[\\/]/).filter(Boolean); if (s.length > 1 && s[s.length - 1] === "EditClau") s.pop(); return s.pop() || "Projeto"; } catch { return "Projeto"; } };
   const $c = (s) => document.querySelector("#chat-painel " + s);
 
   // ---------- texto: markdown como o do app do Claude, sempre escapado ----------
   // Blocos: títulos (# a ######), citação (>), linha (---), listas com níveis e tarefas, tabelas com alinhamento, código com ou sem fecho
   // (o texto chega aos poucos). Em linha: `código`, **negrito**, *itálico*, ~~riscado~~, [link](url) e endereços soltos.
-  const md = (t) => {
+  // midias: os arquivos deste computador que o texto cita ({ caminho como está no texto: { url, tipo, nome } }, vem do servidor)
+  const md = (t, midias) => {
     const cod = []; // blocos de código guardados; viram uma linha só (\u0000n\u0000) até o fim
+    const arqs = new Map(Object.entries(midias || {}).map(([cru, m]) => [esc(cru), m]));
     let s = esc(String(t || "")).replace(/\r/g, "");
     s = s.replace(/```([a-z0-9+#-]*)[ \t]*\n?([\s\S]*?)(?:```|$)/gi, (_, lg, c) => { cod.push(`<pre${lg ? ` data-lg="${lg}"` : ""}><code>${c.replace(/\n$/, "")}</code></pre>`); return `\n\u0000${cod.length - 1}\u0000\n`; });
     const inl = (x) => {
       const k = [];
       x = x.replace(/`([^`\n]+)`/g, (_, c) => { k.push(`<code>${c}</code>`); return `\u0001${k.length - 1}\u0001`; });
+      if (arqs.size) x = x.replace(new RegExp("(!?)\\[([^\\]\\n]*)\\]\\(\\s*(?:&lt;)?(" + [...arqs.keys()].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?:&gt;)?\\s*\\)", "g"), (tudo, img, rot, alvo) => {
+        const m = arqs.get(alvo);
+        k.push(img ? miniatura(m) : `<a class="ch-arq" href="#"${abreAttrs(m)}>${rot || esc(m.nome)}</a>`); return `\u0001${k.length - 1}\u0001`;
+      });
+      x = x.replace(/!\[([^\]\n]*)\]\((https?:\/\/[^)\s]+)\)/g, (_, alt, u) => `[${alt || "imagem"}](${u})`); // imagem da internet vira link: o chat não baixa nada sozinho
       x = x.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
         .replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:!?])/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
         .replace(/\*\*(?=\S)([^\n]+?)(?<=\S)\*\*/g, "<b>$1</b>").replace(/__(?=\S)([^\n]+?)(?<=\S)__/g, "<b>$1</b>")
@@ -127,12 +137,13 @@
       </footer>
       <div class="ch-menu" hidden></div>`;
     document.body.appendChild(p);
-    const bt = document.getElementById("lat-chat"); if (bt) bt.onclick = () => alternar();
+    const bt = document.getElementById("lat-chat"); if (bt) bt.onclick = () => cliqueIcone();
     // o painel abre ao lado da barra lateral, como se ela se estendesse
     const lat = document.getElementById("lateral");
     if (lat) new ResizeObserver(posicionar).observe(lat);
     window.addEventListener("resize", posicionar);
     p.addEventListener("click", aoClicar);
+    p.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('[data-a=ver][role=button]')) { e.preventDefault(); e.stopPropagation(); e.target.click(); } });
     // grupos de ferramentas abertos pelo editor continuam abertos quando a tela se redesenha
     p.addEventListener("toggle", (e) => { const d = e.target, k = d.dataset?.k; if (k) { if (d.open) S.abertos.add(k); else S.abertos.delete(k); } }, true);
     // histórico de conversas: popup ao lado direito do painel (fica fora dele para não ser cortado)
@@ -145,14 +156,16 @@
       <div class="ch-hl"></div>`;
     document.body.appendChild(h);
     // confirmação de excluir fica dentro da própria linha: clicar em qualquer outro lugar do popup a desfaz (fase de captura, antes do clique agir)
-    h.addEventListener("click", (e) => { if (S.confirma && !e.target.closest(".ch-hi.conf, [data-a=excluir]")) { S.confirma = null; queueMicrotask(desenhaHist); } }, true);
+    h.addEventListener("click", (e) => { if (S.confirma && !e.target.closest("[data-a=excluir]")) { S.confirma = null; queueMicrotask(desenhaHist); } }, true);
     h.addEventListener("click", aoClicar);
     h.querySelector("input").addEventListener("input", (e) => { S.busca = e.target.value; desenhaHist(); });
+    h.querySelector(".ch-hl").addEventListener("scroll", () => { if (S.confirma) desenhaConf(); });
+    window.addEventListener("resize", () => { if (S.confirma) desenhaConf(); });
     document.addEventListener("click", (e) => {
       // o caminho do clique é lido do evento (não do alvo): clicar num botão da lista a redesenha e o alvo já sai da página quando este código roda
       const via = (sel) => e.composedPath().some((n) => n.matches?.(sel));
       if (!via("#chat-painel .ch-menu, #chat-painel [data-a^=menu-]")) fechaMenu();
-      if (!h.hidden && !via("#chat-hist, #chat-painel [data-a=sessoes], #chat-painel .ch-menu")) fechaHist();
+      if (!h.hidden && !via("#chat-hist, #chat-conf, #chat-painel [data-a=sessoes], #chat-painel .ch-menu")) fechaHist();
     });
     // Esc: primeiro desfaz a pergunta de excluir, se estiver aberta; só depois fecha o histórico
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (S.confirma && !h.hidden) { S.confirma = null; desenhaHist(); return; } fechaMenu(); fechaHist(); } });
@@ -178,9 +191,13 @@
   const nomePasta = (pid) => (pid === "geral" ? "Geral" : S.nomes[pid] || nomeDo(pid));
   const tela = () => {
     const p = document.getElementById("chat-painel"); if (!p) return;
-    const tit = p.querySelector(".ch-tit"), nome = S.titulo || "Nova conversa"; if (tit.textContent !== nome) { tit.textContent = nome; tit.title = nome; }
-    const nomeP = S.pastaConv || (S.pid ? nomePasta(S.pid) : "");
-    const proj = p.querySelector(".ch-proj"); proj.hidden = !nomeP; proj.title = nomeP ? "Pasta da conversa: " + nomeP : ""; proj.querySelector("span").textContent = nomeP;
+    // conversa de um projeto leva o nome do projeto em cima e o assunto embaixo; fora de projeto, o assunto em cima e a pasta embaixo
+    const nomeP = S.projeto || S.pastaConv || (S.pid ? nomePasta(S.pid) : ""), ehProj = !!S.projeto || (!S.conv && !!S.pid && S.pid !== "geral");
+    const assunto = S.procurando ? "Abrindo a conversa do projeto…" : S.titulo || "Nova conversa";
+    const tit = p.querySelector(".ch-tit"), nome = ehProj ? nomeP : assunto; if (tit.textContent !== nome) { tit.textContent = nome; tit.title = nome; }
+    const sub = ehProj ? assunto : nomeP, proj = p.querySelector(".ch-proj"), icone = ehProj ? "chat" : "pasta";
+    if (proj._ic !== icone) { proj._ic = icone; proj.innerHTML = ic(icone) + "<span></span>"; }
+    proj.hidden = !sub; proj.title = sub ? (ehProj ? "Conversa: " : "Pasta da conversa: ") + sub : ""; proj.querySelector("span").textContent = sub;
     const trab = S.estado !== "parado";
     p.querySelector(".ch-pasta span").textContent = nomeP;
     desenhaAnexos();
@@ -192,24 +209,49 @@
     const m = p.querySelector(".ch-msgs"), noFim = m.scrollHeight - m.scrollTop - m.clientHeight < 80;
     // ferramentas em sequência viram uma linha só, recolhida (como no app); o resto sai item a item
     const partes = []; let grupo = [];
-    const fechaGrupo = () => { if (grupo.length) { partes.push(grupoHtml(grupo)); grupo = []; } };
-    S.itens.forEach((it, i) => { if (it.k === "ferr") { grupo.push(it); return; } const h = itemHtml(it, i); if (h) { fechaGrupo(); partes.push(h); } });
+    let marco = -1; S.itens.forEach((it, i) => { if (it.k === "eu" || it.k === "fim" || it.k === "erro") marco = i; });
+    let ult = -1;
+    const fechaGrupo = () => { if (grupo.length) { partes.push(grupoHtml(grupo, trab && ult > marco)); grupo = []; } };
+    S.itens.forEach((it, i) => { if (it.k === "ferr") { grupo.push(it); ult = i; return; } const h = itemHtml(it, i); if (h) { fechaGrupo(); partes.push(h); } });
     fechaGrupo();
     const html = partes.join("")
       + (S.parcial ? `<div class="ch-b ia">${md(S.parcial)}</div>` : "")
       + (trab && !S.pend.size && !S.parcial ? `<div class="ch-pens"><i></i><i></i><i></i> ${S.pensando ? "Pensando" : "Trabalhando"}…</div>` : "")
       + (S.erro ? `<div class="ch-err">${esc(S.erro)}</div>` : "")
+      + revisarHtml(trab)
       + loginHtml()
       + (!S.itens.length && !trab ? (S.pid === "geral" ? `<div class="ch-vazio">${ic("claude")}<b>Converse com o Claude</b><span>Conversa geral, aberta na pasta do EditClau. Para trabalhar num projeto, abra a Revisão ou a Montagem dele: o chat passa a abrir na pasta do projeto.</span></div>` : `<div class="ch-vazio">${ic("claude")}<b>Converse com o Claude sobre este projeto</b><span>Ele abre na pasta do projeto, com as regras e skills do EditClau. Peça uma montagem, uma conferência ou aplique notas da revisão.</span></div>`) : "");
     if (m._h !== html) { m.innerHTML = html; m._h = html; if (noFim || S.forcaFim) m.scrollTop = m.scrollHeight; S.forcaFim = false; }
-    // barra de uso em cima da caixa, como no app: contexto da conversa | limites da conta | tokens e custo desta conversa
-    const u = S.uso, seg = [], uso = p.querySelector(".ch-uso"), cx = S.contexto, pc = cx ? Math.min(100, Math.round(cx.usado / cx.janela * 100)) : 0;
-    seg.push({ t: `Contexto ${pc}%`, dica: cx ? `${mil(cx.usado)} de ${mil(cx.janela)} tokens da janela de contexto desta conversa` : "A conversa ainda não usou contexto", alerta: pc >= 80 });
-    if (S.limite?.cinco != null) seg.push({ t: `Limite 5 h ${Math.round(S.limite.cinco * 100)}%`, dica: "Quanto do limite de 5 horas do plano já foi usado", alerta: S.limite.cinco >= .8 });
-    if (S.limite?.sete != null) seg.push({ t: `Limite 7 d ${Math.round(S.limite.sete * 100)}%`, dica: "Quanto do limite de 7 dias do plano já foi usado", alerta: S.limite.sete >= .8 });
-    if (u && u.turnos) seg.push({ t: `${mil(u.entrada + u.cache + u.saida)} tokens · ~US$ ${u.custo.toFixed(2).replace(".", ",")}`, dica: "Consumo desta conversa desde que o chat foi aberto (o custo é a estimativa da API)", fraco: true });
-    const uh = seg.map((s) => `<span${s.alerta ? ' class="alerta"' : s.fraco ? ' class="fraco"' : ""} title="${esc(s.dica)}">${esc(s.t)}</span>`).join(""); if (uso._h !== uh) { uso.innerHTML = uh; uso._h = uh; }
+    desenhaUso(p);
   };
+  // barra de uso em cima da caixa, cada contador com o seu gráfico: contexto desta sessão | limites da conta | tokens e custo desta conversa
+  const anel = (p) => `<svg class="ch-anel" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/>${p > 0 ? `<circle class="v" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="${Math.max(p, 3)} 100"/>` : ""}</svg>`;
+  function desenhaUso(p) {
+    const u = S.uso, seg = [], uso = p.querySelector(".ch-uso"), cx = S.contexto;
+    const pct = (rot, v, dica) => { const n = Math.min(100, Math.round(v)); seg.push(`<span class="${n >= 80 ? "alerta" : n >= 60 ? "atencao" : ""}" title="${esc(dica)}">${anel(n)}${esc(rot)} ${n}%</span>`); };
+    pct("Contexto", cx ? cx.usado / cx.janela * 100 : 0, cx ? `Contexto desta sessão: ${mil(cx.usado)} de ${mil(cx.janela)} tokens` : "Esta sessão ainda não usou contexto");
+    if (S.limite?.cinco != null) pct("5 h", S.limite.cinco * 100, "Quanto do limite de 5 horas do plano já foi usado (vale para a conta toda)");
+    if (S.limite?.sete != null) pct("7 d", S.limite.sete * 100, "Quanto do limite de 7 dias do plano já foi usado (vale para a conta toda)");
+    if (u && u.turnos) {
+      const tot = u.entrada + u.cache + u.saida, f = (x) => (tot ? x / tot * 100 : 0).toFixed(1);
+      seg.push(`<span class="fraco" title="${esc(`Consumo desta conversa desde que o chat foi aberto\nMemória reaproveitada: ${mil(u.cache)}\nLido agora: ${mil(u.entrada)}\nEscrito pelo Claude: ${mil(u.saida)}\nO custo é a estimativa da API`)}"><i class="ch-pilha" aria-hidden="true"><i class="a" style="width:${f(u.cache)}%"></i><i class="b" style="width:${f(u.entrada)}%"></i><i class="c" style="width:${f(u.saida)}%"></i></i>${mil(tot)} tokens · ~US$ ${u.custo.toFixed(2).replace(".", ",")}</span>`);
+    }
+    const uh = seg.join(""); if (uso._h !== uh) { uso.innerHTML = uh; uso._h = uh; }
+  }
+  // tarefa terminada numa conversa de projeto: atalho para a etapa em que ele está (some quando a tela já é essa)
+  const revisarHtml = (trab) => {
+    const r = S.revisar; if (!r || trab || S.pend.size || S.procurando || !S.itens.some((it) => it.k === "texto")) return "";
+    const h = location.hash.split("?")[0]; if (h === r.hash || h.startsWith(r.hash + "/")) return "";
+    const nome = S.projeto || nomePasta(r.pid);
+    return `<button type="button" class="ch-rev" data-a="revisar" title="Abrir ${esc(nome)}">${ic(r.icone || "olho")}<span><b>${esc(r.etapa || "Abrir projeto")}</b><small>${esc(nome)}</small></span>${ic("dir")}</button>`;
+  };
+  function irRevisar() {
+    const r = S.revisar; if (!r) return;
+    // a conversa vai junto: ao chegar no projeto, o chat continua nesta e não na última dele
+    if (S.conv) guardar(r.pid, S.conv);
+    S.pid = r.pid;
+    location.hash = r.hash;
+  }
   // o Claude deste PC não está pronto (não achou ou sem conta entrada): explica o que fazer, em vez de só falhar ao enviar
   function loginHtml() {
     const l = S.login; if (!l || (l.achou && l.logado !== false)) return "";
@@ -253,20 +295,124 @@
   // verbo no passado para a linha recolhida das ferramentas
   const PASSADO = { Read: "Leu arquivo", Write: "Criou arquivo", Edit: "Editou arquivo", NotebookEdit: "Editou arquivo", Grep: "Procurou", Glob: "Listou arquivos", WebFetch: "Abriu página", WebSearch: "Pesquisou", Task: "Chamou sub-agente", Agent: "Chamou sub-agente", Skill: "Carregou skill", TodoWrite: "Atualizou a lista", AskUserQuestion: "Perguntou" };
   const passado = (n) => PASSADO[n] || (/^(bash|power.?shell)$/i.test(n) ? "Rodou comando" : n.startsWith("mcp__") ? "Usou conector" : n);
-  function grupoHtml(g) {
-    const falhas = g.filter((it) => S.res?.[it.id]?.erro).length, rodando = g.some((it) => !S.res?.[it.id]);
+  // vivo: a sequência é do turno em andamento. Comando sem resultado fora dele foi interrompido (parou, caiu ou o servidor religou): não gira.
+  function grupoHtml(g, vivo) {
+    const falhas = g.filter((it) => S.res?.[it.id]?.erro).length, rodando = vivo && g.some((it) => !S.res?.[it.id]);
     const rotulos = [...new Set(g.map((it) => passado(it.nome)))];
     let t;
     if (g.length === 1) t = passado(g[0].nome) + (g[0].resumo ? " " + g[0].resumo : "");
     else { const mostra = rotulos.slice(0, 2), resto = g.length - mostra.length; t = mostra.join(", ") + (resto > 0 ? ` e mais ${resto} ${resto === 1 ? "ação" : "ações"}` : ""); }
     const k = "g" + g[0].id, aberto = S.abertos.has(k);
-    const linhas = g.map((it) => { const r = S.res?.[it.id]; return `<details class="ch-f${r?.erro ? " erro" : ""}" data-k="f${it.id}"${S.abertos.has("f" + it.id) ? " open" : ""}><summary><span class="ch-fn">${esc(rotFerr(it.nome))}</span> <span class="ch-fr">${esc(it.resumo || "")}</span>${r ? (r.erro ? " <em>falhou</em>" : "") : '<i class="ch-gira"></i>'}</summary>${r?.texto ? `<pre>${esc(r.texto)}</pre>` : ""}</details>`; }).join("");
-    return `<details class="ch-fg" data-k="${k}"${aberto ? " open" : ""}><summary><span class="ch-fs">${esc(t)}${falhas ? `, <em>${falhas} falhou</em>` : ""}</span>${rodando ? '<i class="ch-gira"></i>' : ""}</summary><div class="ch-fl">${linhas}</div></details>`;
+    const linhas = g.map((it) => { const r = S.res?.[it.id]; return `<details class="ch-f${r?.erro ? " erro" : ""}" data-k="f${it.id}"${S.abertos.has("f" + it.id) ? " open" : ""}><summary><span class="ch-fn">${esc(rotFerr(it.nome))}</span> <span class="ch-fr">${esc(it.resumo || "")}</span>${r ? (r.erro ? " <em>falhou</em>" : "") : vivo ? '<i class="ch-gira"></i>' : ' <em class="ch-fx">interrompido</em>'}</summary>${r?.texto ? `<pre>${esc(r.texto)}</pre>` : ""}</details>`; }).join("");
+    const prints = g.flatMap((it) => [...(it.imgs || []), ...(S.res?.[it.id]?.imgs || [])]);
+    return `<details class="ch-fg" data-k="${k}"${aberto ? " open" : ""}><summary><span class="ch-fs">${esc(t)}${falhas ? `, <em>${falhas} falhou</em>` : ""}</span>${rodando ? '<i class="ch-gira"></i>' : ""}</summary><div class="ch-fl">${linhas}</div></details>${prints.length ? tiraDeMidias(prints) : ""}`;
+  }
+  // ---------- anexos e prints: miniatura na conversa e janela para ver em tamanho grande ----------
+  const abreAttrs = (m) => ` data-a="ver" data-u="${esc(m.url)}" data-t="${esc(m.tipo)}" data-n="${esc(m.nome)}" role="button" tabindex="0" title="${esc((m.tipo === "arquivo" ? "Mostrar na pasta: " : "Abrir ") + m.nome)}"`;
+  const ICONE_TIPO = { imagem: "imagem", video: "filme", audio: "audio", pdf: "texto", arquivo: "clipe" };
+  function miniatura(m, extra = "") {
+    const nome = esc(m.nome);
+    if (!m.url) return `<span class="ch-ax"${m.sumiu ? ' title="Este arquivo não está mais neste computador"' : ""}>${ic(ICONE_TIPO[m.tipo] || "clipe")}<span>${nome}</span>${extra}</span>`;
+    if (m.tipo === "imagem") return `<span class="ch-mi"${abreAttrs(m)}><img src="${esc(m.url)}" alt="${nome}"/>${extra}</span>`;
+    if (m.tipo === "video") return `<span class="ch-mi"${abreAttrs(m)}><video src="${esc(m.url)}#t=0.3" muted preload="metadata" playsinline></video><i class="ch-play">${ic("play")}</i>${extra}</span>`;
+    return `<span class="ch-ax abre ${esc(m.tipo)}"${abreAttrs(m)}>${ic(ICONE_TIPO[m.tipo] || "clipe")}<span>${nome}</span>${extra}</span>`;
+  }
+  const tiraDeMidias = (l) => { const vistos = new Set(); return `<div class="ch-prints">${l.filter((m) => !m.url || (!vistos.has(m.url) && vistos.add(m.url))).map((m) => miniatura(m)).join("")}</div>`; };
+  const fechaVer = () => { document.getElementById("chat-vis")?.remove(); document.removeEventListener("keydown", teclaVer, true); window.removeEventListener("resize", ajustaVer); };
+  // o miniplayer não trava a tela: só o Esc é dele, e nem ele quando se está escrevendo
+  function teclaVer(e) {
+    if (e.key !== "Escape" || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector(".modal")) return;
+    e.preventDefault(); e.stopPropagation(); fechaVer();
+  }
+  async function mostraNaPasta(url) { try { await api(url + "/mostrar", { method: "POST", body: {} }); } catch (e) { try { toast(e.message, 4000); } catch {} } }
+  const lerVer = () => { try { return JSON.parse(localStorage.getItem("chat.mini") || "{}") || {}; } catch { return {}; } };
+  const guardaVer = (o) => { try { localStorage.setItem("chat.mini", JSON.stringify({ ...lerVer(), ...o })); } catch {} };
+  // tamanho do miniplayer: a mídia na proporção dela, dentro do que cabe na janela; "grande" ocupa boa parte da tela
+  function ajustaVer() {
+    const d = document.getElementById("chat-vis"); if (!d) return;
+    const g = d.classList.contains("grande"), topo = (parseInt(getComputedStyle(document.documentElement).getPropertyValue("--barra-h")) || 0) + 8;
+    const maxW = Math.max(200, Math.min(innerWidth - 24, g ? innerWidth * .72 : 440)), maxH = Math.max(120, Math.min(innerHeight - topo - 60, g ? innerHeight * .84 : innerHeight * .56));
+    let w, h;
+    if (d._t === "audio") { w = Math.min(360, maxW); h = 74; }
+    else if (d._t === "pdf") { w = Math.min(g ? 900 : 440, maxW); h = maxH; }
+    else { const nw = d._nw || 4, nh = d._nh || 3, k = Math.min(maxW / nw, maxH / nh, d._t === "imagem" && !g ? Math.max(1, 260 / nw) : Infinity); w = Math.max(240, Math.round(nw * k)); h = Math.round(nh * k); }
+    const vp = d.querySelector(".ch-vp"); vp.style.width = Math.round(w) + "px"; vp.style.height = Math.round(h) + "px";
+    const o = lerVer(), lw = d.offsetWidth, lh = d.offsetHeight;
+    // guardado como distância do canto de baixo à direita: a janela mudando de tamanho, ele continua dentro
+    const dx = Math.min(Math.max(8, o.dx ?? 16), Math.max(8, innerWidth - lw - 8)), dy = Math.min(Math.max(8, o.dy ?? 16), Math.max(8, innerHeight - lh - topo));
+    d.style.right = dx + "px"; d.style.bottom = dy + "px";
+  }
+  function verMidia({ u, t, n }) {
+    if (!/^\/api\/chat\/midia\/[a-f0-9]+$/.test(u || "")) return;
+    if (t === "arquivo") return mostraNaPasta(u);
+    abreMini(u, t, n, () => mostraNaPasta(u));
+  }
+  // o mesmo miniplayer para o resto do EditClau (material trazido na Decupagem): { url, tipo: imagem|video|audio, nome, mostrar() }
+  window.miniplayer = ({ url, tipo, nome, mostrar }) => abreMini(url, tipo, nome, mostrar);
+  function abreMini(u, t, n, naPasta) {
+    fechaVer();
+    const d = document.createElement("div"); d.id = "chat-vis"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", n);
+    d._t = t; d.classList.toggle("grande", !!lerVer().grande);
+    const corpo = t === "imagem" ? `<img src="${esc(u)}" alt="" draggable="false"/>` : t === "video" ? `<video src="${esc(u)}" controls autoplay></video>` : t === "audio" ? `<audio src="${esc(u)}" controls autoplay></audio>` : `<iframe src="${esc(u)}"></iframe>`;
+    d.innerHTML = `<header title="Arraste para mudar de lugar"><b>${esc(n)}</b><button type="button" data-v="tam"></button><button type="button" data-v="pasta" title="Mostrar na pasta">${ic("pasta")}</button><button type="button" data-v="x" title="Fechar (Esc)">${ic("x")}</button></header><div class="ch-vp ${esc(t)}">${corpo}`
+      + (t === "imagem" ? `<div class="ch-zoom" title="Ctrl + roda dá zoom · roda pressionada + arrastar move"><button type="button" data-v="menos" title="Diminuir">${ic("menos")}</button><button type="button" data-v="reset" title="Voltar ao tamanho inicial">100%</button><button type="button" data-v="mais" title="Aumentar">${ic("mais1")}</button></div>` : "") + `</div>`;
+    const rotTam = () => { const b = d.querySelector("[data-v=tam]"), g = d.classList.contains("grande"); b.textContent = g ? "⤡" : "⤢"; b.title = g ? "Voltar ao miniplayer" : "Ver maior"; };
+    rotTam();
+    if (t === "audio") d.querySelector("[data-v=tam]").hidden = true;
+    const zoom = t === "imagem" ? zoomavel(d) : null;
+    d.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const v = e.target.closest("[data-v]")?.dataset.v;
+      if (v === "pasta") return naPasta();
+      if (v === "tam") { guardaVer({ grande: d.classList.toggle("grande") }); rotTam(); return ajustaVer(); }
+      if (zoom && v && v in zoom) return zoom[v]();
+      if (v === "x") fechaVer();
+    });
+    // arrastar pelo cabeçalho
+    const cab = d.querySelector("header");
+    cab.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      const r = d.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, dx0 = innerWidth - r.right, dy0 = innerHeight - r.bottom;
+      cab.setPointerCapture(e.pointerId); d.classList.add("movendo");
+      const move = (ev) => { guardaVer({ dx: dx0 - (ev.clientX - x0), dy: dy0 - (ev.clientY - y0) }); ajustaVer(); };
+      const solta = () => { d.classList.remove("movendo"); cab.removeEventListener("pointermove", move); cab.removeEventListener("pointerup", solta); cab.removeEventListener("pointercancel", solta); };
+      cab.addEventListener("pointermove", move); cab.addEventListener("pointerup", solta); cab.addEventListener("pointercancel", solta);
+    });
+    const mede = (w, h) => { if (w && h) { d._nw = w; d._nh = h; } ajustaVer(); };
+    const img = d.querySelector(".ch-vp img"), vid = d.querySelector(".ch-vp video");
+    img?.addEventListener("load", () => mede(img.naturalWidth, img.naturalHeight));
+    vid?.addEventListener("loadedmetadata", () => mede(vid.videoWidth, vid.videoHeight));
+    d.querySelector("video, audio")?.addEventListener("error", () => { d.querySelector(".ch-vp").innerHTML = `<p>Este formato não toca aqui dentro. Use o botão da pasta, em cima, para abrir no computador.</p>`; });
+    document.body.appendChild(d); document.addEventListener("keydown", teclaVer, true); window.addEventListener("resize", ajustaVer);
+    ajustaVer();
+  }
+  function zoomavel(d) {
+    const vp = d.querySelector(".ch-vp"), img = vp.querySelector("img"), pct = d.querySelector("[data-v=reset]");
+    let z = 1, x = 0, y = 0, arr = null;
+    const pinta = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${z})`; pct.textContent = Math.round(z * 100) + "%"; };
+    // o ponto debaixo do mouse fica no lugar enquanto a imagem cresce
+    const para = (nz, cx, cy) => {
+      nz = Math.min(10, Math.max(0.25, nz));
+      const r = vp.getBoundingClientRect(), px = cx == null ? 0 : cx - (r.left + r.width / 2), py = cy == null ? 0 : cy - (r.top + r.height / 2), k = nz / z;
+      x = px - (px - x) * k; y = py - (py - y) * k; z = nz; pinta();
+    };
+    vp.addEventListener("wheel", (e) => { e.stopPropagation(); e.preventDefault(); if (e.ctrlKey || e.metaKey) para(z * Math.exp(-e.deltaY * 0.0018), e.clientX, e.clientY); }, { passive: false });
+    vp.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }); // sem a rolagem automática do navegador
+    vp.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+    vp.addEventListener("pointerdown", (e) => { if (e.button !== 1) return; e.preventDefault(); arr = { x: e.clientX - x, y: e.clientY - y }; vp.setPointerCapture(e.pointerId); vp.classList.add("arrastando"); });
+    vp.addEventListener("pointermove", (e) => { if (!arr) return; x = e.clientX - arr.x; y = e.clientY - arr.y; pinta(); });
+    const solta = () => { arr = null; vp.classList.remove("arrastando"); };
+    vp.addEventListener("pointerup", solta); vp.addEventListener("pointercancel", solta);
+    return { mais: () => para(z * 1.25), menos: () => para(z / 1.25), reset: () => { z = 1; x = y = 0; pinta(); } };
   }
   function itemHtml(it, i) {
     switch (it.k) {
-      case "eu": return `<div class="ch-b eu">${esc(it.texto).replace(/\n/g, "<br>")}${it.anexos?.length ? `<div class="ch-bax">${it.anexos.map((n) => `<span class="ch-ax">${ic("clipe")}<span>${esc(n)}</span></span>`).join("")}</div>` : ""}</div>`;
-      case "texto": return `<div class="ch-b ia">${md(it.texto)}</div>`;
+      case "eu": return `<div class="ch-b eu">${esc(it.texto).replace(/\n/g, "<br>")}${it.anexos?.length ? `<div class="ch-bax">${it.anexos.map((a) => miniatura(typeof a === "string" ? { nome: a } : a)).join("")}</div>` : ""}</div>`;
+      case "texto": {
+        // imagem ou vídeo citado só como link também ganha a prévia, embaixo da resposta
+        const soltas = Object.entries(it.midias || {}).filter(([cru, m]) => (m.tipo === "imagem" || m.tipo === "video") && !new RegExp("!\\[[^\\]\\n]*\\]\\(\\s*<?" + cru.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(it.texto)).map(([, m]) => m);
+        return `<div class="ch-b ia">${md(it.texto, it.midias)}${soltas.length ? tiraDeMidias(soltas) : ""}</div>`;
+      }
       case "perm": return permHtml(it);
       case "fim": return it.parou ? `<div class="ch-fim">Interrompido</div>` : it.erro ?`<div class="ch-err">${esc(it.erro)}</div>` : `<div class="ch-fim"><button class="ch-i" data-a="copiar" data-i="${i}" title="Copiar a resposta">${ic("copiar")}</button><span>Pronto${tempo(it.ms) ? " · " + tempo(it.ms) : ""}</span></div>`;
       case "erro": return `<div class="ch-err">${esc(it.texto)}</div>`;
@@ -286,7 +432,7 @@
   const opMenu = (a, k, v, tit, desc, atual) => `<button data-a="${a}" data-k="${k}" data-v="${v}"><span>${esc(tit)}${desc ? `<small>${esc(desc)}</small>` : ""}</span>${atual ? ic("ok", "ck") : ""}</button>`;
   const menuModos = () => `<div class="ch-ms">Modo de permissão</div>` + Object.entries(MODOS).map(([v, t]) => opMenu("cfg", "modo", v, t, MODOS_DESC[v], S.modo === v)).join("");
   const menuModelos = () => `<div class="ch-ms">Modelo</div>` + Object.entries(MODELOS).map(([v, t]) => opMenu("cfg", "modelo", v, t, MODELOS_DESC[v], S.modelo === v)).join("");
-  const menuMais = () => `<button data-a="anexar"><span>Adicionar arquivos ou fotos</span>${ic("clipe")}</button><button data-a="barra"><span>Comandos de barra<small>Skills e comandos com /</small></span><b class="ch-k">/</b></button><hr><button data-a="nova"><span>Nova conversa</span>${ic("mais1")}</button><button data-a="sessoes"><span>Conversas anteriores</span>${ic("historico")}</button>` + (S.estado === "parado" ? `<hr>` + menuModos() : "");
+  const menuMais = () => `<button data-a="anexar"><span>Adicionar arquivos ou fotos</span>${ic("clipe")}</button><button data-a="barra"><span>Comandos de barra<small>Skills e comandos com /</small></span><b class="ch-k">/</b></button><hr><button data-a="nova"><span>Nova conversa</span>${ic("mais1")}</button><button data-a="sessoes"><span>Conversas anteriores</span>${ic("historico")}</button><button data-a="som"><span>Som dos avisos<small>${somLigado() ? "Toca quando o Claude termina, dá erro ou pede autorização" : "Desligado: só o número no ícone do chat"}</small></span>${somLigado() ? ic("ok", "ck") : ""}</button>` + (S.estado === "parado" ? `<hr>` + menuModos() : "");
   // pasta onde o Claude trabalha: Geral (a do EditClau) ou um projeto; cada pasta guarda a própria conversa aberta
   const menuPastas = (lista) => `<div class="ch-ms">Pasta do Claude</div>` + opMenu("pasta", "pid", "geral", "Geral", "Pasta do EditClau, para conversar fora de um projeto", S.pid === "geral")
     + (lista?.length ? `<hr><div class="ch-ms">Projetos recentes</div>` + lista.map((p) => opMenu("pasta", "pid", p.id, p.nome, p.grupo, S.pid === p.id)).join("") : lista ? "" : `<div class="ch-ls-v">Carregando projetos…</div>`);
@@ -309,7 +455,7 @@
   // do chat (resolvidos aqui, na tela) + os que o servidor lista para a pasta (skills, comandos de plugin e os do Claude que funcionam no chat)
   const LOCAIS = [
     { nome: "nova", tipo: "chat", a: "nova", desc: "Começa uma conversa nova" },
-    { nome: "clear", tipo: "chat", a: "nova", desc: "Limpa e começa uma conversa nova" },
+    { nome: "clear", tipo: "chat", a: "limpar", desc: "Arquiva esta conversa e começa uma nova" },
     { nome: "model", tipo: "chat", a: "menu-modelo", desc: "Escolhe o modelo (Opus, Sonnet, Haiku)" },
     { nome: "modo", tipo: "chat", a: "menu-modo", desc: "O que o Claude pode fazer sem perguntar" },
     { nome: "historico", tipo: "chat", a: "sessoes", desc: "Conversas anteriores desta pasta" },
@@ -343,6 +489,7 @@
   function executaLocal(l) {
     const ta = $c("textarea"); ta.value = ""; ta.style.height = "auto"; S.sug = null; $c(".ch-sug").hidden = true;
     if (l.a === "anexar") return escolherAnexos();
+    if (l.a === "limpar") return limparConversa();
     $c(`[data-a="${l.a}"]`)?.click();
   }
   function escolheSug(i) {
@@ -352,19 +499,19 @@
     ta.value = "/" + c.nome + " "; ta.focus(); ta.dispatchEvent(new Event("input"));
   }
   // ---------- anexos ----------
-  const ehImg = (n) => /\.(png|jpe?g|gif|webp)$/i.test(n || "");
   function desenhaAnexos() {
     const box = $c(".ch-anexos"); if (!box) return;
-    const h = S.anexos.map((a, i) => `<span class="ch-ax" title="${esc(a.path)}">${a.thumb ? `<img src="${a.thumb}" alt=""/>` : ic(ehImg(a.nome) ? "midia" : "clipe")}<span>${esc(a.nome)}</span><button data-a="tirar-anexo" data-i="${i}" title="Tirar">${ic("x")}</button></span>`).join("");
+    const h = S.anexos.map((a, i) => miniatura(a, `<button data-a="tirar-anexo" data-i="${i}" title="Tirar">${ic("x")}</button>`)).join("");
     box.hidden = !S.anexos.length; if (box._h !== h) { box.innerHTML = h; box._h = h; }
   }
-  const addAnexo = (path, nome, thumb) => { if (S.anexos.length >= 12 || S.anexos.some((a) => a.path === path)) return; S.anexos.push({ path, nome: nome || path.split(/[\\/]/).pop(), thumb }); };
+  const addAnexo = (path, info = {}) => { if (S.anexos.length >= 12 || S.anexos.some((a) => a.path === path)) return; S.anexos.push({ nome: path.split(/[\\/]/).pop(), ...info, path }); };
   async function escolherAnexos() {
     let ultima = ""; try { ultima = localStorage.getItem("chat.pasta-anexo") || ""; } catch {}
     try {
       const r = await api("/api/escolher-arquivo", { method: "POST", body: { titulo: "Anexar ao chat do Claude", dir: ultima, filtro: [["Todos os arquivos", "*.*"], ["Imagens", "*.png;*.jpg;*.jpeg;*.webp;*.gif"], ["Vídeos", "*.mp4;*.mov;*.webm;*.mkv"], ["Documentos", "*.pdf;*.docx;*.txt;*.md;*.json;*.csv"]], multi: true } });
       const ps = (r.paths && r.paths.length ? r.paths : r.path ? [r.path] : []).map(String);
-      for (const p of ps) addAnexo(p);
+      let infos = []; if (ps.length) { try { infos = await api("/api/chat/midias", { method: "POST", body: { paths: ps } }); } catch {} } // endereço para a miniatura; sem ele o anexo vai do mesmo jeito
+      for (const p of ps) addAnexo(p, infos.find((x) => x.path === p));
       if (ps[0]) { try { localStorage.setItem("chat.pasta-anexo", ps[0].replace(/[\\/][^\\/]+$/, "")); } catch {} }
     } catch (e) { S.erro = "Não consegui abrir a janela de arquivos: " + e.message; }
     tela(); $c("textarea").focus();
@@ -375,13 +522,13 @@
       try {
         const r = await fetch("/api/chat/anexo?nome=" + encodeURIComponent(nome), { method: "POST", body: f });
         const j = await r.json(); if (!r.ok) throw new Error(j.erro || "falhou");
-        addAnexo(j.path, j.nome, f.type.startsWith("image/") ? URL.createObjectURL(f) : null);
+        addAnexo(j.path, { nome, url: j.url, tipo: j.tipo });
       } catch (e) { S.erro = "Não consegui anexar " + nome + ": " + e.message; }
     }
     tela();
   }
   // ---------- histórico de conversas: popup ao lado direito do painel ----------
-  const fechaHist = () => { clearInterval(S.histRel); S.histRel = null; S.confirma = null; const h = document.getElementById("chat-hist"); if (h) h.hidden = true; document.querySelector("#chat-painel [data-a=sessoes]")?.classList.remove("on"); };
+  const fechaHist = () => { clearInterval(S.histRel); S.histRel = null; S.confirma = null; document.getElementById("chat-conf")?.remove(); const h = document.getElementById("chat-hist"); if (h) h.hidden = true; document.querySelector("#chat-painel [data-a=sessoes]")?.classList.remove("on"); };
   function posicionaHist() {
     const h = document.getElementById("chat-hist"), p = document.getElementById("chat-painel"); if (!h || h.hidden || !p) return;
     const r = p.getBoundingClientRect(), estreito = innerWidth - r.right < 360;
@@ -393,17 +540,39 @@
   const SIT_TXT = { trabalhando: "Trabalhando agora", pergunta: "Esperando a sua resposta", nova: "Terminou e ainda não foi aberta" };
   // quando a conversa mexeu pela última vez, em palavras curtas (a pasta nunca mostra o dia, por isso Hoje/Ontem entram aqui)
   const quando = (t) => { const d = new Date(t), g = diaDe(t), hm = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); return g === "Hoje" ? "Hoje " + hm : g === "Ontem" ? "Ontem " + hm : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + hm; };
-  // uma conversa na lista; se for a que o editor pediu para excluir, a própria linha vira a pergunta (confirmação junto da conversa, não no meio da tela)
+  // uma conversa na lista; a que o editor pediu para excluir fica marcada e a pergunta abre numa caixa à parte (desenhaConf)
   function linhaHist(s, comPasta) {
-    if (S.confirma === s.id) {
-      const t = esc(s.titulo), arq = !S.verArq ? `<button class="ch-bt" data-a="arquivar" data-s="${s.id}">${ic("arquivar")}Arquivar</button>` : "";
-      if (s.noApp) return `<div class="ch-hi conf" data-s="${s.id}"><div class="ch-cf" role="alertdialog" aria-label="Excluir conversa"><b>${t}</b><small>Esta conversa também está no app do Claude. Para excluir, use o menu da conversa por lá${S.verArq ? "." : "; aqui dá para arquivar."}</small><div class="ch-cb"><button class="ch-bt" data-a="excluir-nao">${S.verArq ? "Fechar" : "Cancelar"}</button>${arq}</div></div></div>`;
-      return `<div class="ch-hi conf" data-s="${s.id}"><div class="ch-cf" role="alertdialog" aria-label="Excluir conversa"><b>Excluir “${t}”?</b><small>Some também do app do Claude e não dá para recuperar.${S.verArq ? "" : " Para só tirar da lista, arquive."}</small><div class="ch-cb"><button class="ch-bt" data-a="excluir-nao">Cancelar</button>${arq}<button class="ch-bt perigo" data-a="excluir-sim" data-s="${s.id}">${ic("lixo")}Excluir</button></div></div></div>`;
-    }
-    return `<div class="ch-hi ${s.id === S.sessaoId ? "atual" : ""}"><button class="ch-hs" data-a="sessao" data-s="${s.id}">${s.situacao ? `<i class="ch-st ${s.situacao}" title="${SIT_TXT[s.situacao]}"></i>` : ""}<b>${esc(s.titulo)}</b><small>${comPasta && s.pasta ? `${ic("pasta")}${esc(s.pasta)}<i class="ch-pt">·</i>` : ""}${quando(s.em)}${s.aberta ? '<i class="ch-pt">·</i>aberta' : ""}</small></button>
+    // na lista por data, de todas as pastas: conversa de projeto leva o nome do projeto e o assunto embaixo
+    const comProj = comPasta && s.projeto;
+    return `<div class="ch-hi ${s.id === S.sessaoId ? "atual" : ""}${S.confirma === s.id ? " conf" : ""}" data-s="${s.id}"><button class="ch-hs" data-a="sessao" data-s="${s.id}" title="${esc(comProj ? s.projeto + "\n" + s.titulo : s.titulo)}">${s.situacao ? `<i class="ch-st ${s.situacao}" title="${SIT_TXT[s.situacao]}"></i>` : ""}<b>${esc(comProj ? s.projeto : s.titulo)}</b>${comProj ? `<small>${esc(s.titulo)}</small>` : ""}<small>${comPasta && !comProj && s.pasta ? `${ic("pasta")}${esc(s.pasta)}<i class="ch-pt">·</i>` : ""}${quando(s.em)}${s.aberta ? '<i class="ch-pt">·</i>aberta' : ""}</small></button>
         <span class="ch-ha">${s.noApp ? `<button class="ch-i" data-a="abrir-app" data-s="${s.id}" title="Abrir no app do Claude">${ic("abrir")}</button>` : ""}<button class="ch-i" data-a="${S.verArq ? "desarquivar" : "arquivar"}" data-s="${s.id}" title="${S.verArq ? "Desarquivar" : "Arquivar"}">${ic(S.verArq ? "desfazer" : "arquivar")}</button><button class="ch-i ${s.noApp ? "fraco" : ""}" data-a="excluir" data-s="${s.id}" title="${s.noApp ? "Esta conversa é do app: exclua por lá" : "Excluir"}">${ic("lixo")}</button></span></div>`;
   }
-  function desenhaHist() {
+  function caixaExcluir(s) {
+    const t = esc(s.titulo), arq = !S.verArq ? `<button class="ch-bt" data-a="arquivar" data-s="${s.id}">${ic("arquivar")}Arquivar</button>` : "";
+    if (s.noApp) return `<b>${t}</b><small>Esta conversa também está no app do Claude. Para excluir, use o menu da conversa por lá${S.verArq ? "." : "; aqui dá para arquivar."}</small><div class="ch-cb"><button class="ch-bt" data-a="excluir-nao">${S.verArq ? "Fechar" : "Cancelar"}</button>${arq}</div>`;
+    return `<b>Excluir “${t}”?</b><small>Some também do app do Claude e não dá para recuperar.${S.verArq ? "" : " Para só tirar da lista, arquive."}</small><div class="ch-cb"><button class="ch-bt" data-a="excluir-nao">Cancelar</button>${arq}<button class="ch-bt perigo" data-a="excluir-sim" data-s="${s.id}">${ic("lixo")}Excluir</button></div>`;
+  }
+  // fora do histórico (a lista cortava a pergunta): ao lado dele, na altura da conversa; sem espaço ao lado, logo abaixo ou acima dela
+  function desenhaConf() {
+    let c = document.getElementById("chat-conf");
+    const h = document.getElementById("chat-hist"), s = S.confirma && (S.ss || []).find((x) => x.id === S.confirma);
+    const linha = s && h && !h.hidden && h.querySelector(`.ch-hi[data-s="${CSS.escape(s.id)}"]`);
+    if (!linha) { S.confirma = null; c?.remove(); return; }
+    const nova = !c;
+    if (nova) { c = document.createElement("div"); c.id = "chat-conf"; c.setAttribute("role", "alertdialog"); c.setAttribute("aria-label", "Excluir conversa"); c.addEventListener("click", aoClicar); document.body.appendChild(c); }
+    const html = caixaExcluir(s), mudou = c._h !== html; if (mudou) { c.innerHTML = html; c._h = html; }
+    const r = linha.getBoundingClientRect(), hr = h.getBoundingClientRect(), lr = h.querySelector(".ch-hl").getBoundingClientRect(), w = c.offsetWidth, a = c.offsetHeight;
+    const meio = Math.min(lr.bottom, Math.max(lr.top, r.top + r.height / 2));
+    let x = hr.right + 10, y = meio - a / 2;
+    const lado = x + w <= innerWidth - 8;
+    if (!lado) { x = Math.max(8, Math.min(r.left + (r.width - w) / 2, innerWidth - w - 8)); y = r.bottom + 6 + a <= innerHeight - 8 ? r.bottom + 6 : r.top - a - 6; }
+    y = Math.max(8, Math.min(y, innerHeight - a - 8));
+    c.style.left = Math.round(x) + "px"; c.style.top = Math.round(y) + "px";
+    c.classList.toggle("lado", lado); c.style.setProperty("--seta", Math.round(Math.min(a - 16, Math.max(16, meio - y))) + "px");
+    if (nova || mudou) c.querySelector("[data-a=excluir-nao]")?.focus({ preventScroll: true });
+  }
+  function desenhaHist() { desenhaLista(); desenhaConf(); }
+  function desenhaLista() {
     const hh = document.getElementById("chat-hist"), l = hh?.querySelector(".ch-hl"); if (!l) return;
     const marca = (sel, ligado) => hh.querySelectorAll(sel).forEach((b) => { const on = ligado(b.dataset.v); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); if (b.getAttribute("role") === "tab") b.setAttribute("aria-selected", on); });
     marca("[data-a=aba]", (v) => (v === "arq") === !!S.verArq);
@@ -421,7 +590,7 @@
     if (S.todas && S.agrupar === "pasta") {
       // uma seção por pasta (a mais mexida primeiro), que o editor recolhe e abre; com busca, todas ficam abertas
       const mapa = new Map();
-      for (const s of ss) { const k = s.cwd || s.pasta || "?"; if (!mapa.has(k)) mapa.set(k, { nome: s.pasta || k, itens: [] }); mapa.get(k).itens.push(s); }
+      for (const s of ss) { const k = s.projeto ? "projeto:" + s.projeto : s.cwd || s.pasta || "?"; if (!mapa.has(k)) mapa.set(k, { nome: s.pasta || k, itens: [] }); mapa.get(k).itens.push(s); }
       // duas pastas com o mesmo nome (em lugares diferentes): mostra a pasta de cima ao lado, para o editor distinguir
       const repetidos = new Map(); for (const g of mapa.values()) repetidos.set(g.nome, (repetidos.get(g.nome) || 0) + 1);
       for (const [k, g] of mapa) {
@@ -433,7 +602,6 @@
       for (const s of ss) { const g = diaDe(s.em); if (g !== grupo) { grupo = g; h += `<div class="ch-ms">${g}</div>`; } h += linhaHist(s, S.todas); }
     }
     l.innerHTML = h; l.scrollTop = topo;
-    if (S.confirma) hh.querySelector(".ch-hi.conf [data-a=excluir-nao]")?.focus({ preventScroll: true });
   }
   // com o histórico aberto, os pontos (trabalhando, terminou, esperando) se atualizam sozinhos a cada 4 s, sem piscar a lista
   const urlHist = () => "/api/chat/sessoes?id=" + encodeURIComponent(S.pid) + (S.verArq ? "&arquivadas=1" : "") + (S.todas ? "&todas=1" : "");
@@ -455,8 +623,24 @@
     catch (e) { S.erro = e.message; desenhaHist(); tela(); return; }
     S.ss = (S.ss || []).filter((x) => x.id !== id); desenhaHist();
     // era a conversa que está na tela: arquivada ou excluída, a caixa recomeça em branco
-    if (id === S.sessaoId && a !== "desarquivar") { if (S.conv) api(`/api/chat/${S.conv}/fechar`, { method: "POST", body: {} }).catch(() => {}); guardar(S.pid, null); zeraConversa(); clearTimeout(S.timer); tela(); }
+    if (id === S.sessaoId && a !== "desarquivar") { if (S.conv) api(`/api/chat/${S.conv}/fechar`, { method: "POST", body: {} }).catch(() => {}); guardar(S.pid, "nova"); zeraConversa(); clearTimeout(S.timer); tela(); }
     try { toast((a === "excluir" ? "Conversa excluída" : a === "arquivar" ? "Conversa arquivada" : "Conversa desarquivada") + (r?.doApp && a !== "excluir" ? ". O app aberto só reflete depois de reaberto." : ""), r?.doApp ? 5000 : 2200); } catch {}
+  }
+  // /clear: conversa em branco, e a anterior vai para as Arquivadas, aqui e no app (o + e o /nova só abrem outra).
+  // Não arquiva o que ainda está em andamento: resposta rodando ou conversa em uso no app ou no terminal.
+  async function limparConversa() {
+    if (S.procura) await S.procura;
+    const conv = S.conv, id = S.sessaoId, parada = S.estado === "parado", emUso = S.emUso;
+    const aviso = (t) => { try { toast(t, 5000); } catch {} };
+    fechaMenu(); fechaHist(); guardar(S.pid, "nova"); zeraConversa(); clearTimeout(S.timer); tela(); $c("textarea").focus();
+    if (!parada) return aviso("O Claude ainda está trabalhando na conversa anterior, então não arquivei. Ela termina em segundo plano.");
+    if (conv) api(`/api/chat/${conv}/fechar`, { method: "POST", body: {} }).catch(() => {});
+    if (!id) return;
+    if (emUso) return aviso("A conversa anterior está em uso no app do Claude ou no terminal, então não arquivei.");
+    try {
+      const r = await api(`/api/chat/sessao/${id}/arquivar`, { method: "POST", body: { arquivar: true } });
+      aviso("Conversa anterior arquivada" + (r?.doApp ? ". No app do Claude ela sai da lista quando você reabrir o app." : ""));
+    } catch (e) { aviso("Abri uma conversa nova, mas não consegui arquivar a anterior: " + e.message); }
   }
   async function abreHist() {
     const h = document.getElementById("chat-hist"); if (!h.hidden) return fechaHist();
@@ -480,7 +664,8 @@
   // ---------- conversa ----------
   function absorver(r) {
     S.conv = r.id; S.estado = r.estado; S.parcial = r.parcial || ""; S.pensando = !!r.pensando; S.uso = r.uso; S.modelo = r.modelo; S.modo = r.modo;
-    S.pastaConv = r.fora ? r.pasta : null; S.titulo = r.titulo || null; S.contexto = r.contexto || null; S.sessaoId = r.sessao || null;
+    S.revisar = r.revisar || null; S.cwdFora = r.cwd || null;
+    S.pastaConv = r.fora ? r.pasta : null; S.projeto = r.projeto || null; S.titulo = r.titulo || null; S.contexto = r.contexto || null; S.sessaoId = r.sessao || null;
     if (r.limite && (r.limite.cinco != null || r.limite.sete != null)) { S.limite = r.limite; try { localStorage.setItem("chat.limite", JSON.stringify(r.limite)); } catch {} }
     S.res ||= {};
     // o sondeio e o envio podem trazer os mesmos eventos ao mesmo tempo: pula os que a tela já tem (índice do 1º evento = prox - quantidade)
@@ -496,34 +681,80 @@
     // autorização que a tela ainda não tinha pedida: já vem como evento, então só confere o estado
   }
   // tela de uma conversa que ainda não existe (nova ou ao trocar de pasta)
-  function zeraConversa() { S.pastaConv = null; S.conv = null; S.itens = []; S.res = {}; S.pend.clear(); S.estado = "parado"; S.uso = null; S.erro = ""; S.parcial = ""; S.titulo = null; S.contexto = null; S.sessaoId = null; S.anexos = []; }
+  function zeraConversa() { S.ger++; S.vez++; S.revisar = null; S.pastaConv = null; S.projeto = null; S.emUso = false; S.procurando = false; S.procura = null; S.conv = null; S.itens = []; S.res = {}; S.pend.clear(); S.estado = "parado"; S.uso = null; S.erro = ""; S.parcial = ""; S.titulo = null; S.contexto = null; S.sessaoId = null; S.anexos = []; }
   async function abrirConversa(sessao, cwd) {
-    S.erro = ""; S.itens = []; S.res = {}; S.pend.clear(); S.desde = 0; S.parcial = ""; S.uso = null;
+    const v = ++S.vez;
+    S.erro = ""; S.itens = []; S.res = {}; S.pend.clear(); S.desde = 0; S.parcial = ""; S.uso = null; S.contexto = null; S.revisar = null;
     try {
       const r = await api("/api/chat/abrir", { method: "POST", body: { id: S.pid, sessao, cwd: cwd || undefined, modelo: S.modelo, modo: S.modo } });
+      if (v !== S.vez) return;
       absorver(r); guardar(S.pid, r.id); S.forcaFim = true;
-    } catch (e) { S.erro = e.message; }
+    } catch (e) { if (v !== S.vez) return; S.erro = e.message; }
     tela(); agendar();
   }
+  // a conversa desta pasta: a que já estava aberta nesta aba; sem ela, a última conversa do projeto ("nova" = o editor pediu uma em branco)
   async function retomarOuNova() {
-    const id = guardado()[S.pid];
-    if (id) {
-      try { const r = await api(`/api/chat/${id}/eventos?desde=0`); S.itens = []; S.res = {}; S.pend.clear(); S.desde = 0; absorver(r); S.forcaFim = true; tela(); agendar(); return; }
-      catch { guardar(S.pid, null); }
+    const pid = S.pid, id = guardado()[pid];
+    if (id && id !== "nova") {
+      try { const r = await api(`/api/chat/${id}/eventos?desde=0`); if (pid !== S.pid) return; S.itens = []; S.res = {}; S.pend.clear(); S.desde = 0; absorver(r); S.forcaFim = true; tela(); agendar(); return; }
+      catch { guardar(pid, null); }
     }
-    const anexos = S.anexos; zeraConversa(); S.anexos = anexos; tela();
+    const anexos = S.anexos; zeraConversa(); S.anexos = anexos;
+    if (id === "nova" || !pid || pid === "geral") return tela();
+    const g = S.ger;
+    S.procurando = true; tela();
+    S.procura = (async () => {
+      let u = null; try { u = await api("/api/chat/ultima?id=" + encodeURIComponent(pid)); } catch {}
+      if (g !== S.ger || S.conv) return;
+      if (u?.id) { const ax = S.anexos; await abrirConversa(u.id); if (g !== S.ger) return; S.anexos = ax; S.emUso = !!u.emUso; }
+      S.procurando = false; S.procura = null; tela();
+    })();
+    await S.procura;
+  }
+  // o servidor religou ou soltou a conversa parada há horas: a sessão está no disco, então reabre a mesma e segue
+  function perdeu() {
+    guardar(S.pid, null); S.conv = null; S.sessaoId = null; S.estado = "parado"; S.pend.clear();
+    S.erro = S.itens.length ? "Não achei mais esta conversa. Mande uma mensagem para começar outra (o histórico fica em Conversas)." : "";
+    tela();
+  }
+  function reconectar() {
+    if (S.religando) return S.religando;
+    const sessao = S.sessaoId, cwd = S.cwdFora, v = S.vez, trab = S.estado !== "parado";
+    S.religando = (async () => {
+      if (!sessao) { perdeu(); return false; }
+      let r;
+      try { r = await api("/api/chat/abrir", { method: "POST", body: { id: S.pid, sessao, cwd: cwd || undefined, modelo: S.modelo, modo: S.modo } }); }
+      catch (e) { if (v === S.vez && (e.status === 400 || e.status === 404)) perdeu(); return false; } // sem resposta: o servidor ainda está subindo, a próxima sondagem tenta de novo
+      if (v !== S.vez) return false;
+      if (!(r.eventos || []).length) { perdeu(); return false; }
+      S.itens = []; S.res = {}; S.pend.clear(); S.desde = 0; absorver(r); guardar(S.pid, r.id);
+      S.erro = trab ? "O EditClau religou enquanto o Claude respondia. A conversa continua aqui: mande “continue” para ele terminar." : "";
+      tela(); return true;
+    })().finally(() => { S.religando = null; });
+    return S.religando;
   }
   async function enviar() {
     const ta = $c("textarea"), texto = ta.value.trim();
     // comando do chat sem argumento (/nova, /model…): resolve na tela, não vai para o Claude
     const mc = /^\/(\S+)\s*$/.exec(texto), loc = mc && LOCAIS.find((x) => x.nome === mc[1].toLowerCase()); if (loc) return executaLocal(loc);
     if ((!texto && !S.anexos.length) || S.estado !== "parado") return;
+    if (S.procura) { await S.procura; if (S.estado !== "parado") return; } // a conversa do projeto ainda está abrindo: a mensagem vai nela
+    if (S.emUso) { if (!(await confirmar("Esta conversa está sendo usada agora (no app do Claude ou no terminal). Escrever aqui ao mesmo tempo pode misturar as duas e deixar a conversa fora de ordem. Mandar mesmo assim?"))) return; S.emUso = false; }
     S.erro = "";
     try {
       if (!S.conv) { await abrirConversa(null); if (!S.conv) return; }
-      const anexos = S.anexos.map((a) => a.path);
+      const guardados = S.anexos, anexos = guardados.map((a) => a.path);
       ta.value = ""; ta.style.height = "auto"; S.anexos = [];
-      const r = await api(`/api/chat/${S.conv}/enviar`, { method: "POST", body: { texto, desde: S.desde, anexos } });
+      const manda = () => api(`/api/chat/${S.conv}/enviar`, { method: "POST", body: { texto, desde: S.desde, anexos } });
+      let v = S.vez, r;
+      try { r = await manda(); }
+      catch (e) {
+        let ok = e.status === 404 && (await reconectar());
+        if (!ok && e.status === 404 && !S.conv) { await abrirConversa(null); v = S.vez; ok = !!S.conv; }
+        if (!ok) { if (!ta.value) ta.value = texto; if (!S.anexos.length) S.anexos = guardados; throw e; }
+        r = await manda();
+      }
+      if (v !== S.vez) return;
       S.forcaFim = true; absorver(r); tela(); agendar();
     } catch (e) { S.erro = e.message; tela(); }
   }
@@ -531,7 +762,7 @@
     if (!S.aberto || !S.conv) return;
     const conv = S.conv;
     try { const r = await api(`/api/chat/${conv}/eventos?desde=${S.desde}`); if (conv !== S.conv) return; absorver(r); tela(); }
-    catch (e) { if (e.status === 404) { guardar(S.pid, null); S.conv = null; S.estado = "parado"; S.erro = "A conversa foi encerrada. Mande uma mensagem para começar outra (o histórico fica em Conversas)."; tela(); } }
+    catch (e) { if (e.status === 404 && conv === S.conv) await reconectar(); }
   }
   function agendar() {
     clearTimeout(S.timer);
@@ -540,7 +771,7 @@
   }
   async function mudarCfg(k, v) {
     if (k === "modelo") S.modelo = v; else S.modo = v; prefs();
-    if (S.conv) { try { absorver(await api(`/api/chat/${S.conv}/config`, { method: "POST", body: { [k]: v } })); } catch (e) { S.erro = e.message; } }
+    if (S.conv) { const vez = S.vez; try { const r = await api(`/api/chat/${S.conv}/config`, { method: "POST", body: { [k]: v } }); if (vez === S.vez) absorver(r); } catch (e) { if (e.status === 404) await reconectar(); else S.erro = e.message; } }
     tela();
   }
   async function aoClicar(e) {
@@ -550,6 +781,8 @@
     if (a === "enviar") return enviar();
     if (a === "parar") { try { await api(`/api/chat/${S.conv}/parar`, { method: "POST", body: {} }); } catch {} return; }
     if (a === "rechecar") return conferirLogin();
+    if (a === "revisar") return irRevisar();
+    if (a === "som") { fechaMenu(); const liga = !somLigado(); try { localStorage.setItem("chat.som", liga ? "1" : "0"); toast(liga ? "Som dos avisos ligado" : "Som dos avisos desligado"); } catch {} if (liga) tocar("pronto"); return; }
     if (a === "entrar") { await entrarNoClaude(); return conferirLogin(); }
     if (a === "sug") return escolheSug(+b.dataset.i);
     if (a === "barra") { fechaMenu(); const ta = $c("textarea"); ta.value = "/"; ta.focus(); ta.dispatchEvent(new Event("input")); return; }
@@ -558,6 +791,7 @@
     if (a === "pasta") { fechaMenu(); return trocaPasta(b.dataset.v); }
     if (a === "anexar") { fechaMenu(); return escolherAnexos(); }
     if (a === "tirar-anexo") { S.anexos.splice(+b.dataset.i, 1); return tela(); }
+    if (a === "ver") { e.preventDefault(); e.stopPropagation(); return verMidia(b.dataset); }
     if (a === "fecha-hist") return fechaHist();
     if (a === "menu-modo") return abreMenu(b, menuModos());
     if (a === "menu-modelo") return abreMenu(b, menuModelos());
@@ -578,7 +812,7 @@
     if (a === "excluir-sim") return mudaConversa("excluir", b.dataset.s);
     if (a === "abrir-app") { try { await api(`/api/chat/sessao/${b.dataset.s}/abrir-app`, { method: "POST", body: {} }); } catch (e) { try { toast(e.message, 4000); } catch {} } return; }
     if (a === "arquivar" || a === "desarquivar") return mudaConversa(a, b.dataset.s);
-    if (a === "nova") { fechaMenu(); fechaHist(); if (S.conv && S.estado === "parado") api(`/api/chat/${S.conv}/fechar`, { method: "POST", body: {} }).catch(() => {}); /* trabalhando: segue em segundo plano, como no app */ guardar(S.pid, null); zeraConversa(); clearTimeout(S.timer); tela(); $c("textarea").focus(); return; }
+    if (a === "nova") { fechaMenu(); fechaHist(); if (S.conv && S.estado === "parado") api(`/api/chat/${S.conv}/fechar`, { method: "POST", body: {} }).catch(() => {}); /* trabalhando: segue em segundo plano, como no app */ guardar(S.pid, "nova"); zeraConversa(); clearTimeout(S.timer); tela(); $c("textarea").focus(); return; }
     const card = b.closest(".ch-perm"); if (!card) return;
     const rid = card.dataset.rid, corpo = { rid, permitir: a !== "negar", sempre: a === "sempre" };
     if (a === "responder") {
@@ -589,42 +823,129 @@
     try { await api(`/api/chat/${S.conv}/permissao`, { method: "POST", body: corpo }); buscar(); } catch (er) { S.erro = er.message; tela(); }
   }
 
+  // ---------- avisos: contador no ícone do chat e som (terminou, deu erro, espera autorização) ----------
+  // A lista do que ainda não foi visto fica no localStorage (vale entre abas); sai quando a conversa aparece aberta na tela.
+  const lerAv = () => { try { return JSON.parse(localStorage.getItem("chat.avisos") || "null") || { seq: -1, epoca: "", nao: [] }; } catch { return { seq: -1, epoca: "", nao: [] }; } };
+  const gravaAv = (o) => { try { localStorage.setItem("chat.avisos", JSON.stringify(o)); } catch {} };
+  const somLigado = () => { try { return localStorage.getItem("chat.som") !== "0"; } catch { return true; } };
+  let audio = null;
+  const NOTAS = { pronto: [[659, 0], [988, .13]], pergunta: [[784, 0], [784, .16], [1047, .32]], erro: [[392, 0], [262, .17]] };
+  function tocar(tipo) {
+    if (!somLigado()) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      for (const [hz, em] of NOTAS[tipo] || NOTAS.pronto) {
+        const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + em;
+        o.type = "sine"; o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16, t0 + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + .42);
+        o.connect(g); g.connect(audio.destination); o.start(t0); o.stop(t0 + .45);
+      }
+    } catch {}
+  }
+  const naTela = (a) => S.aberto && !document.hidden && !S.procurando && (S.conv === a.conv || (!!a.sessao && S.sessaoId === a.sessao));
+  const mesmaConv = (x, a) => x.conv === a.conv || (!!a.sessao && x.sessao === a.sessao);
+  function pintaAvisos() {
+    const b = document.getElementById("lat-chat"); if (!b) return;
+    const nao = lerAv().nao, n = nao.length;
+    let s = b.querySelector(".ch-badge");
+    document.body.classList.toggle("chat-avisos", !!n);
+    if (!n) { s?.remove(); if (b._dica) { b.title = b._dica; b._dica = null; } return; }
+    if (!s) { s = document.createElement("i"); s.className = "ch-badge"; b.appendChild(s); }
+    const tipo = nao.some((x) => x.tipo === "erro") ? "erro" : nao.some((x) => x.tipo === "pergunta") ? "pergunta" : "pronto";
+    const txt = n > 9 ? "9+" : String(n);
+    if (s.textContent !== txt) s.textContent = txt;
+    if (s.dataset.t !== tipo) s.dataset.t = tipo;
+    if (!b._dica) b._dica = b.title;
+    const ROT_AV = { pronto: "Terminou", pergunta: "Espera você", erro: "Deu erro" };
+    b.title = nao.slice(-6).reverse().map((x) => ROT_AV[x.tipo] + ": " + (x.projeto || x.titulo || "conversa")).join("\n");
+  }
+  function limpaVistos() {
+    const o = lerAv(), nao = o.nao.filter((x) => !naTela(x));
+    if (nao.length !== o.nao.length) gravaAv({ ...o, nao });
+  }
+  let avOcupado = false;
+  async function sondaAvisos() {
+    if (avOcupado) return;
+    avOcupado = true;
+    try {
+      const a0 = lerAv();
+      const r = await fetch("/api/chat/avisos?desde=" + a0.seq + "&epoca=" + encodeURIComponent(a0.epoca)).then((x) => (x.ok ? x.json() : null));
+      if (r) {
+        const o = lerAv(); // relê: outra aba pode ter passado por aqui durante a espera
+        const novos = r.epoca !== o.epoca ? r.avisos : r.avisos.filter((x) => x.n > o.seq);
+        let nao = o.nao;
+        for (const av of novos) { nao = nao.filter((x) => !mesmaConv(x, av)); if (!naTela(av)) nao.push(av); }
+        if (novos.length || r.seq !== o.seq || r.epoca !== o.epoca) gravaAv({ seq: r.seq, epoca: r.epoca, nao: nao.slice(-40) });
+        const ult = novos[novos.length - 1];
+        if (ult) tocar(ult.tipo);
+      }
+    } catch {}
+    avOcupado = false;
+    limpaVistos(); pintaAvisos();
+  }
+  setInterval(sondaAvisos, 2500);
+  document.addEventListener("pointerdown", () => { try { if (audio?.state === "suspended") audio.resume(); } catch {} }, true);
+  // com aviso pendente de outra conversa, o ícone leva direto a ela (a mais recente)
+  function cliqueIcone() {
+    limpaVistos();
+    const nao = lerAv().nao, a = nao[nao.length - 1];
+    if (!a) return alternar();
+    gravaAv({ ...lerAv(), nao: nao.filter((x) => !mesmaConv(x, a)) }); pintaAvisos();
+    if (a.sessao) return window.abrirSessaoNoChat(a.sessao, a.pid);
+    alternar(true);
+  }
+
   // ---------- abrir, fechar, seguir a rota ----------
-  function alternar(abrir, semRetomar) {
+  // auto = o chat abriu sozinho porque o editor entrou num projeto: não tira o foco da tela nem sonda os comandos do Claude
+  function alternar(abrir, semRetomar, auto) {
     const p = document.getElementById("chat-painel"); if (!p) return;
     S.aberto = abrir ?? !S.aberto;
     p.hidden = !S.aberto; document.body.classList.toggle("chat-aberto", S.aberto); document.getElementById("lat-chat")?.classList.toggle("on", S.aberto); posicionar(); setTimeout(() => window.dispatchEvent(new Event("resize")), 220);
-    if (!S.aberto) { clearTimeout(S.timer); fechaHist(); return; }
+    if (!S.aberto) { clearTimeout(S.timer); fechaHist(); fechaMenu(); return; }
     // a pasta escolhida no botão fica enquanto a tela do EditClau não mudar de projeto; mudou, o chat volta a seguir a tela
     const nat = contexto(); if (!S.pid || S.rota !== nat) S.pid = nat; S.rota = nat;
-    tela(); if (!semRetomar) retomarOuNova().then(() => $c("textarea").focus()); conferirLogin(); carregaCmds();
+    tela(); if (!semRetomar) retomarOuNova().then(() => { if (!auto) $c("textarea").focus(); });
+    conferirLogin(); if (!auto) carregaCmds();
   }
   // pedido de um botão do EditClau (revisão, montagem…) com a preferência "chat": abre o painel na pasta da tela, abre a conversa e manda o texto
   window.chatPedido = async ({ token }) => {
     if (!document.getElementById("chat-painel")) montar();
     S.pid = contexto(); S.rota = S.pid; fechaHist(); zeraConversa(); clearTimeout(S.timer);
     alternar(true, true);
-    try { const r = await api("/api/chat/pedido", { method: "POST", body: { token, pid: S.pid } }); absorver(r); guardar(S.pid, r.id); S.forcaFim = true; }
+    const v = S.vez;
+    try { const r = await api("/api/chat/pedido", { method: "POST", body: { token, pid: S.pid } }); if (v !== S.vez) return; absorver(r); guardar(S.pid, r.id); S.forcaFim = true; }
     catch (e) { S.erro = e.message; }
     tela(); agendar();
   };
   // abrir uma sessão do projeto neste chat (menu ⋯ da revisão, 15/12/2026): sessao = id da sessão; null = conversa nova na pasta da tela.
   // Se a conversa pedida já está aberta, só abre o painel e põe o cursor na caixa.
-  window.abrirSessaoNoChat = async (sessao) => {
+  // pid = projeto da sessão, para abrir também de fora dele (menu ⋯ dos cards); sem pid vale a tela
+  window.abrirSessaoNoChat = async (sessao, pid) => {
     if (!document.getElementById("chat-painel")) montar();
-    const nat = contexto();
-    if (sessao && S.aberto && S.pid === nat && S.sessaoId === sessao) { $c("textarea")?.focus(); return; }
-    S.pid = nat; S.rota = nat; fechaHist(); zeraConversa(); clearTimeout(S.timer);
+    const nat = contexto(), alvo = pid || nat;
+    if (sessao && S.aberto && S.pid === alvo && S.sessaoId === sessao) { $c("textarea")?.focus(); return; }
+    S.pid = alvo; S.rota = nat; fechaHist(); zeraConversa(); clearTimeout(S.timer);
     alternar(true, true);
     await abrirConversa(sessao || null);
     $c("textarea")?.focus();
   };
+  // o chat é dos projetos: abre sozinho ao entrar num (vídeo ou board), já na conversa dele, e sai da tela ao voltar para as listas
   function aoMudarRota() {
     montar();
+    const proj = projetoDaRota(), antes = S.projRota; S.projRota = proj;
+    document.body.classList.toggle("chat-projeto", !!proj);
     const nat = contexto(), mudou = S.rota !== nat; S.rota = nat;
-    if (S.aberto && mudou && nat !== S.pid) { clearTimeout(S.timer); fechaHist(); S.pid = nat; zeraConversa(); tela(); retomarOuNova(); carregaCmds(); }
+    if (!proj && S.aberto) alternar(false);
+    if (mudou && nat !== S.pid) {
+      clearTimeout(S.timer); fechaHist(); S.pid = nat; zeraConversa();
+      if (S.aberto) { tela(); retomarOuNova(); }
+    }
+    // espera a tela se montar: em "quadro inteiro" (sem barra lateral) ou em janela estreita o chat não abre sozinho
+    if (S.aberto) tela();
+    if (proj && proj !== antes) setTimeout(() => { if (S.projRota === proj && !S.aberto && innerWidth > 900 && !document.body.classList.contains("sem-lateral")) alternar(true, false, true); }, 120);
   }
-  document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j" && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); alternar(); } });
+  document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j" && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) { if (!S.aberto && !projetoDaRota()) return; e.preventDefault(); alternar(); } });
   window.addEventListener("hashchange", aoMudarRota);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) buscar(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", aoMudarRota); else aoMudarRota();

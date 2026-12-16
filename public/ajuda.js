@@ -142,9 +142,9 @@ const AJ_SECOES = [
       ["lista", "Junte as notas", "Marque todas e finalize de uma vez."], ["aviso", "Gerador de IA à parte", "Imagens e clipes por IA podem gastar créditos do serviço que você ligou; o Claude mostra o custo antes."]]) },
   { id: "atalhos", titulo: "Atalhos", html:
     `<h3 class="aj-sub">Revisão</h3>` + ajTeclas([["Espaço", "Tocar e pausar"], ["← →", "1 quadro"], ["Shift + ← →", "1 segundo"], ["Home End", "Início e fim"], ["N", "Nova nota"], ["Ctrl + Enter", "Marcar a nota"], ["D", "Rabiscar"], ["I O", "Entrada e saída do trecho"], ["F", "Tela cheia"], ["H", "Modo foco"], ["Ctrl + Z", "Desfazer nas notas"], ["Ctrl + Y", "Refazer"]]) +
-    `<p>Essas são as teclas de fábrica da Revisão. Para ver e trocar as suas (inclusive no estilo Premiere), use o botão de <b>teclado</b> ao lado do Rabiscar. O <b>botão direito</b> do mouse abre as ações em cima do vídeo e os textos rápidos na caixa da nota (com Shift, o menu normal).</p>` +
+    `<p>Essas são as teclas de fábrica da Revisão. Para ver e trocar as suas (inclusive no estilo Premiere), use o botão de <b>teclado</b> ao lado do Rabiscar. O <b>botão direito</b> do mouse abre as ações em cima do vídeo e os textos rápidos na caixa da nota (com Shift, o menu normal). Na janela do EditClau, clicando numa <b>palavra errada</b>, as correções aparecem no topo desse mesmo menu; vale também nos comentários da Decupagem. O <b>(i)</b> ao lado do Rabiscar mostra os dados do vídeo, o volume do último render e se já há MP4 final.</p>` +
     `<h3 class="aj-sub">Timeline</h3>` + ajTeclas([["Roda", "Deslizar"], ["Alt + Roda", "Zoom"], ["Shift + Roda", "Altura das faixas"]]) +
-    `<h3 class="aj-sub">Board e geral</h3>` + ajTeclas([["V · H", "Selecionar e deslizar"], ["Ctrl + A", "Selecionar tudo"], ["Ctrl + G", "Agrupar"], ["Ctrl + S", "Salvar"], ["Ctrl + B", "Recolher a barra lateral"]]) },
+    `<h3 class="aj-sub">Board e geral</h3>` + ajTeclas([["V · H", "Selecionar e deslizar"], ["Ctrl + A", "Selecionar tudo"], ["Ctrl + G", "Agrupar"], ["Ctrl + S", "Salvar"], ["Ctrl + B", "Recolher a barra lateral (no board: esconder, para ver o quadro inteiro)"]]) },
   { id: "antes", titulo: "O que o PC precisa", html: ajCards([
     ["casa", "Windows", "O servidor liga sozinho e roda escondido. Na lista de Inicialização do Windows ele aparece como <i>EditClau (servidor)</i> (a partir da primeira vez que abrir o EditClau depois de instalar ou atualizar)."],
     ["config", "Node.js e FFmpeg", "Motor do programa e do vídeo."],
@@ -157,6 +157,7 @@ const AJ_SECOES = [
       <li>No PC novo: descompacte e dê dois cliques em <b>Instalar EditClau</b>.</li>
       <li>Siga os passos de boas-vindas (perfil novo ou trazido de outro PC).</li>
       <li>O que faltar tem o botão <b>Resolver com o Claude</b>.</li></ol>`) +
+    ajMais("Meu PC aguenta?", `<p>O cartão <b>Este PC</b>, na Conferência das boas-vindas e em <i>Configuração → Manutenção</i>, mede a máquina. Mínimo: 8 GB de memória, 4 núcleos e 10 GB livres. Recomendado: 16 GB, 8 núcleos e 30 GB livres em SSD. A placa NVIDIA só é necessária para o separador de voz. PC no mínimo roda, só renderiza mais devagar.</p>`) +
     ajMais("A janela do EditClau", `<p>O EditClau abre na própria janela, pelo ícone; é por ela que se arrasta dos <i>Meus assets</i> para o editor de vídeo. Se a janela faltar, baixe em <i>Configuração → Atualizar aplicativo → Baixar o que falta</i>.</p>`) +
     ajMais("Desinstalar ou levar para outro PC", `<p><i>Configuração → Manutenção</i> desinstala (projetos e entregas ficam). Programa e regras vêm pelo GitHub; <i>Meu perfil</i> leva só o que é seu, e <i>Importar</i> junta com o que já existe.</p>`) },
   { id: "config", titulo: "A Configuração", html: ajCards([
@@ -164,7 +165,7 @@ const AJ_SECOES = [
     ["atualizar", "Atualizações", "Avisa quando há versão nova no GitHub e mostra o histórico; quem decide atualizar é você. Se aparecer \"limite de consultas\", espere a hora indicada e use Conferir de novo."],
     ["pessoa", "Perfil", "Leva o que é seu (gosto, bancos, marcas) para outro PC e gera o instalador."],
     ["chat", "Mods do chat", "Faixa acima do chat com contexto e limites de uso (só no Claude Code)."],
-    ["chave", "Manutenção", "Limpar arquivos temporários e desinstalar."],
+    ["chave", "Manutenção", "Ver se o PC aguenta, limpar arquivos temporários e desinstalar."],
   ], "tres") },
   { id: "problemas", titulo: "Se algo não funcionar", html: [
     ["A página não abre", "Abra o atalho <b>EditClau</b>. Se continuar, veja o <code>editclau.log</code>."],

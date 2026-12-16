@@ -99,6 +99,31 @@ async function gerarPrevia(arq, saida, { onProgresso, manterCor = false } = {}) 
   return { saida: path.basename(saida), hdr, tonemap, fps: 30, dur: +durNova.toFixed(3), duracaoOk: Math.abs(durNova - dur) < 0.2, largura: +novo.v.width, altura: +novo.v.height, manterCor: semConverter, avisoTonemap: semConverter ? "cópia leve em HLG, sem conversão (escolha sua): a cor depende do monitor HDR e do navegador; se parecer lavada, gere de novo convertendo para SDR" : hdr && tonemap === "colorspace" ? "este ffmpeg não tem zscale: conversão HLG→SDR simples (cores aproximadas, só para revisar)" : null };
 }
 
+// Cópia leve de material com transparência (ProRes 4444, CineForm, Animation…, que o navegador não toca): WebM VP9 com alfa,
+// 30 fps, até 1280 px no lado maior, keyframe a cada 1 s (sem isso o VP9 em tempo real falha ao pular para um ponto). O
+// format=gbrap vem antes de tudo: é ele que leva o alfa de 10/12 bits (no CineForm, de 256 a 3760) para 0–255.
+async function gerarPreviaAlfa(arq, saida, { onProgresso } = {}) {
+  const s = await sondar(arq), dur = await duracao(arq);
+  if (!s.temVideo) throw new Error("o arquivo não tem vídeo");
+  const dec = { vp9: ["-c:v", "libvpx-vp9"], vp8: ["-c:v", "libvpx"] }[s.v.codec_name] || [];
+  const vf = "format=gbrap,scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))':out_color_matrix=bt709:out_range=tv,format=yuva420p";
+  fs.mkdirSync(path.dirname(saida), { recursive: true });
+  const args = ["-y", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", ...dec, "-i", arq, "-map", "0:v:0", "-vf", vf, "-r", "30", "-fps_mode", "cfr",
+    "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-b:v", "2500k", "-g", "30",
+    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+    ...(s.temAudio ? ["-map", "0:a:0", "-c:a", "libopus", "-b:a", "128k", "-ac", "2"] : ["-an"]), "-f", "webm", saida];
+  await new Promise((ok, falha) => {
+    const p = spawn("ffmpeg", args, { windowsHide: true });
+    let erro = "";
+    p.stdout.on("data", (b) => { const m = String(b).match(/out_time_us=(\d+)/g); if (m && onProgresso) onProgresso(Math.min(0.99, +m[m.length - 1].split("=")[1] / 1e6 / dur)); });
+    p.stderr.on("data", (b) => { erro = (erro + b).slice(-2000); });
+    p.on("close", (c) => (c === 0 ? ok() : falha(new Error("ffmpeg falhou: " + (erro.trim().split(/\r?\n/).pop() || c)))));
+    p.on("error", falha);
+  });
+  if (onProgresso) onProgresso(1);
+  return { saida: path.basename(saida) };
+}
+
 // dados do bruto que o clipe limpo precisa manter
 async function sondar(arq) {
   const v = Object.fromEntries((await probe(["-select_streams", "v:0", "-show_entries", "stream=codec_name,profile,pix_fmt,color_range,color_space,color_transfer,color_primaries,r_frame_rate,avg_frame_rate,width,height", "-of", "default=nw=1", arq])).split(/\r?\n/).filter(Boolean).map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1)]; }));
@@ -262,7 +287,7 @@ async function aplicarCortes(arq, cortes, saida, { onProgresso, transcricao, nom
   return relatorio;
 }
 
-module.exports = { proporCortes, aplicarCortes, gerarPrevia, acharHesitacoes, mantidos, mapaDeTempo, sondar, fpsDoBruto };
+module.exports = { proporCortes, aplicarCortes, gerarPrevia, gerarPreviaAlfa, acharHesitacoes, mantidos, mapaDeTempo, sondar, fpsDoBruto };
 
 if (require.main === module) {
   proporCortes(path.resolve(process.argv[2] || ""), { ruido: process.argv[3], pausa: process.argv[4] }).then((r) => console.log(JSON.stringify(r, null, 2)));

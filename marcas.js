@@ -193,7 +193,7 @@ module.exports = function criar(ctx) {
       if (seg[3] === "abrir" && metodo === "POST") {
         const b = await readBody(req), it = m.itens.find((x) => x.id === b.item), f = it ? it.caminho : (m.fontes.find((x) => x.id === b.fonte) || {}).caminho;
         if (!f || !fs.existsSync(f)) { send(res, 404, { erro: "arquivo não encontrado" }); return true; }
-        require("child_process").spawn("explorer.exe", ["/select,", f], { detached: true }).unref(); send(res, 200, { ok: true }); return true;
+        require("./explorador").abrir(req, res, f, true); send(res, 200, { ok: true }); return true;
       }
       // ---- cores
       if (seg[3] === "cores" && !seg[4] && metodo === "POST") {
@@ -235,7 +235,7 @@ module.exports = function criar(ctx) {
       if (seg[3] === "fontes" && seg[4] && metodo === "DELETE") { m.fontes = m.fontes.filter((x) => x.id !== seg[4]); gravar(d); send(res, 200, await completo(m)); return true; }
       if (seg[3] === "fontes" && seg[4] && seg[5] === "instalar" && metodo === "POST") { // abre o arquivo no visualizador de fontes do Windows (botão Instalar dele)
         const f = m.fontes.find((x) => x.id === seg[4]); if (!f || !f.caminho || !fs.existsSync(f.caminho)) { send(res, 404, { erro: "a fonte não tem arquivo" }); return true; }
-        require("child_process").spawn("explorer.exe", [f.caminho], { detached: true }).unref(); send(res, 200, { ok: true }); return true;
+        require("./explorador").abrir(req, res, f.caminho); send(res, 200, { ok: true }); return true;
       }
       if (seg[3] === "fonte" && seg[4] && metodo === "GET") { // arquivo da fonte (para @font-face)
         const f = m.fontes.find((x) => x.id === seg[4]); if (!f || !f.caminho || !fs.existsSync(f.caminho)) { send(res, 404, {}); return true; }

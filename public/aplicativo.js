@@ -4,6 +4,19 @@
 // fechar no canto, e a faixa invisível #barra-janela serve para arrastar a janela). Aqui: o service worker mínimo (sem cache), o
 // pedido de instalação do navegador guardado para o botão "Instalar como aplicativo" e o estado (navegador ou aplicativo).
 (function () {
+  // pastas na frente (16/12/2026): os pedidos ao servidor dizem que vêm da janela própria e, quando a resposta traz
+  // X-EditClau-Abrir, é a janela que abre o Explorador (explorador.js no servidor)
+  if (window.editclauJanela?.abrirPasta) {
+    const pedir = window.fetch.bind(window);
+    window.fetch = async (u, o) => {
+      if (typeof u !== "string" || !u.startsWith("/api/")) return pedir(u, o);
+      const h = new Headers(o?.headers || {}); h.set("X-EditClau-Janela", "1");
+      const r = await pedir(u, { ...o, headers: h });
+      const a = r.headers.get("X-EditClau-Abrir");
+      if (a) try { const d = JSON.parse(decodeURIComponent(a)); window.editclauJanela.abrirPasta(d.p, d.sel); } catch {}
+      return r;
+    };
+  }
   try { if ("serviceWorker" in navigator && window.self === window.top) navigator.serviceWorker.register("/sw.js").catch(() => {}); } catch {}
   let pedido = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); pedido = e; document.dispatchEvent(new Event("editclau-app")); });

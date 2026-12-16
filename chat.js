@@ -66,8 +66,60 @@ const MARCA_ANEXOS = "\n\n[Arquivos anexados]\n";
 function semAnexos(t) {
   t = String(t || ""); const i = t.indexOf(MARCA_ANEXOS);
   if (i < 0) return { texto: t, anexos: [] };
-  return { texto: t.slice(0, i), anexos: t.slice(i + MARCA_ANEXOS.length).split("\n").map((l) => nomeAnexo(l.replace(/^-\s*/, ""))).filter(Boolean) };
+  return { texto: t.slice(0, i), anexos: t.slice(i + MARCA_ANEXOS.length).split("\n").map((l) => l.replace(/^-\s*/, "").trim()).filter(Boolean) };
 }
+// ---------- anexos e prints (16/12/2026) ----------
+// A tela só recebe arquivo por um endereço /api/chat/midia/<código>: o código é assinado com um segredo deste processo e só existe
+// para o que a conversa citou (anexo, print de ferramenta, imagem linkada na resposta). Caminho de rede fica de fora.
+const TIPOS_MIDIA = { imagem: /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i, video: /\.(mp4|m4v|webm|mov)$/i, audio: /\.(mp3|wav|m4a|aac|ogg|flac)$/i, pdf: /\.pdf$/i };
+const tipoDe = (p) => Object.keys(TIPOS_MIDIA).find((t) => TIPOS_MIDIA[t].test(p)) || "arquivo";
+const SEGREDO = crypto.randomBytes(16), midias = new Map(); // código -> caminho
+function midiaDe(p) {
+  const info = { nome: nomeAnexo(p), tipo: tipoDe(String(p)) };
+  if (!path.isAbsolute(String(p)) || /^[\\/]{2}/.test(String(p))) return { ...info, sumiu: true };
+  const f = path.resolve(String(p));
+  try { if (!fs.statSync(f).isFile()) return { ...info, sumiu: true }; } catch { return { ...info, sumiu: true }; }
+  const cod = crypto.createHmac("sha256", SEGREDO).update(f.toLowerCase()).digest("hex").slice(0, 32);
+  midias.set(cod, f);
+  return { ...info, url: "/api/chat/midia/" + cod };
+}
+// prints que uma ferramenta devolveu (tela do navegador, imagem lida): vão para a pasta temporária do chat, um arquivo por imagem
+const EXT_PRINT = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp" };
+function printsDe(c) {
+  const out = [];
+  for (const b of Array.isArray(c) ? c : []) {
+    const s = b?.type === "image" && b.source;
+    if (!s || s.type !== "base64" || !EXT_PRINT[s.media_type] || typeof s.data !== "string") continue;
+    try {
+      const dir = path.join(os.tmpdir(), "editclau-chat", "prints"), f = path.join(dir, crypto.createHash("sha1").update(s.data).digest("hex") + EXT_PRINT[s.media_type]);
+      if (!fs.existsSync(f)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, Buffer.from(s.data, "base64")); }
+      out.push({ ...midiaDe(f), nome: "Print" + EXT_PRINT[s.media_type] });
+    } catch {}
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+// arquivos de mídia que uma resposta cita em markdown, ![x](caminho) ou [x](caminho): caminho como está no texto -> endereço
+const RE_MIDIA_MD = /\]\(\s*<?((?:file:\/\/\/)?[^\n<>\]]+?\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|m4v|webm|mov|mp3|wav|m4a|pdf))>?\s*\)/gi;
+function midiasDoTexto(t, cwd) {
+  const out = {}; let n = 0;
+  for (const m of String(t || "").matchAll(RE_MIDIA_MD)) {
+    const cru = m[1]; if (out[cru] || /^https?:/i.test(cru)) continue;
+    let p = cru.replace(/^file:\/\/\//i, ""); try { p = decodeURIComponent(p); } catch {}
+    p = p.replace(/^\/([a-z])\//i, "$1:/");
+    if (/^[\\/]{2}/.test(p)) continue;
+    const d = midiaDe(path.isAbsolute(p) ? p : path.resolve(cwd || os.homedir(), p)); if (!d.url) continue;
+    out[cru] = d; if (++n >= 30) break;
+  }
+  return n ? { midias: out } : {};
+}
+const arquivosEnviados = (nome, e, cwd) => nome === "SendUserFile" && Array.isArray(e?.files) ? { imgs: e.files.slice(0, 12).map((f) => midiaDe(path.resolve(cwd || os.homedir(), String(f)))) } : {};
+const comPrints = (c) => { const imgs = printsDe(c); return imgs.length ? { imgs } : {}; };
+const segs = (p) => String(p || "").replace(/\\/g, "/").replace(/^\/([a-z])\//i, "$1:/").toLowerCase().split("/").filter(Boolean);
+const dentroDe = (w, mae) => { const a = segs(w), b = segs(mae); return !!b.length && b.every((x, i) => x === a[i]); };
+const NO_CHAT = "Esta conversa aparece no chat do EditClau. Para mostrar ao editor um print, uma imagem ou um vídeo deste computador, escreva na resposta ![descrição](C:/caminho/completo/do/arquivo.png): o chat mostra a prévia e o editor abre com um clique.";
+// tokens que uma resposta do Claude carregou. Mensagem interna (resposta de /context, aviso de erro) vem como <synthetic> e sem uso: não conta, senão zerava o medidor
+const usoDe = (msg) => { const u = msg?.usage; if (!u || /^</.test(msg.model || "")) return 0; return (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0); };
 const textoDeResultado = (c) => Array.isArray(c) ? c.map((x) => x?.text || "").join("\n") : typeof c === "string" ? c : "";
 
 // ---------- comandos com / ----------
@@ -124,10 +176,34 @@ function sondarComandos(cwd) {
   });
 }
 
-module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects, appDir, logErro, refrescaChats, chatsDoApp, todasSessoes }) {
+module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, alvoDaPasta = () => null, sessionsFor, claudeProjects, appDir, logErro, refrescaChats, chatsDoApp, todasSessoes }) {
   const convs = new Map(); // id -> conversa
 
+  // avisos para o ícone do chat (16/12/2026): terminou, deu erro ou espera uma autorização. A tela pergunta por eles em qualquer
+  // lugar do EditClau, com o painel aberto ou fechado. "epoca" muda quando o servidor religa (a contagem recomeça).
+  const avisos = [], EPOCA = Date.now().toString(36);
+  let avisoN = 0;
+  function avisar(c, tipo) {
+    const u = avisos[avisos.length - 1];
+    if (u && u.conv === c.id && Date.now() - u.em < 1500 && (u.tipo === tipo || u.tipo === "erro")) return; // o erro e o "fim" do mesmo turno são um aviso só
+    let t = null; try { t = titulo(c); } catch {}
+    avisos.push({ n: ++avisoN, conv: c.id, sessao: c.sessao, tipo, em: Date.now(), titulo: t, dir: c.dir, cwd: c.cwd });
+    if (avisos.length > 200) avisos.shift();
+  }
+  const avisoDe = (c, ev) => {
+    if (ev.k === "perm") return "pergunta";
+    if (ev.k === "fim") return ev.parou ? null : ev.erro ? "erro" : "pronto";
+    if (ev.k === "erro") return c.fechando || c.parando || ev.texto === "Interrompido." ? null : "erro";
+    return null;
+  };
+  const avisosDesde = (desde, epoca) => {
+    const de = desde < 0 ? avisoN : epoca && epoca !== EPOCA ? 0 : desde; // primeira pergunta da tela: só o ponto de partida
+    return { epoca: EPOCA, seq: avisoN, avisos: avisos.filter((a) => a.n > de) };
+  };
+
   const push = (c, ev) => {
+    const av = avisoDe(c, ev); if (av) avisar(c, av);
+    if (ev.k === "fim") c.alvoEm = 0; // o turno pode ter mudado a etapa do projeto: o atalho é recalculado
     c.eventos.push({ ...ev, em: Date.now() });
     if (c.eventos.length > MAX_EVENTOS) { c.eventos.splice(0, 200); c.ini += 200; }
     c.ultimo = Date.now();
@@ -137,7 +213,7 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
     const exe = acharClaude();
     if (!exe) throw new Error("O Claude Code não foi encontrado neste computador.");
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-      "--permission-prompt-tool", "stdio", "--permission-mode", c.modo, "--model", c.modelo];
+      "--permission-prompt-tool", "stdio", "--permission-mode", c.modo, "--model", c.modelo, "--append-system-prompt", NO_CHAT];
     if (appDir) args.push("--add-dir", appDir);
     if (c.sessao) args.push("--resume", c.sessao);
     const env = { ...process.env }; delete env.CLAUDECODE;
@@ -170,6 +246,8 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
           c.sessao = j.session_id || c.sessao; c.modeloReal = j.model || c.modeloReal;
           if (Array.isArray(j.slash_commands)) cacheComandos.delete(c.cwd), (c.init = initResumo(j)); // lista exata de comandos desta pasta
         }
+        // a conversa foi resumida (/compact ou automático): o contexto passa a ser o do resumo
+        if (j.subtype === "compact_boundary" && j.compact_metadata?.post_tokens > 0) c.contexto = j.compact_metadata.post_tokens;
         return;
       case "stream_event": {
         const e = j.event || {};
@@ -180,14 +258,13 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
       }
       case "assistant": {
         if (j.parent_tool_use_id) return; // o que um sub-agente faz fica fora da conversa
-        const uu = j.message?.usage; // o que a última resposta carregou = quanto da janela de contexto está cheio
-        if (uu) c.contexto = (uu.input_tokens || 0) + (uu.cache_read_input_tokens || 0) + (uu.cache_creation_input_tokens || 0) + (uu.output_tokens || 0);
+        const uso = usoDe(j.message); if (uso) c.contexto = uso; // o que a última resposta carregou = quanto da janela de contexto está cheio
         for (const b of j.message?.content || []) {
           if (b.type === "text" && b.text?.trim()) {
-            push(c, { k: "texto", texto: b.text }); c.parcial = "";
+            push(c, { k: "texto", texto: b.text, ...midiasDoTexto(b.text, c.cwd) }); c.parcial = "";
             if (/Failed to authenticate|Not logged in|Please run \/login/i.test(b.text)) push(c, { k: "erro", texto: "O Claude deste computador está sem login. Abra um terminal e rode: claude.cmd auth login (no PowerShell com scripts bloqueados, use claude.cmd em vez de claude). Depois mande a mensagem de novo." });
           }
-          else if (b.type === "tool_use") push(c, { k: "ferr", id: b.id, nome: b.name, resumo: resumoFerramenta(b.name, b.input) });
+          else if (b.type === "tool_use") push(c, { k: "ferr", id: b.id, nome: b.name, resumo: resumoFerramenta(b.name, b.input), ...arquivosEnviados(b.name, b.input, c.cwd) });
         }
         return;
       }
@@ -195,7 +272,7 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
         if (j.parent_tool_use_id) return;
         const cont = j.message?.content;
         if (!Array.isArray(cont)) return;
-        for (const b of cont) if (b.type === "tool_result") push(c, { k: "res", id: b.tool_use_id, erro: !!b.is_error, texto: cortar(textoDeResultado(b.content), 600) });
+        for (const b of cont) if (b.type === "tool_result") push(c, { k: "res", id: b.tool_use_id, erro: !!b.is_error, texto: cortar(textoDeResultado(b.content), 600), ...comPrints(b.content) });
         return;
       }
       case "control_request": {
@@ -223,6 +300,7 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
         c.uso.saida += u.output_tokens || 0;
         c.uso.custo = j.total_cost_usd ?? c.uso.custo;
         c.uso.turnos++;
+        { const mu = j.modelUsage || {}, k = mu[c.modeloReal] ? c.modeloReal : Object.keys(mu).find((x) => c.modeloReal && x.startsWith(c.modeloReal)); if (mu[k]?.contextWindow > 0) c.janelaReal = mu[k].contextWindow; } // a janela que o próprio Claude informa
         c.estado = c.pend.size ? "aguardando" : "parado"; c.parcial = ""; c.pensando = false;
         const parou = !!c.parando; c.parando = false;
         push(c, { k: "fim", ms: j.duration_ms || 0, parou, erro: j.is_error && !parou ? cortar(j.result || j.subtype, 300) : null,
@@ -234,10 +312,19 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
 
   const escreve = (c, obj) => { if (c.proc?.stdin.writable) c.proc.stdin.write(JSON.stringify(obj) + "\n"); };
 
+  // a pasta em que a conversa nasceu (1º cwd do arquivo dela): é de lá que o Claude a retoma
+  function inicioDaSessao(id) {
+    const f = arquivoDaSessao(id); if (!f) return null;
+    try {
+      const fd = fs.openSync(f, "r"), b = Buffer.alloc(256 * 1024), n = fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd);
+      const m = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(b.toString("utf8", 0, n)); return m ? JSON.parse('"' + m[1] + '"') : null;
+    } catch { return null; }
+  }
   function abrir({ dir, sessao, modelo, modo, fora }) {
     if (sessao) { for (const c of convs.values()) if (c.sessao === sessao) return c; }
-    const cwd = path.resolve(dir) === path.resolve(appDir) ? dir : casaDoProjeto(dir);
-    const c = { id: crypto.randomUUID(), dir, cwd, fora: !!fora, sessao: sessao || null, modelo: MODELOS[modelo] ? modelo : "opus", modo: MODOS[modo] ? modo : "default",
+    let cwd = path.resolve(dir) === path.resolve(appDir) ? dir : casaDoProjeto(dir);
+    if (sessao && !fora) { const w = inicioDaSessao(sessao); if (w && dentroDe(w, cwd) && fs.existsSync(w)) cwd = path.resolve(w); }
+    const c = { id: crypto.randomUUID(), dir, cwd, fora: !!fora, sessao: sessao || null, modelo: MODELOS[modelo] ? modelo : "opus", modo: MODOS[modo] ? modo : "auto",
       proc: null, eventos: [], ini: 0, estado: "parado", pend: new Map(), parcial: "", pensando: false, ultimo: Date.now(), uso: { entrada: 0, cache: 0, saida: 0, custo: 0, turnos: 0 }, limite: null };
     if (sessao) { const h = historico(sessao); for (const ev of h) c.eventos.push(ev); c.contexto = h.contexto || 0; if (h.modelo) c.modeloReal = h.modelo; }
     convs.set(c.id, c);
@@ -255,7 +342,7 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
     if (!texto) texto = "Veja o que anexei.";
     if (!c.proc) ligar(c);
     c.parando = false;
-    push(c, { k: "eu", texto, ...(arqs.length ? { anexos: arqs.map(nomeAnexo) } : {}) });
+    push(c, { k: "eu", texto, ...(arqs.length ? { anexos: arqs.map(midiaDe) } : {}) });
     c.estado = c.pend.size ? "aguardando" : "trabalhando";
     const corpo = texto + (arqs.length ? MARCA_ANEXOS + arqs.map((p) => "- " + p).join("\n") : "");
     let content = corpo;
@@ -314,6 +401,7 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
   // janela de contexto do modelo: 1 milhão no contexto estendido ([1m]) e nos modelos da família 5 (menos o Haiku), senão 200 mil.
   // Sem saber o modelo real (conversa ainda não rodou), vale o que o editor escolheu; se o uso já passou de 200 mil, só pode ser a de 1 milhão.
   const janela = (c) => {
+    if (c.janelaReal) return c.janelaReal;
     const m = c.modeloReal || (c.modelo === "haiku" ? "haiku" : "-5-5");
     if (/\[1m\]/i.test(m) || (/-5-\d/.test(m) && !/haiku/i.test(m))) return 1e6;
     return c.contexto > 2e5 ? 1e6 : 2e5;
@@ -322,7 +410,9 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
   function estado(c, desde) {
     if (c.sessao) marcaVista(c.sessao);
     desde = Math.max(c.ini, Number(desde) || 0);
-    return { id: c.id, sessao: c.sessao, fora: c.fora, pasta: c.fora ? path.basename(c.cwd) : null, titulo: titulo(c), modelo: c.modelo, modeloReal: c.modeloReal || null, modo: c.modo, estado: c.estado, pensando: c.pensando, parcial: c.parcial,
+    if (c.projeto === undefined) c.projeto = nomeProjeto(c.cwd) || null;
+    if (!c.alvoEm || Date.now() - c.alvoEm > 10000) { c.alvoEm = Date.now(); try { c.alvo = alvoDaPasta(c.dir, c.cwd) || null; } catch { c.alvo = null; } } // para onde o atalho da etapa leva
+    return { id: c.id, revisar: c.alvo, sessao: c.sessao, fora: c.fora, cwd: c.fora ? c.cwd : null, projeto: c.projeto, pasta: c.fora ? c.projeto || path.basename(c.cwd) : null, titulo: titulo(c), modelo: c.modelo, modeloReal: c.modeloReal || null, modo: c.modo, estado: c.estado, pensando: c.pensando, parcial: c.parcial,
       eventos: c.eventos.slice(desde - c.ini), prox: c.ini + c.eventos.length, uso: c.uso, limite: c.limite, ligado: !!c.proc,
       contexto: c.contexto ? { usado: c.contexto, janela: Math.max(janela(c), c.contexto) } : null };
   }
@@ -339,28 +429,31 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
     if (!f) return out;
     let linhas; try { const st = fs.statSync(f), n = Math.min(st.size, 6 * 1024 * 1024), fd = fs.openSync(f, "r"), b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, st.size - n); fs.closeSync(fd); linhas = b.toString("utf8").split("\n"); if (st.size > n) linhas.shift(); } catch { return out; }
     let contexto = 0, modeloH = "";
-    const eu =(t, em) => { const s = semAnexos(t); return { k: "eu", texto: cortar(s.texto, 4000), ...(s.anexos.length ? { anexos: s.anexos } : {}), em }; };
+    const eu = (t, em) => { const s = semAnexos(t); return { k: "eu", texto: cortar(s.texto, 4000), ...(s.anexos.length ? { _anexos: s.anexos } : {}), em }; };
     for (const l of linhas) {
       if (!l.startsWith("{")) continue;
       let j; try { j = JSON.parse(l); } catch { continue; }
       if (j.isSidechain || j.isMeta) continue;
+      if (j.type === "system" && j.subtype === "compact_boundary" && j.compactMetadata?.postTokens > 0) contexto = j.compactMetadata.postTokens;
       const cont = j.message?.content, em = Date.parse(j.timestamp) || 0;
       if (j.type === "user") {
         if (typeof cont === "string") { if (!ehSistema(cont)) out.push(eu(cont, em)); }
         else if (Array.isArray(cont)) for (const b of cont) {
           if (b.type === "text" && b.text && !ehSistema(b.text)) out.push(eu(b.text, em));
-          else if (b.type === "tool_result") out.push({ k: "res", id: b.tool_use_id, erro: !!b.is_error, texto: cortar(textoDeResultado(b.content), 300), em });
+          else if (b.type === "tool_result") out.push({ k: "res", id: b.tool_use_id, erro: !!b.is_error, texto: cortar(textoDeResultado(b.content), 300), _c: b.content, em });
         }
       } else if (j.type === "assistant" && Array.isArray(cont)) {
-        const uu = j.message?.usage; if (uu) contexto = (uu.input_tokens || 0) + (uu.cache_read_input_tokens || 0) + (uu.cache_creation_input_tokens || 0) + (uu.output_tokens || 0);
+        const uso = usoDe(j.message); if (uso) contexto = uso;
         if (j.message?.model && !/^</.test(j.message.model)) modeloH = j.message.model;
         for (const b of cont) {
-          if (b.type === "text" && b.text?.trim()) out.push({ k: "texto", texto: b.text, em });
-          else if (b.type === "tool_use") out.push({ k: "ferr", id: b.id, nome: b.name, resumo: resumoFerramenta(b.name, b.input), em });
+          if (b.type === "text" && b.text?.trim()) out.push({ k: "texto", texto: b.text, _cwd: j.cwd, em });
+          else if (b.type === "tool_use") out.push({ k: "ferr", id: b.id, nome: b.name, resumo: resumoFerramenta(b.name, b.input), ...arquivosEnviados(b.name, b.input, j.cwd), em });
         }
       }
     }
-    const fim = out.slice(-120); fim.contexto = contexto; fim.modelo = modeloH;
+    // anexos, prints e imagens citadas só são resolvidos no que vai para a tela
+    const fim = out.slice(-120).map(({ _anexos, _c, _cwd, ...ev }) => ({ ...ev, ...(_anexos ? { anexos: _anexos.map(midiaDe) } : {}), ...(_c ? comPrints(_c) : {}), ...(ev.k === "texto" ? midiasDoTexto(ev.texto, _cwd) : {}) }));
+    fim.contexto = contexto; fim.modelo = modeloH;
     return fim;
   }
 
@@ -427,12 +520,23 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
   }
   function sessoes(dir, arquivadas, todas) {
     const ativas = new Set([...convs.values()].map((c) => c.sessao).filter(Boolean)), proprias = lerProprias();
-    // todas as pastas: a pasta da conversa é a última em que ela trabalhou e que ainda existe
-    const base = todas ? (todasSessoes?.() || []).map((s) => ({ ...s, cwd: [...s.cwds].reverse().find((w) => { try { return fs.existsSync(w); } catch { return false; } }) || null })).filter((s) => s.cwd) : sessionsFor(dir);
+    // todas as pastas: a pasta da conversa é aquela em que ela começou (ou a primeira das outras que ainda existe); de projeto, leva o nome dele
+    const nomes = new Map(), nomeDe = (w) => { if (!nomes.has(w)) nomes.set(w, nomeProjeto(w) || null); return nomes.get(w); };
+    const base = todas ? (todasSessoes?.() || []).map((s) => ({ ...s, cwd: s.cwds.find((w) => { try { return fs.existsSync(w); } catch { return false; } }) || null })).filter((s) => s.cwd) : sessionsFor(dir);
     return base.filter((s) => (s.archived || proprias.has(s.id)) === !!arquivadas).sort((a, b) => b.updated - a.updated).slice(0, todas ? 150 : 80)
-      .map((s) => ({ ...(todas ? { pasta: path.basename(s.cwd) || s.cwd, cwd: s.cwd } : {}), id: s.id, titulo: /^sess[ãa]o sem t[ií]tulo$/i.test(String(s.title).trim()) ? primeiraDaSessao(s.id) || s.title : s.title, em: s.updated, aberta: ativas.has(s.id),
+      .map((s) => ({ ...(todas ? { projeto: nomeDe(s.cwd), pasta: nomeDe(s.cwd) || path.basename(s.cwd) || s.cwd, cwd: s.cwd } : {}), id: s.id, titulo: /^sess[ãa]o sem t[ií]tulo$/i.test(String(s.title).trim()) ? primeiraDaSessao(s.id) || s.title : s.title, em: s.updated, aberta: ativas.has(s.id),
         noApp: !!s.local, emUso: !ativas.has(s.id) && Date.now() - s.updated < 30000, situacao: situacaoDe(s) }));
   }
+  // a conversa em que o chat de um projeto abre: a mais recente que começou dentro da pasta dele
+  function ultima(dir) {
+    if (path.resolve(dir) === path.resolve(appDir)) return {};
+    const proprias = lerProprias(), casa = casaDoProjeto(dir);
+    const s = sessionsFor(dir, true).filter((x) => !x.archived && !proprias.has(x.id) && x.inicio && dentroDe(x.inicio, casa)).sort((a, b) => b.updated - a.updated)[0];
+    if (!s) return {};
+    return { id: s.id, emUso: ![...convs.values()].some((c) => c.sessao === s.id) && Date.now() - s.updated < 30000 };
+  }
+  // anexos escolhidos pelo "+": o endereço da miniatura de cada caminho
+  const descrever = (paths) => (Array.isArray(paths) ? paths : []).slice(0, 12).map((p) => ({ path: String(p), ...midiaDe(String(p)) }));
   const doApp = (id) => { try { return chatsDoApp?.().get(id) || null; } catch { return null; } };
   function marcaNoApp(arq, valor) {
     if (!arq) return false;
@@ -532,5 +636,5 @@ module.exports = function criarChat({ casaDoProjeto, sessionsFor, claudeProjects
   }
   function cancelarEntrar() { const s = _ent; s.estado = "parado"; s.erro = null; try { s.proc?.kill(); } catch {} s.proc = null; }
 
-  return { abrir, achar, enviar, parar, responder, configurar, fechar, estado, sessoes, historico, login, comandos, entrar, enviarCodigo, arquivar, excluir, cancelarEntrar, estadoEntrar, existe: () => !!acharClaude(), MODELOS, MODOS };
+  return { avisosDesde, ultima, descrever, midia: (cod) => midias.get(String(cod)) || null, abrir, achar, enviar, parar, responder, configurar, fechar, estado, sessoes, historico, login, comandos, entrar, enviarCodigo, arquivar, excluir, cancelarEntrar, estadoEntrar, existe: () => !!acharClaude(), MODELOS, MODOS };
 };

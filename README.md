@@ -4,6 +4,19 @@ Central de edição de vídeo com o Claude: você decide e revisa por frame, o C
 
 Este repositório é o **programa padrão**, igual para todos: não traz nada de nenhum editor. O gosto, as lições, o banco visual e as marcas de cada um ficam no **perfil** dele (*Configuração → Meu perfil*).
 
+## Requisitos do PC
+
+| | Mínimo | Recomendado | O que muda |
+|---|---|---|---|
+| Sistema | Windows 10 ou 11, 64 bits | Windows 11 | não roda em Mac |
+| Memória | 8 GB | 16 GB | acima de 12 GB o render usa vários processos em paralelo |
+| Processador | 4 núcleos (i5 ou Ryzen 5) | 8 núcleos | velocidade do render e da transcrição |
+| Disco livre | 10 GB | 30 GB ou mais, em SSD | ferramentas e modelos, fora as gravações |
+| Placa de vídeo | não precisa | NVIDIA | só o separador de voz exige (mais 4,4 GB de download) |
+| Conta | app do Claude com o Claude Code, e internet | | é o Claude que edita |
+
+PC no mínimo roda, só demora mais: num i5-11300H com 8 GB, a prévia de um vídeo de 92 s levou cerca de 5 minutos. O assistente de boas-vindas mede o PC e mostra o resultado no cartão **Este PC** (depois, em *Configuração → Manutenção*).
+
 ## Instalar num PC novo
 
 Precisa do Windows 10 ou 11 e do app do Claude para desktop. Nada pede administrador: o que faltar entra como versão portátil em `%LOCALAPPDATA%\EditClau\ferramentas`.

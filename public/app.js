@@ -344,7 +344,7 @@ async function menuRecentes(btn, atualId) {
   let ex = new Set(); try { (await api("/api/projects")).forEach((p) => { if (exportadoP(p)) ex.add(p.id); }); } catch {}
   const l = lerRecentes().filter((r) => r.id !== atualId && !ex.has(r.id)).slice(0, 8);
   if (!l.length) { toast("Os outros projetos que você abrir aparecem aqui"); return; }
-  menuEm(btn, l.map((r) => [hashRecente(r), r.nome || "Projeto", rotuloRecente(r)]), (v) => { location.hash = v; });
+  menuEm(btn, l.map((r) => [hashRecente(r), r.nome || "Projeto", rotuloRecente(r), false, null, r.tela === "p" ? "olho" : "montagem"]), (v) => { location.hash = v; });
 }
 // há novidade não vista? compara a assinatura do servidor com a última vista
 const temNovidade = (p) => !!(p.sig && p.sig !== (vistos[p.id] || {}).sig);
@@ -403,6 +403,7 @@ window.addEventListener("hashchange", route);
 
 // Barra lateral: recolher/expandir (fica guardado no navegador; Ctrl+B também alterna)
 function alternarLateral(fechar) {
+  if (noBoard()) return quadroInteiro(); // no board a barra fica sempre recolhida: Ctrl+B esconde e mostra
   if (document.body.classList.contains("lat-trabalho")) return;
   const f = fechar ?? !document.body.classList.contains("lat-fechada");
   document.body.classList.toggle("lat-fechada", f);
@@ -414,6 +415,20 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !e.target.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); alternarLateral(); }
 });
 
+// Board de Nós (16/12/2026): a lateral aparece recolhida, flutuando por cima do quadro; "Quadro inteiro" (botão do topo ou Ctrl+B) a esconde
+const noBoard = () => document.body.classList.contains("dfull") && !document.body.classList.contains("d-ver");
+const quadroInteiroLigado = () => { try { return localStorage.getItem("editclau.design.inteiro") === "1"; } catch { return false; } };
+function pintarQuadroInteiro() {
+  const b = $("#b-inteiro"); if (!b) return;
+  const on = document.body.classList.contains("sem-lateral");
+  b.innerHTML = ic(on ? "telasair" : "tela"); b.title = on ? "Mostrar a barra lateral (Ctrl+B)" : "Quadro inteiro: esconder a barra lateral (Ctrl+B)";
+}
+function quadroInteiro() {
+  const on = !document.body.classList.contains("sem-lateral");
+  document.body.classList.toggle("sem-lateral", on);
+  try { localStorage.setItem("editclau.design.inteiro", on ? "1" : "0"); } catch {}
+  pintarQuadroInteiro(); window.dispatchEvent(new Event("resize"));
+}
 // modo foco da revisão: esconde a barra do EditClau e o cabeçalho do projeto (fica guardado no navegador)
 const focoLigado = () => { try { return localStorage.getItem("rv-foco") === "1"; } catch { return false; } };
 // A barra do topo saiu de cena (virou a lateral): se não existir ou estiver escondida, a altura é 0.
@@ -445,10 +460,11 @@ function route() {
   const aba = h.startsWith("banco") ? "banco" : h.startsWith("audio") ? "audio" : h.startsWith("encerramentos") || h.startsWith("marcas") ? "marcas" : (h.startsWith("guia") || h.startsWith("ajuda")) ? "ajuda"
     : (h.startsWith("design") || h.startsWith("d/")) ? "design" : (h.startsWith("videos") || h.startsWith("p/") || h.startsWith("ed/") || h.startsWith("montagem/") || h.startsWith("sb/")) ? "hub" : "home";
   document.querySelectorAll(".lateral nav a, .lateral .lat-ic[data-nav]").forEach((a) => a.classList.toggle("on", aba === a.dataset.nav));
-  // a barra lateral só aparece nas listagens e nos bancos; telas de trabalho ficam sem ela
-  document.body.classList.toggle("sem-lateral", !["home", "hub", "design", "banco", "audio", "marcas", "ajuda"].includes(aba) || h.startsWith("bem-vindo") || h.startsWith("d/") || h.startsWith("ed/") || h.startsWith("sb/"));
-  // revisão e montagem (10/12/2026): a barra aparece sempre recolhida, sem mexer na preferência das outras telas
-  const trabalho = h.startsWith("p/") || h.startsWith("montagem/");
+  const board = h.startsWith("d/"), boardVer = board && /[?&]ver=1/.test(h);
+  // a barra lateral aparece em tudo menos no assistente, no popup do canvas (?ver=1) e no board em "quadro inteiro"
+  document.body.classList.toggle("sem-lateral", !["home", "hub", "design", "banco", "audio", "marcas", "ajuda"].includes(aba) || h.startsWith("bem-vindo") || boardVer || (board && quadroInteiroLigado()) || h.startsWith("ed/") || h.startsWith("sb/"));
+  // revisão, montagem (10/12/2026) e board (16/12/2026): a barra aparece sempre recolhida, sem mexer na preferência das outras telas
+  const trabalho = h.startsWith("p/") || h.startsWith("montagem/") || board;
   document.body.classList.toggle("lat-trabalho", trabalho);
   document.body.classList.toggle("lat-fechada", trabalho || lateralFechada());
   document.body.classList.toggle("fit", h.startsWith("p/") || h.startsWith("ed/")); // revisão e edição: tudo numa tela, sem rolar
@@ -510,35 +526,53 @@ let esperaHub = 0; // consulta da tela Projetos enquanto algum card aguarda o Cl
 // Compacta o projeto (o servidor faz, com progresso). Salva ao lado da pasta do projeto ou onde o editor escolher.
 const fmtBytes = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2).replace(".", ",") + " GB" : n >= 1048576 ? Math.round(n / 1048576) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 function exportarProjetoModal({ lado, id, nome }) {
-  const base = lado === "design" ? `/api/design/projects/${id}/exportar-zip` : `/api/projects/${id}/exportar-zip`;
+  const base = lado === "design" ? `/api/design/projects/${id}/exportar-zip` : `/api/projects/${id}/exportar-zip`, video = lado !== "design";
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<form class="in refform" style="max-width:580px">
-    <h3 style="margin-top:0">Exportar projeto (.zip)</h3>
-    <p class="sub" style="margin:0"><b>${esc(nome)}</b>: compacta o projeto num arquivo para guardar ou enviar. Para abrir em outro PC, use <i>Importar .zip</i>.</p>
-    ${lado === "video" ? `<div class="ex-op">
-      <div class="seg" role="group" aria-label="O que levar"><button type="button" data-modo="leve" class="on">Leve</button><button type="button" data-modo="completo">Completo</button></div>
-      <p class="hint" id="ex-dica" style="margin:6px 0 0"></p>
-      <label class="check" style="margin-top:8px"><input type="checkbox" name="brutos" checked /> Incluir os brutos (pasta <code>Bruto/</code>)</label>
-    </div>` : `<p class="hint" style="margin:0">Leva o board, as referências e as artes geradas.</p>`}
-    <div class="hint" id="ex-est" style="margin:0">calculando o tamanho…</div>
-    <div class="hint" id="ex-onde" style="margin:0"></div>
+  const opcao = (k, icone, t, d) => `<button type="button" class="ex-modo${k === "leve" ? " on" : ""}" data-modo="${k}" aria-pressed="${k === "leve"}"><span class="ex-mi">${ic(icone)}</span><b>${t}</b><em data-tam="${k}">…</em><small>${d}</small><i class="ex-ck">${ic("ok")}</i></button>`;
+  m.innerHTML = `<form class="in refform ex-form">
+    <header class="ex-cab"><span class="ex-ic">${ic("exportar")}</span><div><h3>Exportar projeto</h3><p title="${esc(nome)}">${esc(nome)}</p></div></header>
+    ${video ? `<div class="ex-modos" role="group" aria-label="O que levar">${opcao("leve", "raio", "Leve", "Para enviar ou continuar em outro PC. Sem o que o EditClau refaz sozinho.")}${opcao("completo", "banco", "Completo", "Para guardar tudo: a pasta inteira, com renders antigos e entregas.")}</div>
+    <label class="ex-brutos"><span class="ex-bi">${ic("filme")}</span><span class="ex-bt"><b>Incluir os brutos</b><small id="ex-brutos-tam">as gravações da pasta Bruto</small></span><input type="checkbox" name="brutos" checked /><i class="ex-sw" aria-hidden="true"></i></label>` : ""}
+    <section class="ex-res">
+      <div class="ex-tot"><span>O .zip vai ocupar</span><b id="ex-total">calculando…</b><small id="ex-arqs"></small></div>
+      <div class="ex-barra" id="ex-barra"></div>
+      <ul class="ex-leg" id="ex-leg"></ul>
+    </section>
+    <div class="ex-dest"><span class="ex-di">${ic("pasta")}</span><div><b id="ex-arq">…</b><small id="ex-onde"></small><small id="ex-livre"></small></div>
+      <span class="ex-db"><button type="button" class="ghost" id="ex-escolher">Trocar pasta</button><button type="button" class="ghost" id="ex-padrao" hidden>Ao lado do projeto</button></span></div>
     <div class="ex-prog card-prog" hidden><span class="cp-t"></span><span class="cp-trilho"><i></i></span></div>
     <div class="job" hidden></div>
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
-      <span><button type="button" class="ghost" id="ex-escolher">Escolher onde salvar…</button> <button type="button" class="ghost" id="ex-padrao" hidden>Ao lado do projeto</button></span>
-      <span style="display:flex;gap:8px"><button type="button" class="ghost" data-x>Cancelar</button><button type="button" class="ghost" id="ex-nuvem" title="Compacta e abre a pasta do zip e o Google Drive, para você arrastar o arquivo até lá">${ic("nuvem")} Enviar para a nuvem…</button><button class="primary" type="submit" id="ex-ir">Exportar</button></span>
-    </div>
+    <div class="row ex-acoes"><button type="button" class="ghost" data-x>Cancelar</button><button type="button" class="ghost" id="ex-nuvem" title="Compacta e abre a pasta do zip e o Google Drive, para você arrastar o arquivo até lá">${ic("nuvem")} Enviar para a nuvem…</button><button class="primary" type="submit" id="ex-ir">Exportar</button></div>
   </form>`;
   document.body.appendChild(m);
-  const f = $("form", m), DICAS = { leve: "Projeto, notas e mídias. Sem as cópias leves de revisão, renders antigos e entregas (o EditClau refaz). Mantém a prévia mais recente.", completo: "A pasta inteira, exceto node_modules e .git." };
-  let modo = "leve", destino = "", pollT = 0, rodando = false, viaNuvem = false;
-  const q = () => `modo=${modo}&brutos=${f.brutos && !f.brutos.checked ? 0 : 1}`;
-  const dica = () => { const d = $("#ex-dica", m); if (d) d.textContent = DICAS[modo]; };
-  const estimar = async () => {
-    try { const r = await api(`${base}/estimativa?${q()}`); $("#ex-est", m).textContent = `≈ ${fmtBytes(r.bytes)} · ${r.arquivos} arquivo${r.arquivos === 1 ? "" : "s"}`; if (!destino) $("#ex-onde", m).innerHTML = `Salva ao lado da pasta do projeto: <code>${esc(r.saida)}</code>`; }
-    catch (e) { $("#ex-est", m).textContent = e.message; }
+  const f = $("form", m);
+  let modo = "leve", destino = "", pollT = 0, rodando = false, viaNuvem = false, est = null, pedido = 0;
+  const PARTES = { brutos: ["Brutos", "#3b9dff"], soltos: ["Vídeos soltos na pasta", "#3b6cff"], midias: ["Mídias do projeto", "#22c3d6"], renders: ["Prévia e renders", "#9b87f5"], entregas: ["Entregas", "#2fbf71"], copias: ["Cópias leves", "#f0a83a"], referencias: ["Referências", "#22c3d6"], artes: ["Artes", "#f06ab0"], projeto: ["Projeto e notas", "#9aa4b2"] };
+  const soma = (md) => { const comBrutos = !f.brutos || f.brutos.checked, l = Object.entries(est.modos[md] || {}).filter(([k]) => comBrutos || k !== "brutos"); return { partes: l, bytes: l.reduce((s, [, p]) => s + p.bytes, 0) + 22, arquivos: l.reduce((s, [, p]) => s + p.arquivos, 0) }; };
+  const pintar = () => {
+    if (!est) return;
+    for (const e of m.querySelectorAll("[data-tam]")) e.textContent = fmtBytes(soma(e.dataset.tam).bytes);
+    const t = soma(modo), ps = t.partes.sort((a, b) => b[1].bytes - a[1].bytes);
+    $("#ex-total", m).textContent = fmtBytes(t.bytes);
+    $("#ex-arqs", m).textContent = `${t.arquivos} arquivo${t.arquivos === 1 ? "" : "s"}`;
+    $("#ex-barra", m).innerHTML = ps.map(([k, p]) => `<i style="flex:${Math.max(p.bytes, t.bytes * 0.012)};background:${PARTES[k][1]}" title="${PARTES[k][0]}: ${fmtBytes(p.bytes)}"></i>`).join("");
+    $("#ex-leg", m).innerHTML = ps.map(([k, p]) => `<li><i style="background:${PARTES[k][1]}"></i><span>${PARTES[k][0]}</span><b>${fmtBytes(p.bytes)}</b></li>`).join("");
+    const br = $("#ex-brutos-tam", m);
+    if (br) { const b = est.modos[modo].brutos; br.textContent = b ? `${fmtBytes(b.bytes)} · ${b.arquivos} arquivo${b.arquivos === 1 ? "" : "s"}` : "este projeto não tem a pasta Bruto"; f.brutos.disabled = !b; }
+    const corte = Math.max(est.saida.lastIndexOf("\\"), est.saida.lastIndexOf("/"));
+    $("#ex-arq", m).textContent = est.saida.slice(corte + 1);
+    const onde = $("#ex-onde", m); onde.textContent = destino ? est.saida.slice(0, corte) : "Ao lado da pasta do projeto"; onde.title = est.saida;
+    const lv = $("#ex-livre", m), falta = est.livre != null && est.livre < t.bytes;
+    lv.textContent = est.livre == null ? "" : falta ? `Não cabe: esse disco só tem ${fmtBytes(est.livre)} livres` : `${fmtBytes(est.livre)} livres nesse disco`;
+    lv.className = falta ? "falta" : "";
+    $("#ex-padrao", m).hidden = !destino;
   };
-  const mostrarOnde = () => { $("#ex-onde", m).innerHTML = destino ? `Salva em: <code>${esc(destino)}</code>` : ""; $("#ex-padrao", m).hidden = !destino; if (!destino) estimar(); };
+  const estimar = async () => {
+    const meu = ++pedido;
+    try { const r = await api(`${base}/estimativa?destino=${encodeURIComponent(destino)}`); if (meu !== pedido) return; est = r; pintar(); }
+    catch (e) { if (meu === pedido) $("#ex-total", m).textContent = e.message; }
+  };
+  const mostrarOnde = () => estimar();
   const abrirPastaENuvem = (pasta) => {
     api("/api/abrir-explorer", { method: "POST", body: { dir: pasta } }).catch(() => {});
     api("/api/abrir-nuvem", { method: "POST" }).catch((er) => toast(er.message));
@@ -551,7 +585,8 @@ function exportarProjetoModal({ lado, id, nome }) {
       else toast(`Zip pronto: ${j.saida.split(/[\\/]/).pop()} (${fmtBytes(j.tamanho)})`);
       if (!m.isConnected) return;
       const tr = $(".ex-prog", m); tr.hidden = false; $(".cp-t", tr).textContent = "Pronto ✔ " + fmtBytes(j.tamanho); $(".cp-trilho i", tr).style.width = "100%"; tr.className = "ex-prog card-prog ok";
-      $("#ex-onde", m).innerHTML = `Salvo em: <code>${esc(j.saida)}</code>`;
+      $("#ex-total", m).textContent = fmtBytes(j.tamanho); $(".ex-tot span", m).textContent = "O .zip ocupou";
+      $("#ex-arq", m).textContent = j.saida.split(/[\\/]/).pop(); $("#ex-onde", m).textContent = "Salvo em " + pasta; $("#ex-livre", m).textContent = "";
       $("#ex-ir", m).textContent = "Mostrar no Explorer"; $("#ex-ir", m).disabled = false; $("#ex-ir", m).dataset.mostrar = pasta;
       $("#ex-nuvem", m).disabled = false;
       $("[data-x]", m).textContent = "Fechar";
@@ -575,7 +610,7 @@ function exportarProjetoModal({ lado, id, nome }) {
   m.onclick = async (e) => {
     if (e.target === m || e.target.closest("[data-x]")) { clearInterval(pollT); if (rodando) toast("A exportação continua em segundo plano; avisamos quando terminar"); if (rodando) acompanharEmFundo(); m.remove(); return; }
     const md = e.target.closest("[data-modo]");
-    if (md) { modo = md.dataset.modo; m.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("on", b === md)); dica(); estimar(); return; }
+    if (md) { modo = md.dataset.modo; m.querySelectorAll("[data-modo]").forEach((b) => { b.classList.toggle("on", b === md); b.setAttribute("aria-pressed", b === md); }); pintar(); return; }
     if (e.target.closest("#ex-escolher")) { const p = await escolherCaminho("pasta", "Escolher onde salvar o .zip"); if (p) { destino = p; mostrarOnde(); } return; }
     if (e.target.closest("#ex-padrao")) { destino = ""; mostrarOnde(); return; }
     if (e.target.closest("#ex-nuvem")) { if ($("#ex-ir", m).dataset.mostrar) return abrirPastaENuvem($("#ex-ir", m).dataset.mostrar); viaNuvem = true; iniciar(); return; }
@@ -590,14 +625,14 @@ function exportarProjetoModal({ lado, id, nome }) {
       else if (j.estado === "erro") { clearInterval(t); toast("Não exportou: " + j.erro); }
     }, 1500);
   };
-  f.onchange = (e) => { if (e.target.name === "brutos") estimar(); };
+  f.onchange = (e) => { if (e.target.name === "brutos") pintar(); };
   const iniciar = async () => {
     $("#ex-ir", m).disabled = true; $("#ex-nuvem", m).disabled = true; $(".job", m).hidden = true;
     try { await api(base, { method: "POST", body: { modo, brutos: !(f.brutos && !f.brutos.checked), destino } }); acompanhar(); }
     catch (er) { $("#ex-ir", m).disabled = false; $("#ex-nuvem", m).disabled = false; const job = $(".job", m); job.hidden = false; job.textContent = "Erro: " + er.message; }
   };
   f.onsubmit = (e) => { e.preventDefault(); if ($("#ex-ir", m).dataset.mostrar) return; viaNuvem = false; iniciar(); };
-  dica(); estimar();
+  estimar();
   api(`${base}/status`).then((j) => { if (j.estado === "rodando") { $("#ex-ir", m).disabled = true; $("#ex-nuvem", m).disabled = true; acompanhar(); } }).catch(() => {});
 }
 
@@ -655,7 +690,7 @@ function criarCardsVideo() {
       if (!ja.includes("rev") && temPrevia(p)) itens.push(["rev", "Revisar", ""]);
     }
     if (esperandoClaude(p)) itens.push(["iniciar", "Abrir o pedido de novo ↗", "Se a mensagem não foi enviada ou a sessão foi fechada"], ["cancelar", "Cancelar a espera", "A montagem volta a rascunho; nada é apagado"]);
-    itens.push(["claude", "Abrir a sessão do Claude ↗", "O chat em que o projeto foi feito"]);
+    itens.push(["claude", "Sessão do Claude", "Abre a conversa atual do projeto neste chat"]);
     if (!ja.includes("folder")) itens.push(["folder", "Abrir pasta", ""]);
     itens.push(["cor", "Trocar a cor…", "A cor do marcador deste projeto"]);
     itens.push(["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"]);
@@ -775,7 +810,8 @@ function ligarCardsVideo(grid, getLista, recarregar) {
     const p = getLista().find((x) => x.id === id);
     if (a === "rev") location.hash = "#/p/" + id;
     if (a === "studio") await openStudio(id, b);
-    if (a === "claude") openClaude(id, b);
+    if (a === "claude") irParaSessao(id, "chat");
+    if (a === "claudeapp") irParaSessao(id, "app");
     if (a === "montar") location.hash = "#/montagem/" + id;
     if (a === "versao") novaVersao(id, b, () => recarregar());
     if (a === "folder") api(`/api/projects/${id}/folder`, { method: "POST" });
@@ -794,7 +830,12 @@ function ligarCardsVideo(grid, getLista, recarregar) {
     if (a.startsWith("etapa|")) aplicarEtapa(p, a.slice(6), () => recarregar());
     if (a === "pausa") { try { await api(`/api/projects/${id}/pausa`, { method: "POST", body: { pausado: !p.pausado } }); toast(p.pausado ? "Projeto retomado" : "Projeto pausado (continuar depois)"); recarregar(); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "semprevia") avisoSemPrevia(p, () => acao("render", b, card, id));
-    if (a === "mais") menuEm(b, travarEtapa(CV.menuDe(p), card), (v) => acao(v, b, card, id));
+    if (a === "mais") subSessoes(menuEm(b, menuSecoes(travarEtapa(CV.menuDe(p), card), [
+      ["", { claude: ["claude", "", { destaque: true, mini: ["claudeapp", "No app", "abrir", "Abrir a mesma sessão no app do Claude"] }] }],
+      ["Editar", { iniciar: ["enviar"], cancelar: ["x"], rev: ["olho", "Ver o vídeo e marcar notas por frame"], montar: ["montagem"], studio: ["timeline"], render: ["render"] }],
+      ["Projeto", { etapa: ["marcar"], pausa: [p.pausado ? "play" : "pause"], folder: ["pasta", "No Explorador"], cor: ["gota"], exportarzip: ["exportar"] }],
+      ["Lista", { ocultar: ["olhooff"], lixeira: ["lixo"] }],
+    ]), (v) => acao(v, b, card, id)), id);
   };
   grid.onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b) return; const card = b.closest(".card"); acao(b.dataset.a, b, card, card.dataset.id); };
   // prévia ao passar o mouse: a posição do cursor na miniatura (esquerda → direita) vira o ponto do vídeo
@@ -864,11 +905,11 @@ async function renderHub(force) {
     const p = await escolherCaminho("pasta", "Escolher pasta do projeto");
     if (p) comecarProjetoDireto(p);
   };
-  $("#b-mais-novo").onclick = (e) => menuEm(e.currentTarget, [
+  $("#b-mais-novo").onclick = (e) => menuEm(e.currentTarget, menuIcones([
     ["novo", "Projeto do zero", "Cria a pasta e abre a Montagem (HyperFrames)"],
     ["video", "Importar vídeo para revisar", "Export de qualquer programa de edição ou do cliente: revisão por frame, e o Claude põe animações, legendas e textos por cima"],
     ["zip", "Importar projeto compactado (.zip)", "Ex.: projeto enviado por um colega ou por outro computador"],
-  ], (tipo) => tipo === "novo" ? novoProjetoModal() : importarModal(tipo));
+  ], { novo: "novo", video: "filme", zip: "importar" }), (tipo) => tipo === "novo" ? novoProjetoModal() : importarModal(tipo));
   $("#b-pastas").onclick = () => pastasModal(() => renderHub(true));
   ligarOcultos($("#b-ocultos"), () => ["video"], () => renderHub(true));
   ligarLixeira($("#b-lixeira"), "video", () => renderHub(true));
@@ -1008,7 +1049,7 @@ async function irParaSessao(id, onde, sessao = null, nova = false) {
     if (!nova && !sessao) sessao = (await api(`/api/projects/${id}/sessions`).catch(() => [])).find((x) => !x.archived)?.id || null;
     if (onde === "chat") {
       if (!window.abrirSessaoNoChat) return toast("O chat do EditClau não está disponível nesta tela.");
-      await window.abrirSessaoNoChat(sessao);
+      await window.abrirSessaoNoChat(sessao, id);
       return toast(sessao ? "Sessão aberta no chat do EditClau" : "Conversa nova aberta no chat do EditClau");
     }
     if (sessao) { try { await api(`/api/chat/sessao/${sessao}/abrir-app`, { method: "POST", body: {} }); return toast("Abrindo a sessão no app do Claude…"); } catch (e) { if (!/não conhece/i.test(e.message)) throw e; } }
@@ -1605,7 +1646,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <span class="pv-ops">
             <label class="pv-sel" title="Zoom da prévia (Ctrl + roda ou pinça no touchpad sobre o vídeo; com zoom, arraste para deslizar)">${ic("busca")}<select id="zsel"><option value="1">Caber</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select></label>
             <button class="pv-modo rb-modo" id="b-rabisco" title="Rabiscar na prévia (D): círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para o Claude.">${ic("rabisco")}Rabiscar</button>
-            <span class="pv-info" id="vinfo" title="Dados do vídeo">${ic("info")}</span>
+            <span class="pv-info" id="vinfo" role="button" tabindex="0" aria-label="Dados do vídeo" title="Dados do vídeo">${ic("info")}</span>
             <button type="button" class="ghost mini ico tk-abre" id="b-teclas" title="Atalhos de teclado: ver e trocar as teclas" aria-label="Atalhos de teclado">${ic("teclado")}</button>
             <span id="audio-chip"></span>
             <select id="vsel" hidden></select>
@@ -1643,7 +1684,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <div class="nf-row"><div class="nf-chips" id="nfichas"></div><div class="nf-chips" id="nmidias"></div></div>
           <div class="nf-aviso" id="nf-aviso" hidden></div>
           <!-- Banco e Mídia na linha do Marcar: a caixa de texto fica com o resto da altura -->
-          <div class="nf-acoes"><button type="button" id="b-atalhos" aria-label="Atalhos de texto" title="Atalhos de texto para a nota (também no botão direito da caixa)">${ic("raio")}</button><button id="b-banco" title="Ficha do banco visual (transição, efeito, layout, legenda…) para esta nota">${rot("banco", "Banco")}</button><button id="b-midia" title="B-roll, imagem ou efeito sonoro (banco de áudio ou PC). Também dá para arrastar arquivos para esta caixa.">${rot("midia", "Mídia")}</button><button class="primary" id="b-add" title="A nota fica presa ao frame da agulha (Ctrl+Enter)">${rot("marcar", "Marcar neste frame")}</button></div>
+          <div class="nf-acoes"><button type="button" id="b-atalhos" aria-label="Atalhos de texto" title="Atalhos de texto para a nota (também no botão direito da caixa)">${ic("raio")}</button><button id="b-banco" title="Ficha do banco visual (transição, efeito, layout, legenda…) para esta nota">${rot("banco", "Banco")}</button><button id="b-midia" title="B-roll, imagem ou efeito sonoro (banco de áudio ou PC). Também dá para arrastar arquivos para esta caixa.">${rot("midia", "Mídia")}</button><button class="primary" id="b-add" title="A nota fica presa ao frame da agulha (Enter envia · Shift+Enter quebra a linha)">${rot("marcar", "Marcar neste frame")}</button></div>
         </div>
       </aside>
       <aside class="side pn" data-pn="revisao">
@@ -1692,7 +1733,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       if (m) { const lista = nota ? rodada?.notas.find((x) => x.id === nota.id)?.midias : nmidias; if (lista?.[+m.dataset.md]) tocarMidia(id, lista[+m.dataset.md], m); return true; }
       return false;
     },
-    gravar: (d) => gravarPonto(d),
+    gravar: (d) => { focoPlayer(); return gravarPonto(d); },
   });
 
   // dimensiona o player na proporção real do vídeo, cabendo na janela Prévia
@@ -1829,20 +1870,75 @@ async function renderReview(id, params = new URLSearchParams()) {
     });
     return el;
   }
+  // cada janela muda de tamanho sozinha (16/12/2026): um divisor que atravessa duas colunas (ou duas linhas) com as divisões
+  // alinhadas se separa assim que é puxado. A árvore vira a outra (linhas de colunas <-> colunas de linhas), o desenho não muda,
+  // e o arrasto segue só no pedaço debaixo do mouse: subir a Revisão não leva a Prévia e a Timeline junto
+  const ALINHADO = 24, IMA = 6;
+  const celulas = (el) => [...el.children].filter((x) => !x.classList.contains("dk-gut"));
+  function separavel(n, i, g) {
+    const a = n.c[i - 1], b = n.c[i], o = n.d === "row" ? "col" : "row";
+    if (typeof a === "string" || typeof b === "string" || a.d !== o || b.d !== o || a.c.length !== b.c.length) return null;
+    const lado = o === "row" ? "right" : "bottom", ca = celulas(g.previousElementSibling), cb = celulas(g.nextElementSibling);
+    if (ca.slice(0, -1).some((c, j) => Math.abs(c.getBoundingClientRect()[lado] - cb[j].getBoundingClientRect()[lado]) > ALINHADO)) return null;
+    return { o, ca, cb };
+  }
+  // troca o par de divisões pela árvore virada e devolve o divisor novo do pedaço k. Quem cresce mantém a própria medida (modelo)
+  function separar(n, i, o, k, modelo) {
+    const a = n.c[i - 1], b = n.c[i], soma = n.s[i - 1] + n.s[i], pa = n.s[i - 1] / soma;
+    const novo = { d: o, s: modelo.s.slice(), c: a.c.map((x, j) => ({ d: n.d, s: [pa, 1 - pa], c: [x, b.c[j]] })) };
+    const p1 = folhas(a.c[k]).at(-1), p2 = folhas(b.c[k])[0];
+    n.c.splice(i - 1, 2, novo); n.s.splice(i - 1, 2, soma);
+    dock = normalizar(dock);
+    // as janelas trocam de caixa: a rolagem de cada uma (comentários, timeline) volta para onde estava
+    const rol = Object.values(PAINEIS).flatMap((p) => [p, ...p.querySelectorAll("*")]).filter((x) => x.scrollTop || x.scrollLeft).map((x) => [x, x.scrollLeft, x.scrollTop]);
+    montarDock();
+    for (const [x, l, y] of rol) { x.scrollLeft = l; x.scrollTop = y; }
+    return [...dockEl.querySelectorAll(".dk-gut." + (n.d === "row" ? "vgutter" : "rgutter"))].find((x) => x.previousElementSibling.contains(PAINEIS[p1]) && x.nextElementSibling.contains(PAINEIS[p2]));
+  }
   // divisor entre dois vizinhos: um ganha o que o outro perde
   function divisor(n, i) {
-    const g = document.createElement("div"); g.className = "dk-gut " + (n.d === "row" ? "vgutter" : "rgutter");
-    g.title = `Arraste para mudar a ${n.d === "row" ? "largura" : "altura"} (duplo clique: divide igual)`;
-    const lado = n.d === "row" ? "offsetWidth" : "offsetHeight";
-    drag(g, {
-      begin: () => ({ a: g.previousElementSibling[lado], b: g.nextElementSibling[lado], soma: n.s[i - 1] + n.s[i], minA: minDe(n.c[i - 1], n.d), minB: minDe(n.c[i], n.d) }),
-      move: (dx, dy, s) => {
-        const tot = s.a + s.b, a = Math.max(Math.min(s.minA, tot / 2), Math.min(tot - Math.min(s.minB, tot / 2), s.a + (n.d === "row" ? dx : dy)));
-        n.s[i - 1] = (s.soma * a) / tot; n.s[i] = s.soma - n.s[i - 1];
-        g.previousElementSibling.style.flex = `${n.s[i - 1]} 1 0px`; g.nextElementSibling.style.flex = `${n.s[i]} 1 0px`;
-      },
-      end: guardarDock,
-    }, () => { n.s[i - 1] = n.s[i] = (n.s[i - 1] + n.s[i]) / 2; guardarDock(); montarDock(); });
+    const vert = n.d === "row", classe = vert ? "vgutter" : "rgutter";
+    const g = document.createElement("div"); g.className = "dk-gut " + classe;
+    g.title = `Arraste para mudar a ${vert ? "largura" : "altura"} (duplo clique: divide igual)`;
+    g.__no = n; g.__i = i;
+    const medir = (el) => {
+      const no = el.__no, j = el.__i, lado = vert ? "offsetWidth" : "offsetHeight", borda = vert ? "left" : "top";
+      return { no, j, a: el.previousElementSibling[lado], b: el.nextElementSibling[lado], soma: no.s[j - 1] + no.s[j], minA: minDe(no.c[j - 1], no.d), minB: minDe(no.c[j], no.d),
+        pos: el.getBoundingClientRect()[borda], imas: [...dockEl.querySelectorAll(".dk-gut." + classe)].filter((x) => x !== el).map((x) => x.getBoundingClientRect()[borda]) };
+    };
+    g.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      const x0 = ev.clientX, y0 = ev.clientY, sep = separavel(n, i, g);
+      let el = g, m = null;
+      const prender = () => { el.classList.add("on"); try { el.setPointerCapture(ev.pointerId); } catch {} };
+      const mover = (e) => {
+        let d = vert ? e.clientX - x0 : e.clientY - y0;
+        if (!m) {
+          if (Math.abs(d) < 3) return;
+          if (sep) {
+            const cel = d < 0 ? sep.cb : sep.ca, p = vert ? y0 : x0, lado = vert ? "bottom" : "right";
+            let k = cel.findIndex((c) => p < c.getBoundingClientRect()[lado]); if (k < 0) k = cel.length - 1;
+            el = separar(n, i, sep.o, k, d < 0 ? n.c[i] : n.c[i - 1]) || el; prender();
+          }
+          m = medir(el);
+        }
+        if (!el.isConnected) return;
+        // ímã: perto de outro divisor no mesmo sentido, gruda nele (é o jeito de alinhar as janelas de novo)
+        const perto = m.imas.find((q) => Math.abs(q - (m.pos + d)) < IMA); if (perto != null) d = perto - m.pos;
+        const tot = m.a + m.b, na = Math.max(Math.min(m.minA, tot / 2), Math.min(tot - Math.min(m.minB, tot / 2), m.a + d)), s = m.no.s;
+        s[m.j - 1] = (m.soma * na) / tot; s[m.j] = m.soma - s[m.j - 1];
+        el.previousElementSibling.style.flex = `${s[m.j - 1]} 1 0px`; el.nextElementSibling.style.flex = `${s[m.j]} 1 0px`;
+      };
+      const soltar = () => {
+        removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); removeEventListener("pointercancel", soltar);
+        el.classList.remove("on"); document.body.classList.remove("dragging");
+        if (m) guardarDock();
+      };
+      prender(); document.body.classList.add("dragging");
+      addEventListener("pointermove", mover); addEventListener("pointerup", soltar); addEventListener("pointercancel", soltar);
+    });
+    g.addEventListener("dblclick", () => { n.s[i - 1] = n.s[i] = (n.s[i - 1] + n.s[i]) / 2; guardarDock(); montarDock(); });
     return g;
   }
   // arranjo "vídeo grande" (14/12/2026): vídeo em cima na largura toda, a nota em uma linha, as faixas recolhidas numa barra e os
@@ -2575,6 +2671,9 @@ async function renderReview(id, params = new URLSearchParams()) {
     document.querySelector(".pctl")?.remove(); ($("#pvctl") || viewport).appendChild(pc); posicionarPctl();
     $("#rsel-speed").onchange = (e) => { rate = +e.target.value; video.playbackRate = rate; e.target.blur(); };
     $("#b-fs").onclick = (e) => { e.currentTarget.blur(); toggleFs(); };
+    const abrirDados = (b) => dadosDoVideo(b, { id, proj, rev, audio: audioCheck });
+    $("#vinfo").onclick = (e) => { e.currentTarget.blur(); abrirDados(e.currentTarget); };
+    $("#vinfo").onkeydown = (e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); e.stopPropagation(); abrirDados(e.currentTarget); };
     video.addEventListener("ratechange", () => { rate = video.playbackRate; tocarMixer(); });
     video.addEventListener("loadedmetadata", () => { duration = video.duration; sizePlayer(); drawRuler(); drawMarks(); drawFaixas(); aplicarSom(); seekFrame(voltarAoFrame); redesenharRb(); });
     // ao vivo recarregado com outra duração (o Claude gravou o HTML: encerramento novo, trecho cortado): régua, notas e faixas
@@ -3036,13 +3135,15 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (tracos.length) { limparRb(); ligarRabisco(false); }
     // o marcador aparece na hora; a gravação vem em seguida (se falhar, o save avisa)
     renderSelectors(); renderNotes(); drawNf(); drawNm();
-    focoTimeline(); // nota adicionada: o foco sai do texto e vai para a timeline (espaço, setas e atalhos voltam a valer)
+    focoPlayer(); // nota enviada: o foco sai do texto e vai para o player (espaço, setas e atalhos voltam a valer)
     if (await save()) toast(`Nota marcada em ${tcOf(f, fps)}${nota.marcacao ? " com o rabisco" : ""}`);
     if (vivoAgora) completarNotaVivo(nota, tracos.slice());
   };
   $("#b-banco").onclick = (e) => { e.currentTarget.blur(); video?.pause(); openFichaPicker(nfichas, usadasNoProjeto(), (codes, by) => { BY = BY || by; nfichas = codes; drawNf(); $("#ntext").focus(); }); };
   // foco na timeline (20/11/2026): depois de adicionar uma nota e ao clicar em qualquer ponto dela, o teclado passa a
   // valer para a timeline (antes o foco ficava no campo da nota). Captura: os arrastos da timeline cancelam o foco padrão.
+  const enviaComentario = (e) => e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
+  function focoPlayer() { player.tabIndex = -1; player.style.outline = "none"; player.focus({ preventScroll: true }); }
   const focoTimeline = () => { const c = $(".tl-corpo"); if (!c) return; c.tabIndex = -1; if (document.activeElement !== c) c.focus({ preventScroll: true }); };
   { const c = $(".tl-corpo"); if (c) { c.tabIndex = -1; c.addEventListener("pointerdown", (e) => { if (!e.target.closest("input, textarea, select, [contenteditable]")) focoTimeline(); }, true); } }
   $("#b-midia").onclick = (e) => { e.currentTarget.blur(); video?.pause(); openMidiaPicker(id, (md) => { nmidias.push(md); drawNm(); }); };
@@ -3060,7 +3161,13 @@ async function renderReview(id, params = new URLSearchParams()) {
     for (const f of e.dataTransfer.files) { try { toast(`Copiando ${f.name}…`); nmidias.push(await enviarMidia(id, f)); drawNm(); toast(`${f.name} na nota ✔`); } catch (er) { toast(`${f.name}: ${er.message}`); } }
   });
   $("#nfichas").onclick = (e) => { const b = e.target.closest("[data-nfrm]"); if (b) { nfichas = nfichas.filter((c) => c !== b.dataset.nfrm); drawNf(); } };
-  $("#ntext").addEventListener("keydown", (e) => { if (Teclas.acao(e) === "marcar") { e.preventDefault(); $("#b-add").click(); } });
+  // Enter envia a nota (e o atalho "marcar" também); Shift+Enter quebra a linha. O stopPropagation é o que segura o foco no
+  // player: sem ele o mesmo Ctrl+Enter chegava aos atalhos da tela já fora do campo, "marcava" de novo e devolvia o cursor ao texto
+  $("#ntext").addEventListener("keydown", (e) => {
+    if (e.isComposing || !(enviaComentario(e) || Teclas.acao(e) === "marcar")) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) $("#b-add").click();
+  });
 
   window.__nfAtalhosCor = montarAtalhosNota($("#nf-atalhos"), $("#ntext"), rb.cor);
 
@@ -3084,6 +3191,10 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (b.dataset.edit) {
       const el = b.closest(".note").querySelector(".txt");
       el.contentEditable = "true"; el.focus();
+      el.onkeydown = (ev) => {
+        if (ev.isComposing || !(enviaComentario(ev) || Teclas.acao(ev) === "marcar")) return;
+        ev.preventDefault(); ev.stopPropagation(); focoPlayer();
+      };
       el.onblur = async () => { el.contentEditable = "false"; const t = el.innerText.trim() || n.texto; if (t !== n.texto) { marcar("editar texto"); n.texto = t; await save(); } renderNotes(); };
     }
   });
@@ -3206,10 +3317,10 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   $("#b-exportar").onclick = (ev) => {
     const btn = ev.currentTarget;
     document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
-    const m = document.createElement("div"); m.className = "cl-menu";
-    m.innerHTML = `<div class="cl-h">Exportar faixas separadas (sem cor)</div>
-      <button data-ed="premiere"><b>Com XML ${progIcones(["premiere", "davinci"])}</b><span>Faixas + XML que monta a sequência sozinho (Premiere, DaVinci e outros programas que abrem XML)</span></button>
-      <button data-ed="capcut"><b>Só as faixas ${progIcones(["capcut"])}</b><span>Faixas numeradas na ordem das trilhas + guia (CapCut ou qualquer outro programa)</span></button>`;
+    const m = document.createElement("div"); m.className = "cl-menu cl-mais";
+    m.innerHTML = `<div class="cl-h cl-sec">Exportar faixas separadas (sem cor)</div>
+      <button data-ed="premiere" class="com-ico"><i class="cl-ic">${ic("timeline")}</i><div class="cl-tx"><b>Com XML ${progIcones(["premiere", "davinci"])}</b><span>Faixas + XML que monta a sequência sozinho (Premiere, DaVinci e outros programas que abrem XML)</span></div></button>
+      <button data-ed="capcut" class="com-ico"><i class="cl-ic">${ic("faixas")}</i><div class="cl-tx"><b>Só as faixas ${progIcones(["capcut"])}</b><span>Faixas numeradas na ordem das trilhas + guia (CapCut ou qualquer outro programa)</span></div></button>`;
     document.body.appendChild(m);
     const r = btn.getBoundingClientRect();
     m.style.top = Math.min(r.bottom + 6, window.innerHeight - m.offsetHeight - 8) + "px";
@@ -3718,11 +3829,21 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     if (e.shiftKey) return;
     const ta = e.target.closest("#ntext, .pt-caixa textarea");
     if (ta) {
-      e.preventDefault();
-      const cx = document.createElement("div"); cx.className = "nf-atalhos ctx-menu ctx-textos";
-      montarAtalhosNota(cx, ta, rb.cor);
-      const fechar = Teclas.flutuar(e.clientX + 2, e.clientY + 2, cx);
-      cx.addEventListener("click", (ev) => { if (ev.target.closest("[data-at-editar]")) fechar(); });
+      menuTextoCom(e, (p) => {
+        if (!ta.isConnected) return;
+        const cx = document.createElement("div"); cx.className = "nf-atalhos ctx-menu ctx-textos";
+        let fechar = () => {};
+        const corr = blocoCorretor(p, () => fechar());
+        const box = corr ? document.createElement("div") : cx;
+        if (corr) {
+          box.className = "nf-atalhos"; cx.append(corr, box);
+          // a frase entra depois da palavra errada (que está selecionada), sem tomar o lugar dela
+          box.addEventListener("click", (ev) => { if (ev.target.closest("[data-at]") && ta.value.slice(ta.selectionStart, ta.selectionEnd) === p.errada) ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd); }, true);
+        }
+        montarAtalhosNota(box, ta, rb.cor);
+        fechar = Teclas.flutuar(e.clientX + 2, e.clientY + 2, cx);
+        cx.addEventListener("click", (ev) => { if (ev.target.closest("[data-at-editar]")) fechar(); });
+      });
       return;
     }
     if (!e.target.closest("#viewport, .pt-camada") || e.target.closest("input, textarea, select, .pt-caixa, .rb-barra, .pctl")) return;
@@ -4235,22 +4356,22 @@ async function renderInicio() {
   const atuOcultos = ligarOcultos($("#h-ocultos"), () => (lado ? [lado] : ["video", "design"]), () => carregar(true));
   ligarLixeira($("#h-lixeira"), "", () => carregar(true));
   // botões grandes: cada um abre as formas de começar (as mesmas das abas Vídeo e Design)
-  $("#ini-video").onclick = (e) => menuEm(e.currentTarget, [
+  $("#ini-video").onclick = (e) => menuEm(e.currentTarget, menuIcones([
     ["pasta", "Começar de uma pasta", "Escolha a pasta que já tem o material do vídeo"],
     ["novo", "Projeto do zero", "Cria a pasta e abre a Montagem (HyperFrames)"],
     ["video", "Importar vídeo para revisar", "Export de qualquer programa de edição ou do cliente: revisão por frame, com animações, legendas e textos por cima"],
     ["zip", "Importar projeto compactado (.zip)", "Projeto enviado por um colega ou por outro computador"],
-  ], async (v) => {
+  ], { novo: "novo", video: "filme", zip: "importar" }), async (v) => {
     if (v === "pasta") { const p = await escolherCaminho("pasta", "Escolher pasta do projeto"); if (p) comecarProjetoDireto(p); }
     else if (v === "novo") novoProjetoModal();
     else importarModal(v);
   }, "baixo");
-  $("#ini-design").onclick = (e) => menuEm(e.currentTarget, [
+  $("#ini-design").onclick = (e) => menuEm(e.currentTarget, menuIcones([
     ["vazio", "Board vazio", "Abre o canvas agora; ao sair você escolhe onde guardar"],
     ["pasta", "Começar de uma pasta", "Escolha a pasta onde o projeto do board vai começar"],
     ["novo", "Projeto novo (pasta nova)", "Cria a pasta dentro das suas pastas do board"],
     ["zip", "Importar projeto compactado (.zip)", "Projeto do board enviado por um colega"],
-  ], (v) => {
+  ], { vazio: "imagem", novo: "novo", zip: "importar" }), (v) => {
     if (v === "vazio") criarBoardVazio();
     else if (v === "pasta") comecarDesignDePasta();
     else if (v === "novo") novoDesignModal(() => {});
@@ -4428,7 +4549,7 @@ function cliqueCardDesign(e, getLista, recarregar) {
     if (dm) {
       e.stopPropagation();
       const pid = dm.dataset.dmais, proj = getLista().find((x) => x.id === pid);
-      menuEm(dm, travarEtapa([
+      menuEm(dm, menuSecoes(travarEtapa([
         ["etapa", "Mudar etapa", "Ajustar à mão de quem é a vez e a etapa mostrada", false, subEtapaBoard(proj)],
         ["folder", "Abrir pasta", "No Explorador"],
         ["cor", "Trocar a cor…", "A cor do marcador deste projeto"],
@@ -4436,7 +4557,10 @@ function cliqueCardDesign(e, getLista, recarregar) {
         ["copias", "Usar os originais da pasta", "Troca as cópias das referências pelos arquivos iguais da pasta do projeto"],
         ["ocultar", "Ocultar da lista", "Nada muda no disco"],
         ["lixeira", "Mover para a lixeira…", "Dá para restaurar pelo botão Lixeira"],
-      ], dm.closest(".d-card")), async (v) => {
+      ], dm.closest(".d-card")), [
+        ["Projeto", { etapa: ["marcar"], folder: ["pasta"], cor: ["gota"], exportarzip: ["exportar"], copias: ["copiar"] }],
+        ["Lista", { ocultar: ["olhooff"], lixeira: ["lixo"] }],
+      ]), async (v) => {
         try {
           if (v === "copias") {
             toast("Procurando os originais na pasta do projeto…");
@@ -4902,6 +5026,7 @@ async function renderDesignProjeto(id) {
         <button class="d-pill d-pill-ico" id="b-exportar" title="Exportar o projeto em .zip">${ic("exportar")}</button>
         <button class="d-pill d-pill-ico" id="b-folder" title="Abrir pasta no Explorer">${ic("pasta")}</button>
         <button class="d-pill d-pill-ico" id="b-reset" title="Centralizar">${ic("atualizar")}</button>
+        <button class="d-pill d-pill-ico" id="b-inteiro" onclick="quadroInteiro(); this.blur()"></button>
       </div>
 
       <div class="d-side" id="d-side">
@@ -5662,9 +5787,10 @@ async function renderDesignProjeto(id) {
     } else if (drag.tipo === "side") {
       // a barra não pode sair do canvas: presa nos quatro lados
       const s = $("#d-side"), w = $("#d-wrap").getBoundingClientRect(), sr = s.getBoundingClientRect();
-      const x = Math.min(Math.max(8, e.clientX - drag.dx - w.left), w.width - sr.width - 8);
+      const esq = document.body.classList.contains("sem-lateral") ? 8 : ($("#lateral")?.getBoundingClientRect().right || 0) + 14; // não entra embaixo da lateral
+      const x = Math.min(Math.max(esq, e.clientX - drag.dx - w.left), w.width - sr.width - 8);
       const y = Math.min(Math.max(8, e.clientY - drag.dy - w.top), w.height - sr.height - 8);
-      s.style.left = x + "px"; s.style.top = y + "px"; s.style.transform = "none";
+      s.style.left = x + "px"; s.style.top = y + "px"; s.style.transform = "none"; s.style.setProperty("--d-side-x", x + "px");
     } else if (drag.tipo === "promptAlt") {
       const n = board.nos.find((x) => x.id === drag.id); if (!n) return;
       const h = Math.round(Math.max(PROMPT_H_MIN, Math.min(PROMPT_H_MAX, drag.h0 + (e.clientY - drag.y0) / view.z)));
@@ -6351,7 +6477,8 @@ async function renderDesignProjeto(id) {
     drag = { tipo: "side", dx: e.clientX - r.left, dy: e.clientY - r.top };
     e.preventDefault();
   });
-  try { const sp = JSON.parse(localStorage.getItem("editclau.design.side") || "null"); if (sp) { const s = $("#d-side"); s.style.left = sp.left; s.style.top = sp.top; s.style.transform = "none"; } } catch {}
+  try { const sp = JSON.parse(localStorage.getItem("editclau.design.side") || "null"); if (sp) { const s = $("#d-side"); s.style.left = sp.left; s.style.top = sp.top; s.style.transform = "none"; s.style.setProperty("--d-side-x", sp.left); } } catch {}
+  pintarQuadroInteiro();
 
   // remover/trocar imagem do nó de referência (botão direito)
   ouvir(app, "contextmenu", async (e) => {
@@ -8060,7 +8187,7 @@ async function renderBanco(rota) {
     if (!code) {
       const th = c.querySelector(".bv-thumb[data-ref], .bv-thumb[data-novo], .bv-thumb[data-ds-ver]"); // o recadastro já tem o botão Avaliar
       const alvos = [...(th ? [th] : []), ...c.querySelectorAll(".bv-acts button")];
-      menuEm(ponto, alvos.map((b, n) => [String(n), b === th ? th.title : b.textContent.trim()]), (v) => alvos[+v]?.click());
+      menuEm(ponto, menuIcones(alvos.map((b, n) => [String(n), b === th ? th.title : b.textContent.trim()])), (v) => alvos[+v]?.click());
       return;
     }
     if (sel.size && !sel.has(code)) { sel.clear(); pintarSel(); }
@@ -8071,7 +8198,7 @@ async function renderBanco(rota) {
       ? [["mover", `Mover ${n} fichas para…`], ["copiar", `Copiar ${n} fichas para…`], ...estilo, ["excluir", `Excluir ${n} fichas`], ["todas", "Selecionar todas"], ["limpar", "Desmarcar tudo"]]
       : [["ver", "Ver ficha"], ["pedido", "Copiar pedido"], ["editar", "Editar ficha"], ["ajuste", "Pedir o ajuste ao Claude"], ["mover1", "Mover de aba…"], ["copiar", "Copiar para outra aba…"], ...estilo,
         ...(origemDe(code) ? [["origem", "Referência de origem"]] : []), [sel.has(code) ? "limpar" : "selecionar", sel.has(code) ? "Desmarcar" : "Selecionar"], ["excluir", "Excluir"]];
-    menuEm(ponto, itens, (v) => {
+    menuEm(ponto, menuIcones(itens), (v) => {
       if (v === "ver") openItem(code);
       else if (v === "pedido") copyText(`/banco-visual Quero usar a ficha ${code} (${i.name}) neste vídeo: `, "Pedido copiado");
       else if (v === "editar") editarFicha(code);
@@ -8298,6 +8425,27 @@ function mudarEtapaBoard(p, depois) {
     if (await aplicarEtapaBoard(p, b.dataset.v, depois)) m.remove();
   };
 }
+// menus no padrão do ⋯ da Revisão (16/12/2026): ícone por item e seções com título. secoes = [[título, { valor: [ícone, descrição se o
+// item não trouxer, opções] }]]; título "" = sem linha de seção; item fora das seções vai para o fim. O menuEm aplica o visual sozinho.
+function menuSecoes(itens, secoes) {
+  const resta = [...itens], out = [];
+  for (const [titulo, mapa] of secoes) {
+    const g = Object.entries(mapa).map(([v, [ico, d, o]]) => {
+      const i = resta.findIndex((x) => x[0] === v); if (i < 0) return null;
+      const x = resta.splice(i, 1)[0];
+      return [x[0], x[1], x[2] || d || "", x[3], x[4], ico, o || x[6]];
+    }).filter(Boolean);
+    if (!g.length) continue;
+    if (titulo) out.push(["", titulo, null, null, null, null, { sep: true }]);
+    out.push(...g);
+  }
+  return [...out, ...resta];
+}
+// ícones dos menus curtos (botão direito e ⋯ de itens), pelo valor da ação; `outros` troca ou acrescenta
+const ICONE_ACAO = { ver: "olho", abrir: "abrir", ren: "editar", renomear: "editar", editar: "editar", excluir: "lixo", rm: "lixo", tirar: "lixo", pasta: "pasta", explorer: "pasta",
+  capa: "imagem", semcapa: "imagem", vinc: "link", add: "novo", atualizar: "atualizar", expandir: "baixo", recolher: "cima", todas: "ok", selecionar: "ok", limpar: "x",
+  pedido: "copiar", copiar: "copiar", ajuste: "claude", mover: "arquivar", mover1: "arquivar", origem: "link", pessoal: "estrela", equipe: "estrelacheia" };
+const menuIcones = (itens, outros = {}) => itens.map((x) => { const v = String(x[0]), i = [...x]; i[5] = outros[v] || ICONE_ACAO[v] || (v.startsWith("mv:") ? "arquivar" : "dir"); return i; });
 // menu suspenso preso a um botão: itens [valor, título, descrição]
 // 5º campo do item = submenu aberto ao passar o mouse: [{ titulo, ops: [[valor, rótulo, chave de ETAPA_VIS, marcado]] }]
 function menuEm(btn, itens, onPick, pos, montar) {
@@ -8313,13 +8461,16 @@ function menuEm(btn, itens, onPick, pos, montar) {
     return o?.destaque ? `<div class="cl-dest">${bt}${o.mini ? `<button class="cl-mini" data-v="${esc(o.mini[0])}" title="${esc(o.mini[3] || "")}">${o.mini[2] ? ic(o.mini[2]) : ""}<span>${esc(o.mini[1])}</span></button>` : ""}</div>` : bt;
   }).join("");
   document.body.appendChild(m);
+  const rico = itens.some((i) => i[5]);
+  if (rico) m.classList.add("cl-mais", ...(itens.some((i) => i[2] && !i[6]?.sep) ? [] : ["cl-linha"]));
   montar?.(m); // ajustes do menu antes de posicionar (ex.: menu de tema com prévia)
+  if (rico && m.offsetHeight > innerHeight - 16) m.classList.add("cl-compacto"); // tela baixa: sem as descrições, para caber
   const r = btn.getBoundingClientRect();
   if (pos === "dir") { // ao lado do botão (rodapé da barra lateral): não cobre os outros botões
     m.style.left = Math.min(r.right + 8, innerWidth - m.offsetWidth - 8) + "px";
     m.style.top = Math.max(8, Math.min(r.bottom - m.offsetHeight, innerHeight - m.offsetHeight - 8)) + "px";
   } else {
-    m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8) + "px";
+    m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px";
     m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
   }
   let sm = null, smBtn = null, smT = 0;
@@ -8502,6 +8653,75 @@ function montarAtalhosNota(box, ta, corInicial) {
     ta.dispatchEvent(new Event("input", { bubbles: true }));
   };
   return (c) => { if (CORES.some((x) => x[0] === c)) { cor = c; desenhar(); } }; // a cor da caneta puxa a dos atalhos
+}
+// o (i) da barra do player: a dica do mouse também abre no clique, em cartão com vídeo, áudio do último render e entrega;
+// clicar de novo, fora ou Esc fecha
+let fecharDadosVideo = null;
+function htmlDadosVideo(dica, { proj, rev, audio }) {
+  const m = /^(.+?): (\S+)×(\S+) · (\S+) fps · ([\d.]+) s$/.exec(dica);
+  const num = (x) => x.toFixed(1).replace(".", ",").replace("-", "−");
+  const linha = (nome, valor, est = "") => `<div class="ci-l${est ? " " + est : ""}"><span>${nome}</span><i>${est === "ok" ? ic("ok") : est === "av" ? ic("aviso") : ""}${valor}</i></div>`;
+  const motivo = (txt, est = "") => `<p class="ci-m${est ? " " + est : ""}">${esc(txt)}</p>`;
+  const parte = (titulo, direita, corpo) => `<section><header><b>${titulo}</b>${direita ? `<small>${esc(direita)}</small>` : ""}</header>${corpo}</section>`;
+  let video = "<p class='ci-m'>Carregando os dados do vídeo…</p>";
+  if (m) {
+    const w = +m[2], h = +m[3], s = Math.round(+m[5]);
+    const prop = FORMATOS_BOARD.map((x) => x[0]).find((p) => { const [x, y] = p.split(":"); return Math.abs(w / h - x / y) < 0.02; });
+    const lado = w > h ? "horizontal" : w < h ? "vertical" : "quadrado";
+    video = (w && h ? linha("Formato", (prop ? iconeFormato(prop, 15) + prop + " " : "") + lado) : "")
+      + linha("Resolução", esc(m[2] + " × " + m[3])) + linha("Quadros por segundo", esc(m[4]))
+      + linha("Duração", Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"));
+  }
+  const v = proj.videos?.find((x) => x.playable), quando = (d, hora) => new Date(d).toLocaleString("pt-BR", hora ? { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "2-digit" }).replace(",", "");
+  let som;
+  if (!v) som = motivo("Aparece depois do primeiro render.");
+  else if (!audio || audio.analisando) som = motivo("Medindo o áudio do último render…");
+  else if (audio.semAudio) som = motivo("O último render não tem áudio.");
+  else {
+    // os limites são os mesmos dos avisos do audiocheck.js
+    const L = audio.lufs, P = audio.pico, av = audio.avisos || [], trilha = av.filter((x) => x.texto.startsWith("Trilha alta"));
+    som = "";
+    if (L != null) som += linha("Volume", num(L) + " LUFS", L < -20 || L > -9 ? "av" : "ok") + (L < -20 ? motivo("Baixo. Para redes sociais, perto de −14.") : L > -9 ? motivo("Muito alto, tende a distorcer. Para redes sociais, perto de −14.") : "");
+    if (P != null) som += linha("Pico", num(P) + " dB", P > -1 ? "av" : "ok") + (P > -1 ? motivo("Risco de distorção. O ideal é abaixo de −1.") : "");
+    if (audio.vozTrilha?.voz != null && audio.vozTrilha?.trilha != null) som += linha("Voz acima da trilha", num(audio.vozTrilha.voz - audio.vozTrilha.trilha) + " dB", trilha.length ? "av" : "");
+    if (trilha.length) som += motivo(trilha.length === 1 ? trilha[0].texto.split(/[.:] /)[0] + "." : `Trilha alta sob a voz em ${trilha.length} trechos.`);
+    av.filter((x) => !/^(Volume geral|Pico em|Trilha alta)/.test(x.texto)).slice(0, 3).forEach((x) => { som += motivo(x.texto.split(/[.:] /)[0] + ".", "av"); });
+    if (!som) som = motivo("Sem medida de volume neste render.");
+  }
+  const ex = expDe(rev, proj.exportacao?.invalidas), mp4 = ex.mp4;
+  let ent = !v ? linha("Última prévia", "nenhuma") : proj.previaDesatualizada ? linha("Última prévia", quando(v.mtime, true), "av") + motivo("Desatualizada: o projeto mudou depois deste render.") : linha("Última prévia", quando(v.mtime, true));
+  ent += mp4 ? linha("MP4 final", mp4.manual ? "entregue à mão" : "exportado" + (Date.parse(mp4.em) ? " " + quando(mp4.em) : ""), "ok") : linha("MP4 final", ex.pedido ? "pedido ao Claude" : "ainda não");
+  if (mp4 && !mp4.manual && mp4.arquivo) ent += `<button type="button" class="ci-b" data-ci-pasta>${ic("pasta")}Mostrar na pasta</button>`;
+  return parte("Vídeo", m ? m[1] : "", video) + parte("Áudio", v && audio && !audio.analisando ? "render de " + quando(v.mtime) : "", som) + parte("Entrega", "", ent);
+}
+function dadosDoVideo(b, ctx) {
+  if (fecharDadosVideo) return fecharDadosVideo();
+  const el = document.createElement("div"); el.className = "ctx-menu ctx-info"; el.setAttribute("role", "dialog");
+  const pintar = () => {
+    el.innerHTML = htmlDadosVideo(b.title, ctx);
+    const r = b.getBoundingClientRect(), acima = r.top - el.offsetHeight - 8, abaixo = r.bottom + 8;
+    el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - el.offsetWidth / 2, innerWidth - el.offsetWidth - 8)) + "px";
+    el.style.top = (acima >= 8 ? acima : Math.max(8, Math.min(abaixo, innerHeight - el.offsetHeight - 8))) + "px";
+  };
+  (document.fullscreenElement || document.body).appendChild(el);
+  pintar();
+  // a medida pode ter ficado pronta depois de a tela abrir
+  if (!ctx.audio || ctx.audio.analisando) api(`/api/projects/${ctx.id}/audio`).then((a) => { if (!el.isConnected) return; ctx.audio = a; pintar(); }).catch(() => {});
+  el.onclick = (e) => {
+    if (!e.target.closest("[data-ci-pasta]")) return;
+    fechar();
+    api(`/api/projects/${ctx.id}/abrir-entrega`, { method: "POST", body: { editor: "final" } }).then(() => toast("Abrindo a pasta da entrega…")).catch((er) => toast("Erro: " + er.message));
+  };
+  const fora = (e) => { if (!el.contains(e.target) && !b.contains(e.target)) fechar(); };
+  const tecla = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(); } };
+  const fechar = () => {
+    window.removeEventListener("pointerdown", fora, true); window.removeEventListener("keydown", tecla, true);
+    window.removeEventListener("resize", fechar); window.removeEventListener("hashchange", fechar);
+    el.remove(); b.classList.remove("on"); fecharDadosVideo = null;
+  };
+  window.addEventListener("pointerdown", fora, true); window.addEventListener("keydown", tecla, true);
+  window.addEventListener("resize", fechar); window.addEventListener("hashchange", fechar);
+  b.classList.add("on"); fecharDadosVideo = fechar;
 }
 const normAtalho = (x) => ({ r: String(x.r || "").replace("{dot}", "").trim(), t: x.t, cor: x.cor || (String(x.r || "").includes("{dot}") ? "atual" : "") });
 const textoSimples = (t) => t.replaceAll("vá{o}", "vá").replaceAll("{o}", "o").replace(/\{m\}|\{es\}/g, "").replaceAll("{cor}", "[cor]");
@@ -9102,6 +9322,7 @@ function configModal(done) {
       <div id="cfg-prev"></div></div>
     </section>
     <section data-aba="manutencao" hidden>
+    <div class="box cfg-box" id="cfg-pc" hidden></div>
     <div class="box cfg-box"><h3>Cache e temporários</h3>
       <p class="hint" style="margin:0 0 8px" title="Nada aqui mexe em projeto ativo nem nas faixas da Entrega.">Cache, cópias antigas e sobras que só pesam no disco. Marque o que limpar. Projetos ativos e Entregas não entram.</p>
       <div id="cfg-cache-info" class="hint" style="margin:0 0 8px">Calculando…</div>
@@ -9141,6 +9362,7 @@ function configModal(done) {
     } catch (e) { info.textContent = "Erro: " + e.message; }
   }
   carregarLimpeza();
+  api("/api/este-pc").then((pc) => { const cx = $("#cfg-pc", m); cx.innerHTML = estePcHtml(pc); cx.hidden = !cx.innerHTML; }).catch(() => {});
   // modelos de transcrição que o EditClau não usa mais (só aparece quando há algum)
   { const cx = $("#cfg-modelos", m);
     const carregar = async () => {

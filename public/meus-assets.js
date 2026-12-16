@@ -157,7 +157,7 @@ async function renderMeusAssets() {
       ["add", "Adicionar pasta…"], ["atualizar", "Atualizar"], ["expandir", "Expandir todas"], ["recolher", "Recolher todas"],
     ];
     const ponto = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY - 6 }) };
-    menuEm(ponto, itens, (v) => {
+    menuEm(ponto, menuIcones(itens, { abrir: "olho" }), (v) => {
       if (v === "abrir") { ma.pasta = alvos[0]; marcadas.clear(); desenhar(); }
       else if (v === "explorer") api("/api/assets/pastas/mostrar", { method: "POST", body: { chave: alvos[0] } }).catch((er) => toast(er.message));
       else if (v === "tirar") tirar(alvos);

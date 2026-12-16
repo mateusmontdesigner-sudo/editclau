@@ -108,14 +108,23 @@
     }
     mic.lastElementChild.textContent = estado === "gravando" ? t : estado === "escrevendo" ? "Escrevendo…" : "";
   }
+  // o botão tem a maior camada da tela: com um menu (atalhos de texto, botão direito, janela) aberto em cima dele, ele some
+  const POR_CIMA = ".ctx-menu, .cl-menu, .cl-sub, .nf-atalhos, .modal";
+  function coberto() {
+    const m = mic.getBoundingClientRect();
+    return [[m.left + 2, m.top + 2], [m.right - 2, m.top + 2], [m.left + 2, m.bottom - 2], [m.right - 2, m.bottom - 2], [m.left + m.width / 2, m.top + m.height / 2]].some(([x, y]) => {
+      const menu = document.elementsFromPoint(x, y).find((e) => e !== mic && !mic.contains(e))?.closest(POR_CIMA);
+      return menu && !menu.contains(alvo);
+    });
+  }
   // segue a caixa (rolagem, arrasto do board, caixa que cresce) enquanto o botão está na tela
   function seguir() {
     if (!alvo) return;
     if (!alvo.isConnected && !rec && !ocupado) return sumir();
     const r = alvo.getBoundingClientRect(), fora = !alvo.isConnected || r.width < 80 || r.bottom < 0 || r.top > innerHeight;
-    mic.style.visibility = fora && !rec && !ocupado ? "hidden" : "visible";
     mic.style.left = Math.max(4, Math.min(innerWidth - 4, r.right - 5) - mic.offsetWidth) + "px";
     mic.style.top = Math.max(4, Math.min(innerHeight - 4, r.bottom - 5) - mic.offsetHeight) + "px";
+    mic.style.visibility = !rec && !ocupado && (fora || coberto()) ? "hidden" : "visible";
     quadro = requestAnimationFrame(seguir);
   }
   function sumir() { if (rec || ocupado) return; cancelAnimationFrame(quadro); mic?.remove(); alvo = null; trecho = null; }

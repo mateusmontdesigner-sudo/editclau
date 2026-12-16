@@ -52,6 +52,23 @@ function bvItens(c) {
 }
 const bvFaltando = (c) => bvItens(c).filter((i) => !i.ok && !i.humano && !i.esp);
 
+// cartão "Este PC" (16/12/2026): se a máquina aguenta, com cor por item. Usado na Conferência e em Configuração › Manutenção.
+const PC_NIVEL = { ok: "ótimo", min: "mínimo", baixo: "abaixo", opc: "opcional" };
+const PC_ICONE = {
+  memoria: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7V4m5 3V4m5 3V4M7 20v-3m5 3v-3m5 3v-3"/>',
+  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4" rx="1"/><path d="M9 6V3m6 3V3M9 21v-3m6 3v-3M6 9H3m3 6H3m18-6h-3m3 6h-3"/>',
+  disco: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 14h18M7 16.5h.01M10.5 16.5h.01"/>',
+  placa: '<path d="M3 5v15"/><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="14" cy="12" r="2.8"/><path d="M7 10v4"/>',
+};
+function estePcHtml(pc) {
+  if (!pc || !pc.itens) return "";
+  const tem = (n) => pc.itens.filter((i) => i.nivel === n);
+  const baixo = tem("baixo"), min = tem("min");
+  const [cls, txt] = baixo.length ? ["baixo", "abaixo do mínimo: pode travar ou demorar muito"] : min.length ? ["min", "roda, com o render mais lento"] : ["ok", "roda bem"];
+  return `<div class="pc-cartao"><div class="pc-topo"><b>Este PC</b><span class="pc-res ${cls}">${txt}</span></div>
+    <div class="pc-grade">${pc.itens.map((i) => `<div class="pc-item ${i.nivel}" title="${esc(i.dica)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PC_ICONE[i.id] || ""}</svg><small>${esc(i.t)}</small><b>${esc(i.valor)}</b><em>${PC_NIVEL[i.nivel] || ""}</em></div>`).join("")}</div></div>`;
+}
+
 // caixa do que falta: com o app do Claude, um botão que pede a ele; sem o app, o passo a passo na tela
 // ferramentas que o próprio EditClau baixa (ferramentas.json, sem administrador): botão antes de pedir ao Claude
 const BV_BAIXAVEIS = ["ffmpeg", "git", "python", "pacotes", "modelo"];
@@ -178,6 +195,7 @@ function bvCorpo() {
     return `
     <h2>Conferindo este computador</h2>
     <p>O EditClau confere tudo o que a edição usa. O que faltar, o Claude instala para você com um clique.</p>
+    ${estePcHtml(BV.pc)}
     ${bvCaixaFalta(c)}
     <div class="bv-lista">${itens.map((i) => bvLinha(i.ok ? "ok" : i.esp ? "esp" : "erro", i.t, i.det, acao(i))).join("")}</div>
     ${itens.some((i) => !i.ok) ? `<p class="hint">Dá para seguir e resolver depois: o resumo do fim mostra o que ainda faltar.</p><button class="ghost" data-bv="rechecar">Verificar de novo</button>` : ""}`;
@@ -306,6 +324,7 @@ async function renderBemVindo() {
   BV.audio = BV.audio || e.pastaAudio || "";
   bvDesenhar();
   bvChecar(); // já começa a conferir (o HyperFrames demora na primeira vez)
+  api("/api/este-pc").then((pc) => { BV.pc = pc; if (BV_PASSOS[BV.passo].id === "conferir") bvDesenhar(); }).catch(() => {});
   // enquanto algo falta, confere de novo a cada 4 s: o que o Claude (ou o instalador) terminar fica verde sozinho
   clearInterval(BV.timer);
   BV.timer = setInterval(() => {

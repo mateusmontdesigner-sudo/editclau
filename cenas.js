@@ -11,13 +11,14 @@ const path = require("path");
 const { execFile } = require("child_process");
 
 const run = (bin, args) => new Promise((res) => execFile(bin, args, { windowsHide: true, maxBuffer: 1 << 28 }, (e, so, se) => res({ ok: !e, so: String(so || ""), se: String(se || "") })));
-const ffprobeJson = async (f) => { const r = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate,pix_fmt,color_primaries,color_transfer,color_space,color_range:stream_side_data=rotation", "-of", "json", f]); try { return JSON.parse(r.so); } catch { return {}; } };
+const ffprobeJson = async (f) => { const r = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate,pix_fmt,color_primaries,color_transfer,color_space,color_range:stream_tags=alpha_mode:stream_side_data=rotation", "-of", "json", f]); try { return JSON.parse(r.so); } catch { return {}; } };
 async function info(f) {
   const j = await ffprobeJson(f), v = (j.streams || []).find((s) => s.codec_type === "video") || {}, a = (j.streams || []).find((s) => s.codec_type === "audio");
   const [n, d] = String(v.r_frame_rate || "0/1").split("/").map(Number);
   const rot = Math.abs(+((v.side_data_list || []).find((x) => x.rotation != null)?.rotation || 0)) % 180 === 90; // celular em pé: a imagem aparece girada
   return { dur: parseFloat(j.format?.duration) || 0, fps: d ? n / d : 0, w: (rot ? v.height : v.width) || 0, h: (rot ? v.width : v.height) || 0, codec: v.codec_name || "", pix: v.pix_fmt || "", audio: !!a,
-    alpha: /^(yuva|rgba|argb|bgra|abgr|gbrap|ya)/.test(v.pix_fmt || ""), cor: { primaries: v.color_primaries, transfer: v.color_transfer, space: v.color_space, range: v.color_range } };
+    // WebM VP8/VP9 guarda o alfa à parte: o pix_fmt diz yuv420p e o canal só aparece na etiqueta alpha_mode
+    alpha: /^(yuva|rgba|argb|bgra|abgr|gbrap|ya)/.test(v.pix_fmt || "") || Object.entries(v.tags || {}).some(([k, t]) => /^alpha_mode$/i.test(k) && String(t) === "1"), cor: { primaries: v.color_primaries, transfer: v.color_transfer, space: v.color_space, range: v.color_range } };
 }
 
 // Sequência FCP 7 (xmeml) para o Premiere: os vídeos um depois do outro na V1, o som deles na A1 (desligado se houver voz limpa)

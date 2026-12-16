@@ -177,4 +177,4 @@ async function extrairZip(zip, destino, { onProgresso } = {}) {
   } finally { await fd.close(); }
 }
 
-module.exports = { criarZip, extrairZip, crc32 };
+module.exports = { criarZip, extrairZip, crc32, SEM_COMPRIMIR };

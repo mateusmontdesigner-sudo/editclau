@@ -1113,6 +1113,17 @@ const zipJobs = new Map(); // pasta do projeto -> { estado: "rodando"|"ok"|"erro
 const ZIP_SEMPRE_FORA = new Set(["node_modules", ".git", ".lixeira-editclau", ".miniaturas", ".montagem-historico"]);
 // modo "leve" (padrão): sem o que o EditClau refaz (cópias leves, renders antigos, entregas); "completo": tudo, menos node_modules e .git.
 // brutos=false deixa de fora a pasta Bruto/. Projeto de design leva sempre o board, as referências e as artes geradas.
+// de que parte do projeto é o arquivo (a tela de exportar mostra o peso de cada uma)
+function parteDoZip(loc, design) {
+  if (design) return /^referencias\//.test(loc) ? "referencias" : /\.(png|jpe?g|webp|gif|svg|avif|mp4|mov|webm|psd)$/.test(loc) ? "artes" : "projeto";
+  if (/^brutos?\//.test(loc)) return "brutos";
+  if (/^(out|entrega|exportar)\//.test(loc)) return "entregas";
+  if (/^assets\/previa\//.test(loc)) return "copias";
+  if (/^renders\//.test(loc)) return "renders";
+  if (/^assets\//.test(loc)) return "midias";
+  if (/\.(mp4|mov|mkv|m4v|mxf|avi|braw|r3d|webm|wav|mp3|m4a)$/.test(loc)) return "soltos";
+  return "projeto";
+}
 function listarParaZip(dir, { modo, brutos, design }) {
   const casa = design ? dir : casaDoProjeto(dir), leve = modo !== "completo", base = path.basename(casa), itens = [];
   // modo leve guarda só a prévia mais recente (o nome varia: previa.mp4, previa_2026-10-23_R4v2.mp4…)
@@ -1134,7 +1145,7 @@ function listarParaZip(dir, { modo, brutos, design }) {
         if (/\.(part|tmp)$/i.test(e.name) || e.name.startsWith(".novo-") || /^(thumbs\.db|desktop\.ini)$/i.test(e.name)) continue;
         if (leve && !design && loc.startsWith("renders/") && (mt ? !/^renders\/editclau\/[^/]+\.(mp4|mov|webm|m4v)$/.test(loc) : loc !== previa)) continue;
         let st; try { st = fs.statSync(full); } catch { continue; }
-        itens.push({ abs: full, nome: base + "/" + r, tamanho: st.size, mtime: st.mtimeMs });
+        itens.push({ abs: full, nome: base + "/" + r, tamanho: st.size, mtime: st.mtimeMs, parte: parteDoZip(loc, design) });
       }
     }
   };
@@ -1147,7 +1158,7 @@ function listarParaZip(dir, { modo, brutos, design }) {
       const p = path.resolve(dir, a.rel); if (dentro(p, dir)) continue;
       let st; try { st = fs.statSync(p); } catch { continue; }
       const rel = `referencias/vinculados/${n.id}/${path.basename(p)}`;
-      itens.push({ abs: p, nome: base + "/" + rel, tamanho: st.size, mtime: st.mtimeMs });
+      itens.push({ abs: p, nome: base + "/" + rel, tamanho: st.size, mtime: st.mtimeMs, parte: "referencias" });
       o[k] = { ...a, rel }; delete o[k].vinculo; delete o[k].caminho; mudou = true;
     }
     const bi = itens.find((i) => i.nome === base + "/" + BOARD_FILE);
@@ -1167,11 +1178,38 @@ function destinoZip(projeto, escolhida) {
   for (let i = 2; fs.existsSync(saida); i++) saida = path.join(pasta, `${nome} (${i}).zip`);
   return { pasta, saida };
 }
+// Quanto cada parte vai ocupar DENTRO do .zip: o que o zipper só guarda (vídeo, áudio comprimido, imagem) conta inteiro e o que
+// ele comprime é medido comprimindo de verdade (arquivo grande: três amostras). Os cabeçalhos do zip entram na conta.
+async function medirZip(itens) {
+  const zlib = require("zlib"), { SEM_COMPRIMIR } = require("./zipper");
+  const deflar = (b) => new Promise((ok, no) => zlib.deflateRaw(b, { level: 6 }, (e, r) => (e ? no(e) : ok(r.length))));
+  const PED = 512 * 1024, limite = Date.now() + 8000, partes = {};
+  for (const it of itens) {
+    let c = it.tamanho;
+    if (c && !SEM_COMPRIMIR.has(path.extname(it.nome).toLowerCase()) && Date.now() < limite) {
+      try {
+        if (c <= 4 * PED) c = await deflar(await fs.promises.readFile(it.abs));
+        else {
+          const h = await fs.promises.open(it.abs, "r"), b = Buffer.alloc(PED);
+          let lido = 0, comp = 0;
+          try { for (const p of [0, Math.floor((c - PED) / 2), c - PED]) { const { bytesRead } = await h.read(b, 0, PED, p); lido += bytesRead; comp += await deflar(b.subarray(0, bytesRead)); } } finally { await h.close(); }
+          if (lido) c = Math.round(c * Math.min(1, comp / lido));
+        }
+      } catch {}
+    }
+    const p = (partes[it.parte || "projeto"] ||= { bytes: 0, disco: 0, arquivos: 0 });
+    p.bytes += c + 76 + 2 * Buffer.byteLength(it.nome, "utf8"); p.disco += it.tamanho; p.arquivos++;
+  }
+  return partes;
+}
 async function rotaExportarZip(req, res, u, dir, sub, lado) {
   const design = lado === "design";
   if (sub === "estimativa" && req.method === "GET") {
-    const itens = listarParaZip(dir, { modo: u.searchParams.get("modo"), brutos: u.searchParams.get("brutos") !== "0", design });
-    return send(res, 200, { arquivos: itens.length, bytes: itens.reduce((s, i) => s + i.tamanho, 0), saida: destinoZip(dir, "").saida });
+    const escolhida = u.searchParams.get("destino") || "", { pasta, saida } = destinoZip(dir, escolhida && fs.existsSync(escolhida) ? escolhida : "");
+    let livre = null; try { const s = fs.statfsSync(pasta); livre = s.bavail * s.bsize; } catch {}
+    const modos = {};
+    for (const modo of design ? ["leve"] : ["leve", "completo"]) modos[modo] = await medirZip(listarParaZip(dir, { modo, brutos: true, design }));
+    return send(res, 200, { modos, saida, livre });
   }
   if (sub === "status" && req.method === "GET") return send(res, 200, zipJobs.get(dir) || { estado: "nenhum" });
   if (req.method !== "POST") return send(res, 404, {});
@@ -1344,6 +1382,22 @@ const FERR_TEM = {
 };
 let _nvidia; // o nvidia-smi leva ~1 s: lido uma vez por vida do servidor (a conferência consulta a cada poucos segundos)
 const temNvidia = () => (_nvidia === undefined ? (_nvidia = !!require("./ferramentas").placaNvidia()) : _nvidia);
+// Cartão "Este PC" (16/12/2026): memória, processador, disco livre e placa, cada um com o nível (ok, min = roda mais lento,
+// baixo, opc). Só Node e o nvidia-smi; informa, nunca bloqueia nada. Os números são os da tabela de requisitos do README.
+let _placa;
+function estePC() {
+  if (_placa === undefined) _placa = require("./ferramentas").placaNvidia();
+  const nivel = (v, min, bom) => (v >= bom ? "ok" : v >= min ? "min" : "baixo");
+  const gib = 2 ** 30, mem = os.totalmem() / gib, threads = os.cpus().length;
+  let livre = null; try { const s = fs.statfsSync(HOME); livre = Math.floor((s.bavail * s.bsize) / gib); } catch {}
+  return { itens: [
+    // o Windows informa um pouco menos que o nominal (8 GB aparece como 7,8; vídeo integrado reserva mais): daí 6,5 e 13,5
+    { id: "memoria", t: "Memória", valor: `${Math.round(mem)} GB`, nivel: nivel(mem, 6.5, 13.5), dica: "Mínimo 8 GB, recomendado 16 GB" },
+    { id: "cpu", t: "Processador", valor: `${threads} threads`, nivel: nivel(threads, 4, 12), dica: `${String(os.cpus()[0]?.model || "").trim()}. Mínimo 4 núcleos, recomendado 8` },
+    { id: "disco", t: "Disco livre", valor: livre == null ? "?" : `${livre} GB`, nivel: livre == null ? "opc" : nivel(livre, 10, 30), dica: `Disco ${path.parse(HOME).root.replace(/\\$/, "")}. Mínimo 10 GB livres, recomendado 30 GB ou mais, em SSD` },
+    { id: "placa", t: "Placa NVIDIA", valor: _placa ? _placa.nome.replace(/^NVIDIA\s*(GeForce\s*)?/i, "") || "tem" : "não tem", nivel: _placa ? "ok" : "opc", dica: "Opcional: só o separador de voz precisa dela" },
+  ] };
+}
 function estadoFerramentas(app = APP) {
   let itens = []; try { itens = require("./ferramentas").lerManifesto(app); } catch {}
   return itens.filter((i) => i.so !== "nvidia" || temNvidia()).map((i) => ({ id: i.id, nome: i.nome, para: i.para, mb: i.mb || 0, tem: FERR_TEM[i.id] ? FERR_TEM[i.id](i) : true }));
@@ -2444,7 +2498,7 @@ function mtimeHtml(dir) {
   try { for (const f of fs.readdirSync(path.join(dir, "compositions"))) v(path.join(dir, "compositions", f)); } catch {}
   return t;
 }
-const { proporCortes, aplicarCortes, gerarPrevia, acharHesitacoes } = require("./cortes"); // cortes de silêncio: propõe (mede), gera o clipe limpo do bruto e a cópia leve
+const { proporCortes, aplicarCortes, gerarPrevia, gerarPreviaAlfa, acharHesitacoes } = require("./cortes"); // cortes de silêncio: propõe (mede), gera o clipe limpo do bruto e a cópia leve
 // cópia leve (assets/previa/, mesmo nome do puro) de um clipe limpo; gera ao lado e só troca a atual quando termina bem
 async function criarPrevia(sdir, saidaRel, onProgresso, manterCor = false) {
   const nome = path.basename(saidaRel), pasta = path.join(sdir, "assets", "previa"), tmp = path.join(pasta, ".novo-" + nome), fin = path.join(pasta, nome);
@@ -2452,18 +2506,30 @@ async function criarPrevia(sdir, saidaRel, onProgresso, manterCor = false) {
   try { const r = await gerarPrevia(path.join(sdir, saidaRel), tmp, { onProgresso, manterCor }); fs.rmSync(fin, { force: true }); fs.renameSync(tmp, fin); return { rel: "assets/previa/" + nome, r }; }
   catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 }
-// 13/11/2026: o CapCut grava o canal alfa (qtrle ARGB, "qualidade superior") mesmo quando a imagem é toda opaca. Só conta como
-// "com transparência" se algum quadro amostrado tem alfa menor que 250; opaco = vídeo comum (ganha cópia leve para a revisão tocar).
-async function alfaReal(f, dur) {
-  for (const x of [0.05, 0.3, 0.5, 0.7, 0.95]) {
-    const out = await new Promise((res) => execFile("ffmpeg", ["-v", "error", "-ss", String(+(x * (dur || 1)).toFixed(2)), "-i", f, "-frames:v", "1", "-vf", "alphaextract,signalstats,metadata=print:file=-", "-f", "null", "-"], { windowsHide: true, maxBuffer: 1 << 24 }, (e, so) => res(String(so || ""))));
-    const m = out.match(/YMIN=(\d+)/); if (!m || +m[1] < 250) return true;
+// cópia leve com transparência: WebM VP9 com alfa em assets/previa/, mesmo nome do puro com .webm
+async function criarPreviaAlfa(sdir, saidaRel, onProgresso) {
+  const nome = path.basename(saidaRel, path.extname(saidaRel)) + ".webm", pasta = path.join(sdir, "assets", "previa"), tmp = path.join(pasta, ".novo-" + nome), fin = path.join(pasta, nome);
+  fs.mkdirSync(pasta, { recursive: true });
+  try { const r = await gerarPreviaAlfa(path.join(sdir, saidaRel), tmp, { onProgresso }); fs.rmSync(fin, { force: true }); fs.renameSync(tmp, fin); return { rel: "assets/previa/" + nome, r }; }
+  catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+}
+// Muitos .mov têm canal alfa com o fundo opaco (CapCut em qtrle ARGB, "fundo branco"): só vale como transparente se algum quadro
+// amostrado tem alfa abaixo de 250. O format=gbrap leva o alfa de 10/12 bits para 0–255 antes de medir (no CineForm de 12 bits o
+// transparente vale 256), e o VP8/VP9 só entrega o alfa pelo decodificador libvpx. semLeitura: a resposta quando o ffmpeg não leu o quadro.
+const decAlfa = (codec) => ({ vp9: ["-c:v", "libvpx-vp9"], vp8: ["-c:v", "libvpx"] })[codec] || [];
+async function alfaReal(f, dur, { codec = "", pontos = [0.05, 0.3, 0.5, 0.7, 0.95], semLeitura = true } = {}) {
+  for (const x of pontos) {
+    const out = await new Promise((res) => execFile("ffmpeg", ["-v", "error", ...decAlfa(codec), "-ss", String(+(x * (dur || 1)).toFixed(2)), "-i", f, "-frames:v", "1", "-vf", "format=gbrap,alphaextract,signalstats,metadata=print:key=lavfi.signalstats.YMIN:file=-", "-f", "null", "-"], { windowsHide: true, maxBuffer: 1 << 22 }, (e, so) => res(String(so || ""))));
+    const m = out.match(/YMIN=(\d+)/);
+    if (!m) return semLeitura;
+    if (+m[1] < 250) return true;
   }
   return false;
 }
 const silJobs = {}; // "pasta|arquivo" -> { estado: rodando|pronto|erro, progresso, saida, relatorio }
 const { proporCenas, gerarCena, transcricaoDaCena, conferirUpscale, xmlSequencia, info: infoVideo } = require("./cenas"); // Decupagem › Recortar cenas
 const matJobs = {}; // "pasta|material" -> cópia leve do material que voltou de outro programa
+const matVistos = new Set(); let matFila = Promise.resolve(); // material já conferido nesta sessão do servidor (transparência e cópia leve)
 const cenJobs = {}; // "pasta|bruto" -> { estado, progresso, fase, feitas, total }
 const TRECHOS = require("./trechos"); // trecho isolado: refazer só um pedaço do vídeo, como projeto à parte
 const AUDIO_CHECK = path.join("renders", "editclau", "audio.json");
@@ -2694,9 +2760,47 @@ function instalarSkillsFerramentas() {
 // conversa geral (fora de projeto): id "geral" abre o Claude na própria pasta do EditClau
 const chatDir = (id) => (String(id || "") === "geral" ? APP : pathOf(String(id || "")));
 let _chat;
-const chat = () => (_chat = _chat || require("./chat")({ casaDoProjeto, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro, refrescaChats: () => { chatsMemo = null; }, chatsDoApp: () => desktopChats(),
+const chat = () => (_chat = _chat || require("./chat")({ casaDoProjeto, nomeProjeto: projetoDaPasta, alvoDaPasta: alvoDoChat, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro, refrescaChats: () => { chatsMemo = null; }, chatsDoApp: () => desktopChats(),
   // todas as conversas do Claude neste PC (qualquer pasta), com o título e o "arquivada" do app
   todasSessoes: () => { const ch = desktopChats(); return claudeSessions(true).map((s) => { const c = ch.get(s.id); return { id: s.id, local: c?.local || null, arq: c?.arq || null, title: c?.title || s.title, archived: c?.archived || false, focado: c?.focado || 0, fimTurno: c?.fimTurno || 0, updated: s.updated, cwds: s.cwds }; }); } }));
+// projeto a que uma pasta de trabalho do Claude pertence, pelo nome da pasta-mãe dele (null = não é de projeto): o nome das conversas no chat
+let casasMemo = { t: 0, list: [] };
+function projetoDaPasta(dir) {
+  if (!dir || mesmo(dir, APP)) return null;
+  if (Date.now() - casasMemo.t > 30000) {
+    if (!scanCache.list.length) scanProjects();
+    casasMemo = { t: Date.now(), list: [...scanCache.list, ...(scanDesignCache.list.length ? scanDesignCache.list : scanDesign())].map((p) => { const casa = casaDoProjeto(p.dir); return { casa, segs: segsOf(casa) }; }) };
+  }
+  const d = segsOf(dir);
+  let melhor = null;
+  for (const p of casasMemo.list) if (p.segs.length <= d.length && p.segs.every((x, i) => x === d[i]) && (!melhor || p.segs.length > melhor.segs.length)) melhor = p;
+  if (!melhor) return null;
+  const rel = path.relative(rootPath(rootOf(melhor.casa)), melhor.casa).replace(/\\/g, "/"), mae = path.dirname(melhor.casa), nome = CONFIG.names?.[rel] || path.basename(melhor.casa);
+  return path.basename(mae) === "trechos" ? path.basename(casaDoProjeto(path.dirname(mae))) + " · " + nome : nome;
+}
+// projeto de uma conversa do chat e a tela de revisão dele (botão Revisar e avisos do chat, 16/12/2026). null = conversa fora de projeto
+function etapaDoChat(dir, tipo, id) {
+  const rev = readReview(dir), ult = rev?.rodadas?.[rev.rodadas.length - 1], mg = montagemResumo(dir);
+  const montagem = { etapa: "Montagem", icone: "montagem", hash: "#/montagem/" + id }, tela = "#/p/" + id;
+  if (tipo === "montagem") return montagem;
+  const pendentes = ult ? (ult.notas || []).filter((n) => n.status !== "feito").length : 0;
+  const ex = exportacaoDe(rev, { conferir: true });
+  if (ex && !pendentes) return ex.mp4 || ex.faixas.length ? { etapa: "Exportado", icone: "ok", hash: tela } : { etapa: "Exportando", icone: "exportar", hash: tela };
+  if (!ult && mg && mg.status !== "montada" && tipo !== "video" && !listVideos(dir).length) return montagem;
+  return { etapa: "Revisão", icone: "olho", hash: tela };
+}
+function alvoDoChat(dir, cwd) {
+  if (!dir || mesmo(dir, APP)) return null;
+  if (!scanCache.list.length) scanProjects();
+  if (!scanDesignCache.list.length) scanDesign();
+  const video = scanCache.list, board = scanDesignCache.list, casa = segsOf(casaDoProjeto(cwd || dir)).join("/");
+  const peso = (p) => (p.type === "hyperframes" || p.type === "video" ? 0 : 1) + (/[\\/]trechos[\\/]/i.test(p.dir) ? 2 : 0);
+  let p = video.find((x) => mesmo(x.dir, dir)) || video.filter((x) => segsOf(casaDoProjeto(x.dir)).join("/") === casa).sort((a, b) => peso(a) - peso(b))[0];
+  if (p) { const id = idOf(p.dir); return { pid: id, ...etapaDoChat(p.dir, detectType(p.dir) || p.type, id) }; }
+  p = board.find((x) => mesmo(x.dir, dir)) || board.find((x) => segsOf(casaDoProjeto(x.dir)).join("/") === casa);
+  if (p) { const id = idOf(p.dir); return { pid: id, etapa: "Board de Nós", icone: "no", hash: "#/d/" + id }; }
+  return null;
+}
 let _ditado;
 const ditado = () => (_ditado = _ditado || require("./ditado")({
   python: () => acharPython()?.exe,
@@ -2720,6 +2824,7 @@ function instalarDitado() {
 // Pedidos ao Claude no chat (16/12/2026): quando a preferência é "chat", abrirAgente não abre o app; deixa o pedido aqui e a
 // resposta que sai em seguida (mesma rodada, sem await no meio) leva `chatPedido`, que a tela entrega ao chat. Vale 10 s.
 let pedidoPend = null;
+const explorador = require("./explorador"); // abrir pastas na frente da janela do EditClau
 const send = (res, code, body, type = "application/json; charset=utf-8") => {
   if (pedidoPend && code < 300 && body && typeof body === "object" && !Buffer.isBuffer(body)) { if (Date.now() - pedidoPend.em < 10000) body = { ...body, chatPedido: { token: pedidoPend.token } }; pedidoPend = null; }
   res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
@@ -2727,7 +2832,7 @@ const send = (res, code, body, type = "application/json; charset=utf-8") => {
 };
 // junta os pedaços como bytes antes de decodificar (o arquivo de configuração tem dezenas de MB e acentos)
 const readBody = (req) => new Promise((r) => { const partes = []; req.on("data", (d) => partes.push(d)); req.on("end", () => { try { r(JSON.parse(Buffer.concat(partes).toString("utf8") || "{}")); } catch { r({}); } }); });
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".md": "text/plain; charset=utf-8", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".m4v": "video/mp4", ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".flac": "audio/flac", ".aif": "audio/aiff", ".aiff": "audio/aiff" };
+const MIME = { ".html": "text/html; charset=utf-8", ".pdf": "application/pdf", ".avif": "image/avif", ".bmp": "image/bmp", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".md": "text/plain; charset=utf-8", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".m4v": "video/mp4", ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".flac": "audio/flac", ".aif": "audio/aiff", ".aiff": "audio/aiff" };
 
 function safeJoin(base, rel) {
   const full = path.resolve(base, rel);
@@ -3168,7 +3273,7 @@ function sessionsFor(dir, leve = false, base = null) {
   };
   const chats = base?.chats || desktopChats();
   return (base?.sessoes || claudeSessions(leve))
-    .map((s) => { const c = chats.get(s.id); return { id: s.id, local: c?.local || null, title: c?.title || s.title, archived: c?.archived || false, arq: c?.arq || null, focado: c?.focado || 0, fimTurno: c?.fimTurno || 0, updated: s.updated, pedido: s.pedido || 0, editando: s.editando || 0, score: Math.max(0, ...s.cwds.map(score)) }; })
+    .map((s) => { const c = chats.get(s.id); return { id: s.id, local: c?.local || null, title: c?.title || s.title, archived: c?.archived || false, arq: c?.arq || null, focado: c?.focado || 0, fimTurno: c?.fimTurno || 0, updated: s.updated, pedido: s.pedido || 0, editando: s.editando || 0, inicio: s.cwds[0] || null, score: Math.max(0, ...s.cwds.map(score)) }; })
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score || b.updated - a.updated);
 }
@@ -3262,23 +3367,19 @@ const tituloEnc = (nome) => path.parse(nome).name.replace(TOKEN_FMT, " ").replac
 let encInfoDisco = null, encInfoSalvarT = 0;
 const infoDisco = () => (encInfoDisco ||= readJson(path.join(ENC_CACHE, "info.json"), {}));
 const salvarInfoDisco = () => { clearTimeout(encInfoSalvarT); encInfoSalvarT = setTimeout(() => { try { fs.mkdirSync(ENC_CACHE, { recursive: true }); fs.writeFileSync(path.join(ENC_CACHE, "info.json"), JSON.stringify(encInfoDisco)); } catch {} }, 1500); };
-const alfaAmostra = (full, t) => new Promise((res) => execFile("ffmpeg", ["-v", "error", "-ss", String(t), "-i", full, "-frames:v", "1", "-vf", "alphaextract,signalstats,metadata=print:key=lavfi.signalstats.YMIN:file=-", "-f", "null", "-"], { windowsHide: true, maxBuffer: 1 << 22 }, (e, so) => { const m = /YMIN=(\d+)/.exec(String(so || "")); res(m ? +m[1] : null); }));
-async function alfaReal(full, dur) {
-  for (const f of [0.3, 0.6, 0.9]) { const y = await alfaAmostra(full, Math.max(0, Math.round((dur || 1) * f * 100) / 100)); if (y == null || y < 250) return true; }
-  return false;
-}
 function infoEnc(full) {
   let st; try { st = fs.statSync(full); } catch { return Promise.resolve(null); }
   const chave = full.toLowerCase() + "|" + Math.round(st.mtimeMs) + "|" + st.size;
   if (encInfos.has(chave)) return encInfos.get(chave);
-  const salvo = infoDisco()[chave]; if (salvo?.v === 3) { const p = Promise.resolve({ ...salvo, caminho: full }); encInfos.set(chave, p); return p; }
+  // v4 (16/12/2026): do v3 só se aproveita o que a medida antiga não errava (12 bits dava opaco; WebM com alfa nem era medido)
+  const salvo = infoDisco()[chave]; if (salvo?.v === 4 || (salvo?.v === 3 && (salvo.alpha || (!salvo.canalAlfa && !/^vp[89]$/.test(salvo.codec))))) { const p = Promise.resolve({ ...salvo, caminho: full }); encInfos.set(chave, p); return p; }
   const p = new Promise((res) => {
-    execFile("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:format=duration", "-of", "json", full], { windowsHide: true }, async (err, so) => {
+    execFile("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:stream_tags=alpha_mode:format=duration", "-of", "json", full], { windowsHide: true }, async (err, so) => {
       try {
         const j = JSON.parse(so), vi = (j.streams || []).find((s) => s.codec_type === "video"); if (!vi?.width) return res(null);
-        const duracao = Math.round((parseFloat(j.format?.duration) || 0) * 100) / 100, canalAlfa = /^(yuva|rgba|argb|bgra|abgr|gbrap|ya)/.test(vi.pix_fmt || "");
-        const info = { v: 3, caminho: full, nome: path.basename(full), tamanho: st.size, w: vi.width, h: vi.height, formato: formatoDe(vi.width, vi.height), duracao,
-          canalAlfa, alpha: canalAlfa ? await alfaReal(full, duracao) : false, audio: (j.streams || []).some((s) => s.codec_type === "audio"), codec: vi.codec_name || "" };
+        const duracao = Math.round((parseFloat(j.format?.duration) || 0) * 100) / 100, canalAlfa = /^(yuva|rgba|argb|bgra|abgr|gbrap|ya)/.test(vi.pix_fmt || "") || Object.entries(vi.tags || {}).some(([k, t]) => /^alpha_mode$/i.test(k) && String(t) === "1");
+        const info = { v: 4, caminho: full, nome: path.basename(full), tamanho: st.size, w: vi.width, h: vi.height, formato: formatoDe(vi.width, vi.height), duracao,
+          canalAlfa, alpha: canalAlfa ? await alfaReal(full, duracao, { codec: vi.codec_name, pontos: [0.3, 0.6, 0.9] }) : false, audio: (j.streams || []).some((s) => s.codec_type === "audio"), codec: vi.codec_name || "" };
         infoDisco()[chave] = info; salvarInfoDisco(); res(info);
       } catch { res(null); }
     });
@@ -3299,7 +3400,7 @@ function enfileirarPrevia(info) {
     while (encFila.length) {
       const { info, dest } = encFila.shift(), tmp = dest + ".parcial";
       const args = ["-v", "error", "-y", "-t", "30"];
-      if (info.alpha) args.push("-i", info.caminho, "-filter_complex", `color=c=0x2b3040:s=${info.w}x${info.h}:r=30[bg];[bg][0:v]overlay=shortest=1,scale='min(640,iw)':-2,format=yuv420p[v]`, "-map", "[v]");
+      if (info.alpha) args.push(...decAlfa(info.codec), "-i", info.caminho, "-filter_complex", `color=c=0x2b3040:s=${info.w}x${info.h}:r=30[bg];[bg][0:v]overlay=shortest=1,scale='min(640,iw)':-2,format=yuv420p[v]`, "-map", "[v]");
       else args.push("-i", info.caminho, "-vf", "scale='min(640,iw)':-2,format=yuv420p", "-map", "0:v:0");
       args.push(...(info.audio ? ["-map", "0:a:0?", "-c:a", "aac", "-b:a", "96k"] : ["-an"]), "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-movflags", "+faststart", "-f", "mp4", tmp);
       await new Promise((r) => execFile("ffmpeg", args, { windowsHide: true, maxBuffer: 1 << 24 }, (e) => { try { if (!e) fs.renameSync(tmp, dest); else fs.unlinkSync(tmp); } catch {} r(); }));
@@ -3524,7 +3625,7 @@ function estilosDeArte(textos) {
 // mostra, tirado dos próprios arquivos (cabeçalho do SKILL.md, 1ª linha de cada regra, comentário do topo de cada script), então
 // nunca fica velho. Grupos: papéis da equipe, skills de tarefa (pacote), do perfil do editor, outras instaladas no PC, regras e scripts.
 const PAPEIS = ["diretor", "editor-base", "motion", "designer", "sonorizador", "colorista"];
-const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "entrega-valida.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js", "chat.js", "ditado.js"]);
+const SCRIPTS_INTERNOS = new Set(["atualizacao-core.js", "perfil-core.js", "banco-cascata.js", "banco-desfazer.js", "banco-ficha.js", "capas.js", "entrega-valida.js", "explorador.js", "escolher-arquivo.js", "escolher-pasta.js", "faixas-core.js", "faixas.js", "ferramentas.js", "github.js", "marcas.js", "motor.js", "previa-arquivo.js", "server.js", "timeline.js", "vez.js", "zipper.js", "cenas.js", "cortes.js", "marcas-pasta.js", "chat.js", "ditado.js"]);
 function lerSkillMd(dir) {
   let t = ""; try { t = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch { return null; }
   const fm = (t.match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || "";
@@ -3665,7 +3766,7 @@ function iniciarExportar(id, dir, type, b, abrirPasta = true) {
   runJob(id, "exportar", APP, ["node", path.join(APP, "exportar.js"), dir, editor, ...(faixas.length ? ["--so=" + faixas.join(",")] : []), ...(editor === "premiere" && b.formato === "separado" ? ["--separado"] : [])], (code, job) => {
     const m = code === 0 && job.log.match(/PASTA: (.+)/);
     if (!m) return;
-    job.pasta = m[1].trim(); if (abrirPasta) spawn("explorer.exe", [job.pasta], { detached: true }).unref();
+    job.pasta = m[1].trim(); if (abrirPasta) explorador.abrirAoTerminar(job.pasta);
     // registra no REVISAO.json que as faixas saíram (uma entrada por editor): só tag e aviso, sem aprovação
     try {
       const f = path.join(dir, REVIEW_FILE), r = readJson(f, null);
@@ -3704,6 +3805,7 @@ function resumoJob(id, j) {
 }
 // ---------------------------------------------------------------- rotas
 const server = http.createServer(async (req, res) => {
+  explorador.entregar(req, res, String(req.url || ""));
   const u = new URL(req.url, `http://localhost:${PORT}`);
   const seg = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   try {
@@ -4065,18 +4167,18 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 400, { erro: "o Studio só abre projetos HyperFrames" });
       }
-      if (action === "folder" && req.method === "POST") { spawn("explorer.exe", [casaDoProjeto(dir)], { detached: true }).unref(); return send(res, 200, { ok: true }); }
+      if (action === "folder" && req.method === "POST") { explorador.abrir(req, res, casaDoProjeto(dir)); return send(res, 200, { ok: true }); }
       if (action === "abrir-entrega" && req.method === "POST") { // pasta das faixas já exportadas (mesma regra de pasta do exportar.js), ou o MP4 final
         const b = await readBody(req);
         if (b.editor === "final") { // MP4 final exportado: seleciona o arquivo no Explorer (regras/versao-final.md)
           const arq = exportacaoDe(readReview(dir))?.mp4?.arquivo;
           if (!arq || !fs.existsSync(arq)) return send(res, 404, { erro: "o MP4 final não existe mais: exporte de novo" });
-          spawn("explorer.exe", ["/select,", arq], { detached: true }).unref();
+          explorador.abrir(req, res, arq, true);
           return send(res, 200, { ok: true });
         }
         const pasta = path.join(pastaEntrega(dir), b.editor === "capcut" ? "Faixas CapCut" : "Faixas Premiere");
         if (!fs.existsSync(pasta)) return send(res, 404, { erro: "a pasta das faixas não existe mais: exporte de novo" });
-        spawn("explorer.exe", [pasta], { detached: true }).unref();
+        explorador.abrir(req, res, pasta);
         return send(res, 200, { ok: true });
       }
       return send(res, 404, { erro: "rota desconhecida" });
@@ -4235,6 +4337,7 @@ const server = http.createServer(async (req, res) => {
 
     // configuração para levar a outro PC: baixar o arquivo, ou ler um arquivo (prévia) e aplicar
     // instalação em PC novo e aviso de editor (15/11/2026): estado, conferência e conclusão do assistente Bem-vindo
+    if (seg[0] === "api" && seg[1] === "este-pc" && req.method === "GET") return send(res, 200, estePC());
     if (seg[0] === "api" && seg[1] === "instalacao") {
       if (!seg[2] && req.method === "GET") return send(res, 200, estadoInstalacao());
       if (seg[2] === "checar" && req.method === "GET") return send(res, 200, await checagensInstalacao(u.searchParams.get("hf") === "1" ? true : undefined));
@@ -4412,7 +4515,7 @@ const server = http.createServer(async (req, res) => {
           const b = await readBody(req), f = path.resolve(String(b.caminho || "x:"));
           const conhecido = encExtras.has(f.toLowerCase()) || (encScan.v?.grupos || []).some((g) => g.versoes.some((x) => path.resolve(x.caminho).toLowerCase() === f.toLowerCase()));
           if (!conhecido || !fs.existsSync(f)) return send(res, 404, { erro: "arquivo não encontrado" });
-          spawn("explorer.exe", ["/select,", f], { detached: true }).unref(); return send(res, 200, { ok: true });
+          explorador.abrir(req, res, f, true); return send(res, 200, { ok: true });
         }
         if (seg[2] === "vincular" && req.method === "POST") { // arquivo avulso que sumiu: aponta para onde ele está agora
           const b = await readBody(req), de = String(b.de || ""), para = path.resolve(String(b.para || "x:"));
@@ -4450,7 +4553,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       let dir = String(b.dir || "").trim().replace(/^~/, HOME);
       if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) dir = process.env.USERPROFILE || process.env.HOME || "";
-      try { spawn("explorer.exe", dir ? [dir] : [], { detached: true, windowsHide: false }).unref(); return send(res, 200, { ok: true, dir }); }
+      try { explorador.abrir(req, res, dir); return send(res, 200, { ok: true, dir }); }
       catch (e) { return send(res, 500, { erro: e.message }); }
     }
     // Abre o Google Drive no navegador padrão, pra o editor arrastar o .zip exportado até lá à mão.
@@ -4506,7 +4609,7 @@ const server = http.createServer(async (req, res) => {
       const destino = /\.json$/i.test(r.path) ? r.path : r.path + ".json";
       fs.writeFileSync(destino, JSON.stringify(exportarConfig(escopo, !!b.pastas), null, 2), "utf8");
       CONFIG.exportarDir = path.dirname(destino); salvarConfig();
-      if (b.nuvem) { try { spawn("explorer.exe", ["/select,", destino], { detached: true }).unref(); } catch {} try { openUrl("https://drive.google.com/drive/my-drive"); } catch {} } // nuvem: sempre abre o Drive no navegador
+      if (b.nuvem) { try { explorador.abrir(req, res, destino, true); } catch {} try { openUrl("https://drive.google.com/drive/my-drive"); } catch {} } // nuvem: sempre abre o Drive no navegador
       return send(res, 200, { path: destino, tamanho: fs.statSync(destino).size, drive: drive || null });
     }
     if (seg[0] === "api" && seg[1] === "escolher-arquivo" && req.method === "POST") {
@@ -4858,7 +4961,7 @@ const server = http.createServer(async (req, res) => {
           else return send(res, 400, { erro: "etapa inválida" });
           scanDesignCache.t = 0; return send(res, 200, { ok: true, vez: vezMod().vezBoard(dir, 0) });
         }
-        if (acao === "folder" && req.method === "POST") { spawn("explorer.exe", [dir], { detached: true }).unref(); return send(res, 200, { ok: true }); }
+        if (acao === "folder" && req.method === "POST") { explorador.abrir(req, res, dir); return send(res, 200, { ok: true }); }
         if (acao === "ocultar" && req.method === "POST") { // some da lista; nada muda no disco
           CONFIG.ocultosDesign = [...(CONFIG.ocultosDesign || []).filter((o) => !mesmo(o, dir)), dir]; salvarConfig(); scanDesignCache.t = 0;
           return send(res, 200, { ok: true });
@@ -5253,9 +5356,47 @@ const server = http.createServer(async (req, res) => {
         const PASTA_UP = path.join(cdir, "Decupagem", "Para upscale"), PASTA_VOLTA = path.join(cdir, "Decupagem", "Upscale");
         // o arquivo "atual" de uma cena: o clipe sem silêncios feito a partir dela, se houver; senão a própria cena
         const atualDe = (m, c) => (m.silencios || []).find((x) => x.origem === c.arquivo)?.saida || c.arquivo;
+        // cópia leve do material de vídeo: H.264 com o mesmo nome; com transparência, WebM VP9 com alfa (o WebM com alfa já toca: fica sem)
+        const leveDoMaterial = (x) => {
+          if ((x.tipo || "video") !== "video" || (x.alpha && /\.webm$/i.test(x.arquivo))) return null;
+          // cópias leves do mesmo arquivo em fila: trocar o material rápido não deixa duas gerando no mesmo lugar
+          const chave = cdir + "|" + x.arquivo, ant = matJobs[chave]?.p, job = (matJobs[chave] = { estado: "rodando", progresso: 0 });
+          const em = x.em, prog = (p) => { job.progresso = p; };
+          job.p = (ant || Promise.resolve()).catch(() => {}).then(() => (x.alpha ? criarPreviaAlfa(cdir, x.arquivo, prog) : criarPrevia(cdir, x.arquivo, prog, false))).then((pv) => {
+            const mm = lerM(), e = (mm.material || []).find((y) => y.arquivo === x.arquivo && y.em === em);
+            if (e) { e.previa = pv.rel; gravarM(mm); } else if (!(mm.material || []).some((y) => y.arquivo === x.arquivo)) fs.rmSync(path.join(cdir, pv.rel), { force: true }); // material já saiu: a cópia leve também
+            Object.assign(job, { estado: "pronto", progresso: 1 });
+          }).catch((e) => Object.assign(job, { estado: "erro", erro: e.message }));
+          return job.p;
+        };
+        const leveDe = (rel, x) => [path.join(cdir, "assets", "previa", path.basename(rel)), ...(/^assets[\\/]previa[\\/][^\\/]+$/i.test(x?.previa || "") ? [path.join(cdir, x.previa)] : [])];
+        // material trazido antes da correção do alfa (16/12/2026): refaz o "alpha: false" errado e gera a cópia leve com transparência
+        // que faltou. Uma vez por arquivo e por sessão do servidor, em fila, sem segurar a resposta; cópia .webm que já existe é aproveitada
+        const conferirMaterial = (m) => {
+          for (const x0 of m.material || []) {
+            if ((x0.tipo || "video") !== "video" || !/^assets[\\/]material[\\/]/i.test(x0.arquivo)) continue;
+            const f = arq(x0.arquivo); let st; try { st = fs.statSync(f); } catch { continue; }
+            const k = [f.toLowerCase(), Math.round(st.mtimeMs), st.size].join("|");
+            if (matVistos.has(k) || matJobs[cdir + "|" + x0.arquivo]?.estado === "rodando") continue;
+            matVistos.add(k);
+            matFila = matFila.then(async () => {
+              if (!x0.alpha) { const inf = await infoVideo(f); if (!inf.alpha || !(await alfaReal(f, inf.dur, { codec: inf.codec, semLeitura: false }))) return; }
+              await matJobs[cdir + "|" + x0.arquivo]?.p;
+              const mm = lerM(), e = (mm.material || []).find((y) => y.arquivo === x0.arquivo && y.em === x0.em); if (!e) return;
+              const antes = JSON.stringify(e);
+              e.alpha = true;
+              const pronta = "assets/previa/" + path.basename(e.arquivo, path.extname(e.arquivo)) + ".webm";
+              const temLeve = /\.webm$/i.test(e.arquivo) || (/\.webm$/i.test(e.previa || "") && fs.existsSync(path.join(cdir, e.previa)));
+              if (!temLeve && fs.existsSync(path.join(cdir, pronta))) e.previa = pronta;
+              if (JSON.stringify(e) !== antes) gravarM(mm);
+              if (!temLeve && e.previa !== pronta) await leveDoMaterial(e);
+            }).catch(() => {});
+          }
+        };
         const apagarCena = (c) => { const f = arq(c.arquivo); if (!f || !/^assets[\\/]cenas[\\/]/i.test(c.arquivo)) return; [f, f.replace(/\.[^.]+$/, ".transcript.json"), path.join(cdir, "assets", "previa", path.basename(c.arquivo))].forEach((x) => fs.rmSync(x, { force: true })); };
         if (seg[3] === undefined && req.method === "GET") {
           const m = lerM(), pasta = pastaBrutos(cdir);
+          conferirMaterial(m);
           const brutos = [], vistos = new Set();
           const somar = async (rel, f, extra) => { if (vistos.has(rel.toLowerCase()) || !VIDEO_EXT.includes(path.extname(f).toLowerCase()) || !fs.existsSync(f)) return; vistos.add(rel.toLowerCase()); brutos.push({ rel, nome: path.basename(f), dur: await duracaoDe(f), extra, job: cenJobs[cdir + "|" + rel] || null }); };
           for (const nome of pasta ? fs.readdirSync(path.join(cdir, pasta)).sort() : []) await somar(pasta + "/" + nome, path.join(cdir, pasta, nome), false);
@@ -5264,6 +5405,17 @@ const server = http.createServer(async (req, res) => {
           const cenas = (m.cenas || []).map((c) => ({ ...c, atual: atualDe(m, c), existe: !!arq(c.arquivo) && fs.existsSync(arq(c.arquivo)) }));
           let voltas = []; try { voltas = fs.readdirSync(PASTA_VOLTA).filter((n) => VIDEO_EXT.includes(path.extname(n).toLowerCase())); } catch {}
           return send(res, 200, { pasta: pasta || null, brutos, cenas, decupagem: m.decupagem || {}, pedidoDecupagem: m.pedidoDecupagem || null, material: (m.material || []).map((x) => ({ ...x, job: matJobs[cdir + "|" + x.arquivo] || null })), materialObs: m.materialObs || "", pedidoMaterial: m.pedidoMaterial || null, montada: m.status === "montada", voz: m.voz || [], pedidoVoz: m.pedidoVoz || null, silencios: m.silencios || [], paraUpscale: fs.existsSync(PASTA_UP), voltas });
+        }
+        // material trazido, para ver na Decupagem (miniatura, tocar, mostrar na pasta): só o que está na lista do MONTAGEM.json
+        if (seg[3] === "material-ver") {
+          const rel = String((req.method === "POST" ? b.f : u.searchParams.get("f")) || ""), x = (lerM().material || []).find((y) => y.arquivo === rel);
+          const f = x && arq(x.arquivo);
+          if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "Este arquivo não está mais na pasta do projeto." });
+          if (req.method === "POST") { explorador.abrir(req, res, f, true); return send(res, 200, { ok: true }); }
+          const leve = u.searchParams.get("leve") === "1" && x.previa && arq(x.previa);
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          if (/\.svg$/i.test(f)) res.setHeader("Content-Security-Policy", "sandbox");
+          return streamFile(req, res, leve && fs.existsSync(leve) ? leve : f);
         }
         if (seg[3] === "propor" && req.method === "POST") {
           const f = arq(b.arquivo);
@@ -5344,8 +5496,12 @@ const server = http.createServer(async (req, res) => {
           { const pastaB = pastaBrutos(cdir), ex = (m.brutosExtras || []).map(String);
             for (const r of brutos) if (!path.isAbsolute(r) && !(pastaB && r.toLowerCase().startsWith(pastaB.toLowerCase() + "/")) && !ex.some((x) => x.toLowerCase() === r.toLowerCase())) ex.push(r);
             m.brutosExtras = ex; }
+          // os comentários das rodadas que o Claude já fez seguem junto do pedido novo: a tela os mostra como feitos (16/12/2026)
+          const ant = m.pedidoDecupagem, rodadas = [...(ant?.rodadas || [])];
+          if (ant?.comentarios?.length && ant.status === "pronto") rodadas.push({ em: ant.em, fim: ant.fim || null, comentarios: ant.comentarios });
           m.pedidoDecupagem = { status: "aguardando", em: new Date().toISOString(), brutos, tarefas: t,
             obs: String(b.obs || "").slice(0, 4000), refazer: b.refazer === true, roteiro: !!(m.briefing?.roteiro || m.briefing?.roteiroArquivo) };
+          if (rodadas.length) m.pedidoDecupagem.rodadas = rodadas.slice(-12);
           { // comentários por cena, cada um com o ponto exato (11/12/2026): regras/decupagem.md, seção "Comentários por cena"
             const num = (x) => (x == null || x === "" || !Number.isFinite(+x) ? null : +(+x).toFixed(3));
             const coms = (Array.isArray(b.comentarios) ? b.comentarios : []).slice(0, 200).map((x) => ({
@@ -5381,7 +5537,7 @@ const server = http.createServer(async (req, res) => {
           }
           for (const n of fs.readdirSync(PASTA_UP)) if (!nomes.includes(n)) fs.rmSync(path.join(PASTA_UP, n), { force: true }); // sobras de uma exportação anterior
           fs.writeFileSync(path.join(cdir, "Decupagem", "LEIA-ME.md"), `# Decupagem — upscale\n\n1. Faça o upscale dos arquivos de \`Para upscale/\` (${nomes.length}) no CapCut.\n2. Exporte cada um para \`Upscale/\` com o **mesmo nome** do arquivo de origem (pode mudar só a extensão), **mesmo fps** e **sem cortar nada** (a duração precisa ser a mesma).\n3. No EditClau, Montagem › Decupagem › Recortar cenas, clique em **Conferir upscale**. O EditClau liga cada arquivo à cena dele; a montagem e a exportação passam a usar o upscale.\n`, "utf8");
-          if (b.abrir !== false) spawn("explorer.exe", [PASTA_UP], { detached: true }).unref();
+          if (b.abrir !== false) explorador.abrir(req, res, PASTA_UP);
           return send(res, 200, { ok: true, pasta: PASTA_UP, arquivos: nomes });
         }
         // Ida e volta (09/11/2026): "Levar para…" entrega o material em arquivos normais (Premiere com XML da sequência; CapCut numerado)
@@ -5413,7 +5569,7 @@ const server = http.createServer(async (req, res) => {
             ? `No Premiere: **Arquivo › Importar** e escolha \`${projeto} - decupagem.xml\`. A sequência abre com as ${itens.length} cena(s) em ordem na V1, o som original na A1${itens.some((x) => x.voz) ? " (desligado: a voz limpa está na A2, no mesmo tempo)" : ""}.\n`
             : `Ponha os arquivos na timeline na ordem dos números (${itens.length}).${itens.some((x) => x.voz) ? " A voz limpa de cada cena está ao lado dela (\"… - voz limpa.wav\"): use no lugar do som do vídeo." : ""}\n`)
             + `\nOs vídeos saem como estão no EditClau (sem recodificar, cor do bruto). Para voltar ao EditClau depois: exporte **uma faixa só** (o bruto refeito ou já com inserções) e use *Trazer material* na Decupagem.\n`, "utf8");
-          if (b.abrir !== false) spawn("explorer.exe", [pasta], { detached: true }).unref();
+          if (b.abrir !== false) explorador.abrir(req, res, pasta);
           return send(res, 200, { ok: true, pasta, arquivos: itens.length });
         }
         if (seg[3] === "material" && req.method === "POST") {
@@ -5428,7 +5584,7 @@ const server = http.createServer(async (req, res) => {
           if (b.remover) { // tira um material da lista (apaga a cópia em assets/material e a cópia leve dela)
             const rel = String(b.remover); if (!/^assets[\\/]material[\\/]/i.test(rel)) return send(res, 403, { erro: "arquivo inválido" });
             await matJobs[cdir + "|" + rel]?.p?.catch(() => {}); // a cópia leve em andamento segura o arquivo (Windows): espera ela terminar
-            const f = arq(rel); if (f) [f, path.join(cdir, "assets", "previa", path.basename(rel))].forEach((x) => fs.rmSync(x, { force: true }));
+            const f = arq(rel); if (f) [f, ...leveDe(rel, (m.material || []).find((x) => x.arquivo === rel))].forEach((x) => fs.rmSync(x, { force: true }));
             m.material = (m.material || []).filter((x) => x.arquivo !== rel);
             if (!m.material.some((x) => (x.tipo || "video") === "video") && m.decupagem?.origem === "material") m.decupagem.origem = (m.cenas || []).length ? "cenas" : "brutos";
             gravarM(m); return send(res, 200, { ok: true, material: m.material });
@@ -5472,7 +5628,7 @@ const server = http.createServer(async (req, res) => {
           if (!b.pasta && lista.length > 1) lista.sort((x, y) => ordemTipo[tipoMat(x)] - ordemTipo[tipoMat(y)] || natural(x, y));
           // trazer soma à lista; o mesmo arquivo de origem trazido de novo troca só a cópia dele
           for (const p of lista) { const f = path.isAbsolute(p) ? path.resolve(p) : noProjeto(cdir, p); if (!f || !fs.existsSync(f) || !tipoMat(f)) return send(res, 400, { erro: "não é um vídeo, áudio ou imagem que exista: " + p }); } // confere tudo antes de apagar qualquer cópia antiga
-          const apagarMat = (x) => { const f0 = arq(x.arquivo); if (f0 && /^assets[\\/]material[\\/]/i.test(x.arquivo)) [f0, path.join(cdir, "assets", "previa", path.basename(x.arquivo))].forEach((y) => fs.rmSync(y, { force: true })); };
+          const apagarMat = (x) => { const f0 = arq(x.arquivo); if (f0 && /^assets[\\/]material[\\/]/i.test(x.arquivo)) [f0, ...leveDe(x.arquivo, x)].forEach((y) => fs.rmSync(y, { force: true })); };
           const deDe = (p) => (path.isAbsolute(p) ? path.resolve(p) : p.replace(/\\/g, "/")).toLowerCase();
           const saem = (m.material || []).filter((x) => !b.somar || lista.some((p) => deDe(p) === String(x.de).toLowerCase() || deDe(p) === deDe(path.resolve(cdir, String(x.de)))));
           for (const x of saem) await matJobs[cdir + "|" + x.arquivo]?.p?.catch(() => {}); // a cópia leve em andamento segura o arquivo (Windows): espera ela terminar
@@ -5492,7 +5648,7 @@ const server = http.createServer(async (req, res) => {
             if (tp === "audio") { novos.push({ arquivo: "assets/material/" + nome, tipo: "audio", de, dur: +(await duracaoDe(alvo)).toFixed(3), w: 0, h: 0, fps: 0, alpha: false, audio: true, em: new Date().toISOString() }); continue; }
             if (tp === "imagem") { let w = 0, h = 0; try { const i = await infoVideo(alvo); w = i.w || 0; h = i.h || 0; } catch {} novos.push({ arquivo: "assets/material/" + nome, tipo: "imagem", de, dur: 0, w, h, fps: 0, alpha: /\.(png|webp|gif|svg)$/i.test(nome), audio: false, em: new Date().toISOString() }); continue; }
             const inf = await infoVideo(alvo);
-            if (inf.alpha) inf.alpha = await alfaReal(alvo, inf.dur);
+            if (inf.alpha) inf.alpha = await alfaReal(alvo, inf.dur, { codec: inf.codec });
             // nome relevante já na entrada quando o arquivo diz o que é (apoio, b-roll…); o resto o Claude ou o editor nomeia depois
             const bn = path.basename(f, path.extname(f)), palpite = /apoio|b-?roll|cobertura|inser[cç]/i.test(bn) ? bn.replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) : "";
             novos.push({ arquivo: "assets/material/" + nome, tipo: "video", de, dur: +inf.dur.toFixed(3), w: inf.w, h: inf.h, fps: +inf.fps.toFixed(3), alpha: inf.alpha, audio: inf.audio, em: new Date().toISOString(), ...(palpite ? { rotulo: palpite } : {}) });
@@ -5502,17 +5658,7 @@ const server = http.createServer(async (req, res) => {
           if (m.material.some((x) => (x.tipo || "video") === "video")) m.decupagem = { ...(m.decupagem || {}), origem: "material", pulada: false };
           if (typeof b.obs === "string") m.materialObs = b.obs.slice(0, 4000);
           gravarM(m);
-          for (const x of novos) { // cópia leve (vídeo com transparência fica sem: a revisão usa o próprio arquivo)
-            if (x.alpha || x.tipo !== "video") continue;
-            // cópias leves do mesmo arquivo em fila: trocar o material rápido não deixa duas gerando no mesmo lugar
-            const chave = cdir + "|" + x.arquivo, ant = matJobs[chave]?.p, job = (matJobs[chave] = { estado: "rodando", progresso: 0 });
-            const em = x.em;
-            job.p = (ant || Promise.resolve()).catch(() => {}).then(() => criarPrevia(cdir, x.arquivo, (p) => { job.progresso = p; }, false)).then((pv) => {
-              const mm = lerM(), e = (mm.material || []).find((y) => y.arquivo === x.arquivo && y.em === em);
-              if (e) { e.previa = pv.rel; gravarM(mm); } else if (!(mm.material || []).some((y) => y.arquivo === x.arquivo)) fs.rmSync(path.join(cdir, pv.rel), { force: true }); // material já saiu: a cópia leve também
-              Object.assign(job, { estado: "pronto", progresso: 1 });
-            }).catch((e) => Object.assign(job, { estado: "erro", erro: e.message }));
-          }
+          for (const x of novos) leveDoMaterial(x);
           return send(res, 200, { ok: true, material: m.material, montada: m.status === "montada" });
         }
         if (seg[3] === "upscale" && req.method === "POST") { // confere o que voltou em Decupagem/Upscale e liga à cena (por nome)
@@ -5614,6 +5760,24 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, C.estado(c, 0));
         }
         if (seg[2] === "sessoes" && req.method === "GET") { const todas = u.searchParams.get("todas") === "1", dir = todas ? APP : chatDir(u.searchParams.get("id")); return send(res, 200, C.sessoes(dir, u.searchParams.get("arquivadas") === "1", todas)); }
+        // avisos das conversas (terminou, erro, espera autorização): o ícone do chat pergunta em qualquer tela
+        if (seg[2] === "avisos" && req.method === "GET") {
+          const r = C.avisosDesde(parseInt(u.searchParams.get("desde"), 10) || 0, u.searchParams.get("epoca") || "");
+          r.avisos = r.avisos.map(({ dir, cwd, ...a }) => { const alvo = alvoDoChat(dir, cwd); return { ...a, pid: alvo?.pid || (mesmo(dir, APP) ? "geral" : idOf(dir)), projeto: projetoDaPasta(cwd) }; });
+          return send(res, 200, r);
+        }
+        if (seg[2] === "ultima" && req.method === "GET") return send(res, 200, C.ultima(chatDir(u.searchParams.get("id"))));
+        // anexos e prints da conversa: miniatura, ver em tamanho grande e mostrar na pasta (só os arquivos que o chat já citou)
+        if (seg[2] === "midias" && req.method === "POST") { const b = await readBody(req); return send(res, 200, C.descrever(b.paths)); }
+        if (seg[2] === "midia" && seg[3]) {
+          const f = C.midia(seg[3]);
+          if (!f || !fs.existsSync(f)) return send(res, 404, { erro: "Este arquivo não está mais disponível. Reabra a conversa." });
+          if (seg[4] === "mostrar" && req.method === "POST") { explorador.abrir(req, res, f, true); return send(res, 200, { ok: true }); }
+          if (seg[4] || req.method !== "GET") return send(res, 405, { erro: "método não permitido" });
+          res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Cache-Control", "private, max-age=120");
+          if (/\.svg$/i.test(f)) res.setHeader("Content-Security-Policy", "sandbox");
+          return streamFile(req, res, f);
+        }
         // arquivar / desarquivar / excluir uma conversa do histórico (como no app do Claude)
         if (seg[2] === "sessao" && seg[3] && req.method === "POST") {
           const b = await readBody(req);
@@ -5653,7 +5817,7 @@ const server = http.createServer(async (req, res) => {
           const partes = []; let total = 0;
           for await (const d of req) { total += d.length; if (total > 50 * 1024 * 1024) return send(res, 413, { erro: "Arquivo grande demais para colar (máximo 50 MB). Use o + para escolher o arquivo." }); partes.push(d); }
           const f = path.join(dirA, Date.now() + "-" + nome); fs.writeFileSync(f, Buffer.concat(partes));
-          return send(res, 200, { path: f, nome });
+          return send(res, 200, { ...C.descrever([f])[0], nome });
         }
         if (seg[2] === "abrir" && req.method === "POST") {
           const b = await readBody(req);
@@ -5918,7 +6082,7 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "folder" && req.method === "POST") {
         const b = await readBody(req);
         if (!audioAllowed(b.f || "")) return send(res, 403, {});
-        spawn("explorer.exe", ["/select,", b.f], { detached: true }).unref(); return send(res, 200, { ok: true });
+        explorador.abrir(req, res, b.f, true); return send(res, 200, { ok: true });
       }
       if (!audioAllowed(f)) return send(res, 403, {});
       if (seg[2] === "file") return streamFile(req, res, f);

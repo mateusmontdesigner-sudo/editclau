@@ -172,7 +172,7 @@ async function rotas(req, res, seg, u, { send, readBody, streamFile }) {
   if (acao === "pastas" && req.method === "POST" && seg[3] === "mostrar") {
     const a = daChave((await readBody(req)).chave);
     if (!a || !fs.existsSync(a.p)) return send(res, 404, { erro: "pasta não encontrada" });
-    spawn("explorer.exe", [path.resolve(a.p)], { detached: true }).unref();
+    require("./explorador").abrir(req, res, path.resolve(a.p));
     return send(res, 200, { ok: true });
   }
   if (acao === "pastas" && req.method === "POST") { const r = juntarPasta((await readBody(req)).path); return send(res, r.erro ? 400 : 200, r); }
@@ -180,7 +180,7 @@ async function rotas(req, res, seg, u, { send, readBody, streamFile }) {
     const b = await readBody(req);
     if (!permitido(b.f)) return send(res, 403, { erro: "arquivo fora das pastas dos Meus assets" });
     if (acao === "fav") favorito(b.f, !!b.on);
-    else spawn("explorer.exe", ["/select,", path.resolve(b.f)], { detached: true }).unref();
+    else require("./explorador").abrir(req, res, path.resolve(b.f), true);
     return send(res, 200, { ok: true });
   }
   if (req.method === "GET" && ["arquivo", "miniatura", "previa", "ver"].includes(acao)) {
