@@ -115,6 +115,8 @@ function balaoIA(texto, o = {}) {
 // (sem fundo escuro, sem travar a tela): mostra o estado e deixa copiar, abrir uma sessão nova, reenviar ou ver o texto.
 let _destPed = { v: "app", t: 0 };
 const destinoPed = async () => { if (Date.now() - _destPed.t > 4000) _destPed = { v: (await api("/api/chat/destino").catch(() => ({ destino: "app" }))).destino, t: Date.now() }; return _destPed.v; };
+// destino do pedido (chat do EditClau ou app do Claude), para os textos das telas dizerem o lugar certo
+const emChat = () => { destinoPed().catch(() => {}); return _destPed.v === "chat"; };
 const noChat = (r) => !!(r && (r.chatPedido || r.motor === "chat")); // a resposta do servidor diz se o pedido foi para o chat do EditClau
 // o.titulo, o.prompt, o.estado (texto inicial), o.aviso (linha de atenção), o.botoes ({ copiar, nova, reabrir: rótulo|false }), o.auto (ms para sumir sozinha)
 function caixaPedido(o) {
@@ -195,12 +197,12 @@ function avisoSemPrevia(p, onRender) {
   m.innerHTML = `<div class="in"><h3 style="margin-top:0">Este projeto ainda não tem prévia</h3>
     ${espera ? `<p class="sub">O vídeo ainda não foi montado pelo Claude. Para a prévia aparecer aqui:</p>
       <ol class="aviso-passos"><li>Confira a <b>Montagem</b> (ritmo, legendas, transições…).</li>
-        <li>Clique em <b>Iniciar a sessão do Claude</b>: o ${nomeMotor()} abre na pasta do projeto com o pedido já escrito — <b>envie a mensagem</b> lá.</li>
+        <li>${emChat() ? `Clique em <b>Enviar pedido ao Claude</b>: o pedido vai direto no chat do EditClau, sem precisar abrir mais nada.` : `Clique em <b>Iniciar a sessão do Claude</b>: o ${nomeMotor()} abre na pasta do projeto com o pedido já escrito — <b>envie a mensagem</b> lá.`}</li>
         <li>Quando o Claude terminar, a prévia aparece sozinha neste card e a revisão por frame fica disponível.</li></ol>
-      ${enviada ? `<p class="hint">O pedido já foi aberto no Claude${p.montagem.atualizado ? " em " + esc(fmtDate(Date.parse(p.montagem.atualizado))) : ""}. Se a mensagem não foi enviada (ou a sessão foi fechada), inicie de novo.</p>` : ""}`
+      ${enviada ? `<p class="hint">O pedido já foi ${emChat() ? "enviado ao Claude" : "aberto no Claude"}${p.montagem.atualizado ? " em " + esc(fmtDate(Date.parse(p.montagem.atualizado))) : ""}. Se ele não começou (ou a sessão foi fechada), ${emChat() ? "envie" : "inicie"} de novo.</p>` : ""}`
     : `<p class="sub">Este projeto veio sem prévia. Renderize para gerar a primeira e poder revisar.</p>`}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Fechar</button>
-      ${espera ? `<button data-mg>${rot("montagem", "Montagem")}</button><button class="primary" data-ini title="Iniciar a sessão do Claude">${rot("claude", "Iniciar a sessão do Claude")}</button>`
+      ${espera ? `<button data-mg>${rot("montagem", "Montagem")}</button><button class="primary" data-ini title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Iniciar a sessão do Claude"}">${rot("claude", emChat() ? "Enviar pedido ao Claude" : "Iniciar a sessão do Claude")}</button>`
       : `<button class="primary" data-ren>${rot("render", "Renderizar prévia")}</button>`}</div></div>`;
   document.body.appendChild(m);
   m.onclick = async (e) => {
@@ -499,16 +501,16 @@ async function renderMontagem(rotaId) {
           <div class="mg-rot-top"><b>Roteiro</b>
             <button type="button" class="mg-chip ${modo === "tem" ? "on" : ""}" data-rotarq title="Abre o Explorer para apontar o arquivo do roteiro (.docx, .pdf, .txt…). Quem lê o arquivo é o Claude.">＋ Adicionar roteiro</button>
             <button type="button" class="mg-chip ${modo === "sem" ? "on" : ""}" data-rotmodo="sem">Não tenho roteiro</button>
-            <button type="button" class="mg-chip ${modo === "claude" ? "on" : ""} ${anim ? "destaque" : ""}" data-rotclaude title="Abre uma sessão do Claude na pasta do projeto, com este briefing, para vocês escreverem o roteiro juntos. Quando ela salvar, o roteiro entra aqui sozinho.">✦ Criar com o Claude</button></div>
+            <button type="button" class="mg-chip ${modo === "claude" ? "on" : ""} ${anim ? "destaque" : ""}" data-rotclaude title="Abre uma conversa do Claude na pasta do projeto (no chat do EditClau ou no app, conforme o seu envio), com este briefing, para vocês escreverem o roteiro juntos. Quando ela salvar, o roteiro entra aqui sozinho.">✦ Criar com o Claude</button></div>
           ${modo === "tem" ? `${cartaoRoteiro(b)}
             <label>${b.roteiroArquivo ? "Roteiro colado (opcional, o arquivo já basta)" : "Roteiro do vídeo"}<textarea data-b="roteiro" class="mg-roteiro" placeholder="Cole aqui o roteiro: falas, cenas, textos na tela… ou use ＋ Adicionar roteiro para apontar o arquivo">${esc(b.roteiro || "")}</textarea></label>
             <details class="mg-mais" ${maisAberto ?? (b.obs || "").trim() ? "open" : ""}>
               <summary>Mais detalhes (opcional) <span class="mute">observações</span></summary>${camposMais}</details>`
           : modo === "claude" ? `${b.roteiroPedido?.status === "aguardando"
-              ? `<div class="mg-esperando mg-pulsa">⏳ <b>Roteiro com o ${nomeMotor()}.</b> Converse com ele na sessão aberta na pasta do projeto. Quando ele salvar <code>Roteiro/Roteiro.md</code>, o roteiro entra aqui sozinho.</div>
-                 <div class="row" style="gap:8px"><button type="button" class="ghost" data-rotabrir>${rot("claude", "Abrir a sessão do Claude de novo")}</button><button type="button" class="ghost" data-rotcancelar>Cancelar</button></div>`
-              : `<p class="hint" style="margin:0">O Claude escreve o roteiro com você numa sessão aberta na pasta do projeto, usando o briefing abaixo.</p>
-                 <div class="row"><button type="button" class="primary" data-rotabrir>${rot("claude", "Abrir a sessão do Claude")}</button></div>`}
+              ? `<div class="mg-esperando mg-pulsa">⏳ <b>Roteiro com o ${nomeMotor()}.</b> Converse com ele ${emChat() ? "no chat do EditClau" : "na sessão aberta na pasta do projeto"}. Quando ele salvar <code>Roteiro/Roteiro.md</code>, o roteiro entra aqui sozinho.</div>
+                 <div class="row" style="gap:8px"><button type="button" class="ghost" data-rotabrir>${rot("claude", emChat() ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button><button type="button" class="ghost" data-rotcancelar>Cancelar</button></div>`
+              : `<p class="hint" style="margin:0">O Claude escreve o roteiro com você ${emChat() ? "aqui, no chat do EditClau" : "numa sessão aberta na pasta do projeto"}, usando o briefing abaixo.</p>
+                 <div class="row"><button type="button" class="primary" data-rotabrir>${rot("claude", emChat() ? "Começar no chat" : "Abrir a sessão do Claude")}</button></div>`}
             <p class="hint" style="margin:0">Quanto mais você preencher aqui, menos o Claude precisa perguntar. Pode completar depois também.</p>${campos}`
           : modo === "sem" ? `<p class="hint" style="margin:0">Sem roteiro, estas informações guiam o Claude. Clique nas sugestões de público e tom para preencher.</p>${campos}`
           : `<p class="hint" style="margin:0">Tem o roteiro pronto? Clique em ＋ Adicionar roteiro para apontar o arquivo (.docx, .pdf, .txt…) — o Claude abre o arquivo na hora de montar. Dá para colar o texto também. Se não tem, descreva o vídeo (objetivo, público, tom) e o Claude se guia por isso.</p>`}
@@ -550,7 +552,7 @@ async function renderMontagem(rotaId) {
           ${!doBanco && l.length > 1 ? `<button type="button" class="mg-chip ${r.principal ? "on" : ""}" data-refmain="${i}">${r.principal ? "Principal" : "Tornar principal"}</button>` : ""}
           <button type="button" class="ghost mini" data-reftirar="${i}">Tirar</button></div>
         <div class="mg-presets"><span class="mute">Pegar:</span>${MG_PEGAR.map(([v, t]) => `<button type="button" class="mg-chip ${(r.pegar || []).includes(v) ? "on" : ""}" data-refpegar="${i}|${v}">${t}</button>`).join("")}</div>
-        <input data-refobs="${i}" value="${esc(r.obs || "")}" placeholder="Opcional: o que seguir ou deixar de fora (ex.: os textos entram assim, mas sem o brilho)" />
+        <textarea data-refobs="${i}" rows="4" placeholder="Opcional: o que seguir ou deixar de fora (ex.: os textos entram assim, mas sem o brilho)">${esc(r.obs || "")}</textarea>
       </div>`).join("")}
     </div>`;
   };
@@ -1049,7 +1051,7 @@ async function renderMontagem(rotaId) {
         <p class="sub" style="margin:0 0 10px">Abre o Claude com o pedido já escrito, é só enviar. Ele monta o vídeo e a revisão abre ao vivo quando terminar.</p>
         ${dir ? `<pre>${esc(pedido())}</pre>` : ""}
         <div class="row">
-          <button class="primary" id="mg-enviar" title="Abrir a sessão do Claude com o pedido" ${dir ? "" : "disabled"}>${rot("claude", "Enviar pedido ao Claude")}</button>
+          <button class="primary" id="mg-enviar" title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Abrir a sessão do Claude com o pedido"}" ${dir ? "" : "disabled"}>${rot("claude", "Enviar pedido ao Claude")}</button>
           <button id="mg-copiar" class="ico" title="Copiar pedido" ${dir ? "" : "disabled"}>${ic("copiar")}</button>
           <span style="flex:1"></span>
           <input id="mg-recnome" placeholder="Nome da receita" style="max-width:220px" /><button id="mg-recsalvar" title="Salvar como receita: guarda as escolhas destas etapas para reaproveitar">${rot("receita", "Salvar")}</button>
@@ -1531,10 +1533,10 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   function painelFase() {
     const fase = faseMontagem(), PASSOS = ["Montagem", "Revisão"];
     const idx = { inicio: 0, montando: 0, revisao: 1 }[fase];
-    const esperaBts = `<button class="ghost mini" data-mpacao="enviar">${rot("claude", "Abrir a sessão do Claude de novo")}</button><button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
+    const chat = emChat(), esperaBts = `<button class="ghost mini" data-mpacao="enviar">${rot("claude", chat ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button><button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
     const A = {
       inicio: ["O Claude ainda não montou o vídeo. Ele monta direto.", `<button class="primary" data-mpacao="enviar">${rot("claude", "Enviar pedido ao Claude")}</button>`],
-      montando: ["⏳ O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
+      montando: [chat ? "⏳ O Claude está montando o vídeo, acompanhe no chat do EditClau. Esta tela avança sozinha quando ele terminar." : "⏳ O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
       revisao: ["Vídeo montado. A revisão abre ao vivo, sem esperar render.", `<button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`],
     }[fase];
     return `<ol class="mp-fases">${PASSOS.map((p, i) => `<li class="${i < idx ? "feito" : i === idx ? "on" : ""}"><b>${i < idx ? ic("ok") : i + 1}</b>${p}</li>`).join("")}</ol>

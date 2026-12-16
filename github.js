@@ -12,10 +12,14 @@ function repoDe(txt) {
 }
 
 const CAB = { "User-Agent": "EditClau-atualizador", Accept: "application/vnd.github+json" };
+// Consulta repetida só confere se mudou (ETag): resposta 304 não conta no limite do GitHub
+const ETAGS = new Map();
 // GET com redirecionamento; sem destino devolve o JSON, com destino grava o arquivo (onProgresso(baixado, total))
 function pegar(url, { destino, onProgresso, saltos = 5, tempo = 60000 } = {}) {
   return new Promise((ok, falha) => {
-    const req = https.get(url, { headers: CAB }, (res) => {
+    const cache = !destino && url.startsWith("https://api.github.com/") ? ETAGS.get(url) : null;
+    const req = https.get(url, { headers: cache ? { ...CAB, "If-None-Match": cache.etag } : CAB }, (res) => {
+      if (res.statusCode === 304 && cache) { res.resume(); return ok(cache.json); }
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && saltos > 0) {
         res.resume(); return ok(pegar(new URL(res.headers.location, url).toString(), { destino, onProgresso, saltos: saltos - 1, tempo }));
       }
@@ -23,12 +27,13 @@ function pegar(url, { destino, onProgresso, saltos = 5, tempo = 60000 } = {}) {
         let corpo = ""; res.on("data", (d) => { if (corpo.length < 2000) corpo += d; });
         res.on("end", () => {
           const limite = res.statusCode === 403 && /rate limit/i.test(corpo);
+          const reset = +res.headers["x-ratelimit-reset"] * 1000 || 0;
           falha(Object.assign(new Error(limite ? "o GitHub limitou as consultas deste PC por uma hora; tente mais tarde"
-            : res.statusCode === 404 ? "repositório não encontrado (confira o link e se ele é público)" : `o GitHub respondeu ${res.statusCode}`), { code: res.statusCode }));
+            : res.statusCode === 404 ? "repositório não encontrado (confira o link e se ele é público)" : `o GitHub respondeu ${res.statusCode}`), { code: res.statusCode, limite, reset }));
         });
         return;
       }
-      if (!destino) { const partes = []; res.on("data", (d) => partes.push(d)); res.on("end", () => { try { ok(JSON.parse(Buffer.concat(partes).toString("utf8"))); } catch (e) { falha(e); } }); return; }
+      if (!destino) { const partes = []; res.on("data", (d) => partes.push(d)); res.on("end", () => { try { const json = JSON.parse(Buffer.concat(partes).toString("utf8")); if (res.headers.etag && url.startsWith("https://api.github.com/")) ETAGS.set(url, { etag: res.headers.etag, json }); ok(json); } catch (e) { falha(e); } }); return; }
       const total = +res.headers["content-length"] || 0; let baixado = 0;
       fs.mkdirSync(path.dirname(destino), { recursive: true });
       const out = fs.createWriteStream(destino + ".parcial");

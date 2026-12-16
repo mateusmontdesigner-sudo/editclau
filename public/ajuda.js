@@ -30,7 +30,7 @@ const AJ_SECOES = [
   { id: "fluxo", titulo: "Fazer um vídeo", html:
     ajFluxo([["novo", "1. Criar", "Do zero, de uma pasta ou importando"], ["texto", "2. Briefing", "Formato, duração, material e roteiro"], ["versao", "3. Preparar", "Gravação: decupagem. Animação: voz e visual"], ["faisca", "4. Estilo", "Escolher, deixar o Claude sugerir ou pular"], ["enviar", "5. Enviar", "Envie a mensagem que abre pronta"], ["marcar", "6. Revisar", "Uma nota por mudança"], ["exportar", "7. Entregar", "MP4 final ou faixas"]]) +
     ajCards([
-      ["mic", "Ditar a nota", "<i>Ditar</i> escreve o que você fala. A transcrição é feita no seu computador; confira o texto antes de marcar. Se faltar algo neste PC, o primeiro clique mostra o que baixar, com o botão <i>Instalar</i>. Nas caixas de texto longo (briefing, pedidos, comentários) e nos nós de texto e de prompt do Board de Nós, o mesmo ditado está no microfone pequeno no canto da caixa em que você está digitando; <i>Esc</i> cancela."],
+      ["mic", "Ditar a nota", "<i>Ditar</i> escreve o que você fala. A transcrição é feita no seu computador; confira o texto antes de marcar. Se faltar algo neste PC, o primeiro clique mostra o que baixar, com o botão <i>Instalar</i>. Nas caixas de texto longo (briefing, pedidos, comentários, observação de cada Minha referência) e nos nós de texto e de prompt do Board de Nós, o mesmo ditado está no microfone pequeno no canto da caixa em que você está digitando; <i>Esc</i> cancela."],
       ["claude", "Chat com o Claude", "Em qualquer tela, o ícone do <i>Claude</i> na barra lateral esquerda (ou <i>Ctrl+J</i>) abre um painel ao lado dela, que empurra o conteúdo para o lado (tela dividida). Dentro da Revisão ou da Montagem a conversa já abre na pasta do projeto; nas outras telas é a conversa geral, na pasta do EditClau. Ele pede sua autorização na própria caixa (<i>Permitir</i>, <i>Permitir sempre</i> ou <i>Negar</i>); <i>Conversas</i> reabre as anteriores do projeto, inclusive as do app do Claude. Escolha o modelo e se ele pode editar sem perguntar. O rodapé mostra os tokens da conversa."],
       ["rabisco", "Na revisão", "<i>Rabiscar</i> aponta o lugar, <i>+ Banco</i> pede uma ficha, <i>Mídia</i> anexa um arquivo."],
       ["inserir", "Só um trecho", "<kbd>I</kbd> no começo, <kbd>O</kbd> no fim e <i>Refazer só este trecho</i>."],
@@ -161,7 +161,7 @@ const AJ_SECOES = [
     ajMais("Desinstalar ou levar para outro PC", `<p><i>Configuração → Manutenção</i> desinstala (projetos e entregas ficam). Programa e regras vêm pelo GitHub; <i>Meu perfil</i> leva só o que é seu, e <i>Importar</i> junta com o que já existe.</p>`) },
   { id: "config", titulo: "A Configuração", html: ajCards([
     ["config", "Geral", "Tema e nome do editor."],
-    ["atualizar", "Atualizações", "Avisa quando há versão nova no GitHub e mostra o histórico; quem decide atualizar é você."],
+    ["atualizar", "Atualizações", "Avisa quando há versão nova no GitHub e mostra o histórico; quem decide atualizar é você. Se aparecer \"limite de consultas\", espere a hora indicada e use Conferir de novo."],
     ["pessoa", "Perfil", "Leva o que é seu (gosto, bancos, marcas) para outro PC e gera o instalador."],
     ["chat", "Mods do chat", "Faixa acima do chat com contexto e limites de uso (só no Claude Code)."],
     ["chave", "Manutenção", "Limpar arquivos temporários e desinstalar."],

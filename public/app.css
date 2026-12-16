@@ -3957,7 +3957,7 @@ body.fit .review.vg .grip { display: none; }
 
 /* Pedidos ao Claude (16/12/2026): o pedido sai ao clicar; esta caixa é só o aviso (sem fundo escuro, sem travar a tela), centralizada embaixo:
    ícone de estado (girando, ok, alerta), título, o que aconteceu, barrinha do tempo até sumir e botões em pílulas (Copiar, Sessão nova, Abrir/Enviar de novo, Ver texto). */
-.pedido-leve { --pl-cor: var(--t1, #00c4b2); position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; width: min(600px, calc(100vw - 36px)); max-height: min(70vh, 560px); overflow: hidden auto;
+.pedido-leve { --pl-cor: var(--t1, #00c4b2); position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 100001; width: min(600px, calc(100vw - 36px)); max-height: min(70vh, 560px); overflow: hidden auto;
   display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 10px; align-items: start; padding: 14px 14px 13px 14px; font-size: 13px; line-height: 1.45;
   background: linear-gradient(color-mix(in srgb, var(--pl-cor) 7%, transparent), transparent 60%), linear-gradient(var(--panel), var(--panel)), var(--vidro, #0b1020); /* opaco: o texto da tela não vaza por trás */
   border: 1px solid color-mix(in srgb, var(--pl-cor) 30%, var(--line)); border-radius: calc(18px * var(--rk, 1));
@@ -4056,3 +4056,14 @@ body.fit .review.vg .grip { display: none; }
 .cl-sub.cl-sessoes .ss-novas button { flex-direction: row; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; white-space: nowrap; }
 .cl-sub.cl-sessoes .ss-novas button span { font-size: 12px; font-weight: 600; color: var(--ink); }
 .cl-sub.cl-sessoes .ss-l .ss-ap { flex-direction: column; align-items: flex-start; }
+
+/* Fluidez: cartões e linhas fora da tela não são desenhados até entrarem na vista */
+.bv-card { content-visibility: auto; contain-intrinsic-size: auto 370px; }
+.arow { content-visibility: auto; contain-intrinsic-size: auto 137px; }
+.mg-ref textarea[data-refobs] { width: 100%; box-sizing: border-box; min-height: 96px; resize: vertical; font: inherit; line-height: 1.45; }
+/* barra do topo da revisão: sem botão cortado (ver o ajuste em app.js, perto do #b-foco-sair) */
+.rv-head .row { flex-wrap: nowrap; flex: none; }
+.rv-head.rv-c1 .row #b-estilo > span, .rv-head.rv-c1 .row #b-exportar > span { display: none; }
+.rv-head.rv-c2 { flex-wrap: wrap; row-gap: 8px; }
+.rv-head.rv-c2 .rv-tit-wrap { flex: 1 1 100%; }
+.rv-head.rv-c2 .row { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }

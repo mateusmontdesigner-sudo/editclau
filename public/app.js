@@ -3139,8 +3139,8 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (!rev?.exportacao?.pedido && !expDe(rev).pedido && renderMp4?.estado !== "rodando") return; // pedido cru: numa reexportação o expDe esconde o pedido (já há MP4)
     const s = await api(`/api/projects/${id}/render-mp4`).catch(() => null);
     const antes = renderMp4?.estado; renderMp4 = s && s.estado ? s : null;
-    if (antes === "rodando" && renderMp4?.estado === "erro") toast("A exportação do MP4 falhou: " + (renderMp4.erro || "veja a sessão do Claude"));
-    if (antes === "rodando" && renderMp4?.estado === "parado") toast("O render do MP4 parou sem terminar (a sessão do Claude foi fechada?)");
+    if (antes === "rodando" && renderMp4?.estado === "erro") toast("A exportação do MP4 falhou: " + (renderMp4.erro || "veja a conversa do Claude"));
+    if (antes === "rodando" && renderMp4?.estado === "parado") toast("O render do MP4 parou sem terminar (a conversa do Claude foi fechada?)");
     renderAprovacao();
   }
   function renderAprovacao() {
@@ -3758,6 +3758,20 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   $("#b-foco").onclick = (e) => { e.currentTarget.blur(); toggleFoco(); };
   $("#b-exportar-zip").onclick = (e) => { e.currentTarget.blur(); exportarProjetoModal({ lado: "video", id, nome: proj.name || "projeto" }); };
   $("#b-foco-sair").onclick = (e) => { e.currentTarget.blur(); toggleFoco(); };
+  // barra do topo sem botão comido (16/12/2026): com o chat aberto ou a janela estreita, primeiro some o texto dos botões
+  // (ficam só os ícones); se ainda não couber, as ações descem para uma segunda linha. Reavalia a cada mudança de largura.
+  { const head = $(".rv-head"), row = head?.querySelector(".row"), tit = head?.querySelector(".rv-tit-wrap");
+    if (head && row && tit) {
+      const estoura = () => { // o último botão visível passou da borda (o .row em si pode encolher e esconder o excesso), ou o título ficou apertado
+        const bs = [...row.querySelectorAll(":scope > button")].filter((x) => x.offsetParent), fim = bs.length ? bs[bs.length - 1].getBoundingClientRect().right : 0;
+        return fim > head.getBoundingClientRect().right + 1 || row.scrollWidth > row.clientWidth + 1 || tit.getBoundingClientRect().width < 200;
+      };
+      const ajustar = () => { // direto no aviso do observador (sem esperar quadro): a barra nunca é pintada cortada
+        head.classList.remove("rv-c1", "rv-c2");
+        if (estoura()) { head.classList.add("rv-c1"); if (estoura()) head.classList.add("rv-c2"); }
+      };
+      const ro = new ResizeObserver(ajustar); ro.observe(head); ro.observe(row); ajustar();
+    } }
   // menu ⋯: as ações raras, com o mesmo estado dos botões escondidos
   $("#b-mais").onclick = (ev) => {
     const mais = ev.currentTarget, st = $("#b-studio");

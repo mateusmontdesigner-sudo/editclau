@@ -877,7 +877,12 @@ const estadoAtu = () => ({ estado: atu.estado, etapa: atu.etapa, pct: atu.pct, e
 async function verificarAtualizacao(forcar) {
   const repo = repoAtual(); if (!repo) return { semRepo: true, local: versaoLocal() };
   if (!forcar && atu.verif && atu.verif.repo === repo && Date.now() - atu.verifEm < 5 * 60000) return atu.verif;
-  const v = versaoLocal(), r = await github.verificar(repo, v?.repo === repo ? v.sha : null);
+  // GitHub já disse "limite de consultas": não insiste até a hora liberada (cada tentativa nova só atrasa o desbloqueio)
+  if (atu.bloqueioAte && Date.now() < atu.bloqueioAte) throw new Error(`o GitHub limitou as consultas deste PC; libera por volta de ${new Date(atu.bloqueioAte).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
+  const v = versaoLocal(); let r;
+  try { r = await github.verificar(repo, v?.repo === repo ? v.sha : null); }
+  catch (e) { if (e.limite) atu.bloqueioAte = e.reset || Date.now() + 60 * 60000; throw e; }
+  atu.bloqueioAte = 0;
   // acabou de publicar daqui: o GitHub ainda responde a versão anterior por alguns minutos (cache); a daqui é a mais nova
   if (!r.atual && v?.repo === repo && v.data && r.data && Date.parse(v.data) >= Date.parse(r.data)) Object.assign(r, { atual: true, novidades: [] });
   r.local = v; atu.verif = r; atu.verifEm = Date.now(); return r;
