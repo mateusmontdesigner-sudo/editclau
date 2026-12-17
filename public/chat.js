@@ -9,7 +9,7 @@
   const MODELOS_DESC = { opus: "O mais capaz (recomendado para montar e revisar)", sonnet: "Equilibrado, gasta menos", haiku: "Rápido e o mais barato" };
   const MODOS_CURTO = { default: "Perguntar antes", acceptEdits: "Aceitar edições", auto: "Automático", plan: "Só planejar" };
   const MODOS_DESC = { default: "Pede permissão antes de editar ou rodar", acceptEdits: "Edita arquivos sem perguntar; comandos ainda pedem", auto: "Roda sozinho o que é seguro e só pergunta o que for arriscado (como o app)", plan: "Só mostra o plano, não mexe em nada" };
-  const S = { ger: 0, vez: 0, revisar: null, projeto: null, emUso: false, procurando: false, procura: null, abertos: new Set(), aberto: false, pid: null, rota: null, conv: null, desde: 0, itens: [], parcial: "", pensando: false, estado: "parado", timer: null, tick: 0, pend: new Map(), uso: null, limite: null, contexto: null, titulo: null, sessaoId: null, anexos: [], projetos: null, nomes: {}, ss: null, busca: "", modelo: "opus", modo: "auto", sessoes: null, erro: "", cmds: {}, verArq: false, todas: false, agrupar: "pasta", fechadas: new Set(), confirma: null, pastaConv: null, cmdsCarr: null, sug: null, sugFecha: null, sugQ: null };
+  const S = { ger: 0, vez: 0, revisar: null, projeto: null, emUso: false, procurando: false, procura: null, abertos: new Set(), aberto: false, pid: null, rota: null, conv: null, desde: 0, itens: [], parcial: "", pensando: false, estado: "parado", timer: null, tick: 0, pend: new Map(), uso: null, limite: null, contexto: null, titulo: null, sessaoId: null, anexos: [], projetos: null, nomes: {}, ss: null, busca: "", modelo: "opus", modo: "auto", sessoes: null, erro: "", cmds: {}, verArq: false, todas: true, agrupar: "pasta", abertas: new Map(), confirma: null, pastaConv: null, cmdsCarr: null, sug: null, sugFecha: null, sugQ: null };
   // os limites de 5 h e 7 d são da conta, não da conversa: o último valor lido vale até o Claude informar um novo
   try { const l = JSON.parse(localStorage.getItem("chat.limite") || "null"); if (l) S.limite = l; } catch {}
   const guardado = () => { try { return JSON.parse(sessionStorage.getItem("chat.convs") || "{}"); } catch { return {}; } };
@@ -17,16 +17,16 @@
   // v 2 (16/12/2026): o modo Automático passou a ser o padrão; o "Perguntar antes" guardado de antes disso era só o padrão antigo
   try { const p = JSON.parse(localStorage.getItem("chat.prefs") || "{}"); if (MODELOS[p.modelo]) S.modelo = p.modelo; if (p.v >= 2 && MODOS[p.modo]) S.modo = p.modo; } catch {}
   const prefs = () => { try { localStorage.setItem("chat.prefs", JSON.stringify({ modelo: S.modelo, modo: S.modo, v: 2 })); } catch {} };
-  // jeito de ver o histórico (agrupar por pasta ou data, pastas recolhidas): lembrado neste navegador
-  try { const hp = JSON.parse(localStorage.getItem("chat.hist") || "{}"); if (hp.agrupar === "data" || hp.agrupar === "pasta") S.agrupar = hp.agrupar; if (hp.todas === true) S.todas = true; if (Array.isArray(hp.fechadas)) S.fechadas = new Set(hp.fechadas.slice(0, 200)); } catch {}
-  const guardaHist = () => { try { localStorage.setItem("chat.hist", JSON.stringify({ agrupar: S.agrupar, todas: S.todas, fechadas: [...S.fechadas] })); } catch {} };
+  // jeito de ver o histórico, como no app do Claude: Pastas (árvore) ou Recentes (lista), e quais pastas o editor abriu ou fechou
+  try { const hp = JSON.parse(localStorage.getItem("chat.hist") || "{}"); if (hp.agrupar === "data" || hp.agrupar === "pasta") S.agrupar = hp.agrupar; if (Array.isArray(hp.abertas)) S.abertas = new Map(hp.abertas.slice(-300)); else if (Array.isArray(hp.fechadas)) S.abertas = new Map(hp.fechadas.slice(-200).map((k) => [k, false])); } catch {}
+  const guardaHist = () => { try { localStorage.setItem("chat.hist", JSON.stringify({ agrupar: S.agrupar, abertas: [...S.abertas] })); } catch {} };
 
   // projeto aberto na tela: revisão, montagem ou board de nós (a espiada no board pelo card, ?ver=1, não conta)
   const projetoDaRota = () => { const h = location.hash; if (/^#\/d\//.test(h) && /[?&]ver=1/.test(h)) return null; const m = h.match(/^#\/(?:p|montagem|d)\/([A-Za-z0-9_-]+)/); return m ? m[1] : null; };
   // fora de um projeto a conversa é a geral (Claude aberto na pasta do EditClau)
   const contexto = () => projetoDaRota() || "geral";
   // nome do projeto = o da pasta do vídeo: projeto em subpasta (…/<vídeo>/EditClau) leva o nome da pasta-mãe
-  const nomeDo = (pid) => { if (pid === "geral") return "Geral"; try { const s = decodeURIComponent(escape(atob(pid.replace(/-/g, "+").replace(/_/g, "/")))).split(/[\\/]/).filter(Boolean); if (s.length > 1 && s[s.length - 1] === "EditClau") s.pop(); return s.pop() || "Projeto"; } catch { return "Projeto"; } };
+  const nomeDo = (pid) => { if (pid === "geral") return "Geral"; try { const s = decodeURIComponent(escape(atob(pid.replace(/-/g, "+").replace(/_/g, "/")))).split(/[\\/]/).filter(Boolean); if (s.length > 1 && ["EditClau", "EditClau Board", "EditClau Vídeo"].includes(s[s.length - 1])) s.pop(); return s.pop() || "Projeto"; } catch { return "Projeto"; } };
   const $c = (s) => document.querySelector("#chat-painel " + s);
 
   // ---------- texto: markdown como o do app do Claude, sempre escapado ----------
@@ -151,8 +151,7 @@
     h.innerHTML = `<div class="ch-hc"><b class="ch-hn">Conversas</b><span class="ch-hq"></span><button class="ch-i" data-a="fecha-hist" title="Fechar (Esc)">${ic("x")}</button></div>
       <div class="ch-ht" role="tablist" aria-label="Conversas ativas ou arquivadas"><button role="tab" data-a="aba" data-v="ativas">Ativas</button><button role="tab" data-a="aba" data-v="arq">${ic("arquivar")}Arquivadas</button></div>
       <label class="ch-hb">${ic("busca")}<input type="search" placeholder="Buscar conversas…" autocomplete="off"/></label>
-      <div class="ch-hf"><div class="ch-seg" role="group" aria-label="De quais pastas"><button data-a="escopo" data-v="uma">Esta pasta</button><button data-a="escopo" data-v="todas">${ic("pasta")}Todas as pastas</button></div>
-        <div class="ch-seg ch-seg-g" role="group" aria-label="Como agrupar"><button data-a="agrupar" data-v="pasta">Por pasta</button><button data-a="agrupar" data-v="data">Por data</button></div></div>
+      <div class="ch-hf"><div class="ch-seg" role="group" aria-label="Como ver"><button data-a="agrupar" data-v="pasta">${ic("pasta")}Pastas</button><button data-a="agrupar" data-v="data">${ic("historico")}Recentes</button></div></div>
       <div class="ch-hl"></div>`;
     document.body.appendChild(h);
     // confirmação de excluir fica dentro da própria linha: clicar em qualquer outro lugar do popup a desfaz (fase de captura, antes do clique agir)
@@ -336,7 +335,10 @@
     else { const nw = d._nw || 4, nh = d._nh || 3, k = Math.min(maxW / nw, maxH / nh, d._t === "imagem" ? Math.max(1, 480 / nw) : Infinity); w = Math.max(240, Math.round(nw * k)); h = Math.round(nh * k);
       // zoom: a moldura cresce junto com a imagem até o limite da janela; passou disso, a imagem amplia dentro dela
       const z = d._z || 1, zc = Math.max(1, Math.min(z, (innerWidth - 48) / w, (innerHeight - topo - 48) / h)); d._res = z / zc; w = Math.round(w * zc); h = Math.round(h * zc); }
-    const vp = d.querySelector(".ch-vp"); vp.style.width = Math.round(w) + "px"; vp.style.height = Math.round(h) + "px";
+    const vp = d.querySelector(".ch-vp"); vp.style.width = Math.round(w) + "px";
+    // vídeo: a altura medida é a do quadro; a barra do reprodutor (reprodutor.js) entra embaixo, por fora dela
+    if (d._t === "video") { vp.style.height = "auto"; vp.style.setProperty("--vh", Math.round(h) + "px"); }
+    else vp.style.height = Math.round(h) + "px";
     d._pinta?.();
   }
   function verMidia({ u, t, n }) {
@@ -444,7 +446,7 @@
     { nome: "clear", tipo: "chat", a: "limpar", desc: "Arquiva esta conversa e começa uma nova" },
     { nome: "model", tipo: "chat", a: "menu-modelo", desc: "Escolhe o modelo (Opus, Sonnet, Haiku)" },
     { nome: "modo", tipo: "chat", a: "menu-modo", desc: "O que o Claude pode fazer sem perguntar" },
-    { nome: "historico", tipo: "chat", a: "sessoes", desc: "Conversas anteriores desta pasta" },
+    { nome: "historico", tipo: "chat", a: "sessoes", desc: "Conversas anteriores, por pasta" },
     { nome: "anexar", tipo: "chat", a: "anexar", desc: "Anexa arquivos ou fotos" },
   ];
   const TAG_CMD = { chat: "EditClau", embutido: "Claude", skill: "skill", plugin: "plugin" };
@@ -494,7 +496,7 @@
   async function escolherAnexos() {
     let ultima = ""; try { ultima = localStorage.getItem("chat.pasta-anexo") || ""; } catch {}
     try {
-      const r = await api("/api/escolher-arquivo", { method: "POST", body: { titulo: "Anexar ao chat do Claude", dir: ultima, filtro: [["Todos os arquivos", "*.*"], ["Imagens", "*.png;*.jpg;*.jpeg;*.webp;*.gif"], ["Vídeos", "*.mp4;*.mov;*.webm;*.mkv"], ["Documentos", "*.pdf;*.docx;*.txt;*.md;*.json;*.csv"]], multi: true } });
+      const r = await api("/api/escolher-arquivo", { method: "POST", body: { titulo: "Anexar ao chat do Claude", dir: ultima, filtro: [["Todos os arquivos", "*.*"], ["Imagens", "*.png;*.jpg;*.jpeg;*.webp;*.gif"], ["Vídeos", "*.mp4;*.mov;*.webm;*.m4v;*.mkv;*.avi;*.mxf;*.mts;*.m2ts;*.wmv;*.flv;*.mpg;*.mpeg;*.3gp;*.ogv"], ["Documentos", "*.pdf;*.docx;*.txt;*.md;*.json;*.csv"]], multi: true } });
       const ps = (r.paths && r.paths.length ? r.paths : r.path ? [r.path] : []).map(String);
       let infos = []; if (ps.length) { try { infos = await api("/api/chat/midias", { method: "POST", body: { paths: ps } }); } catch {} } // endereço para a miniatura; sem ele o anexo vai do mesmo jeito
       for (const p of ps) addAnexo(p, infos.find((x) => x.path === p));
@@ -526,13 +528,18 @@
   const SIT_TXT = { trabalhando: "Trabalhando agora", pergunta: "Esperando a sua resposta", nova: "Terminou e ainda não foi aberta" };
   // quando a conversa mexeu pela última vez, em palavras curtas (a pasta nunca mostra o dia, por isso Hoje/Ontem entram aqui)
   const quando = (t) => { const d = new Date(t), g = diaDe(t), hm = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); return g === "Hoje" ? "Hoje " + hm : g === "Ontem" ? "Ontem " + hm : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + hm; };
-  // uma conversa na lista; a que o editor pediu para excluir fica marcada e a pergunta abre numa caixa à parte (desenhaConf)
-  function linhaHist(s, comPasta) {
-    // na lista por data, de todas as pastas: conversa de projeto leva o nome do projeto e o assunto embaixo
-    const comProj = comPasta && s.projeto;
-    return `<div class="ch-hi ${s.id === S.sessaoId ? "atual" : ""}${S.confirma === s.id ? " conf" : ""}" data-s="${s.id}"><button class="ch-hs" data-a="sessao" data-s="${s.id}" title="${esc(comProj ? s.projeto + "\n" + s.titulo : s.titulo)}">${s.situacao ? `<i class="ch-st ${s.situacao}" title="${SIT_TXT[s.situacao]}"></i>` : ""}<b>${esc(comProj ? s.projeto : s.titulo)}</b>${comProj ? `<small>${esc(s.titulo)}</small>` : ""}<small>${comPasta && !comProj && s.pasta ? `${ic("pasta")}${esc(s.pasta)}<i class="ch-pt">·</i>` : ""}${quando(s.em)}${s.aberta ? '<i class="ch-pt">·</i>aberta' : ""}</small></button>
+  // "Atualizado há 3 min.", como na biblioteca do app
+  const faz = (t) => { const m = Math.floor((Date.now() - t) / 60000), g = diaDe(t); if (m < 1) return "Atualizado agora"; if (m < 60) return `Atualizado há ${m} min.`; if (m < 1440) return `Atualizado há ${Math.floor(m / 60)} h`; return "Atualizado " + new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(/\.$/, "") + "."; };
+  // uma conversa na lista: dentro da pasta é só o título (barra do app); em Recentes leva embaixo quando mexeu e a pasta (biblioteca do app).
+  // A que o editor pediu para excluir fica marcada e a pergunta abre numa caixa à parte (desenhaConf)
+  function linhaHist(s, naPasta, filha) {
+    const meta = naPasta ? "" : `<small>${faz(s.em)}<i class="ch-pt">·</i>${ic("pasta")}${esc(nomeGrupo(s))}${s.aberta ? '<i class="ch-pt">·</i>aberta' : ""}</small>`;
+    return `<div class="ch-hi${naPasta ? " na" : " re"}${filha ? " filha" : ""}${s.id === S.sessaoId ? " atual" : ""}${S.confirma === s.id ? " conf" : ""}" data-s="${s.id}"><button class="ch-hs" data-a="sessao" data-s="${s.id}" title="${esc(s.titulo + "\n" + quando(s.em) + (s.aberta ? " · aberta" : ""))}">${s.situacao ? `<i class="ch-st st-${s.situacao}" title="${SIT_TXT[s.situacao]}"></i>` : ""}<b>${esc(s.titulo)}</b>${meta}</button>
         <span class="ch-ha">${s.noApp ? `<button class="ch-i" data-a="abrir-app" data-s="${s.id}" title="Abrir no app do Claude">${ic("abrir")}</button>` : ""}<button class="ch-i" data-a="${S.verArq ? "desarquivar" : "arquivar"}" data-s="${s.id}" title="${S.verArq ? "Desarquivar" : "Arquivar"}">${ic(S.verArq ? "desfazer" : "arquivar")}</button><button class="ch-i ${s.noApp ? "fraco" : ""}" data-a="excluir" data-s="${s.id}" title="${s.noApp ? "Esta conversa é do app: exclua por lá" : "Excluir"}">${ic("lixo")}</button></span></div>`;
   }
+  // conversa aberta sem pasta escolhida no app roda numa pasta scratch-<data>: todas elas viram "Nenhuma pasta", como lá
+  const semPasta = (s) => /^scratch-\d{4}-\d{2}-\d{2}/.test(String(s.raiz || s.cwd || "").split(/[\\/]/).filter(Boolean).pop() || "");
+  const nomeGrupo = (s) => (!s.noApp ? "Só no EditClau" : semPasta(s) ? "Nenhuma pasta" : s.pasta || s.cwd || "?");
   function caixaExcluir(s) {
     const t = esc(s.titulo), arq = !S.verArq ? `<button class="ch-bt" data-a="arquivar" data-s="${s.id}">${ic("arquivar")}Arquivar</button>` : "";
     if (s.noApp) return `<b>${t}</b><small>Esta conversa também está no app do Claude. Para excluir, use o menu da conversa por lá${S.verArq ? "." : "; aqui dá para arquivar."}</small><div class="ch-cb"><button class="ch-bt" data-a="excluir-nao">${S.verArq ? "Fechar" : "Cancelar"}</button>${arq}</div>`;
@@ -562,30 +569,43 @@
     const hh = document.getElementById("chat-hist"), l = hh?.querySelector(".ch-hl"); if (!l) return;
     const marca = (sel, ligado) => hh.querySelectorAll(sel).forEach((b) => { const on = ligado(b.dataset.v); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); if (b.getAttribute("role") === "tab") b.setAttribute("aria-selected", on); });
     marca("[data-a=aba]", (v) => (v === "arq") === !!S.verArq);
-    marca("[data-a=escopo]", (v) => (v === "todas") === !!S.todas);
     marca("[data-a=agrupar]", (v) => v === S.agrupar);
-    hh.querySelector(".ch-seg-g").hidden = !S.todas;
     const qtd = hh.querySelector(".ch-hq");
     if (!S.ss) { qtd.textContent = ""; l.innerHTML = '<div class="ch-ls-v">Carregando…</div>'; return; }
     const topo = l.scrollTop, q = S.busca.trim().toLowerCase(), ss = S.ss.filter((s) => !q || String(s.titulo).toLowerCase().includes(q) || String(s.pasta || "").toLowerCase().includes(q));
     qtd.textContent = ss.length ? `${ss.length} ${ss.length === 1 ? "conversa" : "conversas"}` : "";
     if (!ss.length) {
-      l.innerHTML = `<div class="ch-vz">${ic(S.verArq ? "arquivar" : "historico")}<b>${S.ss.length ? "Nada com esse texto" : S.verArq ? "Nenhuma conversa arquivada" : "Nenhuma conversa ainda"}</b><small>${S.ss.length ? "Tente outra palavra." : S.verArq ? "Arquive uma conversa para guardá-la aqui sem apagar." : S.todas ? "As conversas com o Claude aparecem aqui." : "Nenhuma conversa nesta pasta. Veja “Todas as pastas”."}</small></div>`; return;
+      l.innerHTML = `<div class="ch-vz">${ic(S.verArq ? "arquivar" : "historico")}<b>${S.ss.length ? "Nada com esse texto" : S.verArq ? "Nenhuma conversa arquivada" : "Nenhuma conversa ainda"}</b><small>${S.ss.length ? "Tente outra palavra." : S.verArq ? "Arquive uma conversa para guardá-la aqui sem apagar." : "As conversas com o Claude aparecem aqui."}</small></div>`; return;
     }
     let h = "";
-    if (S.todas && S.agrupar === "pasta") {
-      // uma seção por pasta (a mais mexida primeiro), que o editor recolhe e abre; com busca, todas ficam abertas
+    if (S.agrupar === "pasta") {
+      // as pastas do app do Claude, com as mesmas conversas; uma sessão aberta a partir de outra fica logo abaixo dela, mais para dentro.
+      // O que o app não conhece (conversa começada aqui) fica em "Só no EditClau", por último, depois de "Nenhuma pasta"
+      const porLocal = new Map(ss.filter((s) => s.local).map((s) => [s.local, s])), filhas = new Map();
+      const chave = (s) => (!s.noApp ? "editclau" : semPasta(s) ? "nenhuma" : String(s.raiz || s.cwd || s.pasta || "?"));
       const mapa = new Map();
-      for (const s of ss) { const k = s.projeto ? "projeto:" + s.projeto : s.cwd || s.pasta || "?"; if (!mapa.has(k)) mapa.set(k, { nome: s.pasta || k, itens: [] }); mapa.get(k).itens.push(s); }
+      for (const s of ss) {
+        const mae = s.pai && porLocal.get(s.pai);
+        if (mae && mae !== s && !(mae.pai && porLocal.has(mae.pai))) { if (!filhas.has(mae.id)) filhas.set(mae.id, []); filhas.get(mae.id).push(s); continue; }
+        const k = chave(s); if (!mapa.has(k)) mapa.set(k, { nome: nomeGrupo(s), itens: [] }); mapa.get(k).itens.push(s);
+      }
+      for (const k of ["nenhuma", "editclau"]) if (mapa.has(k)) { const g = mapa.get(k); mapa.delete(k); mapa.set(k, g); }
       // duas pastas com o mesmo nome (em lugares diferentes): mostra a pasta de cima ao lado, para o editor distinguir
       const repetidos = new Map(); for (const g of mapa.values()) repetidos.set(g.nome, (repetidos.get(g.nome) || 0) + 1);
+      let i = 0;
       for (const [k, g] of mapa) {
-        const fechada = !q && S.fechadas.has(k), pai = repetidos.get(g.nome) > 1 ? String(k).split(/[\\/]/).filter(Boolean).slice(-2, -1)[0] : "";
-        h += `<section class="ch-g${fechada ? " fechada" : ""}"><button class="ch-gh" data-a="grupo" data-k="${esc(k)}" aria-expanded="${!fechada}" title="${esc(k)}">${ic("baixo", "seta")}${ic("pasta")}<b>${esc(g.nome)}${pai ? `<em class="ch-gp">em ${esc(pai)}</em>` : ""}</b><span>${g.itens.length}</span></button>${fechada ? "" : g.itens.map((s) => linhaHist(s, false)).join("")}</section>`;
+        const todos = g.itens.flatMap((s) => [s, ...(filhas.get(s.id) || [])]);
+        // o que o editor abriu ou fechou manda; sem isso, abrem a pasta mais recente e a da conversa atual. Com busca, todas abertas
+        const aberta = !!q || (S.abertas.has(k) ? S.abertas.get(k) : (!i && k !== "editclau") || todos.some((s) => s.id === S.sessaoId)), pai = repetidos.get(g.nome) > 1 ? k.split(/[\\/]/).filter(Boolean).slice(-2, -1)[0] : "";
+        const sinal = aberta ? "" : (todos.find((s) => s.situacao === "pergunta") || todos.find((s) => s.situacao === "trabalhando") || todos.find((s) => s.situacao === "nova"))?.situacao;
+        const dica = k === "nenhuma" ? "Conversas sem pasta escolhida" : k === "editclau" ? "Conversas começadas aqui no EditClau, que o app do Claude não lista" : k;
+        h += `<section class="ch-g${aberta ? "" : " fechada"}${k === "editclau" ? " so" : ""}"><button class="ch-gh" data-a="grupo" data-k="${esc(k)}" aria-expanded="${aberta}" title="${esc(dica + "\n" + todos.length + (todos.length === 1 ? " conversa" : " conversas"))}">${ic(aberta ? "pasta-aberta" : "pasta")}<b>${esc(g.nome)}${pai ? `<em class="ch-gp">em ${esc(pai)}</em>` : ""}</b>${sinal ? `<i class="ch-st st-${sinal}" title="${SIT_TXT[sinal]}"></i>` : ""}</button>${aberta ? g.itens.map((s) => linhaHist(s, true) + (filhas.get(s.id) || []).map((f) => linhaHist(f, true, true)).join("")).join("") : ""}</section>`;
+        i++;
       }
     } else {
-      let grupo = "";
-      for (const s of ss) { const g = diaDe(s.em); if (g !== grupo) { grupo = g; h += `<div class="ch-ms">${g}</div>`; } h += linhaHist(s, S.todas); }
+      // Recentes é a lista do app; as conversas só daqui ficam na pasta delas (com busca, aparecem também)
+      const app = ss.filter((s) => s.noApp || q || s.id === S.sessaoId);
+      h = app.length ? app.map((s) => linhaHist(s, false)).join("") : `<div class="ch-ls-v">As conversas começadas aqui estão em Pastas, em “Só no EditClau”.</div>`;
     }
     l.innerHTML = h; l.scrollTop = topo;
   }
@@ -787,12 +807,13 @@
     if (a === "sessao") {
       const x = (S.ss || []).find((q) => q.id === b.dataset.s);
       if (x?.emUso && !(await confirmar("Esta conversa está sendo usada agora (no app do Claude ou no terminal). Abrir aqui ao mesmo tempo pode misturar as duas e deixar a conversa fora de ordem. Abrir mesmo assim?"))) return;
-      fechaHist(); return abrirConversa(b.dataset.s, S.todas ? x?.cwd : null);
+      // a lista é de todas as pastas: só vai com a pasta dela a conversa que não é desta (a daqui abre normal, sem ficar "de fora")
+      const id = b.dataset.s, daqui = await api("/api/chat/sessoes?id=" + encodeURIComponent(S.pid) + (S.verArq ? "&arquivadas=1" : "")).catch(() => []);
+      fechaHist(); return abrirConversa(id, daqui.some((q) => q.id === id) ? null : x?.cwd);
     }
     if (a === "aba") { S.verArq = b.dataset.v === "arq"; S.confirma = null; return carregaHist(); }
-    if (a === "escopo") { S.todas = b.dataset.v === "todas"; S.confirma = null; guardaHist(); return carregaHist(); }
     if (a === "agrupar") { S.agrupar = b.dataset.v; guardaHist(); return desenhaHist(); }
-    if (a === "grupo") { const k = b.dataset.k; if (S.fechadas.has(k)) S.fechadas.delete(k); else S.fechadas.add(k); guardaHist(); return desenhaHist(); }
+    if (a === "grupo") { if (S.busca.trim()) return; S.abertas.set(b.dataset.k, b.getAttribute("aria-expanded") !== "true"); guardaHist(); return desenhaHist(); }
     if (a === "excluir") { S.confirma = b.dataset.s; return desenhaHist(); }
     if (a === "excluir-nao") { S.confirma = null; return desenhaHist(); }
     if (a === "excluir-sim") return mudaConversa("excluir", b.dataset.s);

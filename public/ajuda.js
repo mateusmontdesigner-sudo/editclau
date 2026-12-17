@@ -37,7 +37,7 @@ const AJ_SECOES = [
       ["teclado", "Teclas e faixas", "Clique no nome de uma faixa da timeline para selecioná-la e use as teclas: <kbd>V</kbd> esconde ou mostra o olho, <kbd>M</kbd> muda o som, <kbd>Z</kbd> mostra a timeline toda. Troque todas em <i>⋯ → Atalhos de teclado</i>."],
       ["claude", "Sessão do Claude", "No <i>⋯</i>, o cartão <i>Sessão do Claude</i> abre a conversa atual do projeto no chat do EditClau; <i>No app</i> abre no app do Claude e, passando o mouse, aparecem as outras sessões do projeto."],
       ["render", "Prévia", "A aba <i>Ao vivo</i> mostra a mudança sem render. <i>Renderizar prévia</i> na hora de aprovar ou entregar."],
-      ["faixas", "Entrega", "<i>Guardar no banco</i> (no topo depois da entrega; antes dela, no menu ⋯) abre a janela do cadastro com o seu vídeo, para guardar o estilo todo ou só uma legenda, transição ou efeito. <i>Exportar MP4</i> gera o vídeo final; <i>Exportar faixas</i> separa as camadas para o seu programa de edição. Exportar não marca o vídeo como aprovado."],
+      ["faixas", "Entrega", "<i>Guardar no banco</i> (no topo depois da entrega; antes dela, no menu ⋯) abre a janela do cadastro com o seu vídeo, para guardar o estilo todo ou só uma legenda, transição ou efeito. <i>Exportar MP4</i> gera o vídeo final ali mesmo, sem o Claude (já com a cor, se o projeto tem): o botão vira uma barra com um ✕ para cancelar e, pronto, ganha uma pasta para abrir o arquivo. Se falhar, ele fica vermelho e oferece <i>Pedir ajuda ao Claude</i>. <i>Exportar faixas</i> separa as camadas para o seu programa de edição: os cortes saem sem cor e a <i>Filmagem com movimentos</i> leva o efeito de cor do estilo (no CapCut, também o tratamento e o LUT; no Premiere, esses dois vão no Lumetri). Exportar não marca o vídeo como aprovado."],
       ["pasta", "Vídeo de fora", "<i>Importar vídeo para revisar</i> recebe um vídeo de qualquer programa; <i>Nova versão</i> troca o arquivo."],
     ]) + ajMais("Mais sobre cada etapa", `<ul>
       <li><b>Diretor:</b> entra no roteiro, na montagem de um vídeo novo e na escolha das tomadas da decupagem; o seu briefing e o seu estilo mandam.</li>
@@ -174,6 +174,7 @@ const AJ_SECOES = [
     ["A revisão não mostra a mudança", "A aba <i>Ao vivo</i> mostra a mudança na hora e recarrega sozinha, sem render: confira se é ela que está aberta. A aba <i>Último render</i> mostra o MP4 e só muda quando você renderiza de novo."],
     ["Grão ou escurecido no vídeo todo", "Escreva uma nota pedindo para limpar."],
     ["Vídeo importado não toca", "ProRes e .mkv são convertidos; arquivos grandes demoram."],
+    ["Aparece \"Preparando para tocar aqui…\"", "O formato não toca no navegador (QuickTime com alfa, ProRes, CineForm, MXF, AIFF, TIFF, PSD…). O EditClau faz sozinho uma cópia para ver e ouvir, com a transparência, e da segunda vez abre na hora. O original não muda."],
     ["Som não chega no Premiere", "Veja a aba <i>Premiere</i> deste guia: abra <i>Janela → Extensões → EditClau</i> ou use <i>Reinstalar</i> e reabra o Premiere."],
     ["O EditClau caiu num botão", "Pode ser o antivírus. Religue e avise qual botão foi."],
   ].map(([t, d]) => ajMais(t, `<p>${d}</p>`)).join("") },

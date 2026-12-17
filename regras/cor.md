@@ -46,8 +46,14 @@ Cor é trabalho do papel **colorista** (skill `colorista`), com o `cor.js`: o **
 2. Escreve o `COR.json` e prova num quadro: `node cor.js aplicar "assets/cortes/<x>.mp4" --receita COR.json --quadro <s> --largura 1080 --saida "renders/editclau/cor/<x>.jpg"`. Mostra o `.comparar.jpg` e os números antes de tratar o resto.
 3. Prévia da revisão, take por take, do puro: `node cor.js aplicar "assets/cortes/<x>.mp4" --receita COR.json --largura 1080 --fps 30 --sem-comparar --saida "assets/previa/<x>.mp4"` (antes, mova a cópia leve antiga para `assets/previa/.sem-cor/`). ~7 s por take de 2 s em 4K.
 4. Confere pelos quadros (`quadros.js`) e pelas medidas; grava a `resposta` com o que fez e os números.
-5. **Exportar faixas (Premiere):** o `exportar.js` lê o `COR.json` e põe o Lumetri com a receita em cada corte e em cada trecho da "Filmagem com movimentos". **CapCut:** o CapCut não recebe efeito pronto; a entrega tratada (`assets/cor/`) só sai se o editor pedir.
-6. **MP4 final:** com `COR.json`, o render final não usa os puros sem cor: gere as cópias tratadas em resolução cheia em `assets/cor/` (`--largura` da origem, sem `--fps`) e troque `previa` → `cor` só para esse render (em vez de `previa` → `cortes`).
+5. **Exportar faixas (Premiere):** o `exportar.js` lê o `COR.json` e põe o Lumetri com a receita em cada corte e em cada trecho da "Filmagem com movimentos". **CapCut:** ele não recebe efeito pronto, então a "Filmagem com movimentos" sai já com a cor (desde 17/12/2026: o `exportar.js` usa as cópias de `assets/cor/` e gera as que faltam); o `1 - Cortes` e os `Cortes soltos` continuam sem cor.
+6. **MP4 final, já pronto para o botão (17/12/2026):** quando o editor fecha a cor (aprovou a prova ou a rodada de cor terminou), deixe as cópias em resolução cheia prontas, em segundo plano e avisando numa linha:
+
+   ```bash
+   node "<EditClau>/exportar-mp4.js" "<pasta do projeto>" --so-cor
+   ```
+
+   Enquanto a cor ainda está sendo ajustada, fique só na prévia leve: as cópias cheias demoram e ocupam disco. Se depois mudar um corte, um take ou a receita, não precisa refazer: o *Exportar MP4* confere e refaz sozinho só o que mudou. Não gere `assets/cor/` à mão nem troque `previa` → `cor` no HTML.
 
 ## Limites conhecidos
 

@@ -1,6 +1,9 @@
 // EditClau - Criado por Mateus Silva, 2026
-// Exporta um projeto HyperFrames em faixas totalmente separadas, sem tratamento de cor,
+// Exporta um projeto HyperFrames em faixas totalmente separadas, com os cortes sem tratamento de cor,
 // pronto para o Premiere (XML que monta a sequência com cada corte e cada som como clipe) ou para o CapCut (arquivos + guia).
+// A cor vai junto, sempre separável dos cortes (17/12/2026): efeito ou estilo que mexe na cor sai na "Filmagem com movimentos";
+// o tratamento pedido (COR.json) e o LUT (data-lut) vão no Lumetri de cada clipe no Premiere e, no CapCut, que não lê efeito,
+// aplicados na "Filmagem com movimentos".
 //
 // Separação (exportador v4):
 //   Imagem: cada corte de filmagem isolado (arquivo próprio, no tempo em que entra) e uma camada com transparência
@@ -45,7 +48,11 @@ const GAP_JUNTAR = 3; // s: planos do mesmo bruto separados por até isso no bru
 // andamento por faixa para o card do EditClau (uma linha por mudança de estado: fila, rodando, feito, reaproveitado)
 const item = (id, nome, estado, extra) => log("@ec-item " + JSON.stringify({ id, nome, estado, ...extra }));
 // mesmo número de Chrome em paralelo que a prévia do EditClau (1 por 2 núcleos, até 8; automático com pouca memória)
-const WORKERS = os.totalmem() > 12 * 2 ** 30 ? String(Math.max(1, Math.min(8, Math.floor(os.cpus().length / 2)))) : null;
+// Entrega com 1 worker só (17/12/2026): com vários workers do HyperFrames, cada Chrome desenha 1 quadro a cada N e o desfoque
+// animado (filter: blur das entradas) sai com o valor do quadro anterior daquele Chrome: a entrada "recomeça" a cada N quadros
+// e o elemento desfoca de novo depois de entrar. Medido (num projeto de aula, 6 workers: recomeça a cada 0,2 s; 1 worker: certo, igual ao
+// snapshot). Custo medido: ~30% mais lento (15 s de vídeo: 51 s → 66 s).
+const WORKERS = "1";
 const ler = (f) => fs.readFileSync(f, "utf8");
 // --html=edicao.html: exporta a EDIÇÃO do editor (editor de edição do EditClau) em vez do HTML do Claude. Cada <video> com
 // data-faixa vira a faixa dela (uma por trilha da edição, nome em data-faixa-nome) e o cache das camadas ganha o prefixo "ed-"
@@ -88,7 +95,16 @@ function tipoEfeito(no) {
   for (let n = no; n && n.tag; n = n.pai) { const t = `${attr(n.tag, "id") || ""} ${attr(n.tag, "class") || ""}`; for (const [id, , re] of TIPOS_EFEITO) if (re.test(t)) return id; }
   return "outros";
 }
+// camada por cima que muda a cor da filmagem (véu com mix-blend-mode de cor, backdrop-filter de cor, ou marcada data-efeito-cor):
+// sozinha, numa faixa com transparência, ela perde o efeito. Sai dentro da "Filmagem com movimentos".
+function efeitoDeCor(no) {
+  if (!BAKE || EDICAO || no.nome === "video" || no.nome === "audio") return false;
+  if (/\sdata-efeito-cor\b/.test(no.tag)) return true;
+  const st = attr(no.tag, "style") || "";
+  return /backdrop-filter\s*:[^;]*\b(grayscale|saturate|sepia|hue-rotate)\(/i.test(st) || /mix-blend-mode\s*:\s*(color|hue|saturation)\s*(;|!|$)/i.test(st);
+}
 function faixaDe(no) {
+  if (no.nome !== "video" && no.nome !== "audio") for (let n = no; n && n.tag; n = n.pai) if (efeitoDeCor(n)) return "cortes";
   if (EDICAO && no.nome === "video" && attr(no.tag, "data-faixa") && attr(no.tag, "data-faixa") !== "cortes") return "ed-" + attr(no.tag, "data-faixa");
   if (no.nome === "video") return ehAlpha(attr(no.tag, "src"), attr(no.tag, "id"), dir) ? "recortes" : "cortes";
   const f = faixaEfetiva(no); // marca própria > texto/efeito dentro de gráfico > marca herdada (ver faixas-core)
@@ -142,7 +158,7 @@ for (const no of arvore(index)) {
     fx.delete("cortes");
     const fimCena = start + num(attr(no.tag, "data-duration"), TOTAL);
     for (const k of cortes) if (k.cena === id) { const fim = k.dur != null ? k.start + k.dur : fimCena; k.dur = Math.min(fim, fimCena) - k.start; }
-    cenas.push({ id, src: host, start, dur: fimCena - start, faixas: fx, no });
+    cenas.push({ id, src: host, start, dur: fimCena - start, faixas: fx, no, corEfeito: arvore(html).some(efeitoDeCor) });
     continue;
   }
   if (no.nome === "audio") { somDe(no.tag, 0); continue; }
@@ -228,9 +244,9 @@ function maisNovo(p) {
   for (const e of fs.readdirSync(p)) if (!e.startsWith(".")) t = Math.max(t, maisNovo(path.join(p, e)));
   return t;
 }
-const versao = Math.max(...["index.html", "compositions", "assets", ...(EDICAO ? [HTML_ALVO, "edicao"] : [])].filter((p) => fs.existsSync(path.join(dir, p))).map((p) => maisNovo(path.join(dir, p))));
+const versao = Math.max(...["index.html", "compositions", "assets", "COR.json", ...(EDICAO ? [HTML_ALVO, "edicao"] : [])].filter((p) => fs.existsSync(path.join(dir, p))).map((p) => maisNovo(path.join(dir, p))));
 const valido = (f) => fs.existsSync(f) && fs.statSync(f).mtimeMs > versao && fs.statSync(f).size > 0;
-const VERSAO_EXPORTADOR = 6; // mude quando a forma de separar as camadas mudar: invalida o cache
+const VERSAO_EXPORTADOR = 7; // mude quando a forma de separar as camadas mudar: invalida o cache
 const arqCache = (id, ext) => path.join(CACHE, `${EDICAO ? "ed-" : ""}${id}.v${VERSAO_EXPORTADOR}.${ext}`);
 for (const f of fs.readdirSync(CACHE)) if (!new RegExp(`\\.v${VERSAO_EXPORTADOR}\\.(mov|mp4)(\\.(vazia8|cheia8))?$`).test(f)) fs.rmSync(path.join(CACHE, f), { recursive: true, force: true }); // recursive: render interrompido deixa pasta ".…hf-transaction-…"
 // sobras de uma exportação interrompida (servidor reiniciado no meio): os HTML temporários das camadas, na raiz e nas cenas
@@ -251,9 +267,12 @@ if (process.env.EXPORTAR_LISTAR) {
 // trocarPuros: no render "filmagem pura" do editor de edição (vídeo final), as cópias leves de assets/previa viram os puros de
 // assets/cortes, como a versão final aprovada faz (regras/versao-final.md)
 let trocarPuros = false;
+// só no render da "Filmagem com movimentos": manterEfeitoCor deixa o data-color-grading do efeito ou estilo, e corMap (CapCut)
+// diz qual cópia com cor (assets/cor/) entra no lugar de cada take com COR.json ou data-lut
+let manterEfeitoCor = false, corMap = new Map();
 const semCor = (html) => {
-  const h = html.replace(/\sdata-color-grading="[^"]*"/g, "");
-  return !trocarPuros ? h : h.replace(/(<video\b[^>]*\ssrc=")([^"]+)(")/g, (m, a, src, b) => { const f = fontePura(src); return f.puro || f.upscale ? a + f.rel + b : m; });
+  const h = manterEfeitoCor ? html : html.replace(/\sdata-color-grading=("[^"]*"|'[^']*')/g, "");
+  return !trocarPuros ? h : h.replace(/(<video\b[^>]*\ssrc=")([^"]+)(")/g, (m, a, src, b) => { if (corMap.has(src)) return a + corMap.get(src) + b; const f = fontePura(src); return f.puro || f.upscale ? a + f.rel + b : m; });
 };
 const temporarios = [];
 const comAtributo = (tag, a) => (new RegExp(`\\s${a}\\b`).test(tag) ? tag : tag.replace(/^<([a-zA-Z][\w-]*)/, `<$1 ${a}`));
@@ -298,7 +317,7 @@ function htmlDaCamada(alvo) {
   // cenas: as que têm algo da faixa usam a cópia filtrada; as outras saem inteiras
   for (const c of cenas) {
     const tag = c.no.tag;
-    const novo = c.faixas.has(alvo) || (alvo === "cortes" && cortes.some((k) => k.cena === c.id))
+    const novo = c.faixas.has(alvo) || (alvo === "cortes" && (c.corEfeito || cortes.some((k) => k.cena === c.id)))
       ? tag.replace(`data-composition-src="${c.src}"`, `data-composition-src="${cenaDaCamada(c, alvo)}"`)
       : comAtributo(tag, "data-hidden");
     html = html.split(tag).join(novo);
@@ -661,6 +680,18 @@ function lutNaEntrega(rel) {
   lutsCopiados.set(rel, alvo);
   return alvo;
 }
+// CapCut não lê Lumetri nem LUT do XML: com cor pedida, a "Filmagem com movimentos" sai das cópias com cor (assets/cor/),
+// feitas ou reaproveitadas pelo exportar-mp4.js --so-cor, as mesmas do Exportar MP4. Os cortes continuam puros.
+let pedeCorCapcut = editor === "capcut" && BAKE && !EDICAO && quer("montada") && (fs.existsSync(path.join(dir, "COR.json")) || cortes.some((k) => k.lut));
+let corNoMov = false, corFalhou = null;
+function copiasComCor() {
+  log("Cor: preparando as cópias com cor para a \"Filmagem com movimentos\"…");
+  const r = spawnSync(process.execPath, [path.join(__dirname, "exportar-mp4.js"), dir, "--so-cor"], { encoding: "utf8", maxBuffer: 1 << 26, windowsHide: true });
+  const m = String(r.stdout || "").match(/@ec-cor (.+)/);
+  if (r.status !== 0 || !m) throw new Error((String(r.stderr || "").trim().split(/\r?\n/).pop() || "o cor.js não respondeu").replace(/^✗ Exportação falhou: /, ""));
+  for (const l of String(r.stdout).split(/\r?\n/)) if (l.startsWith("⚠ ")) log("AVISO: " + l.slice(2));
+  return new Map(Object.entries(JSON.parse(m[1])));
+}
 function modeloLumetriOk() { try { return !!JSON.parse(fs.readFileSync(path.join(__dirname, "premiere", "lumetri-lut.json"), "utf8")).filtro; } catch { return false; } }
 try {
   // o plano inteiro aparece no card antes de começar
@@ -786,14 +817,25 @@ try {
   let etapa = 0, numCamada = SEL && !quer("cortes") && !quer("montada") ? 1 : 2; // CapCut: a referência é a 1; as camadas seguem em 2, 3… sem pular número quando uma sai vazia
   const pendentes = aRender.filter((c) => !jaFeito(c)).length;
   aRender.forEach((c, i) => {
-    const cache = arqCache(c.cache || c.id, c.alpha ? "mov" : "mp4");
+    let cache = arqCache(c.cache || c.id, c.alpha ? "mov" : "mp4");
     trocarPuros = !!c.mov; // a filmagem com movimentos sai dos arquivos puros (não das cópias leves da revisão)
+    manterEfeitoCor = !!c.mov;
+    if (c.mov && pedeCorCapcut) {
+      const comCor = arqCache("cortes-mov-cor", "mp4");
+      if (valido(comCor)) { cache = comCor; corNoMov = true; }
+      else {
+        item("cam:" + c.id, c.nome, "rodando", { pct: 0 });
+        try { corMap = copiasComCor(); if (corMap.size) { cache = comCor; corNoMov = true; } }
+        catch (e) { corFalhou = e.message; log("AVISO: a cor não entrou na Filmagem com movimentos: " + e.message + " (ela sai sem a cor)"); }
+      }
+    }
     if (valido(cache)) log(`"${c.nome}": usando o render já feito (projeto não mudou).`);
     else {
       item("cam:" + c.id, c.nome, "rodando", { pct: 0 });
-      log(`ETAPA ${++etapa}/${pendentes}: ${c.nome}`); render(c.id, c.nome, cache, c.alpha, c.mov);
+      log(`ETAPA ${++etapa}/${Math.max(etapa, pendentes)}: ${c.nome}`); render(c.id, c.nome, cache, c.alpha, c.mov);
       item("cam:" + c.id, c.nome, "feito", { pct: 100 });
     }
+    manterEfeitoCor = false; corMap = new Map();
     const ref = c.id === "cortes";
     if (!ref && camadaVazia(cache)) { ausente(c.id, c.nome, "sem nada visível (transparente)"); log(`"${c.nome}": sem nada visível; não exportada.`); item("cam:" + c.id, c.nome + " (vazia, não exportada)", "feito", { pct: 100 }); return; }
     const nome = editor === "capcut"
@@ -990,14 +1032,21 @@ if (editor === "premiere") {
   // a "Filmagem com movimentos" é um arquivo só com o vídeo todo: com LUT pedido, ela é dividida nos trechos de cada espaço
   // de cor (o corte entre trechos fica no começo do trecho seguinte) e cada pedaço leva o seu LUT
   if (lutPlanos.length && V.refTrilha) {
-    const ts = trechosDeLut();
-    const pedacos = ts.map((t, i) => ({ ini: i ? t.ini : -1e9, fim: i < ts.length - 1 ? ts[i + 1].ini : 1e9, lut: t.lut, aj: t.aj, espaco: t.espaco }));
+    // plano sem cor antes, entre ou depois dos trechos fica num pedaço sem Lumetri (17/12/2026: antes o LUT do vizinho o cobria)
+    const ts = trechosDeLut(), pedacos = [];
+    ts.forEach((t, i) => {
+      if (!i && t.ini >= 0.05) pedacos.push({ ini: -1e9, fim: t.ini });
+      const prox = ts[i + 1], cola = prox && prox.ini <= t.fim + 0.05;
+      const fim = cola ? prox.ini : !prox && t.fim >= TOTAL - 0.05 ? 1e9 : t.fim;
+      pedacos.push({ ini: !i && t.ini < 0.05 ? -1e9 : t.ini, fim, lut: t.lut, aj: t.aj, espaco: t.espaco });
+      if (!cola && fim < 1e9) pedacos.push({ ini: fim, fim: prox ? prox.ini : 1e9 });
+    });
     V.refTrilha.clipes = V.refTrilha.clipes.flatMap((c) => {
       const r = c.dur > 0 ? (c.out - c.in) / c.dur : 1, partes = [];
       for (const q of pedacos) {
         const a = Math.max(c.start, q.ini), b = Math.min(c.start + c.dur, q.fim);
         if (b - a < 0.5 / FPS) continue;
-        partes.push({ ...c, start: a, dur: b - a, in: c.in + (a - c.start) * r, out: c.in + (b - c.start) * r, lut: q.lut, aj: q.aj, nome: c.nome + " · " + q.espaco });
+        partes.push({ ...c, start: a, dur: b - a, in: c.in + (a - c.start) * r, out: c.in + (b - c.start) * r, lut: q.lut, aj: q.aj, nome: c.nome + (q.espaco ? " · " + q.espaco : "") });
       }
       return partes.length ? partes : [c];
     });
@@ -1038,6 +1087,7 @@ if (lutPlanos.length) {
     const fora = [...new Set(lutPlanos.flatMap((p) => require("./cor.js").soNaPrevia(p.aj)))];
     notaLut += "\n## Cor do colorista (pedido do editor)\n\n"
       + (noXml ? "Cada clipe da filmagem vem com **Lumetri Color** com a receita do colorista (`COR.json`, copiado aqui): correção básica, criativo (com os tons de sombras e realces), curvas RGB e matiz × saturação, rodas de cor e vinheta, nos mesmos valores da prévia do EditClau. Mexa à vontade no Lumetri de cada clipe. "
+        : corNoMov ? "A `Filmagem com movimentos.mp4` **já vem com a cor aplicada**. O `1 - Cortes` e os `Cortes soltos` continuam sem cor; para refazer neles, os valores estão no `COR.json` (copiado aqui). "
         : "O CapCut não recebe o efeito pronto: refaça a cor pelos valores do `COR.json` (copiado aqui) ou peça a entrega tratada. ")
       + (fora.length ? `**Refazer à mão no Premiere** (ainda só na prévia do EditClau): ${fora.join(", ")}. ` : "")
       + "A prévia do EditClau usa o Color Grading do EffectCraft, recriação do Lumetri: o LUT sai igual; os demais controles ficam muito próximos, confira no olho.\n";
@@ -1050,7 +1100,7 @@ if (lutPlanos.length) {
     + (noXml
       ? "No XML, **cada corte e cada trecho da \"Filmagem com movimentos\" já vêm com Lumetri Color › LUT de entrada** do seu espaço de cor (efeito no clipe, separável: desligue o fx para ver o log). "
         + "Ajuste fino de cor de um trecho inteiro: uma **camada de ajuste** por cima da filmagem e abaixo dos textos e gráficos, só com correção (o LUT já está nos clipes).\n\n"
-      : "Crie **uma camada de ajuste por espaço de cor** (" + comoFazer + "), ponha **logo acima da filmagem e abaixo das camadas de texto e gráficos** "
+      : (corNoMov ? "A `Filmagem com movimentos.mp4` **já vem com o LUT aplicado**: o passo abaixo é só para quem montar em cima do `1 - Cortes`. " : "") + "Crie **uma camada de ajuste por espaço de cor** (" + comoFazer + "), ponha **logo acima da filmagem e abaixo das camadas de texto e gráficos** "
         + "e estique cada uma nos trechos abaixo (copie e cole a camada pronta em cada trecho do mesmo LUT).\n\n")
     + notaLut;
   notaLut += "\n| Trecho | LUT | Espaço de cor | Look | Planos |\n|---|---|---|---|---|\n"
@@ -1060,7 +1110,9 @@ if (lutPlanos.length) {
 
 // ------------------------------------------------------------ guia
 const nV = V.length, nRef = V.refTrilha ? 1 : 0;
-const notaCor = "Tudo **sem tratamento de cor**: os cortes são **copiados do arquivo puro sem recodificar** (mesmo codec, espaço de cor, bit-depth, fps e resolução do bruto — HLG continua HLG); a cor e o upscale ficam com você. Como a cópia começa no keyframe anterior ao ponto, cada corte traz uma pequena sobra antes (no Premiere o ponto de entrada do XML já aponta o quadro certo)."
+const notaCor = (corFalhou ? `⚠ **A cor não entrou na \`Filmagem com movimentos.mp4\`**: ${corFalhou}. Corrija e exporte de novo.\n\n` : "")
+  + (BAKE && V.refTrilha ? "Efeito ou estilo que mexe na cor (P&B de um trecho, look da ficha) **vem aplicado na `Filmagem com movimentos.mp4`**.\n\n" : "")
+  + "Os cortes saem **sem tratamento de cor**: são **copiados do arquivo puro sem recodificar** (mesmo codec, espaço de cor, bit-depth, fps e resolução do bruto — HLG continua HLG); a cor e o upscale ficam com você. Como a cópia começa no keyframe anterior ao ponto, cada corte traz uma pequena sobra antes (no Premiere o ponto de entrada do XML já aponta o quadro certo)."
   + (semPuro.length ? `\n\n⚠ **Sem o arquivo puro** (saíram da cópia de revisão, convertida): ${semPuro.map((s) => "`" + s + "`").join(", ")}. Ponha o puro numa pasta \`cortes\` ao lado da \`previa\`, com o mesmo nome, e exporte de novo.` : "")
   + (recodificados.length ? `\n\n⚠ **Recodificados** (não deu para copiar o codec sem recodificar; preservei a cor, mas não é bit a bit): ${recodificados.map((s) => "`" + s + "`").join(", ")}.` : "");
 const notaFaixas = faixasPresentes.has("textos-graficos") ? "\n> Este projeto tem elementos sem marca de faixa (`data-faixa`): eles saem juntos em \"Textos e gráficos\". Projetos montados a partir de agora vêm com textos, gráficos e efeitos separados.\n" : "";

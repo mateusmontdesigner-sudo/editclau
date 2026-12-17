@@ -27,7 +27,7 @@ module.exports = function criar({ readJson }) {
     const entrega = [mp4, ...[...(exp.faixas || []), ...(exp.parciais || []), ...(aprov.faixas || [])].filter((x) => entregaValida.faixasOk(x))].filter(Boolean).sort((a, b) => t(b.em) - t(a.em))[0] || null;
     let pedidoExp = exp.pedido || (aprov.em && !aprov.exportado ? { em: aprov.em } : null);
     if (pedidoExp && mp4Caiu && mp4Caiu >= t(pedidoExp.em)) pedidoExp = null; // pedido já atendido por um MP4 que depois caiu
-    if (job) return { quem: "app", motivo: job === "exportar" ? "Exportando" : job === "preparar" ? "Preparando a timeline" : "Renderizando a prévia" };
+    if (job) return { quem: "app", motivo: job === "exportar" ? "Exportando" : job === "mp4" ? "Exportando o MP4 final" : job === "preparar" ? "Preparando a timeline" : "Renderizando a prévia" };
     // 1) pedido em aberto com o Claude
     const abre = (p) => p && ABERTO.has(String(p.status || "").toLowerCase());
     if (mg?.status === "enviada") return { quem: "claude", motivo: "Montando o vídeo", desde: t(mg.atualizado) };

@@ -71,7 +71,7 @@ function semAnexos(t) {
 // ---------- anexos e prints (16/12/2026) ----------
 // A tela só recebe arquivo por um endereço /api/chat/midia/<código>: o código é assinado com um segredo deste processo e só existe
 // para o que a conversa citou (anexo, print de ferramenta, imagem linkada na resposta). Caminho de rede fica de fora.
-const TIPOS_MIDIA = { imagem: /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i, video: /\.(mp4|m4v|webm|mov)$/i, audio: /\.(mp3|wav|m4a|aac|ogg|flac)$/i, pdf: /\.pdf$/i };
+const TIPOS_MIDIA = { imagem: /\.(png|jpe?g|gif|webp|avif|bmp|svg|tiff?|heic|heif|psd|psb|tga|exr|jxl)$/i, video: /\.(mp4|m4v|webm|mov|mkv|avi|mxf|mts|m2ts|wmv|flv|mpe?g|3gp|ogv)$/i, audio: /\.(mp3|wav|m4a|aac|ogg|flac|aiff?|aifc|opus|wma|amr|ac3|caf|mka)$/i, pdf: /\.pdf$/i };
 const tipoDe = (p) => Object.keys(TIPOS_MIDIA).find((t) => TIPOS_MIDIA[t].test(p)) || "arquivo";
 const SEGREDO = crypto.randomBytes(16), midias = new Map(); // código -> caminho
 function midiaDe(p) {
@@ -100,7 +100,7 @@ function printsDe(c) {
   return out;
 }
 // arquivos de mídia que uma resposta cita em markdown, ![x](caminho) ou [x](caminho): caminho como está no texto -> endereço
-const RE_MIDIA_MD = /\]\(\s*<?((?:file:\/\/\/)?[^\n<>\]]+?\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|m4v|webm|mov|mp3|wav|m4a|pdf))>?\s*\)/gi;
+const RE_MIDIA_MD = /\]\(\s*<?((?:file:\/\/\/)?[^\n<>\]]+?\.(?:png|jpe?g|gif|webp|avif|bmp|svg|tiff?|heic|heif|psd|mp4|m4v|webm|mov|mkv|avi|mxf|wmv|mp3|wav|m4a|aiff?|flac|ogg|opus|pdf))>?\s*\)/gi;
 function midiasDoTexto(t, cwd) {
   const out = {}; let n = 0;
   for (const m of String(t || "").matchAll(RE_MIDIA_MD)) {
@@ -520,11 +520,12 @@ module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, a
   }
   function sessoes(dir, arquivadas, todas) {
     const ativas = new Set([...convs.values()].map((c) => c.sessao).filter(Boolean)), proprias = lerProprias();
-    // todas as pastas: a pasta da conversa é aquela em que ela começou (ou a primeira das outras que ainda existe); de projeto, leva o nome dele
-    const nomes = new Map(), nomeDe = (w) => { if (!nomes.has(w)) nomes.set(w, nomeProjeto(w) || null); return nomes.get(w); };
-    const base = todas ? (todasSessoes?.() || []).map((s) => ({ ...s, cwd: s.cwds.find((w) => { try { return fs.existsSync(w); } catch { return false; } }) || null })).filter((s) => s.cwd) : sessionsFor(dir);
+    // todas as pastas: a pasta é a que o app do Claude mostra (conversa só daqui: a primeira em que ela trabalhou e que ainda existe)
+    // sessão do app: abre na pasta em que o app a tem, e continua na lista mesmo com a pasta apagada (abrir explica); as outras, na primeira que existe
+    const existe = (w) => { try { return fs.existsSync(w); } catch { return false; } };
+    const base = todas ? (todasSessoes?.() || []).map((s) => ({ ...s, cwd: (s.cwdApp && existe(s.cwdApp) && s.cwdApp) || (s.local && s.pastaApp) || s.cwds.find(existe) || null })).filter((s) => s.cwd) : sessionsFor(dir);
     return base.filter((s) => (s.archived || proprias.has(s.id)) === !!arquivadas).sort((a, b) => b.updated - a.updated).slice(0, todas ? 150 : 80)
-      .map((s) => ({ ...(todas ? { projeto: nomeDe(s.cwd), pasta: nomeDe(s.cwd) || path.basename(s.cwd) || s.cwd, cwd: s.cwd } : {}), id: s.id, titulo: /^sess[ãa]o sem t[ií]tulo$/i.test(String(s.title).trim()) ? primeiraDaSessao(s.id) || s.title : s.title, em: s.updated, aberta: ativas.has(s.id),
+      .map((s) => ({ ...(todas ? { pasta: path.basename(s.pastaApp || s.cwd) || s.cwd, raiz: s.pastaApp || s.cwd, cwd: s.cwd, local: s.local, pai: s.pai } : {}), id: s.id, titulo: /^sess[ãa]o sem t[ií]tulo$/i.test(String(s.title).trim()) ? primeiraDaSessao(s.id) || s.title : s.title, em: s.updated, aberta: ativas.has(s.id),
         noApp: !!s.local, emUso: !ativas.has(s.id) && Date.now() - s.updated < 30000, situacao: situacaoDe(s) }));
   }
   // a conversa em que o chat de um projeto abre: a mais recente que começou dentro da pasta dele

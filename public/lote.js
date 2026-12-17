@@ -93,7 +93,7 @@ function selecaoLote({ lado, grid, getLista, recarregar }) {
     }
     if (a === "lixeira") {
       const nomes = itens.map((x) => x.nome);
-      if (!await confirmar(`Mover ${nomes.length} projeto(s) para a lixeira do EditClau?\n\n${nomes.slice(0, 12).join("\n")}${nomes.length > 12 ? `\n… e mais ${nomes.length - 12}` : ""}\n\nNada é apagado: as pastas vão para ".lixeira-editclau" e dá para restaurar pelo botão Lixeira.`)) return;
+      if (!await confirmar(`Mover ${nomes.length} projeto(s) para a lixeira do EditClau?\n\n${nomes.slice(0, 12).join("\n")}${nomes.length > 12 ? `\n… e mais ${nomes.length - 12}` : ""}\n\nNada é apagado: as pastas vão para ".lixeira-editclau" e dá para restaurar pelo botão Lixeira.`, await alertaLixeira(itens.map((x) => ({ ...x, lado: x.lado === "design" ? "design" : "video" }))))) return;
       // solta os vídeos das miniaturas desses cards: o navegador segura o arquivo e o Windows não deixa mover a pasta
       for (const c of cards()) if (sel.has(c.dataset.id)) c.querySelectorAll("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} });
       const n = await cadaUm("Movendo", (id) => api(`${rotaDe(id)}/lixeira`, { method: "POST" }));
@@ -173,19 +173,22 @@ function exportarLoteModal({ itens, nuvem, video }) {
       <label class="check" style="margin-top:8px"><input type="checkbox" name="brutos" checked /> Incluir os brutos (pasta <code>Bruto/</code>)</label>
     </div>` : ""}
     <div class="hint" id="exl-est" style="margin:0">calculando o tamanho…</div>
-    <div class="hint" id="exl-onde" style="margin:0"></div>
+    <div class="ex-dest"><span class="ex-di">${ic("pasta")}</span><div><b id="exl-arq">…</b><small id="exl-onde"></small></div>
+      <span class="ex-db"><button type="button" class="ghost" id="exl-escolher">Trocar pasta</button></span></div>
     <div class="ex-prog card-prog" hidden><span class="cp-t"></span><span class="cp-trilho"><i></i></span></div>
     <div class="job" hidden></div>
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
-      <span><button type="button" class="ghost" id="exl-escolher">Escolher onde salvar…</button></span>
-      <span style="display:flex;gap:8px"><button type="button" class="ghost" data-x>Cancelar</button><button type="submit" class="primary" id="exl-ir">${nuvem ? rot("nuvem", "Compactar e abrir o Drive") : rot("exportar", "Exportar")}</button></span>
-    </div></form>`;
+    <div class="row ex-acoes"><button type="button" class="ghost" data-x>Cancelar</button><button type="submit" class="primary" id="exl-ir">${nuvem ? rot("nuvem", "Compactar e abrir o Drive") : rot("exportar", "Exportar")}</button></div></form>`;
   document.body.appendChild(m);
   const f = $("form", m), DICAS = { leve: "Projeto, notas e mídias. Sem as cópias leves de revisão, renders antigos e entregas (o EditClau refaz). Mantém a prévia mais recente.", completo: "As pastas inteiras, exceto node_modules e .git." };
   let modo = "leve", destino = "", pollT = 0, rodando = false, saidaFinal = "";
   const corpo = (extra) => ({ itens: itens.map(({ lado, id }) => ({ lado, id })), modo, brutos: !(f.brutos && !f.brutos.checked), destino, ...extra });
+  const mostrarDestino = (saida, onde) => {
+    const corte = Math.max(saida.lastIndexOf("\\"), saida.lastIndexOf("/"));
+    $("#exl-arq", m).textContent = saida.slice(corte + 1);
+    const o = $("#exl-onde", m); o.textContent = onde + saida.slice(0, corte); o.title = saida;
+  };
   const estimar = async () => {
-    try { const r = await api("/api/lote/exportar-zip", { method: "POST", body: corpo({ estimar: true }) }); $("#exl-est", m).textContent = `≈ ${fmtBytes(r.bytes)} · ${r.arquivos} arquivo(s) de ${r.projetos} projeto(s)`; $("#exl-onde", m).innerHTML = `Salva em: <code>${esc(r.saida)}</code>`; }
+    try { const r = await api("/api/lote/exportar-zip", { method: "POST", body: corpo({ estimar: true }) }); $("#exl-est", m).textContent = `≈ ${fmtBytes(r.bytes)} · ${r.arquivos} arquivo(s) de ${r.projetos} projeto(s)`; mostrarDestino(r.saida, ""); }
     catch (e) { $("#exl-est", m).textContent = e.message; }
   };
   const dica = () => { const d = $("#exl-dica", m); if (d) d.textContent = DICAS[modo]; };
@@ -198,7 +201,7 @@ function exportarLoteModal({ itens, nuvem, video }) {
       else toast(`Zip pronto: ${j.saida.split(/[\\/]/).pop()} (${fmtBytes(j.tamanho)})`);
       if (!m.isConnected) return;
       const tr = $(".ex-prog", m); tr.hidden = false; tr.className = "ex-prog card-prog ok"; $(".cp-t", tr).textContent = "Pronto ✔ " + fmtBytes(j.tamanho); $(".cp-trilho i", tr).style.width = "100%";
-      $("#exl-onde", m).innerHTML = `Salvo em: <code>${esc(j.saida)}</code>`;
+      mostrarDestino(j.saida, "Salvo em ");
       $("#exl-ir", m).innerHTML = rot("pasta", "Mostrar no Explorer"); $("#exl-ir", m).disabled = false;
       $("[data-x]", m).textContent = "Fechar";
     } else if (j.estado === "erro") {

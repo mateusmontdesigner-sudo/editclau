@@ -25,6 +25,7 @@ const IC = {
   tela: '<path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/>',
   telasair: '<path d="M3 8h5V3M21 8h-5V3M16 21v-5h5M3 16h5v5"/>',
   ajustar: '<path d="M3 12h18"/><path d="m6 9-3 3 3 3M18 9l3 3-3 3"/><path d="M3 5v14M21 5v14" opacity=".5"/>',
+  "pasta-aberta": '<path d="M3 17.5v-11A1.5 1.5 0 0 1 4.5 5H9l2 2h6.5A1.5 1.5 0 0 1 19 8.5V10"/><path d="M3 18l2.6-6.9a1.6 1.6 0 0 1 1.5-1.1h13.3a1.1 1.1 0 0 1 1 1.5L19.1 18a1.6 1.6 0 0 1-1.5 1H4a1 1 0 0 1-1-1z"/>',
   pasta: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
   busca: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
   zoommais: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/><path d="M11 8v6M8 11h6"/>',

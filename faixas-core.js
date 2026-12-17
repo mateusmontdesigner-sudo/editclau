@@ -110,9 +110,11 @@ function faixaEfetivaBase(no, padrao = "textos-graficos") {
 // se misturariam. Vale para o trecho na raiz do projeto e para o layout trechos/<nome>/.
 // Projeto em subpasta (10/12/2026): numa pasta que é do editor, o projeto mora em <pasta>/EditClau (meta.json "subpasta": true)
 // e a "casa" é a pasta de cima: dela vêm o nome, as gravações e a Entrega. Projeto antigo: a casa é a própria pasta.
-const SUBPASTA = "EditClau";
+// O board também mora em subpasta (17/12/2026). Os outros dois nomes valem quando "EditClau" já está ocupada: board numa
+// pasta que já tem vídeo vai para "EditClau Board"; vídeo numa pasta que já tem board vai para "EditClau Vídeo".
+const SUBPASTA = "EditClau", SUBPASTA_BOARD = "EditClau Board", SUBPASTA_VIDEO = "EditClau Vídeo";
 const casaDoProjeto = (dir) => {
-  if (path.basename(dir) !== SUBPASTA) return dir;
+  if (![SUBPASTA, SUBPASTA_BOARD, SUBPASTA_VIDEO].includes(path.basename(dir))) return dir;
   try { return JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")).subpasta === true ? path.dirname(dir) : dir; } catch { return dir; }
 };
 const pastaEntrega = (dir) => {
@@ -125,4 +127,4 @@ const pastaEntrega = (dir) => {
   return path.join(dir, "Entrega");
 };
 
-module.exports = { faixaEfetiva, comoLegenda, tagLegenda, ALIAS, normFaixa, attr, num, ehAlpha, catSom, VAZIOS, arvore, pastaEntrega, SUBPASTA, casaDoProjeto };
+module.exports = { faixaEfetiva, comoLegenda, tagLegenda, ALIAS, normFaixa, attr, num, ehAlpha, catSom, VAZIOS, arvore, pastaEntrega, SUBPASTA, SUBPASTA_BOARD, SUBPASTA_VIDEO, casaDoProjeto };

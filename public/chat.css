@@ -241,14 +241,14 @@ body.chat-aberto.lat-fechada:not(.sem-lateral) :is(.aplayer, .bv-tray) { left: c
 
 /* sinal de situação na linha do histórico (como no app): anel girando = trabalhando; ponto cheio = terminou e ainda não foi aberta; laranja = espera você */
 .ch-st { position: absolute; left: 9px; top: 13px; width: 8px; height: 8px; border-radius: 50%; }
-.ch-st.nova { background: var(--c1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c1) 25%, transparent); }
-.ch-st.trabalhando { border: 2px solid color-mix(in srgb, var(--c1) 30%, transparent); border-top-color: var(--c1); animation: ch-gira .8s linear infinite; box-sizing: border-box; width: 10px; height: 10px; left: 8px; top: 12px; }
-.ch-st.pergunta { background: #f5a524; box-shadow: 0 0 0 3px rgba(245, 165, 36, .25); }
+.ch-st.st-nova { background: var(--c1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c1) 25%, transparent); }
+.ch-st.st-trabalhando { border: 2px solid color-mix(in srgb, var(--c1) 30%, transparent); border-top-color: var(--c1); animation: ch-gira .8s linear infinite; box-sizing: border-box; width: 10px; height: 10px; left: 8px; top: 12px; }
+.ch-st.st-pergunta { background: #f5a524; box-shadow: 0 0 0 3px rgba(245, 165, 36, .25); }
 @keyframes ch-gira { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .ch-st.trabalhando { animation: none; border-color: var(--c1); } }
+@media (prefers-reduced-motion: reduce) { .ch-st.st-trabalhando { animation: none; border-color: var(--c1); } }
 /* o ponto precisa vencer o estilo genérico de ícones dentro de botões */
 #chat-hist .ch-hs .ch-st { display: block; flex: none; min-width: 0; width: 8px; height: 8px; margin: 0; padding: 0; }
-#chat-hist .ch-hs .ch-st.trabalhando { width: 10px; height: 10px; }
+#chat-hist .ch-hs .ch-st.st-trabalhando { width: 10px; height: 10px; }
 
 /* histórico (16/12/2026): abas Ativas | Arquivadas, filtro de pastas, seções de pasta e confirmação de excluir na própria linha */
 .ch-hq { margin-left: auto; margin-right: 6px; font-size: 11px; font-weight: 400; color: var(--mute); }
@@ -264,16 +264,31 @@ body.chat-aberto.lat-fechada:not(.sem-lateral) :is(.aplayer, .bv-tray) { left: c
 #chat-hist .ch-seg button:hover { color: var(--ink); border: 0; background: var(--ch-t1); }
 #chat-hist .ch-seg button.on { background: var(--ch-t2); color: var(--ink); }
 .ch-seg-g { margin-left: auto; }
-/* seção de uma pasta (como os projetos no app do Claude) */
-.ch-g { margin-top: 4px; }
-#chat-hist .ch-gh { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; text-align: left; border: 0; border-radius: 9px; background: transparent; color: var(--ink); }
+/* Pastas como na barra do app do Claude: linha da pasta (aberta ou fechada no ícone) e as conversas dentro, uma linha cada */
+.ch-seg { width: 100%; }
+#chat-hist .ch-seg button { flex: 1; justify-content: center; padding: 5px 9px; }
+.ch-g { margin-top: 1px; }
+#chat-hist .ch-gh { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; text-align: left; border: 0; border-radius: 9px; background: transparent; color: var(--ink); }
 #chat-hist .ch-gh:hover { background: var(--ch-t1); border: 0; color: var(--ink); }
-#chat-hist .ch-gh .ic { flex: none; width: 13px; height: 13px; color: var(--mute); }
-#chat-hist .ch-gh .seta { transition: transform .12s; }
-.ch-g.fechada .ch-gh .seta { transform: rotate(-90deg); }
-#chat-hist .ch-gh b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 700; }
-.ch-gh span { flex: none; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--ch-t1); font-size: 10.5px; text-align: center; color: var(--mute); }
-.ch-g .ch-hi { margin-left: 14px; }
+#chat-hist .ch-gh .ic { flex: none; width: 16px; height: 16px; color: var(--ink); opacity: .82; }
+#chat-hist .ch-gh b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 450; }
+#chat-hist .ch-gh .ch-st { position: static; flex: none; box-sizing: border-box; }
+.ch-hi.na { margin-top: 1px; border-radius: 9px; }
+#chat-hist .ch-hl .ch-hi.na button.ch-hs { justify-content: center; height: 32px; padding: 0 10px 0 36px; }
+#chat-hist .ch-hl .ch-hi.na:hover button.ch-hs, #chat-hist .ch-hl .ch-hi.na:focus-within button.ch-hs { padding-right: 94px; }
+.ch-hl .ch-hi.na b { width: 100%; font-weight: 400; text-overflow: clip; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.ch-hi.na .ch-st { left: 14px; top: 12px; }
+.ch-hi.na .ch-st.st-trabalhando { left: 13px; top: 11px; }
+#chat-hist .ch-hl .ch-hi.na.atual { background: var(--ch-t2); box-shadow: none; }
+/* Recentes como a biblioteca do app: título, "Atualizado há … · pasta" e uma linha fina entre as conversas */
+.ch-hi.re { border-radius: 10px; }
+.ch-hi.re + .ch-hi.re::before { content: ""; position: absolute; left: 10px; right: 10px; top: 0; border-top: 1px solid var(--fio, var(--line)); }
+#chat-hist .ch-hl .ch-hi.re button.ch-hs { gap: 3px; padding: 9px 10px 9px 24px; }
+#chat-hist .ch-hl .ch-hi.re:hover button.ch-hs, #chat-hist .ch-hl .ch-hi.re:focus-within button.ch-hs { padding-right: 96px; }
+.ch-hl .ch-hi.re b { font-weight: 500; }
+.ch-hi.re .ch-st { top: 15px; }
+.ch-hi.re .ch-st.st-trabalhando { top: 14px; }
+.ch-hl .ch-hi.re small .ic { margin-right: 4px; }
 .ch-pt { font-style: normal; margin: 0 4px; opacity: .6; }
 /* pergunta de excluir: a linha da conversa vira o aviso, com os botões ao lado dela */
 .ch-hi.conf, .ch-hi.conf:hover { background: color-mix(in srgb, var(--err, #e5484d) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err, #e5484d) 40%, transparent); }
@@ -324,6 +339,10 @@ body.chat-aberto.lat-fechada:not(.sem-lateral) :is(.aplayer, .bv-tray) { left: c
 .ch-vp.arrastando { cursor: grabbing; }
 .ch-vp img { width: 100%; height: 100%; object-fit: contain; transform-origin: center; user-select: none; }
 .ch-vp video { width: 100%; height: 100%; object-fit: contain; }
+#chat-vis .ch-vp.video:has(.ma-rep) { display: block; background: rgba(16, 17, 21, .96); }
+#chat-vis .ch-vp.video .ma-rep:not(:fullscreen, .ma-cheia) { gap: 0; }
+#chat-vis .ch-vp.video .ma-rep:not(:fullscreen, .ma-cheia) video { display: block; width: 100%; height: var(--vh); object-fit: contain; }
+#chat-vis .ch-vp.video .ma-rep:not(:fullscreen, .ma-cheia) .ma-barra { padding: 8px 12px; color: #fff; --mute: #c9d1e6; --ink: #fff; }
 .ch-vp.audio { background: transparent; padding: 0 10px; box-sizing: border-box; }
 .ch-zoom { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 999px; background: rgba(20, 20, 24, .82); opacity: 0; transition: opacity .15s; }
 #chat-vis:hover .ch-zoom, #chat-vis:focus-within .ch-zoom { opacity: 1; }
@@ -367,3 +386,8 @@ body:not(.chat-projeto):not(.chat-aberto):not(.chat-avisos) #lat-chat { display:
 #chat-conf .ch-bt .ic { width: 13px; height: 13px; }
 #chat-conf .ch-bt.perigo { background: var(--err, #e5484d); border-color: var(--err, #e5484d); color: #fff; }
 #chat-conf .ch-bt.perigo:hover { filter: brightness(1.1); background: var(--err, #e5484d); color: #fff; }
+/* sessão aberta a partir de outra: logo abaixo dela, mais para dentro (como no app) */
+#chat-hist .ch-hl .ch-hi.na.filha button.ch-hs { padding-left: 58px; }
+.ch-hi.na.filha .ch-st { left: 36px; }
+.ch-hi.na.filha .ch-st.st-trabalhando { left: 35px; }
+.ch-g.so { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--fio, var(--line)); }
