@@ -1237,7 +1237,7 @@ button.chip.aud { cursor: pointer; font: inherit; font-size: 12px; font-weight: 
 .thumb.indisp.espera .none b { color: var(--roxo-t); font-size: 15px; }
 .esp-ic { display: block; width: 26px; height: 26px; margin: 0 auto 10px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--roxo) 25%, transparent); border-top-color: var(--roxo); animation: ti-gira 1.1s linear infinite; }
 .chip.mgc.esp { animation: esp-pulsa 1.8s ease-in-out infinite; }
-@keyframes esp-pulsa { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--roxo) 18%, transparent); } }
+@keyframes esp-pulsa { 0%, 100% { box-shadow: 0 0 6px 0 color-mix(in srgb, var(--roxo) 10%, transparent); } 50% { box-shadow: 0 0 16px 3px color-mix(in srgb, var(--roxo) 34%, transparent); } }
 button.trava { opacity: .55; cursor: not-allowed; }
 .card.destaque { animation: card-destaque 1.4s ease-out 3; }
 @keyframes card-destaque { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--roxo) 90%, transparent); } 100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--roxo) 0%, transparent); } }
@@ -4071,9 +4071,14 @@ body.fit .review.vg .grip { display: none; }
 /* barra do topo da revisão: sem botão cortado (ver o ajuste em app.js, perto do #b-foco-sair) */
 .rv-head .row { flex-wrap: nowrap; flex: none; }
 .rv-head.rv-c1 .row #b-estilo > span, .rv-head.rv-c1 .row #b-exportar > span { display: none; }
-.rv-head.rv-c2 { flex-wrap: wrap; row-gap: 8px; }
-.rv-head.rv-c2 .rv-tit-wrap { flex: 1 1 100%; }
-.rv-head.rv-c2 .row { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
+/* etiquetas do topo (Claude editando, aprovação): nunca por cima do título; apertou, ficam só com o ícone */
+.rv-head #claude-chip, .rv-head #aprov-chip { flex: none; }
+.rv-head.rv-c1 #claude-chip .chip > span { display: none; }
+.rv-head.rv-c1 #claude-chip .chip { padding: 3px 7px; }
+.rv-head .rv-tit-wrap { overflow: hidden; }
+.rv-head.rv-c2, body.fit .rv-head.rv-c2 { flex-wrap: wrap; row-gap: 8px; }
+.rv-head.rv-c2 .rv-tit-wrap, body.fit .rv-head.rv-c2 .rv-tit-wrap { flex: 1 1 100%; }
+.rv-head.rv-c2 .row, body.fit .rv-head.rv-c2 .row { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
 
 /* Cartão "Este PC" (Conferência das boas-vindas e Configuração › Manutenção) */
 .pc-cartao { margin: 14px 0; }

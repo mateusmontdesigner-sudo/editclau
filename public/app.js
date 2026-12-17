@@ -3885,13 +3885,15 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     if (head && row && tit) {
       const estoura = () => { // o último botão visível passou da borda (o .row em si pode encolher e esconder o excesso), ou o título ficou apertado
         const bs = [...row.querySelectorAll(":scope > button")].filter((x) => x.offsetParent), fim = bs.length ? bs[bs.length - 1].getBoundingClientRect().right : 0;
-        return fim > head.getBoundingClientRect().right + 1 || row.scrollWidth > row.clientWidth + 1 || tit.getBoundingClientRect().width < 200;
+        const hr = head.getBoundingClientRect(), rr = row.getBoundingClientRect(), vis = [...row.children].filter((x) => x.offsetParent && x.getBoundingClientRect().width), ini = vis.length ? vis[0].getBoundingClientRect().left : rr.left; // conteúdo que vaza para a ESQUERDA (por cima do título) não entra no scrollWidth
+        return fim > hr.right + 1 || row.scrollWidth > row.clientWidth + 1 || ini < rr.left - 1 || ini < tit.getBoundingClientRect().right - 1 || tit.getBoundingClientRect().width < 200;
       };
       const ajustar = () => { // direto no aviso do observador (sem esperar quadro): a barra nunca é pintada cortada
         head.classList.remove("rv-c1", "rv-c2");
         if (estoura()) { head.classList.add("rv-c1"); if (estoura()) head.classList.add("rv-c2"); }
       };
       const ro = new ResizeObserver(ajustar); ro.observe(head); ro.observe(row); ajustar();
+      new MutationObserver(ajustar).observe(row, { childList: true, subtree: true }); // etiqueta que aparece depois (Claude editando, aprovação) também reavalia
     } }
   // menu ⋯: as ações raras, com o mesmo estado dos botões escondidos
   $("#b-mais").onclick = (ev) => {

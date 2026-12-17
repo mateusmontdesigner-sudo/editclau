@@ -319,28 +319,25 @@
   }
   const tiraDeMidias = (l) => { const vistos = new Set(); return `<div class="ch-prints">${l.filter((m) => !m.url || (!vistos.has(m.url) && vistos.add(m.url))).map((m) => miniatura(m)).join("")}</div>`; };
   const fechaVer = () => { document.getElementById("chat-vis")?.remove(); document.removeEventListener("keydown", teclaVer, true); window.removeEventListener("resize", ajustaVer); };
-  // o miniplayer não trava a tela: só o Esc é dele, e nem ele quando se está escrevendo
+  // o visor fecha com Esc (menos quando se está escrevendo) ou clicando no fundo
   function teclaVer(e) {
     if (e.key !== "Escape" || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector(".modal")) return;
     e.preventDefault(); e.stopPropagation(); fechaVer();
   }
   async function mostraNaPasta(url) { try { await api(url + "/mostrar", { method: "POST", body: {} }); } catch (e) { try { toast(e.message, 4000); } catch {} } }
-  const lerVer = () => { try { return JSON.parse(localStorage.getItem("chat.mini") || "{}") || {}; } catch { return {}; } };
-  const guardaVer = (o) => { try { localStorage.setItem("chat.mini", JSON.stringify({ ...lerVer(), ...o })); } catch {} };
-  // tamanho do miniplayer: a mídia na proporção dela, dentro do que cabe na janela; "grande" ocupa boa parte da tela
+  // tamanho do visor: a mídia na proporção dela, o maior que couber no centro da janela (imagem e vídeo sem moldura preta)
   function ajustaVer() {
     const d = document.getElementById("chat-vis"); if (!d) return;
-    const g = d.classList.contains("grande"), topo = (parseInt(getComputedStyle(document.documentElement).getPropertyValue("--barra-h")) || 0) + 8;
-    const maxW = Math.max(200, Math.min(innerWidth - 24, g ? innerWidth * .72 : 440)), maxH = Math.max(120, Math.min(innerHeight - topo - 60, g ? innerHeight * .84 : innerHeight * .56));
+    const topo = (parseInt(getComputedStyle(document.documentElement).getPropertyValue("--barra-h")) || 0);
+    const maxW = Math.max(240, Math.round(innerWidth * .62)), maxH = Math.max(160, Math.round((innerHeight - topo) * .66));
     let w, h;
-    if (d._t === "audio") { w = Math.min(360, maxW); h = 74; }
-    else if (d._t === "pdf") { w = Math.min(g ? 900 : 440, maxW); h = maxH; }
-    else { const nw = d._nw || 4, nh = d._nh || 3, k = Math.min(maxW / nw, maxH / nh, d._t === "imagem" && !g ? Math.max(1, 260 / nw) : Infinity); w = Math.max(240, Math.round(nw * k)); h = Math.round(nh * k); }
+    if (d._t === "audio") { w = Math.min(420, maxW); h = 74; }
+    else if (d._t === "pdf") { w = Math.min(980, maxW); h = maxH - 48; }
+    else { const nw = d._nw || 4, nh = d._nh || 3, k = Math.min(maxW / nw, maxH / nh, d._t === "imagem" ? Math.max(1, 480 / nw) : Infinity); w = Math.max(240, Math.round(nw * k)); h = Math.round(nh * k);
+      // zoom: a moldura cresce junto com a imagem até o limite da janela; passou disso, a imagem amplia dentro dela
+      const z = d._z || 1, zc = Math.max(1, Math.min(z, (innerWidth - 48) / w, (innerHeight - topo - 48) / h)); d._res = z / zc; w = Math.round(w * zc); h = Math.round(h * zc); }
     const vp = d.querySelector(".ch-vp"); vp.style.width = Math.round(w) + "px"; vp.style.height = Math.round(h) + "px";
-    const o = lerVer(), lw = d.offsetWidth, lh = d.offsetHeight;
-    // guardado como distância do canto de baixo à direita: a janela mudando de tamanho, ele continua dentro
-    const dx = Math.min(Math.max(8, o.dx ?? 16), Math.max(8, innerWidth - lw - 8)), dy = Math.min(Math.max(8, o.dy ?? 16), Math.max(8, innerHeight - lh - topo));
-    d.style.right = dx + "px"; d.style.bottom = dy + "px";
+    d._pinta?.();
   }
   function verMidia({ u, t, n }) {
     if (!/^\/api\/chat\/midia\/[a-f0-9]+$/.test(u || "")) return;
@@ -352,31 +349,17 @@
   function abreMini(u, t, n, naPasta) {
     fechaVer();
     const d = document.createElement("div"); d.id = "chat-vis"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", n);
-    d._t = t; d.classList.toggle("grande", !!lerVer().grande);
-    const corpo = t === "imagem" ? `<img src="${esc(u)}" alt="" draggable="false"/>` : t === "video" ? `<video src="${esc(u)}" controls autoplay></video>` : t === "audio" ? `<audio src="${esc(u)}" controls autoplay></audio>` : `<iframe src="${esc(u)}"></iframe>`;
-    d.innerHTML = `<header title="Arraste para mudar de lugar"><b>${esc(n)}</b><button type="button" data-v="tam"></button><button type="button" data-v="pasta" title="Mostrar na pasta">${ic("pasta")}</button><button type="button" data-v="x" title="Fechar (Esc)">${ic("x")}</button></header><div class="ch-vp ${esc(t)}">${corpo}`
-      + (t === "imagem" ? `<div class="ch-zoom" title="Ctrl + roda dá zoom · roda pressionada + arrastar move"><button type="button" data-v="menos" title="Diminuir">${ic("menos")}</button><button type="button" data-v="reset" title="Voltar ao tamanho inicial">100%</button><button type="button" data-v="mais" title="Aumentar">${ic("mais1")}</button></div>` : "") + `</div>`;
-    const rotTam = () => { const b = d.querySelector("[data-v=tam]"), g = d.classList.contains("grande"); b.textContent = g ? "⤡" : "⤢"; b.title = g ? "Voltar ao miniplayer" : "Ver maior"; };
-    rotTam();
-    if (t === "audio") d.querySelector("[data-v=tam]").hidden = true;
+    d._t = t; d.classList.add(t === "imagem" || t === "video" ? "sobre" : "caixa");
+    const corpo = t === "imagem" ? `<img src="${esc(u)}" alt="" draggable="false"/>` : t === "video" ? `<video src="${esc(u)}" controls autoplay playsinline></video>` : t === "audio" ? `<audio src="${esc(u)}" controls autoplay></audio>` : `<iframe src="${esc(u)}"></iframe>`;
+    d.innerHTML = `<div class="ch-vc"><header><b>${esc(n)}</b><span class="ch-vb"><button type="button" data-v="pasta" title="Mostrar na pasta">${ic("pasta")}</button><button type="button" data-v="x" title="Fechar (Esc)">${ic("x")}</button></span></header><div class="ch-vp ${esc(t)}">${corpo}`
+      + (t === "imagem" ? `<div class="ch-zoom" title="Roda do mouse dá zoom · arraste para mover"><button type="button" data-v="reset" title="Voltar ao tamanho inicial">100%</button><button type="button" data-v="mais" title="Aumentar">${ic("mais1")}</button></div>` : "") + `</div></div>`;
     const zoom = t === "imagem" ? zoomavel(d) : null;
     d.addEventListener("click", (e) => {
       e.stopPropagation();
       const v = e.target.closest("[data-v]")?.dataset.v;
       if (v === "pasta") return naPasta();
-      if (v === "tam") { guardaVer({ grande: d.classList.toggle("grande") }); rotTam(); return ajustaVer(); }
       if (zoom && v && v in zoom) return zoom[v]();
-      if (v === "x") fechaVer();
-    });
-    // arrastar pelo cabeçalho
-    const cab = d.querySelector("header");
-    cab.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || e.target.closest("button")) return;
-      const r = d.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, dx0 = innerWidth - r.right, dy0 = innerHeight - r.bottom;
-      cab.setPointerCapture(e.pointerId); d.classList.add("movendo");
-      const move = (ev) => { guardaVer({ dx: dx0 - (ev.clientX - x0), dy: dy0 - (ev.clientY - y0) }); ajustaVer(); };
-      const solta = () => { d.classList.remove("movendo"); cab.removeEventListener("pointermove", move); cab.removeEventListener("pointerup", solta); cab.removeEventListener("pointercancel", solta); };
-      cab.addEventListener("pointermove", move); cab.addEventListener("pointerup", solta); cab.addEventListener("pointercancel", solta);
+      if (v === "x" || e.target === d) fechaVer();
     });
     const mede = (w, h) => { if (w && h) { d._nw = w; d._nh = h; } ajustaVer(); };
     const img = d.querySelector(".ch-vp img"), vid = d.querySelector(".ch-vp video");
@@ -389,21 +372,24 @@
   function zoomavel(d) {
     const vp = d.querySelector(".ch-vp"), img = vp.querySelector("img"), pct = d.querySelector("[data-v=reset]");
     let z = 1, x = 0, y = 0, arr = null;
-    const pinta = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${z})`; pct.textContent = Math.round(z * 100) + "%"; };
-    // o ponto debaixo do mouse fica no lugar enquanto a imagem cresce
+    const pinta = () => { const res = d._res || 1; if (res === 1) x = y = 0; img.style.transform = `translate(${x}px, ${y}px) scale(${res})`; pct.textContent = Math.round(z * 100) + "%"; };
+    d._pinta = pinta;
+    // o ponto debaixo do mouse fica no lugar enquanto a imagem cresce (a moldura cresce centrada; só o que passa do limite da janela é ampliado dentro dela)
     const para = (nz, cx, cy) => {
-      nz = Math.min(10, Math.max(0.25, nz));
-      const r = vp.getBoundingClientRect(), px = cx == null ? 0 : cx - (r.left + r.width / 2), py = cy == null ? 0 : cy - (r.top + r.height / 2), k = nz / z;
-      x = px - (px - x) * k; y = py - (py - y) * k; z = nz; pinta();
+      nz = Math.min(10, Math.max(1, nz));
+      const r = vp.getBoundingClientRect(), px = cx == null ? 0 : cx - (r.left + r.width / 2), py = cy == null ? 0 : cy - (r.top + r.height / 2), r0 = d._res || 1;
+      z = nz; d._z = z; ajustaVer();
+      const k = (d._res || 1) / r0; x = px - (px - x) * k; y = py - (py - y) * k; pinta();
     };
-    vp.addEventListener("wheel", (e) => { e.stopPropagation(); e.preventDefault(); if (e.ctrlKey || e.metaKey) para(z * Math.exp(-e.deltaY * 0.0018), e.clientX, e.clientY); }, { passive: false });
-    vp.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }); // sem a rolagem automática do navegador
+    vp.addEventListener("wheel", (e) => { e.stopPropagation(); e.preventDefault(); para(z * Math.exp(-e.deltaY * 0.0018), e.clientX, e.clientY); }, { passive: false });
+    vp.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
     vp.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
-    vp.addEventListener("pointerdown", (e) => { if (e.button !== 1) return; e.preventDefault(); arr = { x: e.clientX - x, y: e.clientY - y }; vp.setPointerCapture(e.pointerId); vp.classList.add("arrastando"); });
+    vp.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || (e.button !== 1 && !(e.button === 0 && (d._res || 1) > 1))) return; e.preventDefault(); arr = { x: e.clientX - x, y: e.clientY - y }; vp.setPointerCapture(e.pointerId); vp.classList.add("arrastando"); });
     vp.addEventListener("pointermove", (e) => { if (!arr) return; x = e.clientX - arr.x; y = e.clientY - arr.y; pinta(); });
+    vp.addEventListener("dblclick", (e) => { if (e.target.closest("button")) return; e.preventDefault(); x = y = 0; para(1); });
     const solta = () => { arr = null; vp.classList.remove("arrastando"); };
     vp.addEventListener("pointerup", solta); vp.addEventListener("pointercancel", solta);
-    return { mais: () => para(z * 1.25), menos: () => para(z / 1.25), reset: () => { z = 1; x = y = 0; pinta(); } };
+    return { mais: () => para(z * 1.25), reset: () => { x = y = 0; para(1); } };
   }
   function itemHtml(it, i) {
     switch (it.k) {

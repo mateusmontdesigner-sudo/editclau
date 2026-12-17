@@ -47,8 +47,9 @@ async function mixar(sons, total, saida) {
   if (!sons.length) return false;
   const ins = sons.flatMap((s) => ["-i", s.arq]);
   const fc = sons.map((s, i) => `[${i}:a]atrim=start=${s.mediaStart}${s.dur ? `:duration=${num(s.dur)}` : ""},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=mono,volume=${s.vol},adelay=${Math.round(s.start * 1000)}[a${i}]`);
-  fc.push(`${sons.map((_, i) => `[a${i}]`).join("")}amix=inputs=${sons.length}:normalize=0,apad,atrim=duration=${total}[o]`);
-  await ff(["-y", ...ins, "-filter_complex", fc.join(";"), "-map", "[o]", saida]);
+  fc.push(`${sons.map((_, i) => `[a${i}]`).join("")}amix=inputs=${sons.length}:normalize=0,apad=whole_dur=${total},atrim=duration=${total}[o]`);
+  // -t trava o tamanho: sem ele, um apad sem fim já encheu o disco com um WAV de 36 GB
+  await ff(["-y", ...ins, "-filter_complex", fc.join(";"), "-map", "[o]", "-t", String(total), saida]);
   return fs.existsSync(saida);
 }
 
@@ -74,6 +75,7 @@ async function checarAudio(dir, previa) {
   const sons = sonsDoProjeto(dir), voz = sons.filter((s) => s.cat === "voz"), trilha = sons.filter((s) => s.cat === "trilha");
   if (voz.length && trilha.length) {
     const tmp = path.join(dir, "renders", "editclau", ".audio-check");
+    fs.rmSync(tmp, { recursive: true, force: true }); // sobra de uma checagem interrompida
     fs.mkdirSync(tmp, { recursive: true });
     try {
       const fv = path.join(tmp, "voz.wav"), ft = path.join(tmp, "trilha.wav");

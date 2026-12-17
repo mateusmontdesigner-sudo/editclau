@@ -310,24 +310,24 @@ body.chat-aberto.lat-fechada:not(.sem-lateral) :is(.aplayer, .bv-tray) { left: c
 .ch-b a.ch-arq { cursor: pointer; }
 .ch-f em.ch-fx { color: var(--mute); font-weight: 500; }
 
-/* miniplayer de imagem, vídeo, áudio e PDF (16/12/2026): janelinha no canto, sem escurecer nem travar a tela */
-#chat-vis { position: fixed; right: 16px; bottom: 16px; z-index: 500; display: flex; flex-direction: column; max-width: calc(100vw - 16px); overflow: hidden; border-radius: 14px; color: #fff;
-  background: rgba(16, 17, 21, .96); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 14px 44px rgba(0, 0, 0, .5); animation: ch-fade .14s ease-out; }
-#chat-vis header { display: flex; align-items: center; gap: 4px; padding: 5px 5px 5px 12px; cursor: grab; user-select: none; touch-action: none; }
-#chat-vis.movendo header { cursor: grabbing; }
-#chat-vis.movendo :is(iframe, video) { pointer-events: none; }
-#chat-vis header b { flex: 1; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
-#chat-vis header button { flex: none; width: 26px; height: 26px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #fff; font-size: 14px; line-height: 1; }
-#chat-vis header button[hidden] { display: none; }
-#chat-vis header button:hover { background: rgba(255, 255, 255, .16); color: #fff; border: 0; }
-#chat-vis header .ic { width: 14px; height: 14px; }
-.ch-vp { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+/* visor de imagem, vídeo, áudio e PDF (16/12/2026): centralizado, fundo escuro e levemente desfocado, mídia grande sem faixa preta */
+#chat-vis { position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; padding: 32px; box-sizing: border-box; color: #fff; background: rgba(6, 7, 10, .68); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: ch-fade .14s ease-out; }
+#chat-vis .ch-vc { position: relative; max-width: 100%; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
+#chat-vis.caixa .ch-vc { background: rgba(16, 17, 21, .96); border: 1px solid rgba(255, 255, 255, .14); padding-top: 48px; }
+#chat-vis header { position: absolute; z-index: 3; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+#chat-vis header b { min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: rgba(12, 13, 17, .62); backdrop-filter: blur(8px); pointer-events: auto; }
+#chat-vis .ch-vb { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(12, 13, 17, .62); backdrop-filter: blur(8px); pointer-events: auto; }
+#chat-vis .ch-vb button { width: 28px; height: 28px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: #fff; }
+#chat-vis .ch-vb button:hover { background: rgba(255, 255, 255, .18); color: #fff; border: 0; }
+#chat-vis .ch-vb .ic { width: 14px; height: 14px; }
+.ch-vp { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: transparent; }
 .ch-vp.arrastando { cursor: grabbing; }
 .ch-vp img { width: 100%; height: 100%; object-fit: contain; transform-origin: center; user-select: none; }
 .ch-vp video { width: 100%; height: 100%; object-fit: contain; }
 .ch-vp.audio { background: transparent; padding: 0 10px; box-sizing: border-box; }
 .ch-zoom { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 999px; background: rgba(20, 20, 24, .82); opacity: 0; transition: opacity .15s; }
 #chat-vis:hover .ch-zoom, #chat-vis:focus-within .ch-zoom { opacity: 1; }
+#chat-vis.sobre .ch-vp.imagem { cursor: default; }
 #chat-vis .ch-zoom button { height: 24px; min-width: 24px; padding: 0 6px; display: inline-grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; }
 #chat-vis .ch-zoom button[data-v=reset] { min-width: 48px; }
 #chat-vis .ch-zoom button:hover { background: rgba(255, 255, 255, .16); color: #fff; border: 0; }
