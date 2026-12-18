@@ -3290,6 +3290,67 @@ function ultimaEdicaoNas(linhas) {
   }
   return ultimo;
 }
+// Banco visual (18/12/2026): em que referência o Claude está mexendo agora (o card pisca, como o do projeto). O pedido
+// do botão diz o que é (cadastrar ou ajustar); o que as ferramentas gravam diz qual ficha. Acumula sobre `antes`.
+const PEDIDO_BANCO = /EditClau(?: Estilo)?: (cadastrar (?:as \d+ referência|no banco visual a referência (n[a-z0-9]{8}))|ajustar (?:o estilo de arte|o cadastro da ficha|o recadastro da ficha|a ficha) ([A-Z]{1,3}\d{2,3}))/;
+function bancoNas(linhas, antes = null) {
+  let r = antes;
+  const novo = () => (r ||= { pedido: null, escreveu: 0, toques: {} });
+  for (const l of linhas) {
+    const deUsuario = l.includes('"type":"user"') && l.includes("EditClau") && l.includes("banco visual");
+    const deFerramenta = !deUsuario && l.includes('"type":"assistant"') && l.includes('"tool_use"') && /banco-visual|recadastro\.js/.test(l);
+    if (!deUsuario && !deFerramenta) continue;
+    let o; try { o = JSON.parse(l); } catch { continue; }
+    const t = Date.parse(o.timestamp) || Date.now(), c = o.message?.content;
+    if (deUsuario) {
+      const txt = typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b.type === "text").map((b) => b.text).join("\n") : "";
+      const m = txt.match(PEDIDO_BANCO);
+      if (m) novo().pedido = { t, tipo: m[1].startsWith("cadastrar") ? "cadastrando" : "ajustando", alvo: m[2] || m[3] || null };
+      continue;
+    }
+    for (const b of Array.isArray(c) ? c : []) {
+      if (b.type !== "tool_use" || !/^(Write|Edit|MultiEdit|Bash|PowerShell)$/.test(b.name)) continue;
+      const inp = b.input || {}, cmd = String(inp.command || ""), arq = String(inp.file_path || ""), grava = !cmd && /banco-visual/.test(arq);
+      if (!cmd && !grava) continue;
+      const chaves = new Set((cmd || JSON.stringify(inp)).match(/(?<![A-Za-z0-9])n[a-z0-9]{8}(?![A-Za-z0-9])/g) || []);
+      for (const m of (cmd || arq).matchAll(/(?:--codigo\s+|(?:medidas|clips|demos)[\\/]+)([A-Z]{1,3}\d{2,3})\b/g)) if (grava || /recadastro\.js|>|-y /.test(cmd)) chaves.add(m[1]);
+      if (grava) {
+        // ficha criada ou mudada: o título "## T23" que entrou; sem título novo, o da ficha que está sendo editada
+        const titulos = (x) => [...String(x || "").matchAll(/^## ([A-Z]{1,3}\d{2,3})\b/gm)].map((m) => m[1]);
+        for (const e of inp.edits || [inp]) {
+          const velhos = titulos(e.old_string), novos = titulos(e.new_string ?? e.content).filter((x) => !velhos.includes(x));
+          (novos.length ? novos : e.content ? [] : velhos).forEach((x) => chaves.add(x));
+          for (const m of String(e.new_string || "").matchAll(/code: "([A-Z]{1,3}\d{2,3})"/g)) chaves.add(m[1]);
+        }
+      }
+      if (grava || /recadastro\.js["']? +enviar/.test(cmd)) novo().escreveu = t;
+      chaves.forEach((k) => (novo().toques[k] = t));
+    }
+  }
+  return r;
+}
+// { "<id da referência nova ou código da ficha>": "cadastrando" | "ajustando" } do que está em andamento
+function bancoAtivo() {
+  const out = {}, agora = Date.now();
+  const cands = claudeSessions(true).filter((s) => s.banco && agora - s.updated < 600000);
+  if (!cands.length) return out;
+  const lista = (f, k) => { const j = readJson(path.join(pastaBanco(), ...f), []); return Array.isArray(j) ? j : j?.[k] || []; };
+  const novos = lista(["novos", "novos.json"], "novos"), recad = lista(["recadastros", "recadastros.json"], "recadastros");
+  for (const s of cands) {
+    const { pedido, toques, escreveu } = s.banco;
+    const noPedido = !!pedido && pedido.t > s.fim, solto = escreveu && agora - escreveu < 90000; // conversa sem o botão
+    if (!noPedido && !solto) continue;
+    const desde = noPedido ? pedido.t : agora - 90000;
+    const alvos = new Set(Object.keys(toques).filter((k) => toques[k] >= desde));
+    if (noPedido && pedido.alvo) alvos.add(pedido.alvo);
+    else if (noPedido && pedido.tipo === "cadastrando") novos.filter((n) => n.status !== "cadastrado" && !(Date.parse(n.criada) > pedido.t)).forEach((n) => alvos.add(n.id));
+    // a referência nova vira ficha: o card da ficha e o de avaliação piscam junto
+    for (const n of novos) if (alvos.has(n.id)) (String(n.codigo || "").match(/\b[A-Z]{1,3}\d{2,3}\b/g) || []).forEach((x) => alvos.add(x));
+    for (const x of recad) if (alvos.has(x.novo)) alvos.add(x.codigo);
+    alvos.forEach((k) => (out[k] = noPedido ? pedido.tipo : "ajustando"));
+  }
+  return out;
+}
 // leve: arquivo já lido antes só lê o trecho novo (as sessões só crescem no fim), sem reler tudo a cada consulta;
 // usado pela etiqueta "Claude editando", que pergunta a cada poucos segundos
 function claudeSessions(leve = false) {
@@ -3315,7 +3376,7 @@ function claudeSessions(leve = false) {
           const fd = fs.openSync(full, "r"), buf = Buffer.alloc(st.size - c.lido); fs.readSync(fd, buf, 0, buf.length, c.lido); fs.closeSync(fd);
           const fimLinha = buf.lastIndexOf(10) + 1, linhasNovas = buf.subarray(0, fimLinha).toString("utf8").split("\n");
           const ped = pedidosNas(linhasNovas), ed = ultimaEdicaoNas(linhasNovas), fim = fimNas(linhasNovas);
-          c.lido += fimLinha; if (ped) c.info.pedido = ped; if (ed) c.info.editando = ed; if (fim) c.info.fim = fim;
+          c.lido += fimLinha; c.info.banco = bancoNas(linhasNovas, c.info.banco); if (ped) c.info.pedido = ped; if (ed) c.info.editando = ed; if (fim) c.info.fim = fim;
         } catch {}
         out.push({ ...c.info, updated: st.mtimeMs }); continue;
       }
@@ -3325,7 +3386,7 @@ function claudeSessions(leve = false) {
       const titles = [...txt.matchAll(/"customTitle":"((?:[^"\\]|\\.)*)"/g)];
       let title = ""; try { title = titles.length ? JSON.parse(`"${titles[titles.length - 1][1]}"`) : ""; } catch {}
       const linhas = txt.split("\n");
-      const info = { id: f.slice(0, 36), title: title || "Sessão sem título", updated: st.mtimeMs, cwds: [...cwds], pedido: pedidosNas(linhas), fim: fimNas(linhas), editando: ultimaEdicaoNas(linhas) };
+      const info = { id: f.slice(0, 36), title: title || "Sessão sem título", updated: st.mtimeMs, cwds: [...cwds], pedido: pedidosNas(linhas), fim: fimNas(linhas), editando: ultimaEdicaoNas(linhas), banco: bancoNas(linhas) };
       sessCache.set(full, { mtime: st.mtimeMs, info, lido: Buffer.byteLength(txt.slice(0, txt.lastIndexOf("\n") + 1), "utf8") });
       out.push(info);
     }
@@ -4059,6 +4120,8 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 200, out.concat(extras));
     }
+    // Banco visual: quais referências o Claude está cadastrando ou ajustando agora
+    if (seg[0] === "api" && seg[1] === "claude-banco" && req.method === "GET") return send(res, 200, bancoAtivo());
     if (seg[0] === "api" && seg[1] === "claude-ativos" && req.method === "POST") {
       const ids = (await readBody(req)).ids || [], base = { sessoes: claudeSessions(true), chats: desktopChats() }, out = {};
       for (const id of ids.slice(0, 500)) { try { const r = claudeAtivo(pathOf(String(id)), base); if (r.ativo) out[id] = r.titulo; } catch {} }
@@ -6325,7 +6388,7 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "sessions" && req.method === "GET") {
         const desde = Number(u.searchParams.get("desde")) || Date.now(), aqui = segsOf(APP).join("/"), chats = desktopChats();
         return send(res, 200, claudeSessions(true).filter((s) => s.pedido >= desde && s.cwds.some((c) => segsOf(c).join("/") === aqui))
-          .map((s) => ({ id: s.id, title: chats.get(s.id)?.title || s.title, pedido: s.pedido })));
+          .map((s) => ({ id: s.id, title: chats.get(s.id)?.title || s.title, pedido: s.pedido, archived: !!chats.get(s.id)?.archived, refs: Object.keys(s.banco?.toques || {}) })));
       }
       if (seg[2] === "claude" && req.method === "POST") {
         const b = await readBody(req), prompt = String(b.prompt || "").slice(0, 4000);

@@ -587,8 +587,11 @@
     const vro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { ajustar(); clearTimeout(miniTimer); miniTimer = setTimeout(miniaturas, 300); }) : null; vro?.observe(view);
 
     const tecla = (e) => {
+      // o que se digita no chat do Claude, ao lado, é dele: nem o Esc nem os atalhos da avaliação pegam
+      if (e.target.closest?.("#chat-painel, #chat-hist, #chat-vis, .ch-menu")) return;
       const campo = e.target.closest?.("textarea, input[type=text], input:not([type]), select");
       if (e.key === "Escape") {
+        if (document.querySelector("#chat-hist:not([hidden])")) return; // histórico do chat aberto: o Esc fecha só ele
         e.stopPropagation();
         const a = el.querySelector(".av-amplia"); if (a) a.remove(); else if (document.querySelector(".modal")) return; else if (rb.modo === "rabiscar") modo("comentar"); else if (ocupada()) fecharCaixa(); else fechar();
         return;

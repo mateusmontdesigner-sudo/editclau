@@ -176,7 +176,7 @@
 
 /* histórico de conversas: popup ao lado direito do painel (fora dele, por cima da página) */
 #chat-hist { --ch-t1: color-mix(in srgb, var(--ink) 6%, transparent); --ch-t2: color-mix(in srgb, var(--ink) 11%, transparent);
-  position: fixed; z-index: 60; width: 360px; max-height: 620px; display: flex; flex-direction: column; overflow: hidden; color: var(--ink);
+  position: fixed; z-index: 61; width: 360px; max-height: 620px; display: flex; flex-direction: column; overflow: hidden; color: var(--ink);
   background: linear-gradient(var(--vidro-a, transparent), var(--vidro-a, transparent)), var(--bg); border: 1px solid var(--fio, var(--line)); border-radius: var(--r-g, 14px);
   backdrop-filter: var(--vidro-blur, none); -webkit-backdrop-filter: var(--vidro-blur, none); box-shadow: var(--sombra-2, 18px 0 50px rgba(0, 0, 0, .35)), var(--brilho, none); animation: ch-entra .15s ease-out; }
 #chat-hist[hidden] { display: none; }
@@ -372,7 +372,7 @@ body.chat-aberto.lat-fechada:not(.sem-lateral) :is(.aplayer, .bv-tray) { left: c
 @media (prefers-reduced-motion: reduce) { .ch-badge { animation: none; } }
 
 /* o chat é dos projetos (16/12/2026): fora deles o botão some */
-body:not(.chat-projeto):not(.chat-aberto):not(.chat-avisos) #lat-chat { display: none; }
+body:not(.chat-projeto):not(.chat-aberto):not(.chat-avisos):not(.chat-banco) #lat-chat { display: none; }
 /* pergunta de excluir conversa: caixa própria, ao lado do histórico */
 #chat-conf { --ch-t1: color-mix(in srgb, var(--ink) 6%, transparent); --ch-t2: color-mix(in srgb, var(--ink) 11%, transparent);
   position: fixed; z-index: 62; width: min(290px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 5px; padding: 14px; border-radius: 14px; color: var(--ink);

@@ -908,6 +908,8 @@
   function alternar(abrir, semRetomar, auto) {
     const p = document.getElementById("chat-painel"); if (!p) return;
     S.aberto = abrir ?? !S.aberto;
+    // fechado à mão durante uma avaliação: não volta a abrir sozinho nas próximas
+    if (!auto && document.querySelector(".av-tela")) try { localStorage.setItem("chat.aval", S.aberto ? "1" : "0"); } catch {}
     p.hidden = !S.aberto; document.body.classList.toggle("chat-aberto", S.aberto); document.getElementById("lat-chat")?.classList.toggle("on", S.aberto); posicionar(); setTimeout(() => window.dispatchEvent(new Event("resize")), 220);
     if (!S.aberto) { clearTimeout(S.timer); fechaHist(); fechaMenu(); return; }
     // a pasta escolhida no botão fica enquanto a tela do EditClau não mudar de projeto; mudou, o chat volta a seguir a tela
@@ -937,13 +939,35 @@
     await abrirConversa(sessao || null);
     $c("textarea")?.focus();
   };
-  // o chat é dos projetos: abre sozinho ao entrar num (vídeo ou board), já na conversa dele, e sai da tela ao voltar para as listas
+  const noBanco = () => /^#\/banco(\/|$)/.test(location.hash);
+  // a conversa (não arquivada) que trabalhou por último numa destas referências do banco
+  window.sessaoDaFicha = async (refs) => {
+    let ses = []; try { ses = await api("/api/banco/sessions?desde=1"); } catch {}
+    return ses.filter((s) => !s.archived && s.refs?.some((k) => refs.includes(k))).sort((a, b) => b.pedido - a.pedido)[0] || null;
+  };
+  // avaliação de um cadastro no Banco visual (18/12/2026): o chat abre ao lado, na conversa que trabalhou naquela ficha;
+  // sem ela, conversa nova com o começo da frase escrito. refs = códigos e ids da ficha; pedir = o editor clicou no botão
+  window.chatDaFicha = async ({ refs, rascunho, pedir }) => {
+    let fechado = false; try { fechado = localStorage.getItem("chat.aval") === "0"; } catch {}
+    if (!pedir && (fechado || innerWidth <= 900 || document.body.classList.contains("sem-lateral"))) return;
+    montar();
+    const alvo = await window.sessaoDaFicha(refs);
+    if (!pedir && !document.querySelector(".av-tela")) return; // saiu da avaliação enquanto perguntava
+    await window.abrirSessaoNoChat(alvo?.id || null);
+    const ta = $c("textarea");
+    if (!alvo && ta && !ta.value) { ta.value = rascunho; ta.dispatchEvent(new Event("input")); }
+    if (!pedir) ta?.blur(); // aberto sozinho: Espaço e setas continuam na avaliação
+  };
+  // o chat é dos projetos (e das avaliações do Banco visual): abre sozinho ao entrar num (vídeo ou board), já na conversa dele, e sai da tela ao voltar para as listas
   function aoMudarRota() {
     montar();
     const proj = projetoDaRota(), antes = S.projRota; S.projRota = proj;
     document.body.classList.toggle("chat-projeto", !!proj);
+    // no Banco visual o botão do chat também aparece, e trocar de aba não o fecha
+    const banco = noBanco(), eraBanco = S.eraBanco; S.eraBanco = banco;
+    document.body.classList.toggle("chat-banco", banco);
     const nat = contexto(), mudou = S.rota !== nat; S.rota = nat;
-    if (!proj && S.aberto) alternar(false);
+    if (!proj && S.aberto && !(banco && eraBanco)) alternar(false, false, true); // fechou sozinho
     if (mudou && nat !== S.pid) {
       clearTimeout(S.timer); fechaHist(); S.pid = nat; zeraConversa();
       if (S.aberto) { tela(); retomarOuNova(); }
@@ -952,7 +976,7 @@
     if (S.aberto) tela();
     if (proj && proj !== antes) setTimeout(() => { if (S.projRota === proj && !S.aberto && innerWidth > 900 && !document.body.classList.contains("sem-lateral")) alternar(true, false, true); }, 120);
   }
-  document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j" && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) { if (!S.aberto && !projetoDaRota()) return; e.preventDefault(); alternar(); } });
+  document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j" && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) { if (!S.aberto && !projetoDaRota() && !noBanco()) return; e.preventDefault(); alternar(); } });
   window.addEventListener("hashchange", aoMudarRota);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) buscar(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", aoMudarRota); else aoMudarRota();

@@ -26,6 +26,7 @@
     ["full", "Tela cheia", "tela", "tela"],
     ["foco", "Modo foco", "tela", "foco"],
     ["faixas", "Abrir as faixas", "tela", "faixas"],
+    ["guias", "Guias na prévia (redes e composição)", "tela", "grade"],
     // linha do tempo e faixas (15/12/2026): clicar no nome ou num bloco de uma faixa a seleciona; as ações "da faixa" valem para ela
     ["tlcaber", "Ver a timeline toda", "linha", "ajustar"],
     ["tlmais", "Aproximar a timeline", "linha", "zoommais"],
@@ -41,7 +42,7 @@
     ["fxsolo", "Solo da faixa", "faixa", "audio"],
   ];
   // combinação = "C" (Ctrl) e "S" (Shift), barra, e a tecla: "CS|Z", "|Espaço"
-  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", undo: "C|Z", ent: "|I", sai: "|O", tlcaber: "|Z", tlmais: "|=", tlmenos: "|-", fxolho: "|V", fxant: "|↑", fxprox: "|↓", fxsolo: "S|S", fxtodos: "S|V" };
+  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", guias: "|G", undo: "C|Z", ent: "|I", sai: "|O", tlcaber: "|Z", tlmais: "|=", tlmenos: "|-", fxolho: "|V", fxant: "|↑", fxprox: "|↓", fxsolo: "S|S", fxtodos: "S|V" };
   const CONJUNTOS = {
     editclau: { nome: "EditClau", mapa: { ...COMUM, nova: "|N", redo: "C|Y", full: "|F", foco: "|H", fxmudo: "|M" } },
     premiere: { nome: "Estilo Premiere", mapa: { ...COMUM, rev: "|J", stop: "|K", fwd: "|L", nova: "|M", ant: "CS|M", prox: "S|M", redo: "CS|Z", full: "C|'", foco: "|'", fxmudo: "C|M" } },

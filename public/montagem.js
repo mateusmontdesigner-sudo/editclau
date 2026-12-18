@@ -163,7 +163,7 @@ async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido ao Claude", op 
     botoes: modoChat ? { reabrir: "Enviar de novo", reabrirDica: "Enviar o pedido de novo na conversa do projeto (no chat do EditClau)" } : {} });
   const abrir = async (nova) => {
     let ses = []; if (!nova) try { ses = (await api(rotaSes)).filter((x) => !x.archived); } catch {} // conversa arquivada (no app ou pelo /clear do chat) não recebe pedido: sem outra, abre uma nova
-    const alvo = ses.filter((x) => x.pedido).sort((x, y) => y.pedido - x.pedido)[0] || ses[0]; // a que já trabalhou em pedidos do EditClau
+    const alvo = (!nova && op.sessao) || ses.filter((x) => x.pedido).sort((x, y) => y.pedido - x.pedido)[0] || ses[0]; // a pedida; senão a que já trabalhou em pedidos do EditClau
     const r = await api(rotaCl, { method: "POST", body: alvo ? { session: alvo.id, prompt } : { prompt } }); // o texto vai sempre: no Chat do EditClau ele é enviado na conversa
     if (noChat(r)) { cx.estado(`<b>Enviado no chat do EditClau</b>${alvo ? `, na conversa “${esc(alvo.title || "do projeto")}”` : ", numa conversa nova do projeto"}.`, 12000); return { reaberta: !!alvo, chat: true }; }
     cx.estado(alvo ? `<b>Sessão “${esc(alvo.title || "do projeto")}” aberta.</b> ${copiou ? "A mensagem está copiada: clique na caixa do Claude, <kbd>Ctrl</kbd>+<kbd>V</kbd> e <kbd>Enter</kbd>." : "Copie a mensagem (botão Copiar) e envie lá."} Se o app não veio para a frente, use <b>Abrir sessão</b>.`

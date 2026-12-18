@@ -554,7 +554,7 @@ body.movendo, body.movendo * { cursor: grabbing !important; user-select: none; }
 .vlayout { display: flex; }
 .vlayout > .viewport { flex: 1; min-width: 0; }
 body.fit .vlayout { flex: 1 1 0; min-height: 0; }
-.pv-ops { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.pv-ops { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; } /* janela estreita: quebra a linha em vez de espremer o zoom */
 .pv-sel { position: static; top: auto; height: auto; display: inline-flex; align-items: center; gap: 3px; padding-left: 6px; border: 1px solid var(--line); border-radius: calc(8px * var(--rk)); background: var(--panel2); color: var(--mute); min-width: 0; }
 .pv-sel svg { width: 14px; height: 14px; flex: none; }
 .pv-sel select { border: 0; background: transparent; padding: 4px 4px; font-size: 12px; min-width: 0; }
@@ -3876,27 +3876,27 @@ body.fit .review.vg .notecol.atalhos-on .nf-atalhos { display: flex; }
 .review.vg .vg-faixas-b { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
 .vg-faixas-b .ic { width: 14px; height: 14px; }
 body.fit .review.vg.vg-faixas > .pn-tl { height: clamp(230px, 32vh, 440px); }
-body.fit .review.vg:not(.vg-faixas) > .pn-tl.com-edicao { flex-direction: row; align-items: center; gap: 8px; padding: 6px 8px; }
-.review.vg:not(.vg-faixas) .pn-tl.com-edicao .tl-barra > :not(.vg-faixas-b) { display: none; }
-.review.vg:not(.vg-faixas) .pn-tl.com-edicao .tl-corpo { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 64px; height: 64px; }
-.review.vg:not(.vg-faixas) .pn-tl.com-edicao .tl-corpo > :not(.ed-raiz-rev) { display: none; }
-.review.vg:not(.vg-faixas) .com-edicao .ed-corpo { grid-template-columns: minmax(0, 1fr); }
-.review.vg:not(.vg-faixas) .com-edicao :is(.ed-cab, #ed-linhas, .ed-ntlin i, .ed-trfundo) { display: none; }
-.review.vg:not(.vg-faixas) .com-edicao .ed-area { overflow: auto hidden; scrollbar-width: thin; }
-.review.vg:not(.vg-faixas) .com-edicao .ed-in { height: 100% !important; min-height: 0; }
-.review.vg:not(.vg-faixas) .com-edicao .ed-regua { height: 64px; border-bottom: 0; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="a"] .ed-nt { bottom: calc(8px + var(--n, 0) * 24px); width: 14px; height: 14px; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="a"] .ed-nt:is(.com, .varias) { width: auto; min-width: 20px; height: 20px; font-size: 11.5px; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="a"] .ed-nt.varias { min-width: 27px; border-radius: 10px 10px 10px 2px; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="a"] .ed-haste { height: calc(8px + var(--n, 0) * 24px); }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="b"] .ed-regua::before { display: none; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="b"] .ed-nt { bottom: calc(10px + var(--n, 0) * 22px); width: 13px; height: 13px; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="b"] .ed-nt:is(.com, .varias) { bottom: calc(7px + var(--n, 0) * 22px); width: auto; min-width: 24px; height: 20px; font-size: 11.5px; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="b"] .ed-haste { height: calc(7px + var(--n, 0) * 22px); }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="c"] .ed-nt { bottom: 6px; width: 5px; height: 24px; margin-left: -2.5px; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="c"] .ed-nt em { font-size: 12px; left: 8px; top: 2px; }
-.review.vg:not(.vg-faixas) .com-edicao [data-nt="c"] .ed-nt:is(:hover, .sel) { height: 32px; }
-.review.vg:not(.vg-faixas) .com-edicao :is(.ed-trb, .ed-trsel) { top: auto; bottom: 0; height: 5px; }
+body.fit .review.tl-min .pn-tl.com-edicao { flex-direction: row; align-items: center; gap: 8px; padding: 6px 8px; }
+.review.tl-min .pn-tl.com-edicao .tl-barra > :not(.vg-faixas-b) { display: none; }
+.review.tl-min .pn-tl.com-edicao .tl-corpo { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 64px; height: 64px; }
+.review.tl-min .pn-tl.com-edicao .tl-corpo > :not(.ed-raiz-rev) { display: none; }
+.review.tl-min .com-edicao .ed-corpo { grid-template-columns: minmax(0, 1fr); }
+.review.tl-min .com-edicao :is(.ed-cab, #ed-linhas, .ed-ntlin i, .ed-trfundo) { display: none; }
+.review.tl-min .com-edicao .ed-area { overflow: auto hidden; scrollbar-width: thin; }
+.review.tl-min .com-edicao .ed-in { height: 100% !important; min-height: 0; }
+.review.tl-min .com-edicao .ed-regua { height: 64px; border-bottom: 0; }
+.review.tl-min .com-edicao [data-nt="a"] .ed-nt { bottom: calc(8px + var(--n, 0) * 24px); width: 14px; height: 14px; }
+.review.tl-min .com-edicao [data-nt="a"] .ed-nt:is(.com, .varias) { width: auto; min-width: 20px; height: 20px; font-size: 11.5px; }
+.review.tl-min .com-edicao [data-nt="a"] .ed-nt.varias { min-width: 27px; border-radius: 10px 10px 10px 2px; }
+.review.tl-min .com-edicao [data-nt="a"] .ed-haste { height: calc(8px + var(--n, 0) * 24px); }
+.review.tl-min .com-edicao [data-nt="b"] .ed-regua::before { display: none; }
+.review.tl-min .com-edicao [data-nt="b"] .ed-nt { bottom: calc(10px + var(--n, 0) * 22px); width: 13px; height: 13px; }
+.review.tl-min .com-edicao [data-nt="b"] .ed-nt:is(.com, .varias) { bottom: calc(7px + var(--n, 0) * 22px); width: auto; min-width: 24px; height: 20px; font-size: 11.5px; }
+.review.tl-min .com-edicao [data-nt="b"] .ed-haste { height: calc(7px + var(--n, 0) * 22px); }
+.review.tl-min .com-edicao [data-nt="c"] .ed-nt { bottom: 6px; width: 5px; height: 24px; margin-left: -2.5px; }
+.review.tl-min .com-edicao [data-nt="c"] .ed-nt em { font-size: 12px; left: 8px; top: 2px; }
+.review.tl-min .com-edicao [data-nt="c"] .ed-nt:is(:hover, .sel) { height: 32px; }
+.review.tl-min .com-edicao :is(.ed-trb, .ed-trsel) { top: auto; bottom: 0; height: 5px; }
 
 /* comentários: grade embaixo do vídeo, botões só ao passar o mouse */
 body.fit .review.vg .side .box { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; padding: 10px 12px; }
@@ -4527,3 +4527,39 @@ body.dfull:not(.sem-lateral) .d-side { margin-left: max(0px, calc(var(--d-esq) +
 .ma-faixa { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, #639922 30%, transparent); border-radius: 3px; }
 .cn-gr-cor { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--marca); }
 .cn-gr .cn-com-tc { color: color-mix(in srgb, var(--marca) 80%, var(--ink)); }
+
+/* guias na prévia (18/12/2026, guias.js): por cima do vídeo e por baixo do rabisco e dos alfinetes; nunca recebem o mouse */
+.gu-camada { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.gu-camada svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gu-modo svg { width: 17px; height: 17px; }
+.gu-modo.on { border-color: var(--roxo); color: #fff; background: color-mix(in srgb, var(--roxo) 24%, transparent); }
+.ctx-menu.gu-menu { width: 318px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 10px; }
+.gu-menu .gu-topo { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 8px; } .gu-menu .gu-topo small { color: var(--mute); font-size: 11.5px; }
+.gu-menu .gu-liga { margin-left: auto; align-self: center; width: 34px; height: 19px; min-width: 0; padding: 2px; border-radius: 999px; border: 0; background: var(--line); display: flex; }
+.gu-menu .gu-liga i { width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.gu-menu .gu-liga.on { background: var(--roxo); } .gu-menu .gu-liga.on i { transform: translateX(15px); }
+.gu-menu .gu-redes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.gu-menu .gu-redes button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 58px; padding: 6px 4px; font-size: 11.5px; font-weight: 600; line-height: 1.2; text-align: center; white-space: normal; border: 1px solid var(--line); border-radius: calc(9px * var(--rk)); background: transparent; color: inherit; }
+.gu-menu .gu-redes button svg { width: 28px; height: 28px; flex: none; }
+.gu-menu .gu-redes button svg.gu-tres { width: 89px; }
+.gu-modo svg.gu-tres { width: 54px; }
+.gu-menu h4 { margin: 10px 2px 5px; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--mute); }
+.gu-menu .gu-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.gu-menu .gu-chips button { padding: 4px 9px; font-size: 11.5px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: inherit; width: auto; }
+.gu-menu .gu-redes button.on, .gu-menu .gu-chips button.on { border-color: var(--roxo); background: color-mix(in srgb, var(--roxo) 26%, transparent); color: #fff; }
+.gu-menu input[type=range] { width: 100%; }
+.gu-menu .gu-nota { margin: 8px 2px 0; font-size: 11.5px; line-height: 1.4; color: var(--mute); }
+/* janelas encaixáveis (18/12/2026): o botão Faixas também recolhe a timeline numa faixa só */
+.review.dock-on .pn-tl.com-edicao .vg-faixas-b { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
+body.fit .review.dock-on .dk-gut.parado { pointer-events: none; }
+/* Banco visual: o Claude está cadastrando ou ajustando a referência (18/12/2026). content-visibility solto para a
+   auréola não ser cortada na borda do card */
+.bv-card.claude-on, .bv-card.bv-recad.claude-on { content-visibility: visible; outline: 0; border-color: var(--roxo); animation: claude-pulsa 1.6s ease-in-out infinite; }
+.bv-thumb .bv-claude { position: absolute; left: 8px; bottom: 8px; z-index: 4; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: var(--rp); color: #fff;
+  background: color-mix(in srgb, var(--roxo) 92%, transparent); box-shadow: 0 2px 8px rgba(0,0,0,.3); pointer-events: none; animation: claude-pulsa 1.6s ease-in-out infinite; }
+.bv-thumb .bv-claude svg.ic { width: 12px; height: 12px; }
+@media (prefers-reduced-motion: reduce) { .bv-card.claude-on { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--roxo) 40%, transparent); } .bv-thumb .bv-claude { animation: none; } }
+/* avaliação com o chat do Claude ao lado (18/12/2026): a coluna de comentários estreita e o player quebra a linha
+   em vez de espremer os controles */
+.av-tela.av-lateral.av-estreita .av-corpo { grid-template-columns: minmax(0, 1fr) 330px; }
+.av-tela.av-estreita #av-barra, .av-tela.av-estreita #av-ctl { flex-wrap: wrap; row-gap: 4px; overflow: visible; }

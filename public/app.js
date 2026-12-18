@@ -1681,6 +1681,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <span class="pv-ops">
             <label class="pv-sel" title="Zoom da prévia (Ctrl + roda ou pinça no touchpad sobre o vídeo; com zoom, arraste para deslizar)">${ic("busca")}<select id="zsel"><option value="1">Caber</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select></label>
             <button class="pv-modo rb-modo" id="b-rabisco" title="Rabiscar na prévia (D): círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para o Claude.">${ic("rabisco")}Rabiscar</button>
+            <button type="button" class="pv-modo gu-modo" id="b-guias" title="Guias de rede social e composição na prévia" aria-haspopup="true">Guias</button>
             <span class="pv-info" id="vinfo" role="button" tabindex="0" aria-label="Dados do vídeo" title="Dados do vídeo">${ic("info")}</span>
             <button type="button" class="ghost mini ico tk-abre" id="b-teclas" title="Atalhos de teclado: ver e trocar as teclas" aria-label="Atalhos de teclado">${ic("teclado")}</button>
             <span id="audio-chip"></span>
@@ -1772,6 +1773,9 @@ async function renderReview(id, params = new URLSearchParams()) {
     gravar: (d) => { focoPlayer(); return gravarPonto(d); },
   });
 
+  // guias de rede social e composição por cima do player (guias.js)
+  const guias = Guias.criar({ player, video: () => video, botao: () => $("#b-guias"), aviso: (t) => toast(t) });
+
   // dimensiona o player na proporção real do vídeo, cabendo na janela Prévia
   const sizePlayer = () => {
     const w = video?.videoWidth, h = video?.videoHeight;
@@ -1782,6 +1786,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     const maxH = fit ? viewport.clientHeight - 4 : Math.max(240, window.innerHeight * 0.76);
     player.style.width = Math.min(w, maxW, maxH * (w / h)) + "px";
     aplicarZoomPv();
+    guias.desenhar();
   };
   // zoom da prévia (1 = caber): o vídeo cresce por transform, sem barras de rolagem. Lupa, Ctrl + roda ou pinça no
   // touchpad (o ponto sob o mouse fica parado); com zoom, arrastar (botão esquerdo ou roda apertada) ou rolar com dois
@@ -1853,7 +1858,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   };
   const px = (v) => Math.round(v) + "px";
   const PAINEIS = Object.fromEntries([...rv.querySelectorAll(".pn")].map((el) => [el.dataset.pn, el]));
-  const MIN = { previa: [280, 200], timeline: [320, 120], nota: [220, 150], revisao: [240, 170] }; // largura, altura mínimas
+  const MIN = { previa: [280, 200], timeline: [320, 90], nota: [220, 150], revisao: [240, 170] }; // largura, altura mínimas
   const JANELAS = "nota,previa,revisao,timeline";
   const GUT = 8;
   const emPe = () => matchMedia("(max-width: 1100px), (max-aspect-ratio: 1/1)").matches;
@@ -1902,7 +1907,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     const el = document.createElement("div"); el.className = "dk dk-" + n.d;
     n.c.forEach((f, i) => {
       if (i) el.appendChild(divisor(n, i));
-      const filho = caixaDock(f); filho.style.flex = `${n.s[i]} 1 0px`; el.appendChild(filho);
+      const filho = caixaDock(f); filho.style.flex = `${n.s[i]} 1 0px`; filho.dataset.s = n.s[i]; el.appendChild(filho);
     });
     return el;
   }
@@ -1965,11 +1970,12 @@ async function renderReview(id, params = new URLSearchParams()) {
         const tot = m.a + m.b, na = Math.max(Math.min(m.minA, tot / 2), Math.min(tot - Math.min(m.minB, tot / 2), m.a + d)), s = m.no.s;
         s[m.j - 1] = (m.soma * na) / tot; s[m.j] = m.soma - s[m.j - 1];
         el.previousElementSibling.style.flex = `${s[m.j - 1]} 1 0px`; el.nextElementSibling.style.flex = `${s[m.j]} 1 0px`;
+        el.previousElementSibling.dataset.s = s[m.j - 1]; el.nextElementSibling.dataset.s = s[m.j];
       };
       const soltar = () => {
         removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); removeEventListener("pointercancel", soltar);
         el.classList.remove("on"); document.body.classList.remove("dragging");
-        if (m) guardarDock();
+        if (m) { guardarDock(); aplicarRecolhida(); }
       };
       prender(); document.body.classList.add("dragging");
       addEventListener("pointermove", mover); addEventListener("pointerup", soltar); addEventListener("pointercancel", soltar);
@@ -1983,19 +1989,40 @@ async function renderReview(id, params = new URLSearchParams()) {
   const vgLigado = () => vgPref() && dockLigado();
   const faixasAbertas = () => { try { return localStorage.getItem("rv-vg-faixas") === "1"; } catch { return false; } };
   const guardarVg = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch {} };
+  // timeline recolhida numa faixa só: no vídeo grande é o padrão; nas janelas encaixáveis é escolha do editor (botão Faixas)
+  const recPref = () => { try { return localStorage.getItem("rv-faixas-rec") === "1"; } catch { return false; } };
+  const recolhida = () => (vgLigado() ? !faixasAbertas() : dockLigado() && recPref() && PAINEIS.timeline.classList.contains("com-edicao"));
+  // nas janelas encaixáveis, a da timeline passa a ter a altura da faixa e as vizinhas de coluna ficam com o resto
+  function aplicarRecolhida() {
+    const rec = recolhida(); rv.classList.toggle("tl-min", rec);
+    const folha = PAINEIS.timeline.parentElement; if (!folha?.classList.contains("dk-folha")) return;
+    dockEl.querySelectorAll("[data-s]").forEach((el) => { el.style.flex = `${el.dataset.s} 1 0px`; el.style.alignSelf = ""; });
+    dockEl.querySelectorAll(".dk-gut.parado").forEach((g) => g.classList.remove("parado"));
+    if (!rec) return;
+    const pai = folha.parentElement;
+    if (!pai.classList.contains("dk-col")) { folha.style.alignSelf = "flex-start"; return; } // lado a lado: só encurta
+    const vizinhas = celulas(pai).filter((x) => x !== folha), t = vizinhas.reduce((a, x) => a + +x.dataset.s, 0) || 1;
+    vizinhas.forEach((x) => { x.style.flex = `${x.dataset.s / t} 1 0px`; });
+    folha.style.flex = "0 0 auto";
+    [folha.previousElementSibling, folha.nextElementSibling].forEach((g) => g?.classList.add("parado"));
+  }
   function pintarVg() {
     const on = vgLigado(), abertas = faixasAbertas();
     rv.classList.toggle("vg", on); rv.classList.toggle("vg-faixas", on && abertas);
     const b = $("#b-vg");
     b.hidden = !dockLigado(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
     b.title = on ? "Vídeo grande ligado. Clique para voltar às janelas que você arruma" : "Vídeo grande: vídeo na largura toda, nota em uma linha e faixas recolhidas";
-    const f = $("#b-faixas-ver");
-    f.innerHTML = rot(abertas ? "baixo" : "cima", "Faixas"); f.title = abertas ? "Recolher as faixas numa barra só" : "Abrir as faixas da timeline";
+    aplicarRecolhida();
+    const f = $("#b-faixas-ver"), rec = recolhida();
+    f.innerHTML = rot(rec ? "cima" : "baixo", "Faixas"); f.title = rec ? "Abrir as faixas da timeline" : "Recolher as faixas numa barra só";
     if (!on) rv.querySelector(".notecol").classList.remove("atalhos-on");
-    requestAnimationFrame(() => { if (on && !abertas) { const a = rv.querySelector(".ed-area"); if (a) a.scrollTop = 0; } linhaTempo?.redesenhar(); });
+    requestAnimationFrame(() => { if (rec) { const a = rv.querySelector(".ed-area"); if (a) a.scrollTop = 0; } linhaTempo?.redesenhar(); });
   }
   $("#b-vg").onclick = () => { const on = !vgPref(); guardarVg("rv-vg", on); montarDock(); toast(on ? "Vídeo grande" : "Janelas encaixáveis de volta"); };
-  $("#b-faixas-ver").onclick = () => { guardarVg("rv-vg-faixas", !faixasAbertas()); pintarVg(); reflow(); };
+  $("#b-faixas-ver").onclick = () => {
+    if (vgLigado()) guardarVg("rv-vg-faixas", !faixasAbertas()); else guardarVg("rv-faixas-rec", !recPref());
+    pintarVg(); reflow();
+  };
   // atalhos de texto: no vídeo grande abrem por cima da linha da nota
   const notaCol = rv.querySelector(".notecol"), fecharAtalhos = () => notaCol.classList.remove("atalhos-on");
   $("#b-atalhos").onclick = () => notaCol.classList.toggle("atalhos-on");
@@ -2009,6 +2036,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     pintarVg();
     if (!dockLigado() || vgPref()) { dockEl.remove(); rv.classList.remove("dock-on"); return reflow(); }
     dockEl.appendChild(caixaDock(dock)); rv.appendChild(dockEl); rv.classList.add("dock-on");
+    aplicarRecolhida();
     reflow();
   }
 
@@ -2198,11 +2226,14 @@ async function renderReview(id, params = new URLSearchParams()) {
   // altura das faixas: controle deslizante ↕ e Shift + roda mudam (0,8 a 4,5, escala log); as faixas também crescem para
   // encher a janela da timeline; dois cliques no controle voltam ao mínimo, em que todas cabem na janela
   let altFaixas = 1;
-  try { altFaixas = Math.min(4.5, Math.max(0.8, +localStorage.getItem("rv-faixa-alt") || 1)); } catch {}
+  const ALT_MIN = 0.4; // faixas de ~18 px, para telas pequenas
+  // "todas as faixas cabem na janela" (dois cliques no ↕ e "ver a timeline toda")
+  const alturaCabe = () => linhaTempo?.cabe?.() ?? 0.8;
+  try { altFaixas = Math.min(4.5, Math.max(ALT_MIN, +localStorage.getItem("rv-faixa-alt") || 1)); } catch {}
   let escalaFaixas = 1; // a altura em uso (a pedida ou a que enche a janela, a maior)
   // dir: +1/−1 (Shift + roda) ou um fator contínuo; valor: a altura exata (controle deslizante)
   function mudarAltura(dir, fator, valor) {
-    altFaixas = Math.min(4.5, Math.max(0.8, valor ?? (fator ? escalaFaixas * fator : dir > 0 ? escalaFaixas * 1.25 : escalaFaixas / 1.25)));
+    altFaixas = Math.min(4.5, Math.max(ALT_MIN, valor ?? (fator ? escalaFaixas * fator : dir > 0 ? escalaFaixas * 1.25 : escalaFaixas / 1.25)));
     try { localStorage.setItem("rv-faixa-alt", altFaixas); } catch {}
     linhaTempo?.altura(altFaixas);
     drawFaixas();
@@ -2285,9 +2316,9 @@ async function renderReview(id, params = new URLSearchParams()) {
     const comMix = !lista.some((f) => f.tipo === "audio");
     const base = lista.reduce((t, f) => t + f.n * LANE_H, 0) + (comMix ? MIX_H : 0) || LANE_H, fixo = REGUA + avisos * 18 + 2 * (lista.length + (comMix ? 1 : 0));
     const encher = tl.clientHeight > 0 ? (tl.clientHeight - fixo - 1) / base : 0;
-    escalaFaixas = Math.min(4.5, Math.max(altFaixas, encher, 0.8));
+    escalaFaixas = Math.min(4.5, Math.max(altFaixas, encher, ALT_MIN));
     const LH = Math.round(LANE_H * escalaFaixas), MH = Math.round(MIX_H * escalaFaixas);
-    const sAlt = $("#s-alt"); if (sAlt && document.activeElement !== sAlt) sAlt.value = Math.round((Math.log(escalaFaixas / 0.8) / Math.log(4.5 / 0.8)) * 1000);
+    const sAlt = $("#s-alt"); if (sAlt && document.activeElement !== sAlt) sAlt.value = Math.round((Math.log(escalaFaixas / ALT_MIN) / Math.log(4.5 / ALT_MIN)) * 1000);
     lanes.style.setProperty("--lh", px(LH)); lanes.style.setProperty("--fs", px(Math.min(12, 9 * Math.sqrt(escalaFaixas))));
     let y = 0, h = "", hc = "";
     const pista = (f, n, extra) => `<div class="pista ${f.tipo} f-${f.id} ${pistas.oculto[f.id] ? "oculta" : ""}" style="top:${REGUA + y}px;height:${n}px">${extra}</div>`;
@@ -2588,6 +2619,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     tirarLinha();
     if (proj.type !== "hyperframes" && proj.type !== "video") return;
     const tl = document.querySelector(".pn-tl"); tl.classList.add("com-edicao");
+    pintarVg(); // a escolha de recolher vale a partir daqui
     const raiz = document.createElement("div"); raiz.className = "ed-raiz-rev";
     // faixa do trecho na régua e ações da seleção I/O: não deixam o clique virar "arrastar a agulha" e abrem/ligam o trecho
     raiz.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-trecho],[data-trv]")) e.stopPropagation(); }, true);
@@ -2599,7 +2631,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     const seletor = $("#s-marcas");
     if (seletor) seletor.onclick = (e) => { const v = e.target.closest("[data-estilo]")?.dataset.estilo; if (!v) return; try { localStorage.setItem("ed-nt-estilo", v); } catch {} pintarEstilo(); linhaTempo?.redesenhar(); };
     pintarEstilo();
-    linhaTempo = montarLinhaDoTempo(id, { raiz, estiloNotas, grande: () => rv.classList.contains("vg") && !rv.classList.contains("vg-faixas"), pista: pistaDaLinha, alternar: alternarPista, faixaSel: () => faixaSel, selecionarFaixa: (f) => { faixaSel = f; },
+    linhaTempo = montarLinhaDoTempo(id, { raiz, estiloNotas, grande: () => rv.classList.contains("tl-min"), pista: pistaDaLinha, alternar: alternarPista, faixaSel: () => faixaSel, selecionarFaixa: (f) => { faixaSel = f; },
       tempo: () => tAtual(), arquivo: () => videoRel, duracao: () => duration, tocando: () => !!video && (!video.paused || !!ctx?.tocando),
       trechos: () => trechosDe().map((x) => ({ id: x.id, nome: x.nome, ini: x.ini, fim: x.fim, ctx: ctx?.t.id === x.id, previa: !!x.previa })),
       trechoSel: () => ({ ini: trechoSel.ini, fim: trechoSel.fim, ok: trechoSel.ini != null && trechoSel.fim != null, rotulo: (trechoSel.ini != null ? fmtSeg(trechoSel.ini) : "…") + "–" + (trechoSel.fim != null ? fmtSeg(trechoSel.fim) : "…") }),
@@ -2701,6 +2733,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     });
     montarRabisco();
     pontos.montar();
+    guias.montar();
     for (const ev of ["seeked", "play", "pause", "loadedmetadata"]) video.addEventListener(ev, () => pontos.mudou());
     // o rabisco vale para um frame: tocar ou ir para outro apaga
     const rbMudou = () => { if (rb.tracos.length && frameNow() !== rb.frame) { limparRb(); toast("Rabisco apagado: mudou de frame"); } if (!rb.tracos.length) rb.frame = rb.on ? frameNow() : null; };
@@ -3009,6 +3042,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (falhas) toast(`Não montei a imagem de ${falhas} instante(s): a posição dos comentários vai no texto da nota`);
   }
   $("#b-rabisco").onclick = (e) => { e.currentTarget.blur(); ligarRabisco(); };
+  $("#b-guias").onclick = (e) => { e.currentTarget.blur(); guias.menu(); };
   $("#rb-barra").addEventListener("pointerdown", (e) => e.stopPropagation()); // não arrasta a prévia com zoom
   // arrastar o painel de rabisco pelo preview (alça ⠿; duplo clique volta ao canto); a posição fica guardada
   (() => {
@@ -3061,9 +3095,9 @@ async function renderReview(id, params = new URLSearchParams()) {
   // controles deslizantes (como um fader): zoom no meio do que se vê; dois cliques encaixam tudo na timeline
   const sZoom = $("#s-zoom"), sAlt = $("#s-alt");
   sZoom.oninput = () => setZoom(Math.pow(16, sZoom.value / 1000), tl.clientWidth / 2);
-  sAlt.oninput = () => mudarAltura(0, 0, 0.8 * Math.pow(4.5 / 0.8, sAlt.value / 1000));
+  sAlt.oninput = () => mudarAltura(0, 0, ALT_MIN * Math.pow(4.5 / ALT_MIN, sAlt.value / 1000));
   sZoom.ondblclick = () => setZoom(1);
-  sAlt.ondblclick = () => { mudarAltura(0, 0, 0.8); tl.scrollTop = 0; };
+  sAlt.ondblclick = () => { mudarAltura(0, 0, alturaCabe()); tl.scrollTop = 0; };
   [sZoom, sAlt].forEach((s) => { s.onchange = () => s.blur(); s.onkeydown = (e) => e.stopPropagation(); });
   // roda sobre a timeline, como no Premiere: sozinha desliza para os lados (sem zoom, sobe e desce nas faixas que
   // passam da janela); Alt + roda: zoom centrado no mouse; Shift + roda: altura das faixas; pinça do touchpad: zoom.
@@ -3982,13 +4016,14 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     nova: () => { video?.pause(); if (document.fullscreenElement) document.exitFullscreen(); $("#ntext").focus(); },
     marcar: () => $("#b-add").click(),
     rab: () => ligarRabisco(),
+    guias: () => guias.alternar(),
     ant: () => irMarcador(-1), prox: () => irMarcador(1),
     undo: () => desfazer(), redo: () => refazer(),
     ent: () => marcarTrecho("ini"), sai: () => marcarTrecho("fim"),
     full: () => toggleFs(), foco: () => toggleFoco(),
-    faixas: () => (rv.classList.contains("vg") ? $("#b-faixas-ver").click() : toast("As faixas já estão na tela")),
+    faixas: () => ($("#b-faixas-ver").offsetParent ? $("#b-faixas-ver").click() : toast("As faixas já estão na tela")),
     // linha do tempo (15/12/2026)
-    tlcaber: () => { setZoom(1); tl.scrollLeft = 0; linhaTempo?.rolarInicio(); mudarAltura(0, 0, 0.8); toast("Timeline inteira à vista"); },
+    tlcaber: () => { setZoom(1); tl.scrollLeft = 0; linhaTempo?.rolarInicio(); mudarAltura(0, 0, alturaCabe()); toast("Timeline inteira à vista"); },
     tlmais: () => zoomAgulha(1.5), tlmenos: () => zoomAgulha(1 / 1.5),
     altmais: () => mudarAltura(1), altmenos: () => mudarAltura(-1),
     fxtodos: () => { pistas.oculto = {}; aplicarOlho(); linhaTempo?.redesenhar(); toast("Todas as camadas à vista"); },
@@ -4055,7 +4090,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     e.preventDefault();
     const menu = document.createElement("div"); menu.className = "ctx-menu ctx-acoes"; menu.setAttribute("role", "menu");
     const item = (id) => { const a = Teclas.info(id); return `<button type="button" role="menuitem" data-fazer="${id}" style="--c:${a.cor}">${ic(a.icone)}<span>${a.nome}</span><kbd>${esc(Teclas.nome(id))}</kbd></button>`; };
-    menu.innerHTML = [["nova", "rab"], ehTrecho ? [] : ["ent", "sai"], ["ant", "prox"], ["play", "full"]].filter((g) => g.length).map((g) => `<div>${g.map(item).join("")}</div>`).join("")
+    menu.innerHTML = [["nova", "rab"], ehTrecho ? [] : ["ent", "sai"], ["ant", "prox"], ["play", "guias", "full"]].filter((g) => g.length).map((g) => `<div>${g.map(item).join("")}</div>`).join("")
       + `<div><button type="button" role="menuitem" data-copiar>${ic("copiar")}<span>Copiar o tempo (timecode)</span></button><button type="button" role="menuitem" data-teclas>${ic("teclado")}<span>Atalhos de teclado…</span></button></div>`;
     const fechar = Teclas.flutuar(e.clientX, e.clientY, menu);
     menu.onclick = (ev) => {
@@ -4075,7 +4110,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     dica("#b-fs", Teclas.dica("full", "Tela cheia"));
     dica("#b-rabisco", `${Teclas.dica("rab", "Rabiscar na prévia")}: círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para o Claude.`);
     const h = rv.querySelector(".tl-barra .hint");
-    if (h) h.textContent = [["play", "play"], ["l1", "quadro atrás"], ["r1", "quadro à frente"], ["full", "tela cheia"], ["rab", "rabiscar"], ["nova", "nota"], ["marcar", "marcar"], ["ent", "entrada"], ["sai", "saída"], ["foco", "foco"], ["undo", "desfazer"]]
+    if (h) h.textContent = [["play", "play"], ["l1", "quadro atrás"], ["r1", "quadro à frente"], ["full", "tela cheia"], ["rab", "rabiscar"], ["guias", "guias"], ["nova", "nota"], ["marcar", "marcar"], ["ent", "entrada"], ["sai", "saída"], ["foco", "foco"], ["undo", "desfazer"]]
       .filter(([id]) => Teclas.nome(id)).map(([id, t]) => `${Teclas.nome(id)} ${t}`).join(" · ") + " · Clique na tela para comentar (arraste: área ou seta)";
   }
   const tirarOuvinte = Teclas.aoMudar(pintarDicas);
@@ -7644,11 +7679,15 @@ async function renderAudio(force) {
 // Mesmo conteúdo e funções do menu visual do claude.ai: abas por categoria, busca, filtro de recorte,
 // ficha em detalhe, combinação com pedido para o Claude, ritmo/CTA, referências novas e os arquivos .md.
 let bancoData = null; // window.BANCO, carregado uma vez de banco-visual/catalogo.js
-const loadCatalogo = () => bancoData ? Promise.resolve(bancoData) : new Promise((ok, fail) => {
-  const s = document.createElement("script"); s.src = "/api/banco/catalogo.js?v=" + Date.now();
-  s.onload = () => ok((bancoData = window.BANCO)); s.onerror = () => fail(new Error("não achei catalogo.js no banco visual"));
-  document.head.appendChild(s);
-});
+// lido como texto e rodado dentro de uma função: o catálogo declara `const`, e um segundo <script> na mesma tela
+// falhava calado, deixando o banco com os dados antigos depois de um cadastro
+const loadCatalogo = async () => {
+  if (bancoData) return bancoData;
+  const r = await fetch("/api/banco/catalogo.js?v=" + Date.now(), { cache: "no-store" }).catch(() => null);
+  if (!r?.ok) throw new Error("não achei catalogo.js no banco visual");
+  new Function(await r.text())();
+  return (bancoData = window.BANCO);
+};
 const bv = { query: "", noCut: false, soPessoal: false };
 const prevUrl = (r) => `/api/banco/previews/${encodeURIComponent(r)}.jpg`;
 const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -7677,6 +7716,47 @@ setInterval(async () => {
   } catch {}
 }, 15000);
 
+// o card da referência que o Claude está cadastrando ou ajustando pisca com a auréola, como o do projeto "Claude editando"
+let bancoClaude = {}, tiqueBanco = 0;
+function marcarBancoClaude() {
+  document.querySelectorAll("#bmain .bv-card").forEach((card) => {
+    const chaves = [card.dataset.code, card.querySelector(".bv-top .code")?.textContent.trim(),
+      ...[...card.querySelectorAll("[data-novo], [data-ref], [data-item]")].flatMap((x) => [x.dataset.novo, x.dataset.ref, x.dataset.item])];
+    const tipo = chaves.map((k) => k && bancoClaude[k]).find(Boolean), etiqueta = card.querySelector(".bv-claude");
+    card.classList.toggle("claude-on", !!tipo);
+    if (!tipo) return etiqueta?.remove();
+    const texto = `${nomeMotor()} ${tipo}`;
+    if (etiqueta?.textContent === texto) return;
+    etiqueta?.remove();
+    card.querySelector(".bv-thumb")?.insertAdjacentHTML("beforeend", `<span class="bv-claude" title="O ${nomeMotor()} está ${tipo} esta referência agora">${ic("claude")}<span>${texto}</span></span>`);
+  });
+}
+async function verBancoClaude() {
+  if (document.hidden || !document.querySelector("#bmain")) return;
+  try { const r = await fetch("/api/claude-banco", { cache: "no-store" }); bancoClaude = r.ok ? await r.json() : {}; } catch { return; }
+  marcarBancoClaude();
+}
+// repõe a marca quando a busca ou um filtro redesenha os cards; pergunta ao servidor a cada 4,5 s
+setInterval(() => (tiqueBanco++ % 3 ? marcarBancoClaude() : verBancoClaude()), 1500);
+
+// avaliação aberta e o Claude reenviou a ficha: avisa no alto da tela, com o botão para ver a versão nova
+function avisarFichaReenviada(r, rota) {
+  const tela = document.querySelector(".av-tela"), marca = (x) => `${x.versao || 1}|${x.enviado || ""}`;
+  const relogio = setInterval(async () => {
+    if (!tela?.isConnected) return clearInterval(relogio);
+    if (document.hidden) return;
+    let novo; try { novo = (await (await fetch("/api/banco/recadastros/recadastros.json", { cache: "no-store" })).json()).find((x) => x.id === r.id); } catch { return; }
+    if (!tela.isConnected || !novo || novo.status !== "aguardando" || marca(novo) === marca(r)) return;
+    clearInterval(relogio);
+    tela.querySelector(".av-topo .av-acoes")?.insertAdjacentHTML("afterbegin", `<button type="button" class="primary" data-versao title="O Claude reenviou a ficha">${rot("atualizar", "Ver a versão nova")}</button>`);
+    tela.querySelector("[data-versao]")?.addEventListener("click", async () => {
+      tela.querySelector("[data-x]").click(); // os comentários não enviados ficam de rascunho
+      bancoData = null; await renderBanco(rota);
+      const card = document.querySelector(`#bmain [data-recad="${CSS.escape(r.id)}"]`);
+      card ? card.click() : toast("A versão nova está em Para avaliar");
+    });
+  }, 4000);
+}
 async function renderBanco(rota) {
   if (rota === "assets") return renderMeusAssets(); // Meus assets (10/12/2026, public/meus-assets.js)
   let idx, B;
@@ -7924,12 +8004,15 @@ async function renderBanco(rota) {
       + (idx.medidas?.[code] ? `<div class="bv-duo-acts"><span class="chip bv-st-medida">Medida · ainda não testada numa filmagem real</span>${linkMedidas(code)}</div>` : "");
   }
   // pedido de ajuste ao Claude: mesma janela da revisão, numa sessão nova
-  const pedirAoClaude = (texto) => abrirSessaoDoProjeto(null, texto, "Ajuste pedido ao Claude").catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
+  // sessao: a conversa que já cadastrou a ficha (a mesma que o chat mostra ao lado da avaliação)
+  const pedirAoClaude = (texto, sessao) => abrirSessaoDoProjeto(null, texto, "Ajuste pedido ao Claude", { sessao }).catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
   // AVALIAÇÃO (11/12/2026): janela cheia (avaliacao.js) com palco + rabisco + notas; aqui só se monta o que ela mostra e o que cada botão faz
   function openRecad(id) {
     const r = (idx.recadastros || []).find((x) => x.id === id); if (!r) return;
     const arte = r.tipo === "arte", i = arte ? null : BY[r.codigo]; if (!arte && !i) return;
     const nome = arte ? r.nome : i.name, a = r.arquivos || {}, cu = arte ? null : clipUrl(r.codigo);
+    const chatDaRecad = (pedir) => window.chatDaFicha?.({ pedir, refs: [r.codigo, r.novo].filter(Boolean),
+      rascunho: `Sobre ${arte ? "o estilo de arte" : "a ficha"} ${r.codigo} (${nome}) do banco visual, em avaliação: ` });
     const u = (p) => "/api/banco/" + p + "?v=" + encodeURIComponent(r.enviado || "");
     const it = (url, leg) => ({ tipo: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video" : "imagem", url, leg });
     const mmss = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0").replace(".", ",")}`;
@@ -7981,6 +8064,7 @@ async function renderBanco(rota) {
       tags: `<span class="av-status${r.status === "ajuste" ? " ajuste" : ""}">${r.status === "ajuste" ? "Ajuste pedido" : r.primeiro ? "Primeira versão · aguardando sua avaliação" : "Recadastro · aguardando aprovação"}</span><button type="button" class="av-meta" data-ir="${(r.notas || []).length ? "hist" : "ficha"}" title="${(r.notas || []).length ? "Ver o histórico de ajustes" : "Ver a ficha"}">versão ${r.versao || 1}</button><span class="av-meta">enviada ${esc(quando)}</span>`,
       aviso: r.status === "ajuste" ? "Você pediu ajuste: o Claude refaz e reenvia uma versão nova para aprovar." : "",
       acoes: [
+        { id: "chat", rotulo: rot("claude", "Chat"), cls: "ghost", titulo: "Conversar com o Claude sobre esta ficha, ao lado" },
         { id: "aprovar", rotulo: r.primeiro ? "Aprovar" : "Aprovar e publicar", cls: "primary", titulo: r.primeiro ? "Confirma o cadastro" : "Publica a prévia real no card e marca a ficha como testada" },
         ...(r.primeiro ? [{ id: "editar", rotulo: rot("editar", "Editar"), titulo: "Corrigir o texto do cartão e da ficha" }] : []),
         { id: "recusar", rotulo: "Recusar", cls: "ghost perigo-btn", titulo: "Recusar (pede confirmação)" },
@@ -7988,6 +8072,7 @@ async function renderBanco(rota) {
       enviarRotulo: "Pedir ajuste ao Claude", dicaEnvio: "Manda todos os comentários, com o quadro de cada um, de uma vez; o Claude refaz e reenvia.",
       async onAcao(acao, ctx) {
         try {
+          if (acao === "chat") return await chatDaRecad(true);
           if (acao === "editar") { if (!arte) { ctx.fechar(); return editarFicha(r.codigo); } return editarArte(ctx); }
           if (acao === "aprovar") {
             const n = ctx.notas().length;
@@ -8016,10 +8101,13 @@ async function renderBanco(rota) {
         const linhas = ns.map((n, k) => { const s = salvos.find((x) => x.nome === nomeDe(k)); return `${k + 1}) [${n.rotulo}${n.t != null ? " · " + mmss(n.t) : ""}${n.t2 != null ? " até " + mmss(n.t2) : ""}]${onde(n)} ${n.texto || "(ver o rabisco)"}${s ? `\n   imagem do ponto marcado: ${s.abs}` : ""}`; });
         const texto = `(${ns.length} ${ns.length === 1 ? "comentário" : "comentários"} da avaliação)\n` + linhas.join("\n");
         await api(`/api/banco/recadastros/${r.id}/ajuste`, { method: "POST", body: { texto, imagens: salvos.map((s) => s.rel) } });
-        pedirAoClaude(pedidoAjuste(texto + (salvos.length ? "\nAbra cada imagem indicada antes de mexer: é o quadro comentado, com o rabisco ou o ponto marcado, se houver." : "")));
+        const sessao = await window.sessaoDaFicha?.([r.codigo, r.novo].filter(Boolean));
+        pedirAoClaude(pedidoAjuste(texto + (salvos.length ? "\nAbra cada imagem indicada antes de mexer: é o quadro comentado, com o rabisco ou o ponto marcado, se houver." : "")), sessao);
         renderBanco(rota);
       },
     });
+    chatDaRecad(false);
+    avisarFichaReenviada(r, rota);
   }
   function openItem(code) {
     const i = BY[code]; if (!i) return;

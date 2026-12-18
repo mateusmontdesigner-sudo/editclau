@@ -135,7 +135,7 @@ function montarLinhaDoTempo(id, opts = {}) {
     const k = opts.grande?.() ? 1.4 : 1; // faixas recolhidas: marcadores maiores (app.css)
     // três estilos, à escolha no seletor da barra (18/12/2026): "a" balões numerados, "b" faixa própria de notas,
     // "c" traços finos com o texto num cartão (padrão). Em A e B o marcador sobe de andar quando bate no vizinho
-    const estilo = opts.estiloNotas?.() || "c"; $e("#ed").dataset.nt = estilo;
+    const estilo = opts.estiloNotas?.() || "c"; const raiz = $e("#ed"); if (!raiz) return; raiz.dataset.nt = estilo; raiz.classList.toggle("baixa", altF < 0.75); // a tela já saiu: nada a redesenhar
     const andares = []; // fim (px) do último marcador de cada andar (A e B)
     let fim = -9; // fim (px) do traço anterior (C): dois quase no mesmo tempo ficam lado a lado
     dicas.clear();
@@ -341,7 +341,9 @@ function montarLinhaDoTempo(id, opts = {}) {
   carregar().then(() => { if (!vivo) return; requestAnimationFrame(laco); if (ed) opts.aoCarregar?.(); });
   // zoom (1 a 16×, o mesmo da revisão) e altura das faixas vindos dos controles da timeline da revisão
   const zoomDe = (z, ancoraX) => { if (!ed) return; const s = sDe(area.scrollLeft + (ancoraX ?? area.clientWidth / 2)); pps = Math.min(PPS_MAX, Math.max(PPS_MIN(), PPS_MIN() * z)); desenhar(); area.scrollLeft = xDe(s) - (ancoraX ?? area.clientWidth / 2); };
-  const alturaDe = (f) => { altF = Math.min(4.5, Math.max(0.8, f)); if (ed) desenhar(); };
+  const alturaDe = (f) => { altF = Math.min(4.5, Math.max(0.4, f)); if (ed) desenhar(); };
+  // a altura em que todas as faixas cabem na janela (dois cliques no ↕)
+  const cabe = () => (ed?.trilhas.length && area.clientHeight ? Math.min(1, Math.max(0.4, (area.clientHeight - REG - ed.trilhas.length - 2) / ed.trilhas.reduce((t, tr) => t + (tr.tipo === "video" ? H_V : H_A), 0))) : null);
   // faixas na ordem da tela (para "faixa de cima / de baixo") e rolar até a selecionada
   const fids = () => [...new Set((ed?.trilhas || []).map((x) => x.fid).filter(Boolean))];
   function mostrarFaixa() {
@@ -349,5 +351,5 @@ function montarLinhaDoTempo(id, opts = {}) {
     const t0 = el.offsetTop, t1 = t0 + el.offsetHeight, v0 = area.scrollTop, v1 = v0 + area.clientHeight - 24;
     if (t0 < v0 + REG) area.scrollTop = Math.max(0, t0 - REG - 4); else if (t1 > v1) area.scrollTop = t1 - area.clientHeight + 28;
   }
-  return { destruir, zoom: zoomDe, altura: alturaDe, redesenhar: () => ed && desenhar(), fids, mostrarFaixa, rolarInicio: () => { area.scrollLeft = 0; area.scrollTop = 0; } };
+  return { destruir, zoom: zoomDe, altura: alturaDe, cabe, redesenhar: () => ed && desenhar(), fids, mostrarFaixa, rolarInicio: () => { area.scrollLeft = 0; area.scrollTop = 0; } };
 }
