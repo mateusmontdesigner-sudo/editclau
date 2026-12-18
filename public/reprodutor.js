@@ -5,6 +5,7 @@
 // sozinho (MutationObserver); data-nativo deixa um vídeo com o controle do navegador. Os Meus assets chamam
 // maReprodutor direto. A onda vem de GET /api/onda?u=<url do vídeo> (server.js: a waveform() de sempre, com cache),
 // pedida só quando o reprodutor aparece na tela. Em tela cheia: espaço toca/pausa, setas andam 5 s, M tira o som.
+// Na Decupagem (cards das cenas e material aberto, 18/12/2026) as setas ← → andam 1 quadro e com Shift 1 s, também em tela cheia.
 const MA_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.4-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6z"/></svg>';
 const MA_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.3"/><rect x="13.5" y="5" width="4" height="14" rx="1.3"/></svg>';
 const MA_SOM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></svg>';
@@ -20,6 +21,14 @@ const maBarra = '<div class="ma-barra"><button type="button" class="ma-play" tit
   + '<button type="button" class="ma-btn ma-vel" title="Velocidade de reprodução">1×</button>'
   + '<button type="button" class="ma-btn ma-tela" title="Tela cheia (duplo clique no vídeo)"></button></div>';
 const maVelTxt = (r) => String(r).replace(".", ",") + "×";
+
+// anda um quadro (ou 1 s) a partir do quadro em que o vídeo está; para no meio do quadro, para o navegador não mostrar o vizinho
+function maPasso(v, sentido, segundo) {
+  v.pause();
+  const fps = v.maFps || 30, ultimo = Math.max(0, Math.ceil((v.duration || 0) * fps - 0.01) - 1);
+  const q = Math.floor(v.currentTime * fps + 0.01) + sentido * (segundo ? Math.round(fps) : 1);
+  v.currentTime = v.maPassoT = (Math.max(0, Math.min(ultimo, q)) + 0.5) / fps;
+}
 
 // ---- Onda estilosa, a mesma em toda tela (11/12/2026, pedido do editor): barras de pontas redondas, degradê de cor na largura,
 // brilho suave no que está ativo, esmaecida no alto e embaixo e um fio no meio. g já vem com a escala do dpr; w e h em px do CSS.
@@ -72,17 +81,18 @@ function maReprodutor(m, v, alvo) {
       camadas = { chave, picos, claro: mk({}), apagado: mk({ apagado: true }) };
     }
     const g = cv.getContext("2d"); g.clearRect(0, 0, w, h);
-    const d = duracao(), x0 = d ? (v.currentTime / d) * w : 0;
+    const d = duracao(), x0 = d ? ((arrasto ?? v.currentTime) / d) * w : 0;
     g.drawImage(camadas.apagado, 0, 0);
     if (x0 > 0) { g.save(); g.beginPath(); g.rect(0, 0, x0, h); g.clip(); g.drawImage(camadas.claro, 0, 0); g.restore(); }
   };
   const carregarOnda = () => {
     const s = v.currentSrc || v.getAttribute("src") || ""; if (!visivel || !s || s === srcOnda) return;
-    srcOnda = s; picos = null; linha.classList.remove("com-onda"); semAudio = false; pintar();
+    srcOnda = s; picos = null; v.maFps = 0; linha.classList.remove("com-onda"); semAudio = false; pintar();
     let url; try { url = new URL(s, location.href); } catch { return; }
     if (url.origin !== location.origin) return;
     fetch(`/api/onda?n=480&u=${encodeURIComponent(url.pathname + url.search)}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
       if (srcOnda !== s || !j) return;
+      v.maFps = j.fps;
       // sem faixa de som ou só silêncio: fica a linha simples e o botão de som vira "sem áudio"
       if (!j.peaks?.some((p) => p > 0.02)) { semAudio = true; return pintar(); }
       picos = j.peaks; linha.classList.add("com-onda"); desenhar();
@@ -95,8 +105,19 @@ function maReprodutor(m, v, alvo) {
     mc.textContent = ""; const d = duracao(); if (!d) return;
     (v.maMarcas || []).forEach((x, i) => {
       if (x.t == null) return;
-      const b = document.createElement("button"); b.type = "button"; b.className = "ma-marca"; b.dataset.i = i; b.innerHTML = `<span>${i + 1}</span>`;
+      // x.fixo: marca que não se arrasta; x.tipo pinta ("sai", "entra", "antigo"), x.rot troca o número, x.fim desenha a faixa do trecho
+      if (x.fim > x.t) { const fx = document.createElement("div"); fx.className = "ma-faixa"; fx.style.left = (x.t / d) * 100 + "%"; fx.style.width = (Math.min(d, x.fim) - x.t) / d * 100 + "%"; mc.appendChild(fx); }
+      const b = document.createElement("button"); b.type = "button"; b.className = "ma-marca" + (x.tipo ? " " + x.tipo : "") + (x.aprox ? " aprox" : ""); b.dataset.i = i; b.innerHTML = `<span>${x.rot ?? i + 1}</span>`;
       b.style.left = Math.max(0, Math.min(1, x.t / d)) * 100 + "%"; b.title = `${mmss(x.t)}${x.texto ? " · " + x.texto : ""}`;
+      if (x.cor) { b.style.setProperty("--marca", x.cor); b.style.setProperty("--marca-ink", "#17121f"); }
+      if (x.fixo) {
+        if (x.aprox) b.title += "\n(posição aproximada)";
+        b.onpointerdown = (e) => e.stopPropagation();
+        // o clique só leva ao ponto; o foco vai para o vídeo, senão o espaço clicava a marca de novo (18/12/2026)
+        b.onmousedown = (e) => e.preventDefault();
+        b.onclick = (e) => { e.stopPropagation(); v.currentTime = x.t; v.tabIndex = -1; v.focus({ preventScroll: true }); pintar(); v.dispatchEvent(new CustomEvent("ma-marca", { detail: x, bubbles: true })); };
+        mc.appendChild(b); return;
+      }
       b.title += "\n(arraste para mudar o ponto)";
       // clique: vai ao ponto; arrastar (mais de 3 px): a marca anda com o mouse, o vídeo mostra o quadro e, ao soltar, avisa com "ma-marca-mover" (detail = { marca, t })
       b.onpointerdown = (e) => {
@@ -106,11 +127,12 @@ function maReprodutor(m, v, alvo) {
         b.onpointermove = (ev) => {
           if (!moveu && Math.abs(ev.clientX - x0) < 3) return;
           moveu = true; b.classList.add("arrastando"); t = tempoDe(ev.clientX);
-          b.style.left = (t / duracao()) * 100 + "%"; v.currentTime = t; pintar();
+          b.style.left = (t / duracao()) * 100 + "%"; irPara(t); somArrasto(t);
         };
         const fim = (ev) => {
           b.onpointermove = b.onpointerup = b.onpointercancel = null; b.classList.remove("arrastando");
           try { b.releasePointerCapture(e.pointerId); } catch {}
+          soltar(); v.tabIndex = -1; v.focus({ preventScroll: true });
           if (moveu && ev.type === "pointerup") v.dispatchEvent(new CustomEvent("ma-marca-mover", { detail: { marca: x, t: +t.toFixed(2) }, bubbles: true }));
           else if (moveu) { marcar(); }
           else { v.currentTime = x.t; pintar(); v.dispatchEvent(new CustomEvent("ma-marca", { detail: x, bubbles: true })); }
@@ -127,12 +149,35 @@ function maReprodutor(m, v, alvo) {
   linha.addEventListener("pointermove", (e) => { const d = duracao(); if (!d) return; const r = linha.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); guia.style.left = f * 100 + "%"; guia.firstChild.textContent = mmss(f * d); guia.classList.add("on"); });
   linha.addEventListener("pointerleave", () => guia.classList.remove("on"));
   v.addEventListener("ma-marcas", marcar); v.addEventListener("durationchange", marcar); v.addEventListener("loadedmetadata", marcar);
+  // arrastando na onda: a agulha segue o mouse na hora e o vídeo busca um ponto de cada vez
+  // (pedir outro antes de o quadro chegar cancelava a busca, e a imagem e a agulha andavam aos trancos) (18/12/2026)
+  let pedido = null, arrasto = null;
+  const buscar = () => { if (pedido == null || v.seeking) return; const t = pedido; pedido = null; v.currentTime = t; };
+  v.addEventListener("seeked", buscar);
+  const irPara = (t) => { arrasto = pedido = t; buscar(); pintar(); };
+  const soltar = () => { if (arrasto == null) return; arrasto = null; if (pedido != null) { v.currentTime = pedido; pedido = null; } pintar(); };
+  // o áudio acompanha o arrasto (vídeos da Decupagem): carrega quando o mouse chega na onda
+  let som1 = null, somSrc = "", somEm = 0;
+  const prepararSom = () => {
+    const src = v.currentSrc; if (!v.dataset.maQuadro || !src || src === somSrc || !(duracao() <= 600)) return;
+    somSrc = src; som1 = null; maSom(src).then((b) => { if (somSrc === src) som1 = b; });
+  };
+  const somArrasto = (t) => {
+    if (!som1 || v.muted || !v.volume || performance.now() - somEm < 60) return;
+    somEm = performance.now(); maCtx.resume();
+    const c = maCtx.currentTime, dur = 0.09, g = maCtx.createGain(), f = maCtx.createBufferSource();
+    g.gain.setValueAtTime(0, c); g.gain.linearRampToValueAtTime(v.volume, c + 0.01); g.gain.setValueAtTime(v.volume, c + dur - 0.02); g.gain.linearRampToValueAtTime(0, c + dur);
+    f.buffer = som1; f.connect(g).connect(maCtx.destination); f.start(c, Math.max(0, Math.min(t, som1.duration - dur)), dur);
+  };
   // ---- estado
   const pintar = () => {
     const d = duracao(), est = v.paused ? "0" : "1";
     if (botao.dataset.t !== est) { botao.dataset.t = est; botao.innerHTML = v.paused ? MA_PLAY : MA_PAUSE; }
-    feito.style.width = d ? (v.currentTime / d) * 100 + "%" : "0"; agulha.style.left = d ? Math.min(100, (v.currentTime / d) * 100) + "%" : "0";
-    tempo.textContent = `${mmss(v.currentTime)} / ${mmss(d)}`;
+    const agora = arrasto ?? v.currentTime;
+    feito.style.width = d ? (agora / d) * 100 + "%" : "0"; agulha.style.left = d ? Math.min(100, (agora / d) * 100) + "%" : "0";
+    // andando pelas setas, o tempo mostra também o quadro dentro do segundo (na onda, um quadro quase não se vê)
+    const noQuadro = v.paused && Math.abs(v.currentTime - v.maPassoT) < 0.002;
+    tempo.textContent = `${mmss(agora)}${noQuadro ? ` +${Math.floor((v.currentTime % 1) * (v.maFps || 30))}q` : ""} / ${mmss(d)}`;
     if (som) {
       const mu = semAudio ? "x" : v.muted || v.volume === 0 ? "1" : "0";
       if (som.dataset.m !== mu) {
@@ -147,7 +192,7 @@ function maReprodutor(m, v, alvo) {
   // tocando: repinta a cada quadro (o timeupdate só vem ~4×/s e a onda andaria aos pulos)
   const rodar = () => { cancelAnimationFrame(laco); if (v.paused || !v.isConnected) return; pintar(); laco = requestAnimationFrame(rodar); };
   const alternar = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
-  const ir = (e) => { const r = linha.getBoundingClientRect(); if (duracao()) { v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duracao(); pintar(); } };
+  const ir = (e) => { const r = linha.getBoundingClientRect(); if (duracao()) irPara(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duracao()); };
   // tela cheia do sistema; se ele recusar (permissão negada, navegador embutido) ou não responder, o reprodutor cobre a
   // janela inteira (classe ma-cheia, Esc sai)
   const escFalsa = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); sairFalsa(); } };
@@ -174,8 +219,11 @@ function maReprodutor(m, v, alvo) {
   v.onclick = botao.onclick = alternar;
   v.ondblclick = (e) => { e.preventDefault(); telaCheia(); };
   v.oncontextmenu = (e) => e.preventDefault();
-  linha.onpointerdown = (e) => { linha.setPointerCapture(e.pointerId); ir(e); };
-  linha.onpointermove = (e) => { if (linha.hasPointerCapture(e.pointerId)) ir(e); };
+  // arrastar a agulha não seleciona os textos em volta; o foco vai para o vídeo, para o espaço tocar em vez de escrever numa caixa (18/12/2026)
+  linha.onpointerdown = (e) => { e.preventDefault(); window.getSelection()?.removeAllRanges(); v.tabIndex = -1; v.focus({ preventScroll: true }); linha.setPointerCapture(e.pointerId); if (v.dataset.maQuadro) v.pause(); prepararSom(); maCtx?.resume(); ir(e); };
+  linha.onpointermove = (e) => { if (!linha.hasPointerCapture(e.pointerId)) return; ir(e); if (arrasto != null) somArrasto(arrasto); };
+  linha.addEventListener("pointerenter", prepararSom);
+  linha.addEventListener("lostpointercapture", soltar);
   if (som) som.onclick = () => { if (semAudio) return; v.muted = !(v.muted || v.volume === 0); if (!v.muted && v.volume === 0) v.volume = 1; };
   if (tela) tela.onclick = telaCheia;
   if (vel) vel.onclick = (e) => {
@@ -197,11 +245,25 @@ function maReprodutor(m, v, alvo) {
   return alternar;
 }
 
+// som no arrasto (18/12/2026): o áudio do vídeo aberto na memória, para tocar um pedacinho por onde a agulha passa,
+// sem mexer na busca da imagem. Guarda os 4 últimos; arquivo muito grande fica sem som no arrasto
+let maCtx = null;
+const maSons = new Map();
+function maSom(src) {
+  if (!maSons.has(src)) {
+    maSons.set(src, fetch(src).then((r) => { if (!r.ok || +r.headers.get("content-length") > 2e8) throw new Error("sem som"); return r.arrayBuffer(); })
+      .then((b) => (maCtx ||= new AudioContext()).decodeAudioData(b)).catch(() => null));
+    if (maSons.size > 4) maSons.delete(maSons.keys().next().value);
+  }
+  return maSons.get(src);
+}
+
 // o mesmo reprodutor num <video> que já está na página: tira os controles do navegador, põe a barra embaixo e, ao
 // tocar um, pausa os outros reprodutores da tela
 function maTocadorEm(v) {
   if (!v || v.dataset.maRep) return null;
   v.dataset.maRep = "1"; v.removeAttribute("controls");
+  if (v.closest(".cn-card, #chat-vis")) v.dataset.maQuadro = "1"; // setas andam quadro a quadro (marcado aqui: na tela cheia reserva ele sai do card)
   const caixa = document.createElement("div"); caixa.className = "ma-rep";
   v.replaceWith(caixa); caixa.appendChild(v); caixa.insertAdjacentHTML("beforeend", maBarra);
   v.addEventListener("play", () => document.querySelectorAll("video[data-ma-rep]").forEach((o) => { if (o !== v && !o.paused) o.pause(); }));
@@ -221,21 +283,34 @@ function maTocadorEm(v) {
   const rep = (el) => el?.closest?.(".ma-rep");
   document.addEventListener("pointerover", (e) => { const r = rep(e.target); if (r) ultimo = r.querySelector("video[data-ma-rep]"); }, true);
   document.addEventListener("play", (e) => { if (e.target?.matches?.("video[data-ma-rep]")) ultimo = e.target; }, true);
+  // o vídeo que a tecla atinge: o que está em foco; senão sob o mouse; senão tocando; senão o último usado, se aparece na tela
+  const escolher = (a, sel) => {
+    const sobre = rep(document.querySelector(".ma-rep:hover"))?.querySelector("video[data-ma-rep]");
+    let v = a?.matches?.(sel) ? a : sobre?.matches(sel) ? sobre : [...document.querySelectorAll(sel)].find((x) => !x.paused);
+    if (!v && ultimo?.isConnected && ultimo.matches(sel)) { const r = ultimo.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) v = ultimo; }
+    return v;
+  };
   document.addEventListener("keydown", (e) => {
     if (e.code !== "Space" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
     const a = e.target; if (a?.closest?.("input, textarea, select, button, a, summary, [contenteditable], [role=button], [role=textbox]")) return;
-    let v = rep(document.querySelector(".ma-rep:hover"))?.querySelector("video[data-ma-rep]");
-    v ||= [...document.querySelectorAll("video[data-ma-rep]")].find((x) => !x.paused);
-    if (!v && ultimo?.isConnected) { const r = ultimo.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) v = ultimo; }
+    const v = escolher(a, "video[data-ma-rep]");
     if (!v) return;
     e.preventDefault(); if (v.paused) v.play().catch(() => {}); else v.pause();
+  });
+  // ← → na Decupagem: 1 quadro (Shift: 1 s). Digitando, as setas seguem andando no texto
+  document.addEventListener("keydown", (e) => {
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    const a = e.target; if (a?.closest?.("input:not([type=checkbox]), textarea, select, [contenteditable], [role=textbox]")) return;
+    const v = escolher(a, document.querySelector("#chat-vis") ? "#chat-vis video[data-ma-quadro]" : "video[data-ma-quadro]"); // material aberto: só ele
+    if (!v) return;
+    e.preventDefault(); maPasso(v, e.key === "ArrowRight" ? 1 : -1, e.shiftKey);
   });
   // teclas na tela cheia de um reprodutor
   document.addEventListener("keydown", (e) => {
     const fe = document.fullscreenElement || document.querySelector(".ma-rep.ma-cheia"), v = fe?.classList.contains("ma-rep") ? fe.querySelector("video") : null;
     if (!v || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === "Space") { e.preventDefault(); e.stopPropagation(); if (v.paused) v.play().catch(() => {}); else v.pause(); }
-    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + (e.key === "ArrowRight" ? 5 : -5))); }
+    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); if (v.dataset.maQuadro) maPasso(v, e.key === "ArrowRight" ? 1 : -1, e.shiftKey); else v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + (e.key === "ArrowRight" ? 5 : -5))); }
     else if (e.key === "m" || e.key === "M") { e.stopPropagation(); v.muted = !v.muted; }
   }, true);
 })();

@@ -131,7 +131,7 @@ function criarPontos(o) {
     const n = est.nota;
     caixa.querySelector(".pt-num").textContent = n ? n.ponto.num : o.proxNum();
     caixa.style.setProperty("--nc", n ? corNota(n) : o.proxCor());
-    caixa.querySelector(".pt-h b").textContent = n ? "Editar comentário" : "Comentário";
+    caixa.setAttribute("aria-label", n ? "Editar comentário" : "Comentário");
     caixa.querySelector(".pt-tc").textContent = o.tc(est.frame);
     const seg = caixa.querySelector(".pt-forma"); seg.hidden = !est.ponto.forma;
     seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.ptF === est.ponto.forma));
@@ -143,6 +143,8 @@ function criarPontos(o) {
     const texto = ta.value.trim() || (est.ponto.forma ? "Ver a marcação no quadro." : "");
     if (!texto) return ta.focus();
     if (ok.disabled) return;
+    // fechar no meio do ditado jogaria a fala fora
+    if (caixa.querySelector('.pt-mic[data-estado="gravando"], .pt-mic[data-estado="escrevendo"]')) return toast("Pare o ditado antes de marcar");
     ok.disabled = true;
     const dados = { frame: est.frame, ponto: est.ponto, nota: est.nota, texto };
     fechar();
@@ -157,10 +159,11 @@ function criarPontos(o) {
       const texto = caixa?.querySelector("textarea").value || "";
       caixa?.remove();
       caixa = document.createElement("div"); caixa.className = "pt-caixa";
-      caixa.innerHTML = `<div class="pt-h"><span class="pt-alca" title="Arraste para mover">⠿</span><i class="pt-num"></i><b></b><span class="mute pt-tc"></span><button type="button" class="ghost mini ico" data-pt-x title="Fechar (Esc)">✕</button></div>
-        <textarea rows="3" data-fixa placeholder="O que mudar aqui…"></textarea>
+      // balão que nasce do número (18/12/2026): o microfone é um botão da fileira (ditado.js), nunca por cima do texto
+      caixa.innerHTML = `<div class="pt-h" title="Arraste para mover"><i class="pt-num"></i><span class="pt-tc"></span><div class="seg pt-forma"><button type="button" data-pt-f="area">Área</button><button type="button" data-pt-f="seta">Seta</button></div><button type="button" class="ghost mini ico" data-pt-x title="Fechar (Esc)">✕</button></div>
+        <textarea rows="3" data-fixa data-sem-ditado placeholder="O que mudar aqui…"></textarea>
         <div class="pt-anexos"></div>
-        <div class="pt-b"><div class="seg pt-forma"><button type="button" data-pt-f="area">Área</button><button type="button" data-pt-f="seta">Seta</button></div><button type="button" class="ghost mini ico" data-pt-md title="Anexar imagem, vídeo ou som" aria-label="Anexar mídia">${ic("midia")}</button><button type="button" class="primary" data-pt-ok>Marcar</button></div>`;
+        <div class="pt-b"><button type="button" class="ghost mini ico pt-mic" data-ditar-caixa title="Ditar o comentário" aria-label="Ditar o comentário">${ic("mic")}</button><button type="button" class="ghost mini ico" data-pt-md title="Anexar imagem, vídeo ou som" aria-label="Anexar mídia">${ic("midia")}</button><button type="button" class="primary" data-pt-ok>Marcar</button></div>`;
       caixa.querySelector(".pt-h").addEventListener("pointerdown", arrastar);
       pai.appendChild(caixa);
       // atalhos de texto dentro da caixinha (quando a revisão pede): o raio abre e fecha, e a escolha fica
@@ -169,7 +172,7 @@ function criarPontos(o) {
         let aberto_ = false; try { aberto_ = localStorage.getItem("rv-pt-atalhos") === "1"; } catch {}
         at.hidden = !aberto_;
         caixa.querySelector(".pt-b").before(at);
-        caixa.querySelector("[data-pt-ok]").insertAdjacentHTML("beforebegin", `<button type="button" class="ghost mini ico pt-raio${aberto_ ? " on" : ""}" data-pt-at title="Atalhos de texto" aria-label="Atalhos de texto">${ic("raio")}</button>`);
+        caixa.querySelector("[data-pt-md]").insertAdjacentHTML("afterend",`<button type="button" class="ghost mini ico pt-raio${aberto_ ? " on" : ""}" data-pt-at title="Atalhos de texto" aria-label="Atalhos de texto">${ic("raio")}</button>`);
       }
       // a caixinha não arrasta a prévia com zoom nem passa o clique para o vídeo
       for (const ev of ["pointerdown", "wheel"]) caixa.addEventListener(ev, (e) => e.stopPropagation());

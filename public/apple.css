@@ -248,7 +248,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 
 /* Board de Nós nos temas claros: o app.css usa branco translúcido (feito para fundo escuro); aqui vira tinta translúcida */
 :root[data-tema=prata] :is(.dn-tnome, .dn-corridoNo .dn-rico) { color: color-mix(in srgb, var(--ink) 88%, transparent) !important; }
-:root[data-tema=prata] :is(.dn-x, .d-side-grip, .d-side-rot, .dv-grip, .dn-tituloNo .dn-resize::after, .dn-corridoNo .dn-resize::after) { color: color-mix(in srgb, var(--ink) 40%, transparent); }
+:root[data-tema=prata] :is(.d-side-grip,.d-side-rot, .dv-grip, .dn-tituloNo .dn-resize::after, .dn-corridoNo .dn-resize::after) { color: color-mix(in srgb, var(--ink) 40%, transparent); }
 :root[data-tema=prata] :is(.dn-fmt button, .d-selbar-fmt button, .dn-cfg-tit) { color: color-mix(in srgb, var(--ink) 75%, transparent); }
 :root[data-tema=prata] .dn-rico { background: var(--enche); color: var(--ink); }
 :root[data-tema=prata] .dn-rico:focus { background: var(--enche-h); }
@@ -415,6 +415,8 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] .vez.vez-et:is(.vez-entregue, .vez-pronto) { background: #00705c; color: #fff !important; border-color: #00705c; }
 :root[data-tema=prata] .vez.vez-et:is(.vez-entregue, .vez-pronto) :is(b, span) { color: #fff !important; }
 /* microfone discreto das caixas de texto longo (14/12/2026) */
+/* a faixa da direita da caixa é dele: o texto quebra antes (vale sempre, para as linhas não pularem ao focar; 18/12/2026) */
+textarea:not(#ntext):not([readonly]):not([disabled]):not([data-sem-ditado]) { padding-right: 36px !important; }
 #dt-mic, :root[data-tema] #dt-mic { position: fixed; z-index: 100000; display: inline-flex; align-items: center; gap: 5px; min-width: 26px; height: 26px; justify-content: center; padding: 0 6px; border-radius: 8px; background: var(--pop); border: 1px solid var(--line); color: var(--mute); font-size: 11px; font-variant-numeric: tabular-nums; opacity: .75; transform: none; }
 #dt-mic:hover, :root[data-tema] #dt-mic:hover { opacity: 1; color: var(--c1); border-color: var(--c1); background: var(--pop); }
 #dt-mic .ic { width: 14px; height: 14px; }

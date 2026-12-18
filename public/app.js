@@ -212,13 +212,43 @@ function avisoSemClaude(er) {
 }
 // o agente é sempre o Claude (o motor OpenCode saiu em 15/12/2026)
 const nomeMotor = () => "Claude";
+// Notificações em cartão no canto inferior direito (18/12/2026): ícone, projeto, título, botões e a barrinha do tempo que falta.
+// Uma caixa só para todos os cartões, para nunca ficarem um por cima do outro.
+function caixaAvisos() {
+  let box = document.getElementById("ed-toasts");
+  if (!box) { box = document.createElement("div"); box.id = "ed-toasts"; document.body.appendChild(box); }
+  return box;
+}
+// some sozinho em `ms`; com o mouse em cima, o tempo (e a barrinha) param
+function contarAviso(el, ms) {
+  const barra = document.createElement("i"); barra.className = "et-tempo"; barra.style.animationDuration = ms + "ms"; el.appendChild(barra);
+  let resta = ms, desde, t;
+  const liga = () => { desde = Date.now(); t = setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 300); }, resta); };
+  el.addEventListener("mouseenter", () => { clearTimeout(t); resta = Math.max(1500, resta - (Date.now() - desde)); });
+  el.addEventListener("mouseleave", liga);
+  liga();
+}
+// o clique no cartão (ou no botão principal) é de quem chama, em el.onclick; "Depois" e o X só fecham
+function cartaoAviso({ tom = "ok", icone = "ok", sobre = "", cor = "", titulo, detalhe = "", acao = "", ms = 9000 }) {
+  const el = document.createElement("div"); el.className = "ed-toast " + tom;
+  el.innerHTML = `<span class="et-ic">${ic(icone)}</span><div class="et-tx">`
+    + (sobre ? `<span class="et-sobre">${cor ? `<i style="background:${esc(cor)}"></i>` : ""}<span>${esc(sobre)}</span></span>` : "")
+    + `<b>${esc(titulo)}</b>${detalhe ? `<small>${esc(detalhe)}</small>` : ""}`
+    + (acao ? `<span class="et-acoes"><button type="button" class="et-bt">${esc(acao)}</button><button type="button" class="et-depois">Depois</button></span>` : "")
+    + `</div><button type="button" class="et-x" title="Fechar este aviso" aria-label="Fechar aviso">${ic("x")}</button>`;
+  el.querySelectorAll(".et-x, .et-depois").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); el.remove(); }));
+  const box = caixaAvisos(); box.appendChild(el);
+  const todos = box.querySelectorAll(".ed-toast"); if (todos.length > 5) todos[0].remove();
+  contarAviso(el, ms);
+  return el;
+}
 // aviso com um botão de ação (ex.: "Desfazer"), some sozinho depois de alguns segundos
 function toastAcao(texto, rotulo, fn) {
-  document.querySelector(".toast-acao")?.remove();
+  document.querySelector(".toast-acao:not(.aviso-mod)")?.remove();
   const el = document.createElement("div"); el.className = "toast-acao";
-  el.innerHTML = `<span>${esc(texto)}</span><button>${esc(rotulo)}</button>`;
+  el.innerHTML = `<span class="et-ic">${ic("desfazer")}</span><span class="et-msg">${esc(texto)}</span><button>${esc(rotulo)}</button>`;
   el.querySelector("button").onclick = () => { el.remove(); fn(); };
-  document.body.appendChild(el); setTimeout(() => el.remove(), 7000);
+  caixaAvisos().appendChild(el); contarAviso(el, 7000);
 }
 // ms: quanto tempo o aviso fica na tela (padrão 2,2 s; aviso longo de ler pede mais)
 const toast = (t, ms = 2200) => { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), ms); };
@@ -1537,6 +1567,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   const trechosDe = () => (ehTrecho ? [] : proj.trechos || []);
   let ctx = null; // { t, v: <video> do trecho, tocando }
   let latVivo = (() => { try { const x = +localStorage.getItem("editclau.latVivo"); return x > 0 && x < 3 ? x : 0.5; } catch { return 0.5; } })(); // segundos que o ao vivo leva para arrancar depois de um play (medido a cada troca de trecho)
+  let finalizando = false; // Finalizar em andamento: o botão fica travado mesmo que a lista de notas redesenhe
   const drawNm = () => { if ($("#nmidias")) $("#nmidias").innerHTML = midiaChips(nmidias, true, id); };
   loadFichas().then((F) => { BY = F.BY; if ($("#notes")) renderNotes(); }).catch(() => {});
   const usadasNoProjeto = () => rev.rodadas.flatMap((r) => r.notas.flatMap((n) => n.fichas || []));
@@ -1667,6 +1698,7 @@ async function renderReview(id, params = new URLSearchParams()) {
           <button type="button" class="ghost mini vg-faixas-b" id="b-faixas-ver"></button>
           <label class="tlz tlf" title="Zoom da timeline (Alt + roda do mouse sobre a timeline). Dois cliques: o vídeo inteiro cabe na timeline">${ic("busca")}<input type="range" id="s-zoom" min="0" max="1000" value="0" /><span id="zlbl">1×</span></label>
           <label class="tlz tlf" title="Altura das faixas (Shift + roda do mouse sobre a timeline). Dois cliques: todas as faixas cabem na janela"><span class="tla">↕</span><input type="range" id="s-alt" min="0" max="1000" value="0" /></label>
+          <span class="tlz tlf tl-marcas" id="s-marcas" role="group" aria-label="Estilo dos marcadores de nota"><button type="button" data-estilo="a" title="Marcadores de nota: balões numerados" aria-label="Marcadores de nota: balões numerados"><svg width="18" height="14" viewBox="0 0 18 14" fill="currentColor" aria-hidden="true"><path d="M4 12V7a5 5 0 1 1 5 5z"/></svg></button><button type="button" data-estilo="b" title="Marcadores de nota: faixa própria de notas" aria-label="Marcadores de nota: faixa própria de notas"><svg width="18" height="14" viewBox="0 0 18 14" fill="currentColor" aria-hidden="true"><rect x="1" y="3" width="16" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="6" cy="7" r="2"/><circle cx="12" cy="7" r="2"/></svg></button><button type="button" data-estilo="c" title="Marcadores de nota: traços finos (padrão)" aria-label="Marcadores de nota: traços finos (padrão)"><svg width="18" height="14" viewBox="0 0 18 14" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="2.4" height="10" rx="1"/><rect x="8" y="2" width="2.4" height="10" rx="1"/><rect x="13" y="2" width="2.4" height="10" rx="1"/></svg></button></span>
           <button class="ghost mini tl-ed" id="tl-ed" hidden title="Editar a timeline: arraste o bloco para mover, puxe as bordas para aparar, arraste para outra faixa para trocar; botão direito no bloco para dividir no cursor e mais. Cada mudança vai direto para o projeto e para AJUSTES-TIMELINE.json (o Claude não desfaz). Depois, renderize a prévia.">✎ Editar faixas</button>
           <button class="ghost mini" id="tl-desf" hidden title="Desfaz a última mudança feita na timeline">↶ Desfazer</button>
           <span class="tl-somnota" id="tl-somnota" hidden></span>
@@ -2561,7 +2593,13 @@ async function renderReview(id, params = new URLSearchParams()) {
     raiz.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-trecho],[data-trv]")) e.stopPropagation(); }, true);
     raiz.addEventListener("click", (e) => { const s = e.target.closest("[data-trecho]"); if (s) { e.stopPropagation(); location.hash = "#/p/" + s.dataset.trecho; return; } if (e.target.closest("[data-trv]")) { e.stopPropagation(); acaoTrecho(e); } });
     tl.querySelector(".tl-corpo").insertBefore(raiz, $("#medidor-grip"));
-    linhaTempo = montarLinhaDoTempo(id, { raiz, grande: () => rv.classList.contains("vg") && !rv.classList.contains("vg-faixas"), pista: pistaDaLinha, alternar: alternarPista, faixaSel: () => faixaSel, selecionarFaixa: (f) => { faixaSel = f; },
+    // estilo dos marcadores de nota na régua: "c" (traços finos) é o padrão; a escolha fica neste PC
+    const estiloNotas = () => { try { const v = localStorage.getItem("ed-nt-estilo"); return v === "a" || v === "b" ? v : "c"; } catch { return "c"; } };
+    const pintarEstilo = () => document.querySelectorAll("#s-marcas button").forEach((b) => { const on = b.dataset.estilo === estiloNotas(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    const seletor = $("#s-marcas");
+    if (seletor) seletor.onclick = (e) => { const v = e.target.closest("[data-estilo]")?.dataset.estilo; if (!v) return; try { localStorage.setItem("ed-nt-estilo", v); } catch {} pintarEstilo(); linhaTempo?.redesenhar(); };
+    pintarEstilo();
+    linhaTempo = montarLinhaDoTempo(id, { raiz, estiloNotas, grande: () => rv.classList.contains("vg") && !rv.classList.contains("vg-faixas"), pista: pistaDaLinha, alternar: alternarPista, faixaSel: () => faixaSel, selecionarFaixa: (f) => { faixaSel = f; },
       tempo: () => tAtual(), arquivo: () => videoRel, duracao: () => duration, tocando: () => !!video && (!video.paused || !!ctx?.tocando),
       trechos: () => trechosDe().map((x) => ({ id: x.id, nome: x.nome, ini: x.ini, fim: x.fim, ctx: ctx?.t.id === x.id, previa: !!x.previa })),
       trechoSel: () => ({ ini: trechoSel.ini, fim: trechoSel.fim, ok: trechoSel.ini != null && trechoSel.fim != null, rotulo: (trechoSel.ini != null ? fmtSeg(trechoSel.ini) : "…") + "–" + (trechoSel.fim != null ? fmtSeg(trechoSel.fim) : "…") }),
@@ -2730,7 +2768,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     indiceCor(rodada?.notas);
     const porFrame = new Map();
     for (const n of rodada?.notas || []) porFrame.set(n.frame, [...(porFrame.get(n.frame) || []), n]);
-    $("#mks").innerHTML = [...porFrame].map(([frame, ns]) => `<span class="mk ${ns.every((n) => n.status === "feito") ? "feito" : ""} ${ns.some((n) => n.ponto) ? "com" : ""} ${movel ? "movel" : ""} ${ns.length > 1 ? "varios" : ""}" data-id="${ns[0].id}" data-ids="${ns.map((n) => n.id).join(" ")}" style="left:${(frame / tot) * 100}%;--nc:${corNota(ns[0])};--nf:${fundoNotas(ns.map(corNota))}" title="${esc(ns.map((n) => `${tcOf(frame, fps)} — ${n.ponto ? n.ponto.num + ". " : ""}${n.texto.slice(0, 80)}`).join("\n"))}${movel ? "\n(arraste para mudar o tempo)" : ""}">${ns.length > 1 ? (ns.some((n) => n.ponto) ? `<i></i>${ns.length}` : `×${ns.length}`) : ""}${ns.every((n) => n.status === "feito") ? `<b class="nt-ok"></b>` : ""}</span>`).join("");
+    $("#mks").innerHTML = [...porFrame].map(([frame, ns]) => `<span class="mk ${ns.every((n) => n.status === "feito") ? "feito" : ""} ${ns.some((n) => n.ponto) ? "com" : ""} ${movel ? "movel" : ""} ${ns.length > 1 ? "varios" : ""}" data-id="${ns[0].id}" data-ids="${ns.map((n) => n.id).join(" ")}" style="left:${(frame / tot) * 100}%;--nc:${corNota(ns[0])};--nf:${fundoNotas(ns.map(corNota))}" title="${esc(ns.map((n) => `${tcOf(frame, fps)} — ${n.ponto ? n.ponto.num + ". " : ""}${n.texto.slice(0, 80)}`).join("\n"))}${movel ? "\n(arraste para mudar o tempo)" : ""}">${ns.length > 1 ? `+${ns.length}` : ns[0].ponto?.num || ""}${ns.every((n) => n.status === "feito") ? `<b class="nt-ok"></b>` : ""}</span>`).join("");
     drawTrechos();
     linhaTempo?.redesenhar(); // as notas também aparecem na régua da timeline da edição
   }
@@ -2770,7 +2808,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     for (const n of notas) { const g = grupos.at(-1); if (g && g[0].frame === n.frame) g.push(n); else grupos.push([n]); }
     $("#notes").innerHTML = notas.length ? grupos.map((g) => (g.length < 2 ? cartao(g[0]) : `
       <div class="ngrupo"><a class="ngrupo-h" data-go="${g[0].frame}" data-nota="${g[0].id}" title="${g.length} ${g.some((n) => n.ponto) ? "comentários" : "notas"} no mesmo marcador. Clique para ir a este quadro."><span class="ngrupo-n">${g.some((n) => n.ponto) ? `<i class="ngrupo-ic" style="--a:${corNota(g[0])};--b:${corNota(g[1])}"></i>` : ic("editar")}<b>${g.length}</b></span><span class="tcsmall">${tcOf(g[0].frame, fps)}</span></a>${g.map(cartao).join("")}</div>`)).join("") : `<div class="empty">Nenhuma alteração marcada.<br/>Pare o vídeo e clique no ponto que quer mudar, ou escreva a nota acima.</div>`;
-    $("#b-fin").disabled = !rodada || rodada.status !== "aberta" || !rodada.notas.length;
+    $("#b-fin").disabled = finalizando || !rodada || rodada.status !== "aberta" || !rodada.notas.length;
     $("#b-new").disabled = !rodada || rodada.status === "aberta";
     pontos.desenhar();
     drawMarks(); drawNf();
@@ -2861,7 +2899,17 @@ async function renderReview(id, params = new URLSearchParams()) {
   // servidor; várias juntas deixavam a gravação da nota esperando na fila (o marcador demorava a aparecer)
   let filaQuadro = Promise.resolve();
   const naFilaQuadro = (fn) => { const p = filaQuadro.then(fn); filaQuadro = p.catch(() => {}); return p; };
-  const quadroVivo = (s) => naFilaQuadro(() => new Promise((ok, erro) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => erro(new Error("não consegui o quadro")); img.src = urlQuadro(s) + `&_=${Date.now()}`; }));
+  // o mesmo instante já pedido não entra de novo na fila; pedido que não volta em 150 s solta a fila
+  const quadrosPedidos = new Map();
+  const quadroVivo = (s) => {
+    const u = urlQuadro(s);
+    if (!quadrosPedidos.has(u)) quadrosPedidos.set(u, naFilaQuadro(() => new Promise((ok, erro) => {
+      const img = new Image(), t = setTimeout(() => { img.onload = img.onerror = null; img.src = ""; erro(new Error("o quadro demorou demais")); }, 150000);
+      img.onload = () => { clearTimeout(t); ok(img); }; img.onerror = () => { clearTimeout(t); erro(new Error("não consegui o quadro")); };
+      img.src = u + `&_=${Date.now()}`;
+    })).finally(() => quadrosPedidos.delete(u)));
+    return quadrosPedidos.get(u);
+  };
   // pausou no ao vivo: já pede o quadro desse instante (o servidor guarda), para a miniatura e o rabisco da nota saírem na hora
   let preQuadroT = 0, preQuadroOcupado = false;
   const preQuadro = () => { clearTimeout(preQuadroT); preQuadroT = setTimeout(() => {
@@ -2940,11 +2988,14 @@ async function renderReview(id, params = new URLSearchParams()) {
     const porFrame = new Map();
     for (const n of r.notas) if (n.ponto) porFrame.set(n.frame, [...(porFrame.get(n.frame) || []), n]);
     let falhas = 0;
+    // o envio não espera foto lenta: 15 s somando todas; sem a foto, o Claude tira o quadro e usa o "ponto" da nota
+    const limite = Date.now() + 15000;
+    const noPrazo = (p) => new Promise((ok, erro) => { const t = setTimeout(() => erro(new Error("sem o quadro a tempo")), Math.max(0, limite - Date.now())); p.then(ok, erro).finally(() => clearTimeout(t)); });
     for (const [frame, ns] of porFrame) {
       try {
         let img = null; const quadro = ns.find((n) => n.quadro)?.quadro;
         if (quadro) img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error("sem o quadro")); i.src = mediaUrl(id, quadro); });
-        else if (video.__vivo) img = await quadroVivo(ns[0].segundos);
+        else if (video.__vivo) img = await noPrazo(quadroVivo(ns[0].segundos));
         else { video.pause(); seekFrame(frame); await esperarSeek(); }
         const c = comporFrame([], 0, img || (ctx && !ctx.v.__vivo && !ctx.v.hidden ? ctx.v : null));
         desenharPinos(c.getContext("2d"), ns.map((n) => ({ ...n.ponto, cor: corNota(n) })), c.width, c.height, desenharTracos);
@@ -3269,19 +3320,22 @@ async function renderReview(id, params = new URLSearchParams()) {
     ver(); acompanharClaude.t = setInterval(ver, 5000);
   }
   acompanharClaude();
-  $("#b-fin").onclick = async () => {
+  const finalizar = async () => {
     if (!rodada?.notas.length) return;
     if (pontos.pendente()) return toast("Há um comentário aberto sobre o vídeo: marque ou feche antes de finalizar");
     pontos.fechar();
-    if (rodada.notas.some((n) => n.ponto)) { $("#b-fin").disabled = true; toast("Montando as imagens dos comentários…"); await montarImagensPontos(rodada); }
+    clearTimeout(preQuadroT); // foto adiantada ainda não pedida não entra na frente
+    if (rodada.notas.some((n) => n.ponto)) await montarImagensPontos(rodada); // sem aviso: ele ficava 16 s na tela mesmo depois de enviado; o botão mostra "Enviando…"
     rodada.status = "finalizada"; rodada.finalizada = new Date().toISOString();
     await save(); renderNotes();
     const comFicha = rodada.notas.filter((n) => n.fichas?.length).length, comMidia = rodada.notas.filter((n) => n.midias?.length).length, comMarc = rodada.notas.filter((n) => n.marcacao && !n.ponto).length, comPin = rodada.notas.filter((n) => n.ponto).length;
+    const semImagem = rodada.notas.filter((n) => n.ponto && !n.marcacao).map((n) => n.ponto.num);
     const prompt = `EditClau: aplicar a revisão ${rodada.id.toUpperCase()} do projeto "${proj.name}" (${rodada.notas.length} alterações)\n${proj.dir}\\REVISAO.json\n`
       + (comFicha ? `${comFicha} nota(s) pedem fichas do banco visual (campo "fichas"): leia cada ficha no banco-visual antes de aplicar, siga os números dela e o padrão de acabamento.\n` : "")
       + (comMidia ? `${comMidia} nota(s) trazem mídias (campo "midias": b-roll, imagem ou som). Copie as do banco de áudio para o projeto antes de usar; as do PC já estão em revisao-midia/. Som com "entrada" e "saida" (segundos do arquivo original): use só esse trecho do áudio.\n` : "")
       + (comMarc ? `${comMarc} nota(s) têm marcação (campo "marcacao.arquivo", em revisao-midia/): o quadro com o rabisco do editor (círculo, seta ou traço) apontando o lugar exato. Abra a imagem de cada uma antes de mexer; o rabisco não faz parte do vídeo.\n` : "")
       + (comPin ? `${comPin} nota(s) são comentários sobre a tela (campo "ponto": num = número do alfinete; x e y de 0 a 1 do quadro, a partir do canto superior esquerdo; forma "area" = retângulo de x,y até x2,y2; "seta" = de x,y para x2,y2). A imagem em "marcacao.arquivo" mostra o quadro com os alfinetes numerados daquele instante: abra antes de mexer (alfinete, área e seta não fazem parte do vídeo) e responda cada nota pelo que está no número dela.\n` : "")
+      + (semImagem.length ? `Comentário(s) ${semImagem.join(", ")} sem imagem pronta: ache o lugar pelo campo "ponto" sobre o quadro do quadros.js "antes".\n` : "")
       // ver antes e depois: o Claude enxerga quadros (não assiste vídeo), então confere cada nota no quadro dela
       + `Antes de mexer, veja o quadro de cada nota: node "${proj.previaJs.replace(/previa\.js$/, "quadros.js")}" "${proj.dir}" antes ${rodada.id} (abra as imagens).\n`
       // regra da equipe: a cor da filmagem nunca é mexida (o editor faz cor e upscale depois, também nas faixas)
@@ -3298,11 +3352,21 @@ async function renderReview(id, params = new URLSearchParams()) {
     abrirSessaoDoProjeto(id, prompt, "Revisão finalizada ✔").catch((er) => { if (!avisoSemClaude(er)) toast("Erro: " + er.message); });
     acompanharClaude(true);
   };
+  // um envio por vez: clicar de novo durante a espera mandaria o mesmo pedido duas vezes
+  $("#b-fin").onclick = async () => {
+    if (finalizando) return;
+    finalizando = true; $("#b-fin").disabled = true; $("#b-fin").innerHTML = rot("enviar", "Enviando…");
+    try { await finalizar(); }
+    catch (e) { toast("Não finalizei: " + e.message, 6000); }
+    finally { finalizando = false; if ($("#b-fin")) { $("#b-fin").innerHTML = rot("enviar", "Finalizar"); renderNotes(); } }
+  };
   // MP4 final: pede ao Claude para exportar a prévia atual (só registra a exportação; não aprova nada)
   const previaAtual = () => proj.videos.find((v) => v.rel === videoRel);
   // MP4 final (17/12/2026): o botão exporta direto pelo EditClau, sem o Claude. O andamento vem da rota render-mp4
   // ({ estado, pct, etapa, erro, direto }), que também mostra uma exportação rodada pelo Claude (mesmo arquivo de status, sem ✕).
   let renderMp4 = null, mp4Visto = false, mp4Ocupado = false;
+  let jobRodando = null; // kind do job deste projeto no servidor ("render", "exportar", "mp4"…)
+  const emAndamento = () => (renderMp4?.estado === "rodando" || jobRodando === "mp4" ? "a exportação do MP4" : jobRodando === "exportar" ? "a exportação das faixas" : jobRodando ? "o render" : "");
   async function vigiarRenderMp4() {
     if (mp4Visto && !rev?.exportacao?.pedido && !expDe(rev).pedido && renderMp4?.estado !== "rodando") return; // pedido cru: numa reexportação o expDe esconde o pedido (já há MP4)
     mp4Visto = true;
@@ -3351,10 +3415,13 @@ async function renderReview(id, params = new URLSearchParams()) {
     }
     if (b._html !== html) { b.innerHTML = html; b._html = html; } // só troca quando muda: o ✕ e a pasta não piscam a cada consulta
     b.title = titulo;
+    travarBotoes();
     b.classList.toggle("on", !rodando && !falhou && entregas.length > 0);
     b.classList.toggle("falhou", falhou);
     b.classList.toggle("exportando", rodando);
-    b.disabled = rodando ? !renderMp4.direto : !previaAtual(); // rodando pelo Claude: só mostra o andamento
+    const outro = !rodando && emAndamento(); // render ou faixas rodando: espera terminar
+    if (outro) b.title = `Espere ${outro} terminar`;
+    b.disabled = rodando ? !renderMp4.direto : !!outro || (proj.type !== "hyperframes" && !previaAtual()); // rodando pelo Claude: só mostra o andamento; HyperFrames exporta do código, sem prévia
     b.style.setProperty("--pct", rodando ? pctR + "%" : "0%");
     $("#aprov-chip") && ($("#aprov-chip").innerHTML = "");
   }
@@ -3403,8 +3470,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     document.body.appendChild(m);
   }
   async function exportarMp4() {
-    const v = previaAtual(); if (!v) return toast("Renderize uma prévia primeiro");
-    if (proj.type !== "hyperframes") return pedirMp4AoClaude();
+    if (proj.type !== "hyperframes") return previaAtual() ? pedirMp4AoClaude() : toast("Renderize uma prévia primeiro");
     const ex0 = expDe(rev);
     if (ex0.pedido && !(await confirmar("Exportar direto pelo EditClau?\n\nEste MP4 já foi pedido ao Claude e ainda não saiu. Se o Claude estiver trabalhando nele agora, espere ele terminar."))) return;
     // já existe MP4 exportado: reexportar é decisão do editor (a entrega anterior pode já ter saído)
@@ -3543,12 +3609,12 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
         <div class="row" style="justify-content:flex-end"><button class="primary" data-x>Cancelar</button><button class="ghost" data-ok>Renderizar mesmo assim</button></div></div>`;
       document.body.appendChild(m);
       m.onclick = (ev) => {
-        if (ev.target.closest("[data-ok]")) { m.remove(); startRender(id, $("#jobline"), btn, () => atualizarPrevia()); }
+        if (ev.target.closest("[data-ok]")) { m.remove(); startRender(id, $("#jobline"), btn, () => atualizarPrevia()).then(vigiarJob); }
         else if (ev.target.closest("[data-x]") || ev.target === m) m.remove();
       };
       return;
     }
-    startRender(id, $("#jobline"), btn, () => atualizarPrevia());
+    startRender(id, $("#jobline"), btn, () => atualizarPrevia()).then(vigiarJob);
   };
   if (aguardandoClaude(proj)) { // nada para renderizar até o Claude montar o vídeo
     const b = $("#b-render"); b.disabled = true; b.title = "Disponível depois que o Claude montar o vídeo (Iniciar a sessão do Claude)";
@@ -3595,16 +3661,31 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     } finally { trocando = false; }
   }
 
+  // Com render ou exportação rodando neste projeto, Render, Exportar MP4 e Faixas ficam apagados (18/12/2026). O estado vem
+  // do servidor, então vale depois de recarregar; o ✕ do MP4 e o F5 continuam.
+  function travarBotoes() {
+    const oque = emAndamento();
+    for (const b of [$("#b-render"), $("#b-exportar")]) {
+      if (!b) continue;
+      if (oque) {
+        if (!b.dataset.travado) b.dataset.antes = b.title;
+        b.dataset.travado = "1"; b.disabled = true; b.title = `Espere ${oque} terminar`;
+      } else if (b.dataset.travado) {
+        delete b.dataset.travado; b.title = b.dataset.antes || "";
+        b.disabled = b.id === "b-render" && aguardandoClaude(proj);
+      }
+    }
+  }
+
   // render pedido de fora (pelo Claude): mostra o andamento na linha de status
   let jobVisto = null;
   const vigiarJob = async () => {
     const j = await api(`/api/projects/${id}/job`).catch(() => null);
+    if (j) { jobRodando = j.state === "rodando" ? j.kind || "render" : null; travarBotoes(); renderAprovacao(); }
     if (!j || j.state === "nenhum" || j.kind === "mp4") return; // o MP4 final mostra o andamento no próprio botão
     const jl = $("#jobline"); if (!jl) return;
     const lines = (j.log || "").trim().split(/\r?\n/).filter(Boolean);
     const exp = j.kind === "exportar";
-    const btnExp = $("#b-exportar");
-    if (btnExp) btnExp.disabled = exp && j.state === "rodando";
     if (j.state === "rodando") { jl.hidden = false; jl.textContent = (exp ? "Exportando faixas… " : "Renderizando prévia nova… ") + (lines.slice(-1)[0] || "").slice(0, 120); jobVisto = j.started; }
     else if (jobVisto === j.started) {
       jl.textContent = j.state === "ok" ? (exp ? "Faixas exportadas ✔ (pasta aberta no Explorador)" : "Prévia nova pronta ✔") : (exp ? "Erro na exportação ✖ " : "Erro no render ✖ ") + (lines.slice(-1)[0] || "").slice(0, 120);
@@ -4106,14 +4187,8 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
 
   // avisos no canto: enquanto o Claude edita (ele grava o REVISAO.json a cada nota), cada nota aplicada vira um toast,
   // para dar para acompanhar o processo pela própria tela do EditClau
-  function edToast(titulo, sub, forte, tipo) {
-    let box = $("#ed-toasts"); if (!box) { box = document.createElement("div"); box.id = "ed-toasts"; document.body.appendChild(box); }
-    const el = document.createElement("div"); el.className = "ed-toast" + (forte ? " forte" : "") + (tipo ? " " + tipo : "");
-    el.innerHTML = `<span class="et-ic">${ic("ok")}</span><div class="et-tx"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div><button type="button" class="et-x" title="Fechar este aviso" aria-label="Fechar aviso">${ic("x")}</button>`;
-    el.querySelector(".et-x").onclick = (e) => { e.stopPropagation(); el.remove(); }; // fecha sem pular para a nota
-    box.appendChild(el); while (box.children.length > 5) box.firstChild.remove();
-    setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 300); }, forte ? 9000 : 7000);
-    return el;
+  function edToast(titulo, sub, forte, tipo, acao) {
+    return cartaoAviso({ tom: tipo || (forte ? "ok" : "info"), titulo, detalhe: sub, acao, ms: forte ? 9000 : 7000 });
   }
   function notaToast(n) {
     const el = edToast(`Nota ${tcOf(n.frame, fps)} aplicada`, (n.resposta || n.texto || "").slice(0, 160), false, "nota");
@@ -4121,14 +4196,14 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   }
   // o Claude terminou o MP4 final e gravou exportacao.mp4: avisa e deixa abrir a pasta
   function exportadoToast(exp) {
-    const el = edToast("Exportação concluída ✓", exp.manual ? "Marcada à mão como entregue" : (exp.arquivo || "MP4 final pronto"), true);
+    const el = edToast("Exportação concluída ✓", exp.manual ? "Marcada à mão como entregue" : (exp.arquivo || "MP4 final pronto"), true, "", exp.manual ? "" : "Abrir a pasta");
     if (exp.manual) return;
     el.style.cursor = "pointer";
     el.onclick = () => api(`/api/projects/${id}/abrir-entrega`, { method: "POST", body: { editor: "final" } }).then(() => toast("Abrindo a pasta da entrega…")).catch((err) => toast("Erro: " + err.message));
   }
   // atualiza sozinho quando o Claude marca notas como feitas ou publica uma prévia nova
   // janela minimizada ou em outra aba: não consulta nada (volta a consultar ao reaparecer)
-  vigiarRenderMp4();
+  vigiarJob(); vigiarRenderMp4();
   const poll = setInterval(async () => {
     if (document.hidden) return;
     vigiarJob();
@@ -5134,7 +5209,7 @@ async function renderDesignProjeto(id) {
       <div class="d-vazio-dica" id="d-vazio-dica" hidden><div><b>Board vazio</b>Arraste imagens do Explorer para cá<br/>ou adicione nós pela barra lateral.</div></div>
       <svg id="d-canvas" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="var(--tick, rgba(255,255,255,.1))"/></pattern>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" style="fill: color-mix(in srgb, var(--ink, #fff) 15%, transparent)"/></pattern>
         </defs>
         <rect id="d-bg" x="-10000" y="-10000" width="20000" height="20000" fill="url(#dots)"/>
         <g id="d-quadros"></g>
@@ -5366,7 +5441,7 @@ async function renderDesignProjeto(id) {
   const noLarg = (n) => (n.tipo === "ia" || n.tipo === "personagem" || n.tipo === "video") ? 340 : n.tipo === "saida" ? 320 : n.tipo === "saidaUnica" ? 280 : n.tipo === "titulo" ? (n.w || 480) : (n.tipo === "texto" || n.tipo === "nota" || n.tipo === "corrido") ? (n.w || 320) : 280;
   // O nó de referência acompanha a proporção real da imagem (largura fixa, altura pela razão w/h).
   // O nó de texto cresce com o conteúdo (n.altTexto, medido depois de desenhar) e nunca rola.
-  const ALT_REF_VAZIO = 200, PAD_BOX = 24;
+  const ALT_REF_VAZIO = 200, PAD_BOX = 24, PAD_MIDIA = 8; // PAD_MIDIA: soma das bordas do cartão de imagem/vídeo (4 px de cada lado; ver .dn-referencia no app.css)
   const SLOT_GAP = 8, SLOTS_TOPO = 30, SAIDA_RODAPE = 56;
   // A prévia do slot usa a largura inteira do box e a altura vem da proporção — o nó cresce junto,
   // então a sequência fica do tamanho real das imagens (sem sobra nas laterais).
@@ -5397,8 +5472,9 @@ async function renderDesignProjeto(id) {
     if (n.tipo === "titulo") return Math.max(60, n.hMin || 0, (n.altTexto || 48) + 14);
     const a = n.arquivo;
     if (!a || !a.w || !a.h) return ALT_REF_VAZIO;
-    const livre = noLarg(n) - PAD_BOX;
-    return Math.round(Math.max(90, Math.min(600, livre * (a.h / a.w)))) + PAD_BOX;
+    const pad = PAD_MIDIA; // imagem/vídeo de referência: borda fina (o cartão quase só emoldura a mídia)
+    const livre = noLarg(n) - pad;
+    return Math.round(Math.max(90, Math.min(600, livre * (a.h / a.w)))) + pad;
   };
   const noAlt = (n) => noAltBox(n) + TITULO_H;
   // Alvo de ligação: "no" (o nó inteiro) ou "no#slot" (um slot do nó de saída N).
@@ -5431,15 +5507,21 @@ async function renderDesignProjeto(id) {
   // ---------------- soquetes (bolinha lisa, só com a cor do tipo de dado — sem ícone dentro)
   // Rótulos "entrada"/"saída" ficam ACIMA das bolinhas, escondidos até passar o mouse no nó ou nelas
   // (CSS: .d-no:hover .d-soq-rot / .d-soq-par:hover .d-soq-rot). No nó de saída N, cada slot tem o seu par.
-  const parSoquete = (alvo, tipo, r = 6, rot = true) => {
-    const cor = corDoNo(tipo), pe = pontoEntrada(alvo), ps = pontoSaida(alvo);
-    return `<g class="d-soq-par">
+  // 18/12/2026 (cartão liso): a porta do nó inteiro é um círculo maior com o ícone do tipo dentro; a do slot (r=5) segue bolinha lisa.
+  const iconeDoTipo = (t) => t === "ia" ? "faisca" : t === "personagem" ? "pessoa" : t === "video" ? "filme" : t === "texto" ? "texto" : t === "nota" ? "nota" : t === "titulo" ? "titulo" : t === "corrido" ? "corrido" : t === "referencia" ? "imagem" : t === "refvideo" ? "play" : t === "saidaUnica" ? "saida1" : "saidaN";
+  const parSoquete = (alvo, tipo, r = 11, rot = true) => {
+    const cor = corDoNo(tipo), pe = pontoEntrada(alvo), ps = pontoSaida(alvo), grande = r >= 9;
+    const miolo = (p) => circ(p) + (grande ? icoPorta(p) : "");
+    const circ = (p) => `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="var(--no-card, var(--panel3, #1a1a22))" stroke="${cor}" stroke-width="${grande ? 2 : 1.8}"/>`;
+    const tam = Math.round(r * 1.1);
+    const icoPorta = (p) => ic(iconeDoTipo(tipo)).replace("<svg ", `<svg x="${p.x - tam / 2}" y="${p.y - tam / 2}" width="${tam}" height="${tam}" style="color:${cor};width:${tam}px;height:${tam}px;pointer-events:none" `).replace('class="ic "', 'class="ic d-soq-ic"');
+    return `<g class="d-soq-par${grande ? " big" : ""}" style="--soq:${cor}">
       ${rot ? `<text class="d-soq-rot" x="${pe.x}" y="${pe.y - r - 5}" text-anchor="middle">entrada</text>` : ""}
       <g class="d-soq d-soq-in" data-soq-in="${alvo}">
-        <circle cx="${pe.x}" cy="${pe.y}" r="${r}" fill="var(--panel3, #1a1a22)" stroke="${cor}" stroke-width="1.8"/>
+        ${miolo(pe)}
       </g>
       <g class="d-soq d-soq-out" data-soq-out="${alvo}">
-        <circle cx="${ps.x}" cy="${ps.y}" r="${r}" fill="var(--panel3, #1a1a22)" stroke="${cor}" stroke-width="1.8"/>
+        ${miolo(ps)}
       </g>
       ${rot ? `<text class="d-soq-rot" x="${ps.x}" y="${ps.y - r - 5}" text-anchor="middle">saída</text>` : ""}
     </g>`;
@@ -5578,7 +5660,6 @@ async function renderDesignProjeto(id) {
     const icone = n.tipo === "ia" ? "faisca" : n.tipo === "personagem" ? "pessoa" : n.tipo === "video" ? "filme" : n.tipo === "texto" ? "texto" : n.tipo === "nota" ? "nota" : n.tipo === "titulo" ? "titulo" : n.tipo === "corrido" ? "corrido" : n.tipo === "referencia" ? "imagem" : n.tipo === "refvideo" ? "play" : n.tipo === "saidaUnica" ? "saida1" : "saidaN";
     const titulo = `<div class="dn-titulo" data-head>
       <span class="dn-tico">${ic(icone)}</span><span class="dn-tnome">${esc(n.titulo || "")}</span>
-      <button class="dn-x" data-apagar-no="${n.id}" title="Remover nó">×</button>
     </div>`;
     // Nó de saída em que o Claude está trabalhando agora (pedido aguardando): borda roxa + chip
     const emEdicao = ((n.tipo === "saida" || n.tipo === "saidaUnica") && board.pedido?.status === "aguardando" && board.pedido.no === n.id)
@@ -5885,6 +5966,12 @@ async function renderDesignProjeto(id) {
       e.preventDefault();
     }
   });
+  // Clicar em qualquer lugar fora dos nós e das barras do board tira a seleção (antes só valia no vazio do canvas)
+  ouvir(window, "mousedown", (e) => {
+    if (!selecao.size || e.button !== 0 || drag) return;
+    if (e.target.closest?.(".d-no, foreignObject, .d-selbar, .d-side, .d-pill, .d-topo, .d-topo-dir, .d-zoom, .d-menu, .d-visor, .modal, #toast, .cl-menu, .cl-sub, [role=dialog], [role=alertdialog], .d-soq-par, .d-lig-hitg")) return;
+    limparSelecao();
+  }, true);
   ouvir(window, "mousemove", (e) => {
     if (!drag) return;
     if (drag.tipo === "pan") { view.x = e.clientX - drag.dx; view.y = e.clientY - drag.dy; aplicarView(); }
@@ -6161,7 +6248,8 @@ async function renderDesignProjeto(id) {
     const TOPO = 72, FOLGA = 14; // TOPO: abaixo dos botões do alto da tela
     let y = r.top - p.top - h - FOLGA;
     if (y < TOPO) y = r.bottom - p.top + FOLGA;
-    b.style.left = Math.max(8, Math.min(p.width - w - 8, r.left - p.left + r.width / 2 - w / 2)) + "px";
+    const esq = document.body.classList.contains("sem-lateral") ? 8 : Math.max(8, ($("#lateral")?.getBoundingClientRect().right || 0) + 14 - p.left); // não entra embaixo da barra lateral do app
+    b.style.left = Math.max(esq, Math.min(p.width - w - 8, r.left - p.left + r.width / 2 - w / 2)) + "px";
     b.style.top = Math.max(TOPO, Math.min(p.height - h - 8, y)) + "px";
   }
   ouvir(window, "mousemove", () => { if (drag) posicionarBarra(); }); // a barra acompanha o nó arrastado
@@ -6373,15 +6461,6 @@ async function renderDesignProjeto(id) {
     if (ver) { e.stopPropagation(); abrirImagem(ver.dataset.ver, ver.dataset.no || null); return; }
     const add = e.target.closest("[data-add]");
     if (add) { const pos = posicaoNovo(add.dataset.add); criarNo(add.dataset.add, pos.x, pos.y); desenhar(); salvar(); marcar(); return; }
-    const ap = e.target.closest("[data-apagar-no]");
-    if (ap) {
-      e.stopPropagation();
-      const nid = ap.dataset.apagarNo;
-      if (!await confirmar("Remover este nó? Os arquivos ficam no disco.")) return;
-      board.nos = board.nos.filter((n) => n.id !== nid);
-      board.ligacoes = board.ligacoes.filter((l) => String(l.de).split("#")[0] !== nid && String(l.para).split("#")[0] !== nid);
-      desenhar(); salvar(); marcar(); return;
-    }
     if (e.target.closest("#d-titulo-btn")) { $(".d-tit-txt").classList.toggle("escondido"); return; }
     // barra da seleção múltipla
     const sb = e.target.closest("[data-sel]");
@@ -9355,14 +9434,14 @@ async function avisarMod() {
   const chave = "editclau.mod.dispensado", estado = "atualizar-0.3";
   try { if (localStorage.getItem(chave) === estado) return; } catch {}
   const el = document.createElement("div"); el.className = "toast-acao aviso-mod";
-  el.innerHTML = `<span>Há uma versão nova da faixa de consumo do Claude.</span><button data-a="i">Atualizar</button><button data-a="n" class="ghost">Agora não</button>`;
+  el.innerHTML = `<span class="et-ic">${ic("info")}</span><span class="et-msg">Há uma versão nova da faixa de consumo do Claude.</span><button data-a="i">Atualizar</button><button data-a="n" class="ghost">Agora não</button>`;
   el.querySelector("[data-a=n]").onclick = () => { try { localStorage.setItem(chave, estado); } catch {} el.remove(); };
   el.querySelector("[data-a=i]").onclick = async (ev) => {
     ev.target.disabled = true;
     try { await api("/api/config/mod", { method: "POST", body: {} }); el.remove(); toast("Faixa atualizada. Feche e abra o app do Claude."); }
     catch (e) { ev.target.disabled = false; toast("Não instalou: " + (e.message || e)); }
   };
-  document.body.appendChild(el);
+  caixaAvisos().appendChild(el);
 }
 // botão "Atualizações" do rodapé da barra lateral: o número mostra quantas novidades ainda não foram vistas
 async function mostrarUltimaAtualizacao() {

@@ -23,6 +23,9 @@ function montarLinhaDoTempo(id, opts = {}) {
     </div></section></div></div>`;
   const $e = (s) => app.querySelector(s);
   let mkSel = null; // marcador de nota selecionado na régua: só ele pode ser arrastado
+  const dicas = new Map(), cartao = document.createElement("div"); // cartão com o texto das notas da régua
+  cartao.className = "ed-ntdica"; cartao.hidden = true; $e("#ed").append(cartao);
+  let sobre = null;
   const area = $e("#ed-area"), linhas = $e("#ed-linhas"), agulha = $e("#ed-agulha");
 
   // ---------------------------------------------------------------- carregar: blocos montados das faixas que o faixas.js lê do
@@ -130,23 +133,37 @@ function montarLinhaDoTempo(id, opts = {}) {
     const porTempo = new Map(); // várias notas no mesmo instante: um marcador só, com a contagem
     for (const n of opts.notas?.() || []) porTempo.set(n.t, [...(porTempo.get(n.t) || []), n]);
     const k = opts.grande?.() ? 1.4 : 1; // faixas recolhidas: marcadores maiores (app.css)
-    const andares = []; // fim (px) do último marcador de cada andar: o marcador fica SEMPRE no seu tempo e, se bater no vizinho, sobe
+    // três estilos, à escolha no seletor da barra (18/12/2026): "a" balões numerados, "b" faixa própria de notas,
+    // "c" traços finos com o texto num cartão (padrão). Em A e B o marcador sobe de andar quando bate no vizinho
+    const estilo = opts.estiloNotas?.() || "c"; $e("#ed").dataset.nt = estilo;
+    const andares = []; // fim (px) do último marcador de cada andar (A e B)
+    let fim = -9; // fim (px) do traço anterior (C): dois quase no mesmo tempo ficam lado a lado
+    dicas.clear();
     for (const [t, ns] of [...porTempo].sort((a, b) => a[0] - b[0])) {
-      // com = tem comentário feito na tela (tem número): o marcador ganha o balão; só nota escrita segue bolinha
       const n = ns[0], com = ns.some((x) => x.num), cls = ns.every((x) => x.feito) ? " feito" : "", sel = ns.some((x) => mkSel === x.id) ? " sel" : "";
       const dica = (ns.length > 1 ? `${ns.length} comentários neste marcador\n` : "") + ns.map((x) => `Nota ${x.num ? x.num + " · " : ""}${x.tc || tc(t)}${x.feito ? " (feita)" : ""}: ${String(x.texto || "").slice(0, 120)}`).join("\n");
-      const varias = ns.length > 1, larg = k * (varias ? (cls ? 38 : 30) : com ? 15 : cls ? 12 : 9);
-      const x = xDe(t), mx = Math.max(larg / 2, x); // no comecinho o desenho não sai pela borda; a haste continua no tempo certo
-      let andar = andares.findIndex((f) => mx - larg / 2 >= f - 2);
-      if (andar < 0) andar = andares.length < 2 ? andares.length : andares[0] <= andares[1] ? 0 : 1;
-      andares[andar] = mx + larg / 2;
-      const cor = `--nc:${n.cor}`;
-      rg += `<span class="ed-nt${cls}${com ? " com" : ""}${sel}${ns.length > 1 ? " varias" : ""}" data-mk="${t}" data-nota="${esc(n.id || "")}" style="left:${mx}px;--n:${andar};${cor};--nf:${fundoNotas(ns.map((x) => x.cor))}" title="${esc(dica)}">${varias ? (com ? `<i></i>${ns.length}` : `×${ns.length}`) : ""}${cls ? `<b class="nt-ok"></b>` : ""}</span>`;
-      rg += `<i class="ed-haste" data-nota="${esc(n.id || "")}" style="left:${x}px;--n:${andar};${cor}"></i>`;
-      nl += `<i class="${cls}" data-nota="${esc(n.id || "")}" style="left:${x}px;${cor}"></i>`;
+      const varias = ns.length > 1, x = xDe(t), cor = `--nc:${n.cor}`;
+      let mx, andar = 0, miolo;
+      if (estilo === "c") {
+        dicas.set(String(n.id || ""), `<small>${esc(n.tc || tc(t))}</small>` + ns.slice(0, 4).map((x) => `<p><i style="--nc:${x.cor}">${x.num || ""}</i><span>${esc(String(x.texto || "").slice(0, 140))}${x.feito ? " ✓" : ""}</span></p>`).join("") + (ns.length > 4 ? `<small>mais ${ns.length - 4}</small>` : ""));
+        mx = Math.max(x, 2, fim + 3); fim = mx - 2 + k * (varias ? 16 : 4);
+        miolo = varias ? `<em>${ns.length}</em>` : "";
+      } else { // A: canto vivo do balão no tempo, cresce para a direita · B: pílula centrada no tempo
+        const a = estilo === "a", larg = k * (varias ? 24 : com ? (a ? 17 : 18) : a ? 11 : 10);
+        mx = a ? x : Math.max(larg / 2, x);
+        const ini = a ? mx : mx - larg / 2;
+        andar = andares.findIndex((f) => ini >= f - 1);
+        if (andar < 0) andar = andares.length < 2 ? andares.length : andares[0] <= andares[1] ? 0 : 1;
+        andares[andar] = ini + larg;
+        miolo = varias ? `+${ns.length}` : n.num || "";
+      }
+      rg += `<span class="ed-nt${cls}${com ? " com" : ""}${sel}${varias ? " varias" : ""}" data-mk="${t}" data-nota="${esc(n.id || "")}" style="left:${mx}px;--n:${andar};${cor};--nf:${fundoNotas(ns.map((x) => x.cor))}" ${estilo === "c" ? "aria-label" : "title"}="${esc(dica)}">${miolo}${cls ? `<b class="nt-ok"></b>` : ""}</span>`;
+      if (estilo !== "c") rg += `<i class="ed-haste" data-nota="${esc(n.id || "")}" style="left:${x}px;--n:${andar};${cor}"></i>`;
+      nl += `<i class="${cls}${sel}" data-nota="${esc(n.id || "")}" style="left:${x}px;${cor}"></i>`;
     }
-    // a régua sobe quando há marcadores em dois andares; as trilhas começam logo abaixo dela
-    REG = 24 + Math.max(0, andares.length - 1) * 14; $e("#ed").style.setProperty("--reg", REG + "px");
+    // a régua sobe conforme o estilo (e, em A e B, quando há dois andares); as trilhas começam logo abaixo dela
+    const mais = Math.max(0, andares.length - 1);
+    REG = estilo === "a" ? 34 + mais * 19 : estilo === "b" ? 46 + mais * 20 : 40; $e("#ed").style.setProperty("--reg", REG + "px");
     const largura = Math.max(area.clientWidth, xDe(dur) + 24), hs = alturas(), alt = (hs.length ? hs[hs.length - 1].y + hs[hs.length - 1].h : REG) + 30;
     $e("#ed-in").style.width = largura + "px"; $e("#ed-in").style.height = alt + "px";
     // trechos isolados (a revisão manda): faixa roxa na parte de baixo da régua + um véu fraco atravessando a timeline; seleção I/O tracejada com as ações
@@ -163,7 +180,7 @@ function montarLinhaDoTempo(id, opts = {}) {
     }
     $e("#ed-regua-mk").innerHTML = rg + `<div class="ed-fimseq" style="left:${xDe(dur)}px" title="Fim do vídeo"></div>`;
     $e("#ed-ntlin").innerHTML = nl; $e("#ed-ntlin").style.height = alt + "px";
-    desenharRegua();
+    desenharRegua(); mostrarDica();
     let h = "", hc = "";
     const fsel = opts.faixaSel?.() || "";
     for (const { tr, y, h: hh } of hs) {
@@ -187,7 +204,7 @@ function montarLinhaDoTempo(id, opts = {}) {
   let reguaChave = "";
   function desenharRegua() {
     const cv = $e("#ed-regua-cv"); if (!cv || !ed) return;
-    const w = area.clientWidth, h = REG, dpr = window.devicePixelRatio || 1;
+    const w = area.clientWidth, h = $e("#ed").dataset.nt === "a" ? REG : 24, dpr = window.devicePixelRatio || 1;
     // o canvas fica na posição da rolagem: ao diminuir o zoom (Caber) ele mesmo seguraria a largura antiga e a timeline ficaria
     // rolada para o vazio depois do fim; então a rolagem é trazida para dentro da largura nova antes de posicionar o canvas
     const maxSl = Math.max(0, (parseFloat($e("#ed-in").style.width) || 0) - w);
@@ -238,7 +255,19 @@ function montarLinhaDoTempo(id, opts = {}) {
     e.preventDefault();
     if (e.shiftKey) { const d = e.deltaY || e.deltaX; if (d) opts.aoAltura?.(d < 0 ? 1 : -1); } else area.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
   }, { passive: false });
-  area.addEventListener("scroll", () => { const nomes = $e("#ed-cab-in"); if (!nomes) return; nomes.style.transform = `translateY(${-area.scrollTop}px)`; desenharRegua(); }); // um rolar na fila pode chegar depois de a tela sair
+  area.addEventListener("scroll", () => { const nomes = $e("#ed-cab-in"); if (!nomes) return; nomes.style.transform = `translateY(${-area.scrollTop}px)`; desenharRegua(); mostrarDica(); }); // um rolar na fila pode chegar depois de a tela sair
+
+  // ---------------------------------------------------------------- cartão com o texto da nota (mouse em cima ou traço selecionado)
+  function mostrarDica() {
+    const id = sobre ?? (opts.grande?.() ? null : mkSel); // barra recolhida: só com o mouse em cima, para não cobrir a caixa de nota
+    const mk = id != null ? $e(`.ed-nt[data-nota="${CSS.escape(id)}"]`) : null;
+    const r = mk?.getBoundingClientRect(), a = area.getBoundingClientRect();
+    if (!r || !dicas.has(String(id)) || mk.classList.contains("arrastando") || r.right < a.left || r.left > a.right) { cartao.hidden = true; return; }
+    cartao.innerHTML = dicas.get(id) || ""; cartao.style.borderColor = mk.style.getPropertyValue("--nc"); cartao.hidden = false;
+    const w = cartao.offsetWidth, h = cartao.offsetHeight, lado = r.right + 10 + w > a.right ? r.left - 10 - w : r.right + 10;
+    cartao.style.left = Math.max(8, lado) + "px";
+    cartao.style.top = (opts.grande?.() ? a.top - h - 6 : r.bottom + 6) + "px";
+  }
 
   // ---------------------------------------------------------------- mouse: levar a agulha e arrastar os marcadores das notas
   const tempoNoMouse = (e) => Math.max(0, sDe(e.clientX - area.getBoundingClientRect().left + area.scrollLeft));
@@ -247,14 +276,14 @@ function montarLinhaDoTempo(id, opts = {}) {
     if (ev.button !== 0 || !ed) return;
     ev.preventDefault(); // arrastar a agulha não seleciona texto (números da régua, nomes dos clipes)
     const mk = ev.target.closest(".ed-nt");
-    if (!mk && mkSel) { mkSel = null; area.querySelectorAll(".ed-nt.sel").forEach((x) => x.classList.remove("sel")); }
+    if (!mk && mkSel) { mkSel = null; area.querySelectorAll(".ed-nt.sel, .ed-ntlin i.sel").forEach((x) => x.classList.remove("sel")); mostrarDica(); }
     if (mk) { // clique leva à nota; com o marcador já selecionado, arrastar move (a revisão grava); Alt + arrastar duplica
       const nota = mk.dataset.nota, t0 = +mk.dataset.mk, x0 = ev.clientX, podeMover = mkSel === nota && !!opts.moverNota;
       const linha = $e(`#ed-ntlin i[data-nota="${CSS.escape(nota)}"]`);
-      const haste = $e(`.ed-haste[data-nota="${CSS.escape(nota)}"]`);
+      const haste = $e(`.ed-haste[data-nota="${CSS.escape(nota)}"]`); // só A e B
       let novo = t0, moveu = false;
       try { mk.setPointerCapture(ev.pointerId); } catch {}
-      if (podeMover) mk.classList.add("arrastando");
+      if (podeMover) { mk.classList.add("arrastando"); cartao.hidden = true; }
       const mv = (e) => {
         if (!podeMover || (!moveu && Math.abs(e.clientX - x0) < 4)) return;
         moveu = true;
@@ -267,7 +296,7 @@ function montarLinhaDoTempo(id, opts = {}) {
         mk.removeEventListener("pointermove", mv); mk.classList.remove("arrastando", "copiando");
         if (moveu && Math.abs(novo - t0) >= 0.5 / fps) return opts.moverNota(nota, novo, e.altKey);
         if (moveu) return desenhar();
-        mkSel = nota; area.querySelectorAll(".ed-nt.sel").forEach((x) => x.classList.remove("sel")); mk.classList.add("sel"); irPara(t0); opts.clicarNota?.(nota);
+        mkSel = nota; area.querySelectorAll(".ed-nt.sel, .ed-ntlin i.sel").forEach((x) => x.classList.remove("sel")); mk.classList.add("sel"); linha?.classList.add("sel"); irPara(t0); opts.clicarNota?.(nota); mostrarDica();
       };
       mk.addEventListener("pointermove", mv); mk.addEventListener("pointerup", up, { once: true });
       return;
@@ -278,6 +307,12 @@ function montarLinhaDoTempo(id, opts = {}) {
     document.addEventListener("pointermove", mv); document.addEventListener("pointerup", up, { once: true });
   });
   area.addEventListener("contextmenu", (e) => e.preventDefault());
+  // a linha do comentário só atravessa as trilhas com o mouse no traço (ou com ele selecionado)
+  for (const [ev, on] of [["pointerover", true], ["pointerout", false]]) area.addEventListener(ev, (e) => {
+    const mk = e.target.closest?.(".ed-nt"); if (!mk) return;
+    $e(`#ed-ntlin i[data-nota="${CSS.escape(mk.dataset.nota)}"]`)?.classList.toggle("hov", on);
+    sobre = on ? mk.dataset.nota : null; mostrarDica();
+  });
 
   // ---------------------------------------------------------------- a agulha segue o vídeo da revisão
   function laco() {

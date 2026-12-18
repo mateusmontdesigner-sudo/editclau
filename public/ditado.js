@@ -7,6 +7,7 @@
   // o miolo do botão só é refeito quando o estado muda: refazer a cada tique engolia o clique de parar
   const pintar = (b, estado, seg = 0) => {
     if (b === mic) return pintarMic(estado, seg);
+    if (b.hasAttribute("data-ditar-caixa")) return pintarDaCaixa(b, estado, seg);
     const caixa = b.closest(".nt-caixa"), sinal = caixa?.querySelector("#nt-sinal"), t = Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0");
     if (b.dataset.estado !== estado) {
       b.dataset.estado = estado;
@@ -18,6 +19,17 @@
     }
     if (sinal && estado !== "parado") sinal.lastElementChild.textContent = estado === "gravando" ? "Ouvindo… " + t : "Escrevendo o que você disse…";
   };
+  // microfone que é um botão da própria caixa (balão de comentário): o tempo aparece nele
+  function pintarDaCaixa(b, estado, seg) {
+    if (b.dataset.estado !== estado) {
+      b.dataset.estado = estado;
+      b.disabled = estado === "escrevendo";
+      b.innerHTML = ic(estado === "gravando" ? "pause" : "mic") + "<span></span>";
+      b.title = estado === "gravando" ? "Parar e escrever (Esc cancela)" : estado === "escrevendo" ? "Escrevendo o que você disse…" : "Ditar o comentário";
+      b.setAttribute("aria-label", b.title);
+    }
+    b.lastElementChild.textContent = estado === "gravando" ? Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0") : estado === "escrevendo" ? "Escrevendo…" : "";
+  }
   const inserir = (texto) => {
     const t = document.querySelector("#ntext"); if (!t) return;
     const a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a, antes = t.value.slice(0, a), depois = t.value.slice(z);
@@ -64,7 +76,8 @@
     try { est = await api("/api/ditado"); } catch {}
     ocupado = false;
     if (est && (!est.python || est.falta.length)) return preparar(est);
-    return comecar(b, b === mic ? porNaCaixa : inserir);
+    const daCaixa = b.hasAttribute("data-ditar-caixa") && b.closest(".pt-caixa")?.querySelector("textarea");
+    return comecar(b, b === mic ? porNaCaixa : daCaixa ? (texto) => porNaCaixa(texto, daCaixa) : inserir);
   }
   async function comecar(b, por) {
     if (!navigator.mediaDevices?.getUserMedia) return toast("Este navegador não libera o microfone aqui: abra o EditClau por http://localhost:4000");
@@ -122,7 +135,9 @@
     if (!alvo) return;
     if (!alvo.isConnected && !rec && !ocupado) return sumir();
     const r = alvo.getBoundingClientRect(), fora = !alvo.isConnected || r.width < 80 || r.bottom < 0 || r.top > innerHeight;
-    mic.style.left = Math.max(4, Math.min(innerWidth - 4, r.right - 5) - mic.offsetWidth) + "px";
+    // caixa com barra de rolagem: o botão fica antes da barra, dentro da faixa reservada no apple.css
+    const barra = "value" in alvo && alvo.offsetWidth ? Math.max(0, alvo.offsetWidth - alvo.clientWidth - 2 * alvo.clientLeft) * (r.width / alvo.offsetWidth) : 0;
+    mic.style.left = Math.max(4, Math.min(innerWidth - 4, r.right - 5 - barra) - mic.offsetWidth) + "px";
     mic.style.top = Math.max(4, Math.min(innerHeight - 4, r.bottom - 5) - mic.offsetHeight) + "px";
     mic.style.visibility = !rec && !ocupado && (fora || coberto()) ? "hidden" : "visible";
     quadro = requestAnimationFrame(seguir);
@@ -145,8 +160,7 @@
     const sel = getSelection();
     trecho = alvo && !("value" in alvo) && sel.rangeCount && alvo.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
   }
-  function porNaCaixa(texto) {
-    const t = alvo;
+  function porNaCaixa(texto, t = alvo) {
     if (!t?.isConnected) { navigator.clipboard?.writeText(texto).catch(() => {}); return toast("A caixa saiu da tela: o ditado foi copiado, cole com Ctrl+V"); }
     const focada = document.activeElement === t;
     t.focus();
@@ -170,10 +184,11 @@
   }
   // no window e na captura: antes de tudo, para o cursor continuar na caixa e os menus que fecham com clique fora não fecharem
   for (const ev of ["pointerdown", "mousedown"]) window.addEventListener(ev, (e) => { if (e.target.closest?.("#dt-mic")) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener("mousedown", (e) => { if (e.target.closest?.("[data-ditar-caixa]")) e.preventDefault(); }, true); // o cursor continua no texto
   document.addEventListener("focusin", (e) => { const el = e.target.closest?.(CAIXAS); if (el) mostrar(el); });
   document.addEventListener("focusout", () => setTimeout(() => { if (alvo && !alvo.contains(document.activeElement) && document.activeElement !== mic) sumir(); }, 150));
   function parar(cancelar) { if (!rec) return; rec.cancelado = !!cancelar; if (rec.mr.state !== "inactive") rec.mr.stop(); }
-  document.addEventListener("click", (e) => { const b = e.target.closest("#b-ditar"); if (!b || ocupado) return; if (rec) parar(); else aoClicar(b); });
+  document.addEventListener("click", (e) => { const b = e.target.closest("#b-ditar, [data-ditar-caixa]"); if (!b || ocupado) return; if (rec) parar(); else aoClicar(b); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && rec) { e.preventDefault(); e.stopImmediatePropagation(); parar(true); } }, true);
   window.addEventListener("hashchange", () => parar(true));
 })();

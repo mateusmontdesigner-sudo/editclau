@@ -1237,8 +1237,9 @@ async function renderMontagem(rotaId) {
   // comentários das rodadas já enviadas (16/12/2026): continuam no card da cena, marcados como feitos, enquanto a rodada nova se escreve
   function cnRodadas() {
     const p = cen?.pedidoDecupagem; if (!p) return [];
-    const out = (p.rodadas || []).map((r) => ({ lista: r.comentarios || [], est: "feito" }));
-    if (p.comentarios?.length) out.push({ lista: p.comentarios, est: p.status === "pronto" ? "feito" : p.status === "aguardando" ? "indo" : "nao" });
+    const out = (p.rodadas || []).map((r) => ({ lista: r.comentarios || [], obs: r.obs || "", antes: r.antes, depois: r.depois, est: "feito" }));
+    const obs = p.refazer ? p.obs || "" : "";
+    if (p.comentarios?.length || obs) out.push({ lista: p.comentarios || [], obs, antes: p.antes, depois: p.status === "pronto" ? p.depois || cen.cortesHoje : null, est: p.status === "pronto" ? "feito" : p.status === "aguardando" ? "indo" : "nao" });
     return out.map((r, i) => ({ ...r, n: i + 1 }));
   }
   // a cena de hoje a que um comentário antigo pertence: o mesmo arquivo; se o Claude refez a cena, o mesmo nome; senão, a que mais cobre o mesmo pedaço do bruto
@@ -1258,7 +1259,72 @@ async function renderMontagem(rotaId) {
     const antes = rs.slice(0, -1);
     return `<div class="cn-feitos">${antes.length ? `<details><summary>${antes.length === 1 ? "1 rodada anterior" : antes.length + " rodadas anteriores"}</summary>${antes.map(rod).join("")}</details>` : ""}${rod(rs[rs.length - 1])}</div>`;
   }
-  const cnComHtml = (c, dis, iaHtml) => `<div class="cn-chat cn-com" data-cn-com="${esc(c.arquivo)}"><div class="cn-chat-msgs">${iaHtml || ""}${cnComFeitos(c)}<div class="cn-com-lista">${cnComLista(c, dis)}</div></div><div class="cn-com-novo"><textarea class="cn-com-txt" data-cn-com-txt rows="3" maxlength="1500" placeholder="Comente este vídeo: pause no momento, escreva aqui e clique em Marcar ponto (Ctrl+Enter também marca). Botão direito: frases prontas" ${dis ? "disabled" : ""}></textarea><div class="cn-com-acao"><button type="button" class="primary mini" data-cn-ponto disabled title="Escreva o comentário primeiro: o ponto marcado é o tempo em que o vídeo está">${ic("novo")}<span>Marcar ponto</span><b>0:00</b></button></div></div></div>`;
+  // grupos por rodada (18/12/2026): um aberto por vez, e a onda mostra só as marcas dele. "O que mudou" sai da comparação
+  // dos cortes de antes e de depois do pedido, em tempo do bruto, levada para o tempo do clipe que o editor vê hoje
+  const cnGrEstado = new Map();
+  // uma cor por rodada (18/12/2026), no grupo, nos comentários e nas marcas da onda; vermelho e verde ficam para o que saiu e entrou
+  const CN_CORES = ["#ff8a45", "#5b8cff", "#a77bf3", "#4cc8f0", "#c79067", "#b9c2d0"];
+  const cnCor = (n) => CN_CORES[(n - 1) % CN_CORES.length];
+  const cnFotoDaCena = (foto, c) => {
+    if (!foto) return null;
+    if (foto[c.arquivo]?.bruto === c.origem) return foto[c.arquivo];
+    const doBruto = Object.values(foto).filter((f) => f.bruto === c.origem), mesmo = doBruto.find((f) => c.nome && f.nome === c.nome); if (mesmo) return mesmo;
+    let melhor = null, max = 0;
+    for (const f of doBruto) { const s = Math.min(c.fim, f.fim) - Math.max(c.ini, f.ini); if (s > max) { max = s; melhor = f; } }
+    return melhor;
+  };
+  const cnParaClipe = (partes, b) => { let fim = 0; for (const [ini, f, ni] of partes) { if (b < ini) return fim || ni; if (b <= f) return ni + (b - ini); fim = ni + (f - ini); } return fim; };
+  const cnDoClipe = (partes, t) => { for (const [ini, f, ni] of partes) if (t <= ni + (f - ini)) return ini + Math.max(0, t - ni); return partes[partes.length - 1][1]; };
+  const cnMenos = (a, b) => {
+    const out = [];
+    for (const [ini, fim] of a) {
+      let p = ini;
+      for (const [x, y] of b) { if (y <= p || x >= fim) continue; if (x > p) out.push([p, x]); p = Math.max(p, y); }
+      if (p < fim) out.push([p, fim]);
+    }
+    return out.filter(([x, y]) => y - x >= 0.1);
+  };
+  const cnSeg = (s) => (s < 1 ? s.toFixed(2) : s.toFixed(1)).replace(".", ",") + " s";
+  // as rodadas desta cena: os comentários dela (com o ponto levado para o clipe de hoje) e o que saiu ou entrou
+  function cnGrRodadas(c) {
+    const hoje = cnFotoDaCena(cen.cortesHoje, c);
+    return cnRodadas().map((r) => {
+      const a = cnFotoDaCena(r.antes, c), d = cnFotoDaCena(r.depois, c);
+      const coms = r.lista.filter((x) => cnCenaDoCom(x) === c).map((x) => {
+        const certo = x.t != null && a && hoje;
+        return { ...x, agora: certo ? +cnParaClipe(hoje.partes, cnDoClipe(a.partes, x.t)).toFixed(2) : x.t, aprox: !certo && x.t != null };
+      });
+      const mud = [];
+      if (a && d && hoje) {
+        for (const [x, y] of cnMenos(a.partes, d.partes)) mud.push({ tipo: "sai", t: +cnParaClipe(hoje.partes, x).toFixed(2), dur: y - x });
+        for (const [x, y] of cnMenos(d.partes, a.partes)) mud.push({ tipo: "entra", t: +cnParaClipe(hoje.partes, x).toFixed(2), fim: +cnParaClipe(hoje.partes, y).toFixed(2), dur: y - x });
+        mud.sort((m, n) => m.t - n.t);
+      }
+      return { ...r, coms, mud, comparou: !!(a && d) };
+    }).filter((r) => r.coms.length || r.mud.length).reverse();
+  }
+  function cnGrAberto(c, rs) {
+    const novos = cen.com?.[c.arquivo]?.length || 0, salvo = cnGrEstado.get(c.arquivo);
+    if (salvo && salvo.rodadas === cnRodadas().length) return salvo.qual;
+    return novos || !rs.length ? "novos" : String(rs[0].n);
+  }
+  const cnGrAbrir = (arq, qual) => cnGrEstado.set(arq, { qual, rodadas: cnRodadas().length });
+  const cnGrCabeca = (k, aberto, nome, estado, n) => `<button type="button" class="cn-gr-h" data-cn-gr="${k}" aria-expanded="${aberto}"><span class="cn-gr-seta">${aberto ? "▾" : "▸"}</span><i class="cn-gr-cor"></i><b>${nome}</b>${estado}<span class="cn-gr-n">${n}</span></button>`;
+  function cnGrupos(c, dis) {
+    const rs = cnGrRodadas(c), lista = `<div class="cn-com-lista">${cnComLista(c, dis)}</div>`;
+    if (!rs.length) return lista;
+    const aberto = cnGrAberto(c, rs), novos = cen.com?.[c.arquivo]?.length || 0;
+    const quanto = (r) => [r.coms.length ? `${r.coms.length} comentário${r.coms.length > 1 ? "s" : ""}` : "", r.mud.length ? `${r.mud.length} mudança${r.mud.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
+    const com = (x, i) => `<div class="cn-gr-it"><span class="cn-com-n">${i + 1}</span>${x.t == null ? "<span></span>" : `<button type="button" class="cn-com-tc" data-cn-tocar="${x.agora}" title="${x.aprox ? "Posição aproximada: os cortes mudaram depois deste comentário" : "Ir até este ponto"}">${x.aprox ? "≈ " : ""}${cnFmt(x.agora)}</button>`}<span class="cn-gr-tx">${esc(x.texto)}${x.feito ? `<span class="cn-gr-feito">✓ ${esc(x.feito)}</span>` : ""}</span></div>`;
+    const mud = (m) => `<button type="button" class="cn-gr-mud ${m.tipo}" data-cn-tocar="${m.t}" title="Ir até este ponto"><span class="cn-gr-sinal">${m.tipo === "sai" ? "×" : "+"}</span><span>${m.tipo === "sai" ? "Saiu" : "Entrou"} ${cnSeg(m.dur)}</span><span class="cn-gr-quando">${cnFmt(m.t)}</span></button>`;
+    const corpo = (r) => `<div class="cn-gr-c">${r.obs ? `<div class="cn-gr-obs">Pedido geral: ${esc(r.obs)}</div>` : ""}${r.coms.map(com).join("")}${r.mud.length ? `<div class="cn-gr-sub">O que mudou</div>${r.mud.map(mud).join("")}` : r.est === "feito" ? `<div class="cn-gr-sub">${r.comparou ? "Os cortes desta cena não mudaram" : "Rodada anterior a esta função: sem o registro do que mudou"}</div>` : ""}</div>`;
+    const grupo = (k, ab, cabeca, conteudo, cls) => `<div class="cn-gr ${cls}${ab ? " aberto" : ""}"${k === "novos" ? "" : ` style="--marca:${cnCor(+k)};--marca-ink:#17121f"`}>${cabeca}${ab ? conteudo : ""}</div>`;
+    return grupo("novos", aberto === "novos", cnGrCabeca("novos", aberto === "novos", "Comentários novos", "", novos ? `${novos} por enviar` : "nenhum"), lista, "novos")
+      + rs.map((r) => { const k = String(r.n), ab = aberto === k; return grupo(k, ab, cnGrCabeca(k, ab, `Rodada ${r.n}`, `<span class="cn-gr-est ${r.est}">${r.est === "feito" ? "feito" : r.est === "indo" ? "em andamento" : "não concluído"}</span>`, quanto(r)), corpo(r), r.est); }).join("");
+  }
+  // ir a um ponto: o vídeo para nele e fica com o foco, para o espaço tocar dali (no botão clicado, o espaço clicava de novo)
+  function cnIr(v, t) { if (!v) return; v.pause(); v.currentTime = t; v.tabIndex = -1; v.focus({ preventScroll: true }); }
+  const cnComHtml = (c, dis, iaHtml) => `<div class="cn-chat cn-com" data-cn-com="${esc(c.arquivo)}"><div class="cn-chat-msgs">${iaHtml || ""}<div class="cn-grupos">${cnGrupos(c, dis)}</div></div><div class="cn-com-novo"><textarea class="cn-com-txt" data-cn-com-txt rows="3" maxlength="1500" placeholder="Comente este vídeo: pause no momento, escreva aqui e aperte Enter para marcar o ponto (Shift+Enter quebra a linha). Botão direito: frases prontas" ${dis ? "disabled" : ""}></textarea><div class="cn-com-acao"><button type="button" class="primary mini" data-cn-ponto disabled title="Escreva o comentário primeiro: o ponto marcado é o tempo em que o vídeo está">${ic("novo")}<span>Marcar ponto</span><b>0:00</b></button></div></div></div>`;
   const cnComVideo = (box) => box.closest(".cn-item")?.querySelector("video");
   function cnComTempo(box) { const v = cnComVideo(box), b = $("[data-cn-ponto] b", box); if (v && b) b.textContent = cnFmt(v.currentTime); }
   // as marcas do vídeo na onda: um traço por comentário com ponto (reprodutor.js: v.maMarcas)
@@ -1266,13 +1332,18 @@ async function renderMontagem(rotaId) {
     const itens = item ? [item] : [...document.querySelectorAll("#cn-body .cn-item")];
     for (const it of itens) {
       const box = $(".cn-com", it), v = $("video", it); if (!box || !v) continue;
-      v.maMarcas = (cen.com?.[box.dataset.cnCom] || []).map((x) => ({ t: x.t, texto: x.texto }));
+      const c = cen.cenas.find((x) => x.arquivo === box.dataset.cnCom); if (!c) continue;
+      const rs = cnGrRodadas(c), aberto = cnGrAberto(c, rs), r = rs.find((x) => String(x.n) === aberto);
+      v.maMarcas = !rs.length || aberto === "novos" ? (cen.com?.[c.arquivo] || []).map((x) => ({ t: x.t, texto: x.texto }))
+        : !r ? []
+        : [...r.coms.map((x, i) => ({ t: x.agora, texto: x.texto, rot: i + 1, fixo: true, aprox: x.aprox, tipo: "antigo", cor: cnCor(r.n) })),
+           ...r.mud.map((m) => ({ t: m.t, fim: m.fim, tipo: m.tipo, fixo: true, rot: m.tipo === "sai" ? "×" : "+", texto: (m.tipo === "sai" ? "Saiu " : "Entrou ") + cnSeg(m.dur) }))];
       v.dispatchEvent(new Event("ma-marcas"));
     }
   }
   function cnComRedesenha(box) {
     const c = cen.cenas.find((x) => x.arquivo === box.dataset.cnCom); if (!c) return;
-    $(".cn-com-lista", box).innerHTML = cnComLista(c, false); cnComMarcas(box.closest(".cn-item")); cnComAtualizaBotao();
+    $(".cn-grupos", box).innerHTML = cnGrupos(c, decAguardando()); cnComMarcas(box.closest(".cn-item")); cnComAtualizaBotao();
   }
   function cnComAtualizaBotao() { const n = cnComTotal(), sp = $("[data-dc-refazer-n]"); if (sp) sp.textContent = n ? `Pedir o ajuste ao Claude (${n} comentário${n > 1 ? "s" : ""})` : "Pedir o ajuste ao Claude"; }
   function cnComAdd(box) {
@@ -1283,19 +1354,23 @@ async function renderMontagem(rotaId) {
     const lista = (cen.com ||= {})[c.arquivo] ||= [];
     lista.push({ t: +v.currentTime.toFixed(2), texto: txt });
     lista.sort((a, b) => (a.t ?? -1) - (b.t ?? -1));
+    cnGrAbrir(c.arquivo, "novos");
     cnComGravar(); inp.value = ""; $("[data-cn-ponto]", box).disabled = true; cnComRedesenha(box);
-    const msgs = $(".cn-chat-msgs", box); if (msgs) msgs.scrollTop = msgs.scrollHeight; inp.focus();
+    const msgs = $(".cn-chat-msgs", box); if (msgs) msgs.scrollTop = msgs.scrollHeight;
+    v.tabIndex = -1; v.focus({ preventScroll: true }); // o foco vai para a prévia: o espaço já toca o vídeo, sem escrever na caixa (18/12/2026)
   }
   function cnComClique(ev) {
     const t = (s) => ev.target.closest(s); let a;
+    if ((a = t("[data-cn-gr]"))) { const box = a.closest(".cn-com"), k = a.dataset.cnGr; cnGrAbrir(box.dataset.cnCom, a.getAttribute("aria-expanded") === "true" ? "" : k); cnComRedesenha(box); return true; }
+    if ((a = t("[data-cn-tocar]"))) { cnIr(cnComVideo(a.closest(".cn-com")), +a.dataset.cnTocar); return true; }
     if ((a = t("[data-cn-ponto]"))) { if (!a.disabled) cnComAdd(a.closest(".cn-com")); return true; }
     if ((a = t("[data-cn-com-del]"))) { const box = a.closest(".cn-com"); cnComSnap(); (cen.com[box.dataset.cnCom] || []).splice(+a.dataset.cnComDel, 1); cnComGravar(); cnComRedesenha(box); cnComApagou(); return true; }
     if ((a = t("[data-cn-edit-ok]"))) { cnComEditSalvar(a.closest(".cn-com"), a.closest(".cn-com-it")); return true; }
     if ((a = t("[data-cn-edit-cancel]"))) { cnComRedesenha(a.closest(".cn-com")); return true; }
-    if ((a = t("[data-cn-com-ir]"))) { const box = a.closest(".cn-com"), x = (cen.com[box.dataset.cnCom] || [])[+a.dataset.cnComIr], v = cnComVideo(box); if (x && x.t != null && v) { v.pause(); v.currentTime = x.t; } return true; }
+    if ((a = t("[data-cn-com-ir]"))) { const box = a.closest(".cn-com"), x = (cen.com[box.dataset.cnCom] || [])[+a.dataset.cnComIr], v = cnComVideo(box); if (x && x.t != null) cnIr(v, x.t); return true; }
     return false;
   }
-  // edição do texto no próprio balão (Ctrl+Enter salva, Esc cancela)
+  // edição do texto no próprio balão (Enter salva, Shift+Enter quebra a linha, Esc cancela)
   function cnComEditar(box, it) {
     const x = cen.com?.[box.dataset.cnCom]?.[+it.dataset.i]; if (!x) return;
     $(".cn-com-tx", it).innerHTML = `<textarea class="cn-com-edit" rows="3" maxlength="1500">${esc(x.texto)}</textarea><div class="cn-com-edit-bt"><button type="button" class="ghost mini" data-cn-edit-cancel>Cancelar</button><button type="button" class="primary mini" data-cn-edit-ok>Salvar</button></div>`;
@@ -1494,9 +1569,10 @@ async function renderMontagem(rotaId) {
     mm.oninput = (ev) => { const d = ev.target.dataset; if (!cen) return; if (d.cnComTxt !== undefined) { const bt = $("[data-cn-ponto]", ev.target.closest(".cn-com")); if (bt) { bt.disabled = !ev.target.value.trim() || decAguardando(); cnComTempo(ev.target.closest(".cn-com")); } return; } if (d.mtObs !== undefined) { cen.mtObs = ev.target.value; return; } if (d.dcObs !== undefined) { cen.form.obs = ev.target.value; dcAtMarcar(); } else if (d.dcRefazer !== undefined) cen.refazerTxt = ev.target.value; };
     mm.onkeydown = (ev) => {
       if (etapa !== "cenas" || !cen) return;
-      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.matches?.("[data-cn-com-txt]")) { ev.preventDefault(); cnComAdd(ev.target.closest(".cn-com")); }
+      const envia = ev.key === "Enter" && !ev.shiftKey && !ev.isComposing; // Enter marca ou salva; Shift+Enter quebra a linha
+      if (envia && ev.target.matches?.("[data-cn-com-txt]")) { ev.preventDefault(); cnComAdd(ev.target.closest(".cn-com")); }
       else if (ev.target.matches?.(".cn-com-edit")) { const box = ev.target.closest(".cn-com"), it = ev.target.closest(".cn-com-it");
-        if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); cnComEditSalvar(box, it); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cnComRedesenha(box); } }
+        if (envia) { ev.preventDefault(); cnComEditSalvar(box, it); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cnComRedesenha(box); } }
     };
     // Ctrl+Z / Ctrl+Y: nos comentários, em qualquer lugar da tela; digitando num campo vale o desfazer do próprio campo (a caixa de comentário vazia deixa passar)
     if (document._cnZ) document.removeEventListener("keydown", document._cnZ, true);
@@ -1521,6 +1597,7 @@ async function renderMontagem(rotaId) {
         if (!x || decAguardando()) { cnComMarcas(box.closest(".cn-item")); return; }
         cnComSnap(); x.t = ev.detail.t; cen.com[box.dataset.cnCom].sort((a, b) => (a.t ?? -1) - (b.t ?? -1)); cnComGravar(); cnComRedesenha(box); toast("Ponto movido para " + cnFmt(x.t)); });
       mm.addEventListener("ma-marca", (ev) => { if (etapa !== "cenas" || !cen) return; const box = ev.target.closest(".cn-item")?.querySelector(".cn-com"); if (!box) return;
+        if (ev.detail.fixo) return;
         const i = (ev.target.maMarcas || []).indexOf(ev.detail), it = $(`.cn-com-it[data-i="${i}"]`, box); if (!it) return;
         box.querySelectorAll(".cn-com-it.sel").forEach((x) => x.classList.remove("sel")); it.classList.add("sel"); it.scrollIntoView({ block: "nearest", behavior: "smooth" }); setTimeout(() => it.classList.remove("sel"), 1800); });
     }
@@ -1531,7 +1608,7 @@ async function renderMontagem(rotaId) {
         if (cnComClique(ev)) return;
         if (t("[data-dec-pular]")) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, pulada: true } }); m.decupagem = r.decupagem; etapa = "ritmo"; draw(); return; }
         if (t("[data-dec-retomar]")) { const r = await api("/api/montagem/cenas/config", { method: "POST", body: { dir, pulada: false } }); m.decupagem = r.decupagem; draw(); return; }
-        const lv = t("[data-cn-levar]"); if (lv) { const r = await api("/api/montagem/cenas/levar", { method: "POST", body: { dir, editor: lv.dataset.cnLevar } }); toast(`${r.arquivos} arquivo(s) prontos (${lv.dataset.cnLevar === "capcut" ? "só as cenas" : "com XML"}): abrindo a pasta`); return; }
+        const lv = t("[data-cn-levar]"); if (lv) { const r = await api("/api/montagem/cenas/levar", { method: "POST", body: { dir, editor: lv.dataset.cnLevar } }); toast(`${r.arquivos} arquivo(s) prontos (${lv.dataset.cnLevar === "capcut" ? "só as cenas" : "com XML"}): abrindo a pasta${r.hdr ? ". Filmagem HLG: no Premiere, Configurações da sequência › Configuração de cores: Rec. 709 direto (SDR)" : ""}`, r.hdr ? 12000 : undefined); return; }
         if (t("[data-mt-fechar]")) { cen.mtBusy = null; cnPintar(); return; }
         const mvr = t("[data-mt-ver]"); if (mvr) { cnMatVer(mvr.dataset.mtVer); return; }
         const ma = t("[data-mt-add]"); if (ma) {

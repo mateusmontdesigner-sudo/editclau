@@ -13,14 +13,15 @@
   const idAtual = () => { const h = location.hash.replace(/^#\/?/, ""); const m = /^(?:p|montagem|ed|sb|d)\/([^/?]+)/.exec(h); return m ? decodeURIComponent(m[1]) : null; };
   const destino = (p) => (p.lado === "design" ? "#/d/" : p.vez && p.vez.ir === "rev" ? "#/p/" : "#/montagem/") + p.id;
   const emAndamento = () => lista.filter((p) => p.vez && p.vez.quem !== "nenhum").sort((a, b) => (POR[a.vez.quem] - POR[b.vez.quem]) || (b.vez.desde || 0) - (a.vez.desde || 0));
-  function aviso(titulo, sub, p) {
-    let box = document.getElementById("ed-toasts"); if (!box) { box = document.createElement("div"); box.id = "ed-toasts"; document.body.appendChild(box); }
-    const el = document.createElement("div"); el.className = "ed-toast forte"; el.style.cursor = "pointer"; el.title = "Abrir o projeto";
-    el.innerHTML = `<span class="et-ic"><i class="and-dot" style="background:${esc(p.cor || "#5b9cf5")}"></i></span><div class="et-tx"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div><button type="button" class="et-x" title="Fechar este aviso" aria-label="Fechar aviso">${ic("x")}</button>`;
+  function aviso(titulo, detalhe, p) {
+    const vezSua = p.vez && p.vez.quem === "voce";
+    const el = cartaoAviso({
+      tom: titulo.startsWith("Sua vez") ? "vez" : "ok", icone: titulo.startsWith("Sua vez") ? "info" : "ok",
+      sobre: p.nome, cor: p.cor || "#5b9cf5", titulo, detalhe,
+      acao: vezSua && p.vez.ir === "rev" ? "Revisar" : "Abrir o projeto", ms: 12000,
+    });
+    el.title = "Abrir o projeto"; el.style.cursor = "pointer";
     el.onclick = () => { location.hash = destino(p); el.remove(); };
-    el.querySelector(".et-x").onclick = (e) => { e.stopPropagation(); el.remove(); };
-    box.appendChild(el); while (box.children.length > 5) box.firstChild.remove();
-    setTimeout(() => { el.classList.add("sai"); setTimeout(() => el.remove(), 300); }, 12000);
   }
   function pinta() {
     // Pílula fixa no topo removida a pedido do editor (17/11/2026); ficam só os avisos de "Sua vez" / "O Claude terminou".
@@ -56,8 +57,8 @@
     const trab = (v) => v && (v.quem === "claude" || v.quem === "app");
     if (prev && !mudo) for (const p of r) {
       const a = prev.get(p.id); if (!a || p.id === idAtual()) continue;
-      if (trab(a.vez) && !trab(p.vez)) aviso((a.vez.quem === "app" ? "Pronto: " : `O ${nomeMotor()} terminou: `) + a.vez.motivo, p.nome + (p.vez.quem === "voce" ? " · agora é a sua vez: " + p.vez.motivo : ""), p);
-      else if (a.vez && a.vez.quem !== "voce" && p.vez && p.vez.quem === "voce" && !trab(a.vez)) aviso("Sua vez: " + p.vez.motivo, p.nome, p);
+      if (trab(a.vez) && !trab(p.vez)) aviso((a.vez.quem === "app" ? "Pronto: " : `O ${nomeMotor()} terminou: `) + a.vez.motivo, p.vez.quem === "voce" ? "Agora é a sua vez: " + p.vez.motivo : "", p);
+      else if (a.vez && a.vez.quem !== "voce" && p.vez && p.vez.quem === "voce" && !trab(a.vez)) aviso("Sua vez: " + p.vez.motivo, "", p);
     }
     prev = new Map(r.map((p) => [p.id, p])); lista = r; pinta();
   }

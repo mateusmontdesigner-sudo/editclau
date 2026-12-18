@@ -369,12 +369,14 @@ function entregar(origem, alvo) {
 }
 
 // ------------------------------------------------------------ cortes isolados (sem cor: mesmas tags de cor e pixel do arquivo)
+var temHdr; // var sem valor inicial: probe() é chamada também por código acima daqui
 function probe(f) {
   const r = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height,r_frame_rate,pix_fmt,color_primaries,color_transfer,color_space,color_range:stream_side_data=rotation:format=duration", "-of", "json", f], { encoding: "utf8" });
   try {
     const j = JSON.parse(r.stdout); const s = j.streams[0] || {}; const [a, b] = String(s.r_frame_rate || "30/1").split("/");
     // celular em pé grava deitado + rotação: o ffmpeg gira ao recodificar, então o corte sai de pé
     const rot = Math.abs(num((s.side_data_list || []).find((d) => d.rotation != null)?.rotation)) % 180 === 90;
+    if (/arib-std-b67|smpte2084/i.test(s.color_transfer || "")) temHdr = true; // filmagem HLG/PQ: o LEIA-ME diz o passo de cor no Premiere
     return { ...s, ...(rot ? { width: s.height, height: s.width } : {}), fps: +a / (+b || 1), duracao: num(j.format && j.format.duration) };
   } catch { return {}; }
 }
@@ -1110,7 +1112,8 @@ if (lutPlanos.length) {
 
 // ------------------------------------------------------------ guia
 const nV = V.length, nRef = V.refTrilha ? 1 : 0;
-const notaCor = (corFalhou ? `⚠ **A cor não entrou na \`Filmagem com movimentos.mp4\`**: ${corFalhou}. Corrija e exporte de novo.\n\n` : "")
+const notaHdr = editor === "premiere" && temHdr ? "**Filmagem HLG/PQ:** depois de importar o XML, abra **Sequência › Configurações da sequência › Gerenciamento de cores** e escolha **Configuração de cores: Rec. 709 direto (SDR)**. Sem isso a imagem aparece mais clara do que é.\n\n" : "";
+const notaCor = notaHdr + (corFalhou ? `⚠ **A cor não entrou na \`Filmagem com movimentos.mp4\`**: ${corFalhou}. Corrija e exporte de novo.\n\n` : "")
   + (BAKE && V.refTrilha ? "Efeito ou estilo que mexe na cor (P&B de um trecho, look da ficha) **vem aplicado na `Filmagem com movimentos.mp4`**.\n\n" : "")
   + "Os cortes saem **sem tratamento de cor**: são **copiados do arquivo puro sem recodificar** (mesmo codec, espaço de cor, bit-depth, fps e resolução do bruto — HLG continua HLG); a cor e o upscale ficam com você. Como a cópia começa no keyframe anterior ao ponto, cada corte traz uma pequena sobra antes (no Premiere o ponto de entrada do XML já aponta o quadro certo)."
   + (semPuro.length ? `\n\n⚠ **Sem o arquivo puro** (saíram da cópia de revisão, convertida): ${semPuro.map((s) => "`" + s + "`").join(", ")}. Ponha o puro numa pasta \`cortes\` ao lado da \`previa\`, com o mesmo nome, e exporte de novo.` : "")

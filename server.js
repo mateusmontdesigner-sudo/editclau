@@ -3894,6 +3894,15 @@ function problemasLimpeza(dir) {
     });
   });
 }
+// Durante o Exportar MP4 o HTML em disco aponta para os arquivos puros (exportar-mp4.js), que o navegador pode não tocar
+// (CineForm, ProRes): a apresentadora sumia da prévia. Só o que a prévia ao vivo recebe volta às cópias leves; o disco não muda.
+function semTrocasDoMp4(base, f, html) {
+  const info = readJson(path.join(base, "renders", "editclau", "_exportar-mp4-bak", ".trocas.json"), null);
+  const rel = info && Object.keys(info).find((k) => path.resolve(base, k) === path.resolve(f));
+  for (const [de, para] of info?.[rel]?.trocas || []) html = html.split(`src="${para}"`).join(`src="${de}"`);
+  return html;
+}
+
 async function iniciarExportarMp4(id, dir, type, b) {
   const r = (code, body) => ({ code, body });
   if (type !== "hyperframes" || !fs.existsSync(path.join(dir, "index.html"))) return r(400, { erro: "a exportação direta do MP4 funciona só em projetos HyperFrames" });
@@ -3981,7 +3990,8 @@ const server = http.createServer(async (req, res) => {
       const alvo = u.searchParams.get("u") || "", n = Math.min(1200, Math.max(60, parseInt(u.searchParams.get("n"), 10) || 480));
       if (!alvo.startsWith("/") || alvo.startsWith("//") || alvo.startsWith("/api/onda")) return send(res, 400, { erro: "endereço inválido" });
       const f = await arquivoDaUrl(alvo, req.headers.host);
-      return send(res, 200, { peaks: f ? await waveform(f, n) : [] });
+      const [peaks, inf] = f ? await Promise.all([waveform(f, n), ffprobe(f)]) : [[], null];
+      return send(res, 200, { peaks, fps: inf?.fps > 0 && inf.fps <= 120 ? inf.fps : 30 }); // fps: as setas andam 1 quadro (reprodutor.js)
     }
     // vídeo, áudio ou imagem que o navegador não abre (public/tocavel.js): ?u= é a URL que falhou; a resposta é o andamento ou a cópia pronta
     if (seg[0] === "api" && seg[1] === "tocavel" && req.method === "GET") {
@@ -4009,7 +4019,7 @@ const server = http.createServer(async (req, res) => {
         const rel = decodeURIComponent(seg.slice(3).join("/")) || "index.html", f = safeJoin(workDir(dirV), rel);
         if (!f || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 404, { erro: "arquivo não encontrado" });
         if (/\.html?$/i.test(f)) {
-          const html = fs.readFileSync(f, "utf8"), tag = `<script src="/aovivo/${seg[1]}/runtime.js"></script>`;
+          const html = semTrocasDoMp4(workDir(dirV), f, fs.readFileSync(f, "utf8")), tag = `<script src="/aovivo/${seg[1]}/runtime.js"></script>`;
           const comRuntime = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
           res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
           return res.end(comRuntime);
@@ -5546,6 +5556,18 @@ const server = http.createServer(async (req, res) => {
         const PASTA_UP = path.join(cdir, "Decupagem", "Para upscale"), PASTA_VOLTA = path.join(cdir, "Decupagem", "Upscale");
         // o arquivo "atual" de uma cena: o clipe sem silêncios feito a partir dela, se houver; senão a própria cena
         const atualDe = (m, c) => (m.silencios || []).find((x) => x.origem === c.arquivo)?.saida || c.arquivo;
+        // foto dos cortes de hoje, cena a cena, em tempo do bruto (18/12/2026): [início, fim, onde começa no clipe que o editor vê].
+        // A do envio (antes) com a do fim do pedido (depois) diz o que cada rodada tirou e devolveu, e onde.
+        const fotoCortes = (m) => {
+          const out = {}, r3 = (v) => +(+v).toFixed(3);
+          for (const c of m.cenas || []) {
+            const base = +(c.kf ?? c.ini) || 0, sil = (m.silencios || []).find((x) => x.origem === c.arquivo);
+            const mapa = sil?.mapa ? readJson(path.join(cdir, sil.mapa), null) : null;
+            const partes = mapa?.mantidos?.length ? mapa.mantidos.map((t) => [r3(base + t.ini), r3(base + t.fim), r3(t.novoIni)]) : [[r3(base), r3(base + (+c.dur || c.fim - base)), 0]];
+            out[c.arquivo] = { bruto: c.origem, nome: c.nome, ini: c.ini, fim: c.fim, partes };
+          }
+          return out;
+        };
         // cópia leve do material de vídeo: H.264 com o mesmo nome; com transparência, WebM VP9 com alfa (o WebM com alfa já toca: fica sem)
         const leveDoMaterial = (x) => {
           if ((x.tipo || "video") !== "video" || (x.alpha && /\.webm$/i.test(x.arquivo))) return null;
@@ -5594,7 +5616,9 @@ const server = http.createServer(async (req, res) => {
           if (!pasta) for (const rel of acharBrutosSoltos(cdir)) { await somar(rel, path.join(cdir, rel), false); const it = brutos.find((x) => x.rel === rel); if (it && !it.extra) it.solto = true; }
           const cenas = (m.cenas || []).map((c) => ({ ...c, atual: atualDe(m, c), existe: !!arq(c.arquivo) && fs.existsSync(arq(c.arquivo)) }));
           let voltas = []; try { voltas = fs.readdirSync(PASTA_VOLTA).filter((n) => VIDEO_EXT.includes(path.extname(n).toLowerCase())); } catch {}
-          return send(res, 200, { pasta: pasta || null, brutos, cenas, decupagem: m.decupagem || {}, pedidoDecupagem: m.pedidoDecupagem || null, material: (m.material || []).map((x) => ({ ...x, job: matJobs[cdir + "|" + x.arquivo] || null })), materialObs: m.materialObs || "", pedidoMaterial: m.pedidoMaterial || null, montada: m.status === "montada", voz: m.voz || [], pedidoVoz: m.pedidoVoz || null, silencios: m.silencios || [], paraUpscale: fs.existsSync(PASTA_UP), voltas });
+          const hoje = fotoCortes(m);
+          { const p = m.pedidoDecupagem; if (p?.status === "pronto" && p.antes && !p.depois) { p.depois = hoje; gravarM(m); } } // o "depois" fica guardado assim que o Claude termina
+          return send(res, 200, { pasta: pasta || null, brutos, cenas, decupagem: m.decupagem || {}, pedidoDecupagem: m.pedidoDecupagem || null, cortesHoje: hoje, material: (m.material || []).map((x) => ({ ...x, job: matJobs[cdir + "|" + x.arquivo] || null })), materialObs: m.materialObs || "", pedidoMaterial: m.pedidoMaterial || null, montada: m.status === "montada", voz: m.voz || [], pedidoVoz: m.pedidoVoz || null, silencios: m.silencios || [], paraUpscale: fs.existsSync(PASTA_UP), voltas });
         }
         // material trazido, para ver na Decupagem (miniatura, tocar, mostrar na pasta): só o que está na lista do MONTAGEM.json
         if (seg[3] === "material-ver") {
@@ -5688,10 +5712,11 @@ const server = http.createServer(async (req, res) => {
             m.brutosExtras = ex; }
           // os comentários das rodadas que o Claude já fez seguem junto do pedido novo: a tela os mostra como feitos (16/12/2026)
           const ant = m.pedidoDecupagem, rodadas = [...(ant?.rodadas || [])];
-          if (ant?.comentarios?.length && ant.status === "pronto") rodadas.push({ em: ant.em, fim: ant.fim || null, comentarios: ant.comentarios });
+          if (ant?.status === "pronto" && (ant.comentarios?.length || (ant.refazer && ant.obs))) rodadas.push({ em: ant.em, fim: ant.fim || null, comentarios: ant.comentarios || [], obs: ant.refazer ? ant.obs || "" : "", ...(ant.antes ? { antes: ant.antes, depois: ant.depois || fotoCortes(m) } : {}) });
           m.pedidoDecupagem = { status: "aguardando", em: new Date().toISOString(), brutos, tarefas: t,
             obs: String(b.obs || "").slice(0, 4000), refazer: b.refazer === true, roteiro: !!(m.briefing?.roteiro || m.briefing?.roteiroArquivo) };
           if (rodadas.length) m.pedidoDecupagem.rodadas = rodadas.slice(-12);
+          if (b.refazer === true) m.pedidoDecupagem.antes = fotoCortes(m);
           { // comentários por cena, cada um com o ponto exato (11/12/2026): regras/decupagem.md, seção "Comentários por cena"
             const num = (x) => (x == null || x === "" || !Number.isFinite(+x) ? null : +(+x).toFixed(3));
             const coms = (Array.isArray(b.comentarios) ? b.comentarios : []).slice(0, 200).map((x) => ({
@@ -5755,12 +5780,16 @@ const server = http.createServer(async (req, res) => {
           });
           const projeto = path.basename(casaDoProjeto(cdir));
           if (editor === "premiere") fs.writeFileSync(path.join(pasta, `${projeto} - decupagem.xml`), await xmlSequencia(itens, `${projeto} - decupagem`), "utf8");
+          // filmagem HLG/PQ: pelo XML o Premiere cria a sequência sem o mapeamento de tons e ela aparece clara; o passo vai avisado
+          let hdr = false;
+          if (editor === "premiere") for (const it of itens) if (/arib-std-b67|smpte2084/i.test((await infoVideo(it.arq)).cor.transfer || "")) { hdr = true; break; }
+          const passoCor = hdr ? `\n**Cor (filmagem HLG/PQ):** depois de importar, abra **Sequência › Configurações da sequência › Gerenciamento de cores** e escolha **Configuração de cores: Rec. 709 direto (SDR)**. Sem isso a imagem aparece mais clara do que é.\n` : "";
           fs.writeFileSync(path.join(pasta, "LEIA-ME.md"), `# ${projeto} — decupagem para o ${editor === "capcut" ? "CapCut" : "Premiere"}\n\n` + (editor === "premiere"
-            ? `No Premiere: **Arquivo › Importar** e escolha \`${projeto} - decupagem.xml\`. A sequência abre com as ${itens.length} cena(s) em ordem na V1, o som original na A1${itens.some((x) => x.voz) ? " (desligado: a voz limpa está na A2, no mesmo tempo)" : ""}.\n`
+            ? `No Premiere: **Arquivo › Importar** e escolha \`${projeto} - decupagem.xml\`. A sequência abre com as ${itens.length} cena(s) em ordem na V1, o som original na A1${itens.some((x) => x.voz) ? " (desligado: a voz limpa está na A2, no mesmo tempo)" : ""}.\n${passoCor}`
             : `Ponha os arquivos na timeline na ordem dos números (${itens.length}).${itens.some((x) => x.voz) ? " A voz limpa de cada cena está ao lado dela (\"… - voz limpa.wav\"): use no lugar do som do vídeo." : ""}\n`)
             + `\nOs vídeos saem como estão no EditClau (sem recodificar, cor do bruto). Para voltar ao EditClau depois: exporte **uma faixa só** (o bruto refeito ou já com inserções) e use *Trazer material* na Decupagem.\n`, "utf8");
           if (b.abrir !== false) explorador.abrir(req, res, pasta);
-          return send(res, 200, { ok: true, pasta, arquivos: itens.length });
+          return send(res, 200, { ok: true, pasta, arquivos: itens.length, hdr });
         }
         if (seg[3] === "material" && req.method === "POST") {
           const m = lerM();
