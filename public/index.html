@@ -78,5 +78,18 @@
   <script src="/static/guias.js?v=3"></script>
   <script src="/static/app.js?v=20261218gd"></script>
   <script src="/static/direito.js?v=4"></script>
+  <script>
+    // página pela metade (um arquivo não chegou, por exemplo porque o servidor ainda estava subindo logo depois de atualizar): o miolo fica vazio.
+    // Recarrega sozinha até 3 vezes; se continuar vazio, mostra um botão em vez de deixar a tela em branco.
+    (function () {
+      var k = "editclau-meia-carga", n = +sessionStorage.getItem(k) || 0;
+      setTimeout(function () {
+        var a = document.getElementById("app");
+        if (!a || a.children.length) { sessionStorage.removeItem(k); return; }
+        if (n < 3) { sessionStorage.setItem(k, n + 1); location.reload(); return; }
+        a.innerHTML = '<div style="padding:48px 24px;text-align:center;font:15px system-ui,sans-serif;opacity:.85">O EditClau não carregou direito.<br><br><button onclick="sessionStorage.removeItem(\'' + k + '\');location.reload(true)" style="padding:8px 16px;border-radius:8px;border:0;background:#1b6cf2;color:#fff;font:inherit;cursor:pointer">Recarregar</button></div>';
+      }, 6000);
+    })();
+  </script>
 </body>
 </html>
