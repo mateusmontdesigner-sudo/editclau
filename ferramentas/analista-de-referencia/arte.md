@@ -53,13 +53,17 @@ Tudo na base 1080. Abra o `grade.jpg` (linha fina a cada 100 px, grossa a cada 5
 
 ## Nível 3: do escaneamento ao estilo salvo
 
+**Caderno de erros (20/12/2026):** antes de começar, leia `erros.md` da skill pessoal do editor (linhas do Analista); cada ajuste pedido no cadastro entra lá (versão, causa, como conferir).
+
 1. **Material e escopo** (no item do `novos.json`: `arquivos` na ordem dos slides, `descricao` = o que guardar, `tipo` = que peça é, `marca` = cliente dono do estilo): o original, o que guardar (o estilo todo ou uma parte) e se o estilo é de um cliente (então a marca vai no `estilo.json`).
 2. **Inventário** das 10 camadas, sem pular elemento pequeno.
+   - **Confirme a leitura (20/12/2026):** diga em poucas linhas o que entendeu (o que é essencial, o que fica na frente, fontes e cores prováveis) e espere o "sim" antes de recriar.
 3. **Medidas:** paleta, margens, cada bloco de texto, espaços, raios, sombras, contraste. Tabela elemento → x, y, largura, altura, cor, fonte.
 4. **Fontes:** renderize a mesma palavra nas candidatas e compare as letras (a, g, R, Q). Sem certeza, diga "parecida com".
 5. **Calibração:** na pasta temporária, recrie o esqueleto com a mesma distribuição da referência e compare com `medir.js --rec`. Alvo: posição e tamanho até 1% da largura (≈ 11 px), área de cada cor até 5 pontos, escuro/meio/claro até 10 níveis. O que não bater é ajustado ou vira desvio escrito. Essa cópia é só para medir: não se publica nem se guarda.
 6. **Prova com outro conteúdo:** o `modelo.svg`, com outro tema, outro texto e outras imagens, do editor ou feitas em código. **Copia-se o jeito, nunca o conteúdo:** nada de logo, foto, ilustração, personagem ou texto da referência.
 7. **Mandar para avaliação no Banco visual** (sempre, já na primeira versão): monte o rascunho do passo 8 numa pasta temporária e envie com `node "<EditClau>/recadastro.js" enviar --arte "<pasta>" --novo <id do novos.json> --comparar "<referência e prova lado a lado.jpg>" --resumo-arquivo <o que bateu e o que não.md>`. Ele aparece em *Banco visual › Design › Para você avaliar*, onde o editor aprova, corrige o cartão ou pede ajuste. Mostre a prova também na conversa.
+   - **Trava (20/12/2026):** só envie depois de comparar lado a lado e corrigir o que ficou fora dos alvos; só passa desvio que não dá para corrigir, escrito no resumo.
 8. **Os arquivos do rascunho** (o *Aprovar* copia para `banco-visual/skills/analista-de-referencia/estilos/<código>-<nome-curto>/`; não grave lá à mão):
    - `estilo.json`: `codigo` (AD01, AD02…, o próximo livre), `nome`, `tom`, `cores` (hex), `formatos`, `modelo: "modelo.svg"`, `origem` (link ou arquivo), `marca` (se for de cliente), `aprovado` (DD/MM/AAAA), `criado` (ISO);
    - `estilo.md`: como se parece, as 3 camadas que fazem o estilo, receita com números, o que varia e o que nunca muda, quando usar e quando não usar, desvios;
@@ -86,5 +90,6 @@ Quando o editor ensinar algo ("anota no conhecimento de arte", uma técnica, uma
 
 - Antes de gravar, procure entrada parecida e complete a que já existe. Se contradiz outra, mostre as duas e pergunte qual vale.
 - Arte enviada sem comentário é analisada, mas **não** vira conhecimento sozinha: proponha a lição numa linha e grave com o "sim".
+- O editor consulta em *Banco visual › Design › Conhecimento* (20/12/2026), junto com o de vídeo e o de motion, que seguem este mesmo formato (skills `editor-base` e `motion`).
 - Conhecimento é **técnica**; preferência ("gosto", "nunca faça") vai para "Lições novas" da skill pessoal; regra de um cliente vai para `marcas/<marca>.md`.
 - Só depois de a técnica funcionar numa peça aprovada ela passa a "confirmada".

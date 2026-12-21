@@ -52,7 +52,7 @@ Os arquivos de ficha são criados no primeiro cadastro de cada categoria. Ao abr
 | `fichas/motion-estilos.md` | Estilos completos de motion (um vídeo inteiro de referência por ficha) | — |
 | `fichas/motion-prompts.md` | Prompts de Motion (motion feito pelo Claude em código, com o resumo do prompt e a prévia) | — |
 
-Como cadastrar um estilo: `adicionar-referencia.md`, seção "Estilo completo (Motion)". Como usar na montagem: etapa **Estilo completo** da Montagem do EditClau (`regras/montagem.md`).
+Como cadastrar um estilo: `adicionar-referencia.md`, seção "Estilo completo". Como usar na montagem: etapa **Estilo completo** da Montagem do EditClau (`regras/montagem.md`).
 
 Previews: `previews/<ref>.jpg` (folha de contato de cada referência). Prévias em vídeo por ficha: `previews/clips/<código>.mp4` (3–5 s, 480 px, sem som), que o EditClau toca ao passar o mouse no card (feitas com `scripts/clipe-previa.sh`).
 

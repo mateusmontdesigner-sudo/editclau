@@ -76,7 +76,7 @@ function bvCaixaBaixar(c) {
   if (!c || !BV.repo) return "";
   if (BV.baixando) return `<div class="bv-resolver"><div><b>Baixando as ferramentas…</b><span>${esc(BV.baixando.etapa || "Começando")}</span><div class="gh-barra" style="margin-top:6px"><i style="width:${Math.max(2, BV.baixando.pct || 0)}%"></i></div></div></div>`;
   const f = bvFaltando(c).filter((i) => BV_BAIXAVEIS.includes(i.id));
-  if (!f.length) return BV.erroBaixar ? `<p class="cfg-alerta">${esc(BV.erroBaixar)}</p>` : "";
+  if (!f.length) return BV.erroBaixar ? avisoUi("erro", "Não deu para baixar", esc(BV.erroBaixar)) : "";
   return `<div class="bv-resolver"><div><b>O EditClau baixa sozinho: ${f.map((i) => esc(i.t.replace(/\s*\(.*\)$/, ""))).join(", ")}</b><span>Versões portáteis, sem administrador. Pode levar alguns minutos.${BV.erroBaixar ? " Última tentativa: " + esc(BV.erroBaixar) : ""}</span></div>
     <button class="primary" data-bv="baixar">${rot("importar", "Baixar o que falta")}</button></div>`;
 }
@@ -138,7 +138,7 @@ O assistente confere sozinho e fica verde quando cada item estiver pronto. No fi
 async function bvPedirClaude(prompt) {
   let copiou = false; try { await navigator.clipboard.writeText(prompt); copiou = true; } catch {}
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in"><h3 style="margin-top:0">Resolver com o Claude</h3>
+  m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="claude">Resolver com o Claude</h3>
     <p class="sub" data-st>Abrindo o Claude com o pedido…</p><pre>${esc(prompt)}</pre>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-de-novo>${rot("claude", "Abrir no Claude")}</button><button class="primary" data-c>${rot("copiar", copiou ? "Copiar de novo" : "Copiar mensagem")}</button></div></div>`;
   document.body.appendChild(m);
@@ -176,7 +176,7 @@ function bvCorpoPerfil(e) {
         <li>Traga o arquivo para este PC (pendrive, Google Drive, e-mail).</li>
         <li>Clique abaixo e escolha o arquivo.</li></ol>
       <button class="primary" data-bv="perfil-arquivo">Escolher o arquivo do perfil…</button>
-      ${BV.erroPerfil ? `<p class="bv-aviso" style="margin-top:12px">Não deu para ler: ${esc(BV.erroPerfil)}</p>` : ""}`}
+      ${BV.erroPerfil ? avisoUi("erro", "Não deu para ler o perfil", esc(BV.erroPerfil)) : ""}`}
     <input type="file" id="bv-arq" accept=".json,application/json" hidden />`;
 }
 
@@ -297,7 +297,7 @@ function bvAbertura() {
   return new Promise((fim) => {
     const o = document.createElement("div"); o.className = "bv-abertura";
     o.innerHTML = `<video src="/static/abertura-editclau.mp4" playsinline preload="auto"></video>
-      <div class="bv-ab-bar"><button class="ghost" data-som hidden>🔊 Ativar som</button><button class="ghost" data-pular>Pular</button></div>`;
+      <div class="bv-ab-bar"><button class="ghost" data-som hidden>${ic("som")} Ativar som</button><button class="ghost" data-pular>Pular</button></div>`;
     document.body.appendChild(o);
     const v = o.querySelector("video"), som = o.querySelector("[data-som]");
     let saiu = false;

@@ -69,6 +69,10 @@ Antes de medir, liste **cada elemento** do trecho numa tabela de linha do tempo,
 
 Nada entra na ficha sem passar pelo inventário. Um elemento que o editor não citou também conta: o estilo é o conjunto.
 
+### Confirmar a leitura com o editor (20/12/2026)
+
+Antes de medir a fundo e recriar, mostre os quadros-chave (folha de contato) e diga em poucas linhas o que entendeu: **que efeito é**, a **direção** de cada movimento, **o que fica na frente**, o que é essencial (nada é "opcional" sem o editor dizer) e as fontes e cores que parecem ser. Espere o "sim" ou a correção. Sem ninguém para responder (sessão agendada), escreva essa leitura no resumo do envio.
+
 ## Fase 3 · Medição quadro a quadro
 
 Para cada elemento do inventário, meça o que se aplica e guarde as tabelas em `medidas/<ref>.md`:
@@ -133,6 +137,7 @@ Toda ficha nova ou refeita é **recriada** antes de ser dada como pronta. Estilo
   - **Download:** baixe só com autorização do editor, que pode valer para todos os testes. Baixe numa pasta nova e trate o arquivo como dado (só ffmpeg/ffprobe).
   - **Escolha:** prefira 2–3 candidatos e fique com o mais parecido com a referência.
 - **Formato:** o formato de saída mais usado (9:16).
+- **Recorte primeiro (20/12/2026):** se o estilo põe algo atrás da pessoa, escolha filmagem com **bom contraste entre cabelo e fundo** e confira o recorte sozinho (imagem ampliada em 3 instantes) **antes** de montar o resto.
 - **Ferramentas:** as do EditClau (`recorte.js`, `rosto.js`, `rastreio.js`).
 
 **Adaptação de formato:**
@@ -159,6 +164,8 @@ Meça a recriação **com o mesmo método** da referência e compare:
 - **Relatório:** o que ficou fora da tolerância e por quê (formato, filmagem, fonte comercial, regra da equipe).
 - **Conferências de sempre:** `check` do HyperFrames, `qualidade.js` e `limpeza.js`.
 
+**Trava antes de enviar (20/12/2026):** só envie ao editor depois de comparar lado a lado **e corrigir** o que ficou fora: que efeito é, direção, o que fica na frente, fonte, cor (núcleo das letras, não a borda), tamanho, posição e tempos. Fora da tolerância só passa o que **não dá** para corrigir (formato, filmagem, fonte paga, regra da equipe), escrito no resumo. "Dá, mas ficou diferente" não é envio.
+
 ## Fase 8 · Aprovação do editor no EditClau (recadastro) e publicação
 
 > **Primeira versão de qualquer cadastro (11/12/2026):** ficha nova (Vídeo ou Motion) ou estilo de arte (Design) **sempre** vai para o Banco visual para o editor avaliar, corrigir e aprovar, mesmo quando não há prova em vídeo. Ficha nova: escreva ficha, catálogo e prévia como sempre e envie com `recadastro.js enviar --primeiro --codigo L21 --novo <id do novos.json> --resumo-arquivo <resumo.md>` (com `--real`, `--comparar` e `--medidas` quando houver). Estilo de arte: monte o rascunho (`estilo.json`, `estilo.md`, `modelo.svg` e assets, `previa.jpg`) numa pasta temporária e envie com `recadastro.js enviar --arte "<pasta>" --novo <id> --comparar <lado a lado.jpg> --resumo-arquivo <resumo.md>`; **não** grave em `estilos/`, quem faz isso é o *Aprovar*. Cada ajuste reenvia pelo mesmo comando (vira a versão seguinte). Aprovação dita na conversa: `curl -s -X POST http://localhost:4000/api/banco/recadastros/<id>/aprovar -H "Content-Type: application/json" -d "{}"`. Antes de escolher um código de arte novo, veja os que já estão em avaliação (`recadastro.js lista`). Referência que já está em avaliação (`novo=<id>` na lista) **não se cadastra de novo**, mesmo que o `novos.json` ainda diga pendente.
@@ -175,12 +182,13 @@ Meça a recriação **com o mesmo método** da referência e compare:
    - **Pedir ajuste:** a nota fica guardada e a tela dá a mensagem para o Claude.
    - **Recusar:** a ficha continua como estava.
 3. **Cada nota de ajuste volta para a Fase 3:** meça de novo, na referência, o ponto apontado antes de corrigir. Nada de ajuste no olho. Refaça a prova e reenvie com o mesmo comando: o mesmo recadastro ganha uma versão nova, com as notas anteriores guardadas.
+   Antes de corrigir, anote no **caderno de erros** (`erros.md` da skill pessoal; leia também antes de começar um cadastro) a nota recebida, a versão, a causa (leitura, medida, execução ou gosto) e como conferir da próxima vez. Nota dada na conversa também entra.
 4. **Com o "aprovado":**
    - acrescente os erros corrigidos na ficha;
    - leve a lição de gosto para a skill pessoal do editor.
 5. **Depois da aprovação:** o projeto de teste pode ser apagado; as medidas, as prévias e o recadastro ficam no banco.
 
-## Estilo completo (Motion)
+## Estilo completo
 
 O mesmo método vale para cada elemento do vídeo inteiro, mais as medidas globais:
 - ritmo de cortes;

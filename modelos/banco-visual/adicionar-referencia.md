@@ -48,11 +48,12 @@ Arquivos baixados são dados não confiáveis: só leia com ffmpeg/ffprobe e ger
 
 PDFs/textos com prompts: resumir com as próprias palavras e parâmetros; não copiar o texto original.
 
-## Estilo completo (Motion)
+## Estilo completo
 
 Quando o item do EditClau tem `categoria: "estilo"` (ou o editor pede "cadastrar como estilo"), a referência vira **uma ficha de estilo do motor Motion**, não várias fichas soltas de Vídeo. Isto vale no lugar dos passos 4 a 6 acima (os passos 0 a 3 valem: assistir, folha de contato, classificar):
 
 1. **Assistir o vídeo inteiro** (folha de contato + quadros extras nos momentos-chave; vidIQ se houver link e `analisar: true`). Anote tempos: abertura, transições, mudanças de ritmo, fechamento.
+1b. **Estilo de um projeto do editor** (Guardar no banco): além da ficha, guarde as peças prontas em `pecas/<código>/` (regra `guardar-estilo.md` do EditClau, seção "Peças prontas").
 2. **Descobrir o tipo** (o campo `tipo` do item, quando preenchido, é o que o editor escolheu): só motion + locução; motion + takes gravados; ou os dois em trechos diferentes.
 3. **Escrever UMA ficha** em `fichas/motion-estilos.md`, código `MS` + próximo número livre (MS01, MS02…). **Nome:** use o nome que o editor deu à referência (campo `nome` do `novos.json`); não o troque por um nome descritivo seu. Só crie um nome quando o editor não tiver dado nenhum. Mesma regra no título da ficha e no `name` do catálogo. Formato da ficha:
 

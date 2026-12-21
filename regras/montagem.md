@@ -209,7 +209,7 @@ Na Montagem, **Decupagem** é uma etapa opcional com duas tarefas: recortar cena
 
 **Upscale** (fora do EditClau, no CapCut): *Exportar para upscale* põe o arquivo atual de cada cena em `Decupagem/Para upscale/`; o editor salva o resultado em `Decupagem/Upscale/` com o **mesmo nome**; *Conferir upscale* liga cada arquivo à cena só se a duração (±0,15 s) e o fps baterem, e grava em `decupagem.upscale` (chave = o arquivo da cena ou do clipe limpo). A revisão continua com a cópia leve; a **exportação de faixas e o vídeo final saem do upscale** (o `exportar.js` faz isso sozinho em `fontePura`). Upscale recusado (fps ou duração diferente) não entra: avise o editor.
 
-## Estilo completo (Motion) (10/11/2026)
+## Estilo completo (10/11/2026)
 
 **Um estilo só (04/12/2026, pedido do editor):** o **Estilo** voltou a ser **etapa principal** (depois da Decupagem, ou de Voz e visual na animação) e saiu do Briefing. Ritmo, Legendas/Texto na tela, Transições, Layouts/Cenas e efeitos e Cores e fontes ficam no grupo recolhido **Ajustes do estilo (opcional)**. Regra para montar: o estilo manda no vídeo inteiro; item escolhido num ajuste é **exceção pontual** daquela parte (adapte-o ao estilo, não é um segundo estilo). Estilo vazio = escolha você **um** estilo do banco (de preferência Motion) que combine com o briefing e a marca, siga-o no vídeo todo e diga qual escolheu. Nunca monte juntando fichas de estilos diferentes sem um estilo que as una. Receitas antigas (fichas soltas) entram como ajustes.
 
@@ -222,6 +222,8 @@ O Estilo grava em `etapas.estilo`:
 - `modo: "claude"`: escolha você um estilo do motor Motion que combine com o briefing e diga qual; `modo: "pular"` ou nada escolhido: o vídeo é montado por partes, como antes.
 
 Com estilo, o **vídeo todo** segue o estilo. Prioridade: o que o editor escolheu numa etapa (itens) **substitui** o estilo naquela parte; etapas sem itens ou em `modo: "claude"` seguem o estilo; `pular` não usa. O `obs` do item (ou da referência) diz o que seguir ou deixar de fora ("só o ritmo e as transições"). Os limites do banco de Vídeo (1 gancho, 1 legenda, 2–3 transições) não valem dentro de um estilo: ele define o próprio conjunto.
+
+**Peças prontas:** se existir `pecas/<código>/` no banco visual para o estilo escolhido, leia o `LEIAME.md` de lá, copie a pasta (menos `amostra.mp4`) para `assets/pecas/` do projeto e **use as peças** (título, legenda, transições…); crie só o que faltar. O projeto fica com a cópia dele, então mudar o estilo depois não altera vídeos antigos.
 
 O estilo pode ser de vídeo só de motion e locução, de motion com takes gravados ou misto (campo **Tipo** da ficha): adapte ao material do projeto (se o estilo é com takes e o projeto só tem locução, a parte de takes vira cena de motion no mesmo jeito, e vice-versa). Copie **o jeito**, nunca o conteúdo: textos, logos, imagens e trechos do vídeo de referência não entram no vídeo. Todas as regras de faixas (`data-faixa`), cor da filmagem, áudio separado e SFX audível continuam valendo.
 
@@ -245,3 +247,5 @@ Fica em `etapas.fechamento.encerramento` e só vale com `etapas.fechamento.modo:
 - **Ofício e autorrevisão (21/11/2026):** monte seguindo a skill `editor-base` (corte, ritmo, áudio, texto, layout, estrutura por formato) junto com o banco visual e a skill pessoal do editor. Ao terminar, antes de dizer que está pronta, rode `node "<EditClau>/qualidade.js" "<pasta>"` e a autorrevisão de `editor-base/qualidade.md` (e a lista própria da skill pessoal, se houver) sobre os quadros reais e escreva na resposta o que conferiu e o que só dá para ouvir. Corrija o que falhar antes de entregar.
 **Origem de cada corte (09/12/2026):** ao cortar um trecho de um bruto para `assets/cortes/`, marque no `<video>` de onde ele veio: `data-bruto="<arquivo original, relativo à pasta do projeto>"` e `data-bruto-ini="<s em que o corte começa no original>"`. A prévia não muda; na entrega do Premiere o plano aponta para o original inteiro, e o editor consegue estender o corte. Foto que virou vídeo parado: gere com folga (10 s), porque ela não tem original em vídeo.
 - Projeto cuja pasta se chama `EditClau` (subpasta, 10/12/2026): as gravações e os arquivos do editor ficam na pasta de cima (`../`). Só leia de lá; os cortes vão para `assets/`.
+
+**Sempre 1080 (19/12/2026, pedido do editor):** o vídeo é 1080 no lado menor (1080×1920, 1920×1080, 1080×1080), mesmo com bruto em 4K. Nunca crie composição maior. O bruto fica intacto (serve de folga para zoom); quem reduz é a cópia da prévia e o MP4 final.

@@ -17,6 +17,8 @@ Um dos papéis da equipe do EditClau (editor, motion, designer e sonorizador tra
 
 O papel aprende. Uma nota de som que se repete vira lição na skill pessoal do editor, e o que a equipe adota sobe para o `audio.md`.
 
+**Caderno de erros (20/12/2026):** antes de começar, leia em `erros.md` (skill pessoal do editor) as linhas do Sonorizador e confira cada uma. Quando uma nota mostrar um erro seu (leitura, medida ou execução, não gosto), anote lá; com 3 repetições, proponha virar regra.
+
 ## Arquivos
 
 | Arquivo | Quando ler |

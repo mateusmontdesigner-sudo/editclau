@@ -71,7 +71,7 @@
       </header>
       <div class="av-corpo">
         <section class="av-palco" id="av-palco">
-          <div class="av-palco-topo"><span class="av-seg" id="av-pabas"></span><span class="av-dica av-dica-duo" id="av-duo" hidden></span>
+          <div class="av-palco-topo"><span class="seg peq" id="av-pabas"></span><span class="av-dica av-dica-duo" id="av-duo" hidden></span>
             <span class="av-grupo" id="av-sinc" hidden><span class="av-dica">Atraso da referência</span><button type="button" id="av-at-m" title="Referência um quadro antes">−1 q</button><button type="button" id="av-at-z" title="Zerar o atraso">0,00 s</button><button type="button" id="av-at-p" title="Referência um quadro depois">+1 q</button></span>
             <span class="av-grupo" id="av-sobre" hidden><span class="av-dica">Referência por cima</span><input type="range" id="av-op" min="0" max="100" value="50" /><button type="button" id="av-dif" title="Mostra só o que difere: preto é igual">Diferença</button></span></div>
           <div class="av-view" id="av-view"></div>
@@ -90,13 +90,13 @@
                 <span class="av-tempo" id="av-tempo">0:00,0</span>
                 <select id="av-vel" title="Velocidade"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option></select>
                 <span class="av-sep"></span><button type="button" class="av-io" id="av-in" title="Começo do trecho (I)">I</button><button type="button" class="av-io" id="av-out" title="Fim do trecho (O)">O</button>
-                <span class="av-dica" id="av-tr-txt"></span><button type="button" class="ghost av-io" id="av-tr-x" title="Limpar o trecho" hidden>×</button></span>
+                <span class="av-dica" id="av-tr-txt"></span><button type="button" class="ghost av-io" id="av-tr-x" title="Limpar o trecho" hidden>${ic("fechar")}</button></span>
               <span class="av-flex"></span>
               <button type="button" id="av-rabisco" title="Rabiscar sobre o quadro (D)">${icone("rabisco")}<span>Rabiscar</span></button>
               <span class="av-grupo av-zoom"><button type="button" class="ico" id="av-zm" title="Menos zoom">${icone("zoommenos")}</button><button type="button" id="av-zr" title="Ajustar à tela">100%</button><button type="button" class="ico" id="av-zp" title="Mais zoom (Ctrl + roda do mouse)">${icone("zoommais")}</button></span>
           </div></div>
         </section>
-        <aside class="av-painel"><div class="av-painel-topo"><span class="av-seg" id="av-tabs"></span></div><div class="av-pcorpo" id="av-pcorpo"></div></aside>
+        <aside class="av-painel"><div class="av-painel-topo"><span class="abas larga peq" id="av-tabs"></span></div><div class="av-pcorpo" id="av-pcorpo"></div></aside>
       </div>`;
     document.body.appendChild(el);
     document.documentElement.classList.add("av-aberta"); // a tela de trás não aparece
@@ -127,7 +127,6 @@
     const noInstante = () => { const m = mestre(); return !m || rb.t == null || Math.abs(m.currentTime - rb.t) < 0.05; };
     let pal = palcos[0], cenas = [], zoom = 1, raf = 0, aberto = true, caixa = null, sel = null, assin = "";
     let extra = null; // o vídeo de cima, no palco Sobrepostos
-    let corAtalhos = null; // troca a cor das bolinhas dos atalhos quando a da caneta muda
     const videos = () => [...cenas.map((c) => c.m), ...(extra ? [extra] : [])].filter((m) => m.tagName === "VIDEO");
     const mestre = () => videos()[0] || null;
     const unico = () => cenas.length === 1;
@@ -379,7 +378,7 @@
       const titulo = ex ? "Editando o comentário" : lateral || alvo.x != null ? "Comentário" : "Comentário geral";
       box.innerHTML = `<div class="av-caixa-h"><b>${titulo}</b><span class="av-dica av-hora"></span></div>
         <textarea data-fixa rows="6" placeholder="${alvo.x != null ? "O que ajustar neste ponto?" : lateral ? "O que ajustar neste momento?" : "O que ajustar, de modo geral?"}">${ex ? E(alvo.texto) : ""}</textarea>
-        ${lateral ? `<div class="nf-atalhos"></div>` : ""}
+        <div class="av-dica">Botão direito na caixa: atalhos de texto</div>
         <div class="av-caixa-b">${ex ? `<button type="button" class="ghost ico" data-cx="apagar" title="Apagar este comentário">${icone("lixo")}</button>` : ""}<span class="av-flex"></span>${lateral && !ex ? "" : `<button type="button" class="ghost" data-cx="cancelar">${ex ? "Fechar" : "Cancelar"}</button>`}<button type="button" class="primary" data-cx="salvar" title="Ctrl+Enter">${lateral && !ex ? "Salvar comentário" : "Salvar"}</button></div>`;
       if (lateral) $("#av-comp").replaceChildren(box); else palco.appendChild(box);
       caixa = { el: box, alvo };
@@ -394,8 +393,8 @@
           if (!ta.value.trim()) a.t = a.t2 = null; else if (a.t == null) { pausar(); const n = novoAlvo(null, null); a.t = n.t; a.t2 = n.t2; }
           horaDaCaixa();
         };
-        if (typeof montarAtalhosNota === "function") corAtalhos = montarAtalhosNota(box.querySelector(".nf-atalhos"), ta, rb.cor);
       }
+      ta.oncontextmenu = (e) => { if (!e.shiftKey && typeof menuAtalhosNota === "function") menuAtalhosNota(e, ta, rb.cor); }; // Shift: o menu do navegador
       montarPins(); posCaixa(); horaDaCaixa();
       if (focar) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     }
@@ -480,9 +479,9 @@
 
     function montarNotas() {
       // vídeo e motion: escrever à esquerda, o histórico dos salvos à direita
-      const aviso_ = cfg.aviso ? `<div class="av-aviso">${cfg.aviso}</div>` : "";
+      const aviso_ = cfg.aviso ? avisoUi("info", "", cfg.aviso) : "";
       const lista = `<div class="av-lista" id="av-lista"></div>
-        <div class="av-envio"><button type="button" ${lateral ? "hidden " : ""}class="av-geral" id="av-geral" title="Um comentário que não aponta para um ponto (G)">${icone("mais1")}<span>Comentário geral</span></button>
+        <div class="av-envio"><button type="button" ${lateral ? "hidden " : ""}class="av-geral" id="av-geral" title="Um comentário que não aponta para um ponto (G)">${icone("novo")}<span>Comentário geral</span></button>
           <button type="button" class="primary" id="av-env"></button><span class="av-dica">${cfg.dicaEnvio || ""}</span></div>`;
       $("#av-pcorpo").innerHTML = aviso_ + (lateral ? `<div class="av-duas"><div id="av-comp"></div><div class="av-hcol"><div class="av-hcol-t">Histórico</div>${lista}</div></div>` : lista);
       if (lateral) { if (caixa) { $("#av-comp").appendChild(caixa.el); horaDaCaixa(); } else compositorParado(); }
@@ -502,7 +501,7 @@
             <p>${n.texto ? E(n.texto) : "<i>(vale o rabisco)</i>"}</p></div>
           ${n.img ? `<img class="av-nt-img" src="${n.img}" data-ver alt="" title="Ampliar o quadro" />` : ""}
           <button type="button" class="ghost ico av-nt-x" data-del title="Apagar o comentário">${icone("lixo")}</button></div>`).join("")
-        : lateral ? `<div class="av-vazio">Os comentários salvos aparecem aqui, com o tempo de cada um.</div>` : `<div class="av-vazio"><b>Comente direto na arte.</b><br>Clique no ponto que quer mudar e escreva na caixinha. Para circular ou apontar, use <b>Rabiscar</b>: ao soltar o traço a caixinha abre ali mesmo. No vídeo, pause no quadro certo antes.</div>`;
+        : lateral ? vazioUi("chat", "Nenhum comentário ainda", "Os comentários salvos aparecem aqui, com o tempo de cada um.", "", "solto") : vazioUi("chat", "Comente direto na arte", `Clique no ponto que quer mudar e escreva na caixinha. Para circular ou apontar, use <b>Rabiscar</b>: ao soltar o traço a caixinha abre ali mesmo. No vídeo, pause no quadro certo antes.`, "", "solto");
     }
     $("#av-pcorpo").addEventListener("click", (e) => {
       const nt = e.target.closest(".av-nt"); if (!nt) return;
@@ -536,7 +535,7 @@
     $("#av-rbx").onclick = () => modo("comentar");
     $("#av-ferr").addEventListener("click", (e) => {
       const f = e.target.closest("[data-rbf]"); if (f) { rb.ferr = f.dataset.rbf; pintar(); return; }
-      const c = e.target.closest("[data-rbc]"); if (c) { rb.cor = c.dataset.rbc; corAtalhos?.(rb.cor); pintar(); }
+      const c = e.target.closest("[data-rbc]"); if (c) { rb.cor = c.dataset.rbc; pintar(); }
     });
     // barra de rabisco vertical, móvel dentro do palco (alça ⠿; duplo clique volta ao canto); a posição fica guardada
     (() => {
@@ -628,6 +627,6 @@
     });
 
     montarTabs(); montarPalco(palcos[0]); verTab("notas");
-    return { fechar };
+    return { fechar, pendente: () => notas.length > 0 || rb.tracos.length > 0 || !!el.querySelector(".av-caixa textarea")?.value.trim() };
   };
 })();

@@ -32,4 +32,6 @@ O fluxo padrão (entrega separável, filmagem intocada, perguntar o encerramento
 
 Ao aplicar uma rodada do `REVISAO.json`, se uma nota trouxer um gosto que não está acima, anote aqui com data, projeto e rodada. **Todas** as lições entram também no `licoes-indice.md` (categoria, vezes, status): com 3 ou mais ocorrências, **proponha** subir para a seção certa acima (só sobe com o "sim" de {{nome}}). Se {{nome}} disser "em todos os vídeos", suba direto. Nota com lição **visual** clara vira par antes/depois em `exemplos/`. Lição que é ofício (qualquer profissional corrigiria) já está na `editor-base`: não duplique. Não apague nem mude regra existente sem perguntar.
 
+Erro de leitura, medida ou execução (não gosto) vai para o [erros.md](erros.md): leia as linhas do seu papel antes de começar.
+
 - **{{data}} · criação** — Skill criada a partir do modelo do EditClau.

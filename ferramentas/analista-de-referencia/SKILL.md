@@ -92,6 +92,11 @@ Leia e siga **inteira** a `regras/escanear-referencia.md` do EditClau (a fonte d
 - Copia-se **o jeito**, nunca o conteúdo da referência.
 - Avise na hora qualquer trava: download que falha, render pendurado, antivírus.
 
+## Caderno de erros e conferência na revisão (20/12/2026)
+
+- Antes de começar, leia `erros.md` da skill pessoal do editor (linhas do Analista). Erro seu (leitura, medida ou execução) entra lá, além do gosto nas "Lições novas".
+- A conferência quadro a quadro das **rodadas de revisão** segue `regras/revisao.md` (Conferência profunda): mede como no nível 3, mas **não** refaz ficha nem prova. Recriar é só do cadastro.
+
 ## 6. Depois
 
 - Nível 1 e 2 são **resposta na conversa**, não geram arquivo no banco. Se o editor quiser guardar, ofereça cadastrar (nível 3) ou salvar as anotações onde ele indicar.

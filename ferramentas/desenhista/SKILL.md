@@ -42,3 +42,9 @@ Os estilos aprovados são do **perfil do editor** e ficam no banco visual: `~/.c
 **Usar um estilo:** se o pedido cita um estilo (nome ou código) ou o editor escolhe um, leia `estilo.md`, abra o `modelo.html` e reaproveite os filtros, gradientes e clipPaths dele na folha de design da história nova. Mantenha a receita, troque elenco, cenário e a paleta do lugar. Antes da parada 3, se houver estilos salvos e o editor não citou nenhum, pergunte junto com as outras perguntas se a história segue um deles.
 
 **Salvar um estilo:** quando o editor aprovar uma folha de design e pedir para salvar (ou aprovar um vídeo num estilo novo), crie a pasta com o próximo código livre, dê um nome curto e descritivo (2 a 3 palavras), copie a folha aprovada para `modelo.html`, gere a `previa.jpg` (Chrome headless `--screenshot` da folha e `ffmpeg -vf scale=1200:-2`) e escreva `estilo.json` e `estilo.md`. Nada de nome de cliente no nome do estilo. Diga ao editor o código e o nome escolhidos.
+
+## Aprendizado
+
+Nota do editor que mostra gosto novo vira lição na skill pessoal dele ("Lições novas" e `licoes-indice.md`).
+
+**Caderno de erros (20/12/2026):** antes de começar, leia em `erros.md` (skill pessoal do editor) as linhas do Desenhista e confira cada uma. Quando uma nota mostrar um erro seu (leitura, medida ou execução, não gosto), anote lá; com 3 repetições, proponha virar regra.

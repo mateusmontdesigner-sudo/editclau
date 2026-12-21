@@ -7,7 +7,7 @@
 //      node exportar-mp4.js "<pasta do projeto>" --restaurar   só volta os HTML de uma exportação interrompida
 //
 // O que faz:
-//  1. com COR.json ou LUT pedido (<video data-lut>), confere a cópia tratada em resolução cheia de cada take (assets/cor/<nome>.mp4)
+//  1. com COR.json ou LUT pedido (<video data-lut>), confere a cópia tratada de cada take (no tamanho que o vídeo pede; cheio no --so-cor) (assets/cor/<nome>.mp4)
 //     e gera pelo cor.js só as que faltam ou ficaram velhas (receita, LUT ou take mudou); as que já valem são aproveitadas;
 //  2. troca, só durante o render, as cópias leves de assets/previa/ pelos puros (assets/cortes, cenas ou material, com o
 //     mesmo nome e qualquer extensão de vídeo; upscale conferido no MONTAGEM.json vence) ou pela cópia com cor, no index.html
@@ -24,6 +24,7 @@
 //     MP4 na raiz da pasta de entrega (arquivo de mesmo nome já existente vira "-v1", "-v2"…; nada é apagado).
 // Não registra nada no REVISAO.json: pelo botão quem registra é o server.js; pelo Claude, o Claude (passo 3 da regra).
 const fs = require("fs");
+const { workers } = require("./maquina");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
@@ -151,6 +152,16 @@ function takesComCor() {
   const { lerCor, receitaPara, validarAjustes } = require("./cor");
   const cor = temCor ? lerCor(dir) : null, nomeados = new Set(Object.keys(cor?.itens || {}).map((k) => path.basename(k).toLowerCase()));
   const porDestino = new Map();
+  // tamanho da cópia com cor (19/12/2026): o MP4 sai no tamanho da composição, então tratar um take 4K inteiro só gasta
+  // tempo e memória. Vale 1,5x o que cobre a tela (folga para os zooms), nunca acima do original. Com --so-cor as cópias
+  // vão para o editor (CapCut) e saem no tamanho cheio.
+  const tela = fontes.map((h) => [+(h.match(/data-composition-id=[\s\S]{0,300}?data-width="(\d+)"/)?.[1] || 0), +(h.match(/data-composition-id=[\s\S]{0,300}?data-height="(\d+)"/)?.[1] || 0)])
+    .reduce((m, [w, a]) => [Math.max(m[0], w), Math.max(m[1], a)], [0, 0]);
+  const larguraCor = (v) => {
+    if (soCor || !tela[0] || !tela[1] || !v.w || !v.h) return v.w;
+    const escala = 1.5 * Math.max(tela[0] / v.w, tela[1] / v.h);
+    return escala < 1 ? Math.round((v.w * escala) / 2) * 2 : v.w;
+  };
   for (const html of fontes) {
     for (const m of html.matchAll(RE_VIDEO)) {
       const src = m[2], partes = src.replace(/\\/g, "/").split("/"), nome = partes[partes.length - 1];
@@ -176,18 +187,18 @@ function takesComCor() {
       const antes = porDestino.get(destino);
       if (antes && antes.fonte !== fonte) throw new Error(`dois takes diferentes com o nome ${nome}: renomeie um deles`);
       if (antes && (antes.rec.lut !== rec.lut || canon(antes.rec.ajustes) !== canon(rec.ajustes))) throw new Error(`o take ${nome} aparece com duas cores diferentes: use uma cópia do arquivo para cada cor`);
-      porDestino.set(destino, { nome, fonte, rec, w: s.w, dur: s.dur, destino, arq: path.resolve(dir, destino) });
+      porDestino.set(destino, { nome, fonte, rec, w: s.w, largura: larguraCor(s), dur: s.dur, destino, arq: path.resolve(dir, destino) });
       comCor.set(src, destino);
     }
   }
   return [...porDestino.values()];
 }
-// a cópia vale se foi feita deste take inteiro, com esta receita, em resolução cheia e depois da última mudança no take e no LUT
+// a cópia vale se foi feita deste take inteiro, com esta receita, no tamanho pedido (ou maior) e depois da última mudança no take e no LUT
 function copiaVale(t) {
   try {
     const j = JSON.parse(fs.readFileSync(t.arq.replace(/\.mp4$/i, ".cor.json"), "utf8"));
     if (!j.ok || j.tipo !== "video" || !fs.statSync(t.arq).size || j.inicio || Math.abs((j.duracao || 0) - t.dur) > 0.3) return false;
-    if (path.basename(j.fonte).toLowerCase() !== path.basename(t.fonte).toLowerCase() || j.largura !== t.w) return false;
+    if (path.basename(j.fonte).toLowerCase() !== path.basename(t.fonte).toLowerCase() || !(j.largura >= t.largura)) return false;
     if (canon(j.receita?.ajustes) !== canon(t.rec.ajustes)) return false;
     if ((j.receita?.lut ? path.basename(j.receita.lut).toLowerCase() : "") !== (t.rec.lut ? path.basename(t.rec.lut).toLowerCase() : "")) return false;
     const feita = Date.parse(j.criado) || 0;
@@ -199,7 +210,7 @@ function tratar(t) {
   return new Promise((ok, falha) => {
     fs.mkdirSync(path.dirname(t.arq), { recursive: true });
     fs.rmSync(t.arq.replace(/\.mp4$/i, ".cor.json"), { force: true }); // sem o .cor.json, uma cópia pela metade nunca vale
-    const args = [path.join(__dirname, "cor.js"), "aplicar", t.fonte, "--ajustes", JSON.stringify(t.rec.ajustes), ...(t.rec.lut ? ["--lut", t.rec.lut] : []), "--saida", t.arq, "--sem-comparar", "--json"];
+    const args = [path.join(__dirname, "cor.js"), "aplicar", t.fonte, "--ajustes", JSON.stringify(t.rec.ajustes), ...(t.rec.lut ? ["--lut", t.rec.lut] : []), "--saida", t.arq, "--sem-comparar", "--json", ...(t.largura < t.w ? ["--largura", String(t.largura)] : [])];
     const p = spawn(process.execPath, args, { windowsHide: true });
     let so = "", se = "";
     p.stdout.on("data", (d) => (so += d)); p.stderr.on("data", (d) => (se += d));
@@ -277,6 +288,16 @@ function conferirArquivo(arq) {
   if (esperado && Math.abs(s.dur - esperado) > Math.max(0.5, esperado * 0.02)) avisos.push(`o MP4 tem ${s.dur.toFixed(1)} s e o projeto ${esperado.toFixed(1)} s: confira o fim`);
   if (/<audio\b[^>]*\ssrc=/i.test(html) && !s.audio) avisos.push("o MP4 saiu sem som e o projeto tem áudio: confira");
   return { w: s.w, h: s.h, duracao: +s.dur.toFixed(2), audio: s.audio };
+}
+
+// o vídeo sai sempre em 1080 no lado menor (19/12/2026, pedido do editor): composição maior é reduzida aqui, sem mexer no som
+function para1080() {
+  const s = sondar(tmp);
+  if (!s?.video || Math.min(s.w, s.h) <= 1080) return;
+  const menor = tmp + ".1080.mp4";
+  const r = spawnSync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", tmp, "-vf", s.w < s.h ? "scale=1080:-2" : "scale=-2:1080", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", menor], { windowsHide: true });
+  if (r.status === 0 && fs.existsSync(menor)) fs.renameSync(menor, tmp);
+  else { fs.rmSync(menor, { force: true }); avisos.push("não consegui reduzir para 1080: o MP4 saiu no tamanho da composição"); }
 }
 
 function encerrar(ok, erro) {
@@ -391,13 +412,16 @@ async function main() {
     console.log("@ec-cor " + JSON.stringify(Object.fromEntries(comCor))); // o exportar.js (faixas do CapCut) lê daqui qual cópia usar em cada src
     process.exit(0);
   }
+  para1080();
   try { trocarFontes(); } catch (e) { return falhar("não consegui preparar o projeto para o render: " + e.message); }
   pct = base; etapa = "Preparando"; andou(true);
   // Entrega com 1 worker só (17/12/2026): com vários workers do HyperFrames, cada Chrome desenha 1 quadro a cada N e o desfoque
   // animado (filter: blur das entradas) sai com o valor do quadro anterior daquele Chrome: a entrada "recomeça" a cada N quadros
   // e o elemento desfoca de novo depois de entrar. Medido (num projeto de aula, 6 workers: recomeça a cada 0,2 s; 1 worker: certo, igual ao
   // snapshot). Custo medido: ~30% mais lento (15 s de vídeo: 51 s → 66 s).
-  filho = spawn(npx, ["--yes", "hyperframes", "render", ".", "--format", "mp4", "--quality", "delivery", "--workers", "1", "-o", tmp].map(q), { cwd: dir, shell: true, windowsHide: true });
+  // 19/12/2026: projeto sem desfoque e com memória livre usa 2 (maquina.js).
+  const n = workers(dir);
+  filho = spawn(npx, ["--yes", "hyperframes", "render", ".", "--format", "mp4", "--quality", "delivery", "--workers", String(n), ...(n > 1 ? ["--no-low-memory-mode"] : []), "-o", tmp].map(q), { cwd: dir, shell: true, windowsHide: true });
   filho.stdout.on("data", ler); filho.stderr.on("data", ler);
   filho.on("close", (c) => depoisDoRender(c));
   filho.on("error", (e) => encerrar(false, e.message));

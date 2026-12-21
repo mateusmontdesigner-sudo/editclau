@@ -40,7 +40,7 @@ function selecaoLote({ lado, grid, getLista, recarregar }) {
       ${soDesign ? "" : `<button data-l="etapa" title="Muda à mão a etapa de montagem, revisão ou entrega dos projetos de vídeo selecionados">${rot("editar", "Mudar etapa")}</button>`}
       <button class="perigo" data-l="lixeira" title="Move para a lixeira do EditClau (dá para restaurar pelo botão Lixeira)">${rot("lixo", "Lixeira")}</button>
       <span class="lote-sep"></span>
-      <button class="ghost ico" data-l="limpar" title="Desmarcar tudo (Esc)">${ic("x")}</button>`;
+      <button class="ghost ico" data-l="limpar" title="Desmarcar tudo (Esc)">${ic("fechar")}</button>`;
   };
   const marcar = (c, on) => { const id = c.dataset.id; if (on) sel.set(id, ladoDoCard(c)); else sel.delete(id); };
   // clique: na caixinha sempre marca; com algo marcado (ou Ctrl+clique), o card inteiro marca em vez de abrir. Fase de captura:
@@ -121,7 +121,7 @@ function mudarEtapaLote(projetos, depois) {
   const escolha = { pr: "", mg: "", rv: "", en: "" };
   const m = document.createElement("div"); m.className = "modal";
   const desenhar = () => {
-    m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0">Mudar etapa · ${projetos.length} projeto(s)</h3>
+    m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0" data-ico="marcar">Mudar etapa · ${projetos.length} projeto(s)</h3>
       <p class="sub">Só muda o estado mostrado aqui: não faz o trabalho nem avisa o Claude. Cada linha só vale para os projetos que têm aquilo (entre parênteses), e a mudança fica marcada como manual.</p>
       ${LINHAS.map(([k, t, ops]) => `<div class="etapa-l"><b>${t} <span class="mute">(${tem[k]})</span></b><div class="et-tags">
         ${etapaTag("manter", `data-k="${k}" data-v=""`, "Não mexer", escolha[k] === "")}
@@ -165,7 +165,7 @@ function mudarEtapaLote(projetos, depois) {
 function exportarLoteModal({ itens, nuvem, video }) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<form class="in refform" style="max-width:600px">
-    <h3 style="margin-top:0">${nuvem ? "Enviar para a nuvem" : "Exportar"} · ${itens.length} projeto(s) num .zip</h3>
+    <h3 style="margin-top:0" data-ico="exportar">${nuvem ? "Enviar para a nuvem" : "Exportar"} · ${itens.length} projeto(s) num .zip</h3>
     <p class="sub" style="margin:0">${itens.slice(0, 8).map((x) => `<b>${esc(x.nome)}</b>`).join(", ")}${itens.length > 8 ? ` e mais ${itens.length - 8}` : ""}. Cada projeto vai numa pasta dentro do zip; para abrir em outro PC, use <i>Importar .zip</i>${nuvem ? ". No fim, o EditClau abre a pasta do zip e o Google Drive, para você arrastar o arquivo até lá" : ""}.</p>
     ${video ? `<div class="ex-op">
       <div class="seg" role="group" aria-label="O que levar"><button type="button" data-modo="leve" class="on">Leve</button><button type="button" data-modo="completo">Completo</button></div>
@@ -200,7 +200,7 @@ function exportarLoteModal({ itens, nuvem, video }) {
       if (nuvem) { toast(`Zip pronto (${fmtBytes(j.tamanho)}): abrindo a pasta e o Google Drive`); abrirPasta(pasta); api("/api/abrir-nuvem", { method: "POST" }).catch((er) => toast(er.message)); }
       else toast(`Zip pronto: ${j.saida.split(/[\\/]/).pop()} (${fmtBytes(j.tamanho)})`);
       if (!m.isConnected) return;
-      const tr = $(".ex-prog", m); tr.hidden = false; tr.className = "ex-prog card-prog ok"; $(".cp-t", tr).textContent = "Pronto ✔ " + fmtBytes(j.tamanho); $(".cp-trilho i", tr).style.width = "100%";
+      const tr = $(".ex-prog", m); tr.hidden = false; tr.className = "ex-prog card-prog ok"; $(".cp-t", tr).innerHTML = simb("Pronto ✔ ") + fmtBytes(j.tamanho); $(".cp-trilho i", tr).style.width = "100%";
       mostrarDestino(j.saida, "Salvo em ");
       $("#exl-ir", m).innerHTML = rot("pasta", "Mostrar no Explorer"); $("#exl-ir", m).disabled = false;
       $("[data-x]", m).textContent = "Fechar";

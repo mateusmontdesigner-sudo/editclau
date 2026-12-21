@@ -18,7 +18,7 @@
   function aviso(el) {
     const d = document.createElement("div");
     d.setAttribute("role", "status");
-    d.style.cssText = "position:fixed;z-index:100002;pointer-events:none;transform:translate(-50%,-50%);padding:8px 14px;border-radius:12px;background:rgba(12,16,24,.88);color:#fff;font:500 12.5px/1.35 system-ui,sans-serif;text-align:center;max-width:280px;white-space:pre-line;display:none";
+    d.style.cssText = "position:fixed;z-index:100002;pointer-events:none;transform:translate(-50%,-50%);padding:8px 14px;border-radius:var(--rg);background:rgba(12,16,24,.88);color:#fff;font:500 12.5px/1.35 system-ui,sans-serif;text-align:center;max-width:280px;white-space:pre-line;display:none";
     document.body.appendChild(d);
     return {
       mostrar(txt) {

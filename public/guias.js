@@ -182,7 +182,7 @@ function criar({ player, video, botao, aviso }) {
   function pintarBotao() {
     const b = botao(); if (!b) return;
     const g = medidas()?.g, p = g ? preset(g) : null, ligado = est.on && !!p;
-    const html = icone(ligado ? p.ic : "grade") + `<span>${ligado ? p.curto : "Guias"}</span>`;
+    const html = icone(ligado ? p.ic : "grade"); // só o ícone: o nome do guia fica na dica
     if (b.dataset.html !== html) { b.dataset.html = html; b.innerHTML = html; }
     b.classList.toggle("on", ligado);
     b.title = `${ligado ? "Guias: " + p.nome : "Guias de rede social e composição na prévia"}${window.Teclas?.nome("guias") ? ` (${Teclas.nome("guias")} liga e desliga)` : ""}. Só na tela: não entra no vídeo.`;
@@ -198,35 +198,55 @@ function criar({ player, video, botao, aviso }) {
   }
   const mudar = (o) => { Object.assign(est, o); guardar(); desenhar(); };
 
+  // Menu enxuto (opção C do editor, 20/12/2026): as redes em lista e Aparência, Composição e Força em submenus ao lado
+  let sub = "";
+  function htmlSub(m, p) {
+    const op = (attr, ligado, t) => `<button type="button" ${attr} class="${ligado ? "on" : ""}" aria-pressed="${ligado}"><span>${t}</span><i class="gu-ck">${ligado ? ic("ok") : ""}</i></button>`;
+    if (sub === "estilo") return ESTILOS.map(([v, t]) => op(`data-estilo="${v}"`, est.estilo === v, t)).join("");
+    if (sub === "comp") return COMPS.map(([v, t]) => op(`data-comp="${v}"`, est.comp.includes(v), t)).join("");
+    if (sub === "forca") return `<label class="gu-forca"><input type="range" data-op min="30" max="100" value="${Math.round(est.op * 100)}" aria-label="Força da guia"><b>${Math.round(est.op * 100)}%</b></label>`;
+    return "";
+  }
   function htmlMenu() {
     const m = medidas(), p = preset(m.g);
     const redes = [...PRESETS.filter((x) => x.g === m.g), LIMPO];
-    const chip = (attr, ligado, t) => `<button type="button" ${attr} class="${ligado ? "on" : ""}" aria-pressed="${ligado}">${t}</button>`;
-    return `<div class="gu-topo"><b>Guias</b><small>${FORMATOS[m.g]}</small><button type="button" data-ligar class="gu-liga ${est.on ? "on" : ""}" role="switch" aria-checked="${est.on}" title="Ligar ou desligar as guias" aria-label="Ligar ou desligar as guias"><i></i></button></div>
-      <div class="gu-redes">${redes.map((x) => `<button type="button" data-rede="${x.id}" class="${est.on && x.id === p.id ? "on" : ""}" title="${x.nota}">${icone(x.ic)}<span>${x.nome}</span></button>`).join("")}</div>
-      ${p.ui || p.safe || p.recortes ? `<h4>Aparência</h4><div class="gu-chips">${ESTILOS.map(([v, t]) => chip(`data-estilo="${v}"`, est.estilo === v, t)).join("")}</div>` : ""}
-      <h4>Composição</h4><div class="gu-chips">${COMPS.map(([v, t]) => chip(`data-comp="${v}"`, est.comp.includes(v), t)).join("")}</div>
-      <h4>Força</h4><input type="range" data-op min="30" max="100" value="${Math.round(est.op * 100)}" aria-label="Força da guia">
-      <p class="gu-nota">${p.nota} Só na tela: não entra no vídeo.</p>`;
+    const curto = FORMATOS[m.g].split(" ").pop();
+    const ESTILO_T = Object.fromEntries(ESTILOS), tem = p.ui || p.safe || p.recortes;
+    const sb = (k, t, v) => `<button type="button" data-sub="${k}" class="gu-sb ${sub === k ? "aberto" : ""}" aria-haspopup="menu"><span>${t}</span><small>${v}</small><i>›</i></button>`;
+    return `<div class="gu-topo"><b>Guias</b><small>${curto}</small><button type="button" data-ligar class="gu-liga ${est.on ? "on" : ""}" role="switch" aria-checked="${est.on}" title="Ligar ou desligar as guias (só na tela: não entra no vídeo)" aria-label="Ligar ou desligar as guias"><i></i></button></div>
+      <div class="gu-redes">${redes.map((x) => { const on = est.on && x.id === p.id; return `<button type="button" data-rede="${x.id}" class="${on ? "on" : ""}" title="${x.nota}">${icone(x.ic)}<span>${x.nome}</span><i class="gu-ck">${on ? ic("ok") : ""}</i></button>`; }).join("")}</div>
+      <div class="gu-sep"></div>
+      ${tem ? sb("estilo", "Aparência", ESTILO_T[est.estilo]) : ""}${sb("comp", "Composição", est.comp.length ? est.comp.length + (est.comp.length > 1 ? " ligadas" : " ligada") : "nenhuma")}${sb("forca", "Força", Math.round(est.op * 100) + "%")}
+      <div class="gu-flyout" ${sub ? "" : "hidden"}>${htmlSub(m, p)}</div>`;
   }
   function abrirMenu() {
     if (!medidas()) return aviso("Renderize uma prévia primeiro");
-    const el = menu = document.createElement("div"); el.className = "ctx-menu gu-menu";
+    const el = menu = document.createElement("div"); el.className = "ctx-menu gu-menu"; sub = "";
     // de preferência ao lado do vídeo, para ele ficar à vista enquanto se escolhe; sem espaço, junto do botão
     const posicionar = () => { const r = botao().getBoundingClientRect(), v = player.getBoundingClientRect(), W = el.offsetWidth, H = el.offsetHeight;
       const x = v.right + 10 + W <= innerWidth - 8 ? v.right + 10 : v.left - 10 - W >= 8 ? v.left - 10 - W : Math.min(r.left, innerWidth - W - 8);
-      el.style.left = Math.max(8, x) + "px"; el.style.top = Math.max(8, Math.min(r.top - H - 8 >= 8 ? r.top - H - 8 : r.bottom - H, innerHeight - H - 8)) + "px"; };
+      el.style.left = Math.max(8, x) + "px"; const t0 = (document.getElementById("barra-janela")?.offsetHeight || 0) + 8; // não fica embaixo da barra da janela
+      el.style.top = Math.max(t0, Math.min(r.top - H - 8 >= t0 ? r.top - H - 8 : r.bottom - H, innerHeight - H - 8)) + "px"; };
+    // o submenu abre ao lado da linha; sem espaço à direita, vai para a esquerda
+    const alinhar = () => { const f = el.querySelector(".gu-flyout"), b = el.querySelector(".gu-sb.aberto"); if (!f || f.hidden || !b) return;
+      const re = el.getBoundingClientRect(); f.classList.toggle("esq", re.right + f.offsetWidth + 6 > innerWidth - 8);
+      f.style.top = Math.max(-re.top + 8, b.offsetTop - 4 - (Math.max(0, re.top + b.offsetTop - 4 + f.offsetHeight - (innerHeight - 8)))) + "px"; };
+    const refazer = () => { el.innerHTML = htmlMenu(); alinhar(); };
     el.innerHTML = htmlMenu();
+    el.addEventListener("pointerover", (e) => { const b = e.target.closest("button"); if (!b || b.closest(".gu-flyout")) return;
+      const novo = b.dataset.sub || ""; if (novo === sub) return; sub = novo; refazer(); });
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset, g = medidas()?.g; if (!g) return;
+      if (d.sub) { sub = sub === d.sub ? "" : d.sub; refazer(); return; }
       if (d.ligar !== undefined) mudar({ on: !est.on });
       else if (d.rede) mudar({ on: true, [g]: d.rede });
       else if (d.estilo) mudar({ on: true, estilo: d.estilo });
       else if (d.comp) mudar({ on: true, comp: est.comp.includes(d.comp) ? est.comp.filter((x) => x !== d.comp) : [...est.comp, d.comp] });
-      el.innerHTML = htmlMenu(); posicionar();
+      refazer();
     });
-    el.addEventListener("input", (e) => { if (e.target.dataset.op !== undefined) mudar({ on: true, op: e.target.value / 100 }); });
+    el.addEventListener("input", (e) => { if (e.target.dataset.op === undefined) return; mudar({ on: true, op: e.target.value / 100 });
+      e.target.nextElementSibling.textContent = e.target.value + "%"; el.querySelector('[data-sub="forca"] small').textContent = e.target.value + "%"; });
     fecharMenu = Teclas.flutuar(0, 0, el); posicionar();
   }
   return {

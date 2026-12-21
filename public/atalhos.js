@@ -24,6 +24,8 @@
     ["ent", "Marcar entrada", "trecho", "colchIni"],
     ["sai", "Marcar saída", "trecho", "colchFim"],
     ["full", "Tela cheia", "tela", "tela"],
+    ["chat", "Abrir o chat do Claude", "tela", "claude"],
+    ["atalhos", "Abrir os atalhos de teclado", "tela", "teclado"],
     ["foco", "Modo foco", "tela", "foco"],
     ["faixas", "Abrir as faixas", "tela", "faixas"],
     ["guias", "Guias na prévia (redes e composição)", "tela", "grade"],
@@ -42,7 +44,7 @@
     ["fxsolo", "Solo da faixa", "faixa", "audio"],
   ];
   // combinação = "C" (Ctrl) e "S" (Shift), barra, e a tecla: "CS|Z", "|Espaço"
-  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", guias: "|G", undo: "C|Z", ent: "|I", sai: "|O", tlcaber: "|Z", tlmais: "|=", tlmenos: "|-", fxolho: "|V", fxant: "|↑", fxprox: "|↓", fxsolo: "S|S", fxtodos: "S|V" };
+  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", guias: "|G", chat: "|C", atalhos: "|A", undo: "C|Z", ent: "|I", sai: "|O", tlcaber: "|Z", tlmais: "|=", tlmenos: "|-", fxolho: "|V", fxant: "|↑", fxprox: "|↓", fxsolo: "S|S", fxtodos: "S|V" };
   const CONJUNTOS = {
     editclau: { nome: "EditClau", mapa: { ...COMUM, nova: "|N", redo: "C|Y", full: "|F", foco: "|H", fxmudo: "|M" } },
     premiere: { nome: "Estilo Premiere", mapa: { ...COMUM, rev: "|J", stop: "|K", fwd: "|L", nova: "|M", ant: "CS|M", prox: "S|M", redo: "CS|Z", full: "C|'", foco: "|'", fxmudo: "C|M" } },
@@ -104,7 +106,7 @@
     m.innerHTML = `<div class="in tk" role="dialog" aria-label="Atalhos de teclado">
       <div class="tk-topo"><h3>${ic("teclado")} Atalhos de teclado <small>Revisão</small></h3><span class="tk-conj" data-conj></span>
         <button type="button" class="ghost mini" data-restaurar title="Volta às teclas do conjunto escolhido">${ic("atualizar")} Restaurar</button>
-        <button type="button" class="ghost mini ico" data-fechar title="Fechar (Esc)" aria-label="Fechar">${ic("x")}</button></div>
+        <button type="button" class="ghost mini ico" data-fechar title="Fechar (Esc)" aria-label="Fechar">${ic("fechar")}</button></div>
       <div class="tk-mods" data-mods></div>
       <div class="tk-kb" data-kb></div>
       <div class="tk-leg">${Object.values(GRUPOS).map(([t, c]) => `<span style="--c:${c}"><i></i>${t}</span>`).join("")}</div>
@@ -221,6 +223,49 @@
     return (fecharAtual = fechar);
   }
   const info = (id) => { const a = ACOES.find((x) => x[0] === id); return a && { nome: a[1], icone: a[3], cor: GRUPOS[a[2]][1] }; };
+
+  // ---------------- dica discreta do app inteiro (20/12/2026): aparece depois de 2 s com o mouse parado e troca a do navegador.
+  // Mostra o texto do title e, em destaque, a tecla (data-tecla="id id" ou a que estiver entre parênteses no texto)
+  const PARADO = 2000;
+  let balao = null, alvo = null, espera = 0;
+  const separar = (el, texto) => {
+    const todas = new Set(ACOES.map(([id]) => nome(id)).filter(Boolean)), fixas = (el.dataset.tecla || "").split(" ").map(nome).filter(Boolean), teclas = [...fixas];
+    const resto = texto.replace(/ ?\((?:tecla )?([^()]+)\)/g, (tudo, c) => { if (!todas.has(c)) return tudo; if (!fixas.length) teclas.push(c); return ""; });
+    return [resto, teclas];
+  };
+  // title="" (e não sem title) para o navegador não mostrar a dica dele nem a de quem está em volta
+  const calar = () => { if (alvo?.title) { alvo.dataset.dica = alvo.title; alvo.title = ""; } };
+  const parar = () => { clearTimeout(espera); balao?.remove(); balao = null; };
+  const sumir = () => {
+    parar();
+    if (alvo?.dataset.dica) { if (!alvo.title) alvo.title = alvo.dataset.dica; delete alvo.dataset.dica; }
+    alvo = null;
+  };
+  function mostrar() {
+    if (!alvo?.isConnected) return sumir();
+    calar();
+    const [texto, teclas] = separar(alvo, alvo.dataset.dica || "");
+    balao = document.createElement("div"); balao.className = "dica-t"; balao.setAttribute("role", "tooltip");
+    balao.innerHTML = `<span>${esc(texto)}</span>${teclas.map((t) => `<kbd>${esc(t)}</kbd>`).join("")}`;
+    (document.fullscreenElement || document.body).appendChild(balao);
+    const r = alvo.getBoundingClientRect(), w = balao.offsetWidth, h = balao.offsetHeight;
+    balao.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + "px";
+    balao.style.top = Math.max(8, r.top - h - 6 >= 8 ? r.top - h - 6 : Math.min(r.bottom + 6, innerHeight - h - 8)) + "px";
+  }
+  const contar = () => { clearTimeout(espera); espera = setTimeout(mostrar, PARADO); };
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch") return;
+    const el = e.target.closest?.("[title], [data-dica]");
+    if (el && el === alvo) return calar();
+    sumir();
+    if (!el || !el.title) return;
+    alvo = el; calar(); contar();
+    el.onpointermove = () => { if (alvo === el && !balao) contar(); }; // só conta com o mouse parado
+  });
+  document.addEventListener("pointerout", (e) => { if (alvo && !alvo.contains(e.relatedTarget)) sumir(); });
+  document.addEventListener("pointerdown", parar, true); // clicou: some, e não volta enquanto o mouse não sair
+  for (const ev of ["keydown", "wheel"]) window.addEventListener(ev, parar, { capture: true, passive: true });
+  window.addEventListener("hashchange", sumir);
 
   window.Teclas = { flutuar, info, acao, combo, nome, dica, salto, abrir, carregar, aoMudar: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); } };
   carregar();

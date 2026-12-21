@@ -48,11 +48,11 @@
     const desenhar = () => {
       const i = est.instalacao, rodando = i?.estado === "rodando", pronto = !est.falta.length;
       const total = est.falta.reduce((s, x) => s + x.mb, 0);
-      m.innerHTML = `<div class="in"><h3>${pronto ? "Ditado pronto" : "Preparar o ditado"}</h3>` +
+      m.innerHTML = `<div class="in"><h3 data-ico="mic">${pronto ? "Ditado pronto" : "Preparar o ditado"}</h3>` +
         (pronto ? `<p>Clique em <b>Ditar</b> e fale.</p>`
           : !est.python ? `<p>Este PC ainda não tem o Python, que o ditado usa. O assistente de boas-vindas instala.</p>`
           : rodando ? `<p>${esc(i.etapa)}… ${i.pct}%</p><div class="gh-barra"><i style="width:${Math.max(2, i.pct)}%"></i></div><p class="hint">Pode fechar: o download continua.</p>`
-          : `<p>Falta baixar neste PC (só uma vez; depois funciona sem internet):</p><ul class="dt-lista">${est.falta.map((x) => `<li><span>${esc(x.nome)}</span><b>${tam(x.mb)}</b></li>`).join("")}</ul><p class="hint">Total: cerca de ${tam(total)}.</p>${i?.estado === "erro" ? `<p class="cfg-alerta">${esc(i.erro)}</p>` : ""}`) +
+          : `<p>Falta baixar neste PC (só uma vez; depois funciona sem internet):</p><ul class="dt-lista">${est.falta.map((x) => `<li><span>${esc(x.nome)}</span><b>${tam(x.mb)}</b></li>`).join("")}</ul><p class="hint">Total: cerca de ${tam(total)}.</p>${i?.estado === "erro" ? avisoUi("erro", "Não deu para baixar", esc(i.erro)) : ""}`) +
         `<div class="dt-acoes"><button class="ghost" data-dt="fechar">${pronto || rodando ? "Fechar" : "Agora não"}</button>` +
         (pronto || rodando ? "" : !est.python ? `<a class="btn primary" href="#/bem-vindo" data-dt="fechar">Abrir o assistente</a>` : `<button class="primary" data-dt="instalar">Instalar</button>`) + `</div></div>`;
     };
@@ -117,6 +117,7 @@
       mic.innerHTML = ic(estado === "gravando" ? "pause" : "mic") + "<span></span>";
       mic.title = estado === "gravando" ? "Parar e escrever (Esc cancela)" : estado === "escrevendo" ? "Escrevendo o que você disse…" : "Ditar neste campo";
       mic.setAttribute("aria-label", mic.title);
+      if (alvo) { if (estado === "parado") alvo.removeAttribute("data-ditando"); else alvo.setAttribute("data-ditando", estado); alvo.dispatchEvent(new Event("ditado")); }
       if (estado === "parado" && !alvo?.contains(document.activeElement)) requestAnimationFrame(sumir);
     }
     mic.lastElementChild.textContent = estado === "gravando" ? t : estado === "escrevendo" ? "Escrevendo…" : "";
@@ -137,8 +138,10 @@
     const r = alvo.getBoundingClientRect(), fora = !alvo.isConnected || r.width < 80 || r.bottom < 0 || r.top > innerHeight;
     // caixa com barra de rolagem: o botão fica antes da barra, dentro da faixa reservada no apple.css
     const barra = "value" in alvo && alvo.offsetWidth ? Math.max(0, alvo.offsetWidth - alvo.clientWidth - 2 * alvo.clientLeft) * (r.width / alvo.offsetWidth) : 0;
-    mic.style.left = Math.max(4, Math.min(innerWidth - 4, r.right - 5 - barra) - mic.offsetWidth) + "px";
-    mic.style.top = Math.max(4, Math.min(innerHeight - 4, r.bottom - 5) - mic.offsetHeight) + "px";
+    // a caixa pode indicar outro lugar para o botão (micAncora visível), como a linha de baixo da caixa alta do chat
+    const vaga = alvo.micAncora?.offsetWidth ? alvo.micAncora.getBoundingClientRect() : null;
+    mic.style.left = Math.max(4, Math.min(innerWidth - 4, vaga ? vaga.right : r.right - 5 - barra) - mic.offsetWidth) + "px";
+    mic.style.top = Math.max(4, vaga ? vaga.top + (vaga.height - mic.offsetHeight) / 2 : Math.min(innerHeight - 4, r.bottom - 5) - mic.offsetHeight) + "px";
     mic.style.visibility = !rec && !ocupado && (fora || coberto()) ? "hidden" : "visible";
     quadro = requestAnimationFrame(seguir);
   }

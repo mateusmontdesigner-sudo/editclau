@@ -9,7 +9,7 @@
   const MODELOS_DESC = { opus: "O mais capaz (recomendado para montar e revisar)", sonnet: "Equilibrado, gasta menos", haiku: "Rápido e o mais barato" };
   const MODOS_CURTO = { default: "Perguntar antes", acceptEdits: "Aceitar edições", auto: "Automático", plan: "Só planejar" };
   const MODOS_DESC = { default: "Pede permissão antes de editar ou rodar", acceptEdits: "Edita arquivos sem perguntar; comandos ainda pedem", auto: "Roda sozinho o que é seguro e só pergunta o que for arriscado (como o app)", plan: "Só mostra o plano, não mexe em nada" };
-  const S = { ger: 0, vez: 0, revisar: null, projeto: null, emUso: false, procurando: false, procura: null, abertos: new Set(), aberto: false, pid: null, rota: null, conv: null, desde: 0, itens: [], parcial: "", pensando: false, estado: "parado", timer: null, tick: 0, pend: new Map(), uso: null, limite: null, contexto: null, titulo: null, sessaoId: null, anexos: [], projetos: null, nomes: {}, ss: null, busca: "", modelo: "opus", modo: "auto", sessoes: null, erro: "", cmds: {}, verArq: false, todas: true, agrupar: "pasta", abertas: new Map(), confirma: null, pastaConv: null, cmdsCarr: null, sug: null, sugFecha: null, sugQ: null };
+  const S = { dasFichas: {}, proximaFicha: null, enviandoFicha: null, ger: 0, vez: 0, revisar: null, projeto: null, emUso: false, procurando: false, procura: null, abertos: new Set(), aberto: false, pid: null, rota: null, conv: null, desde: 0, itens: [], parcial: "", pensando: false, estado: "parado", timer: null, tick: 0, pend: new Map(), uso: null, limite: null, contexto: null, titulo: null, sessaoId: null, anexos: [], projetos: null, nomes: {}, ss: null, busca: "", modelo: "opus", modo: "auto", sessoes: null, erro: "", cmds: {}, verArq: false, todas: true, agrupar: "pasta", abertas: new Map(), confirma: null, pastaConv: null, cmdsCarr: null, sug: null, sugFecha: null, sugQ: null };
   // os limites de 5 h e 7 d são da conta, não da conversa: o último valor lido vale até o Claude informar um novo
   try { const l = JSON.parse(localStorage.getItem("chat.limite") || "null"); if (l) S.limite = l; } catch {}
   const guardado = () => { try { return JSON.parse(sessionStorage.getItem("chat.convs") || "{}"); } catch { return {}; } };
@@ -110,11 +110,12 @@
         <div class="ch-tb"><b class="ch-tit">Nova conversa</b><span class="ch-proj" hidden>${ic("pasta")}<span></span></span></div>
         <div class="ch-acoes" role="toolbar" aria-label="Conversa">
           <button class="ch-i" data-a="sessoes" title="Conversas anteriores">${ic("historico")}</button>
-          <button class="ch-i" data-a="nova" title="Nova conversa">${ic("mais1")}</button>
+          <button class="ch-i" data-a="nova" title="Nova conversa">${ic("novo")}</button>
           <i class="ch-sep" aria-hidden="true"></i>
-          <button class="ch-i" data-a="fechar" title="Fechar (Ctrl+J)">${ic("x")}</button>
+          <button class="ch-i" data-a="fechar" title="Fechar (Ctrl+J)">${ic("fechar")}</button>
         </div>
       </header>
+      <div class="ch-conta" hidden></div>
       <div class="ch-msgs" role="log" aria-live="polite"></div>
       <footer class="ch-rod">
         <div class="ch-uso"></div>
@@ -122,8 +123,9 @@
           <div class="ch-sug" hidden role="listbox" aria-label="Comandos"></div>
           <div class="ch-anexos" hidden></div>
           <div class="ch-lin">
-            <button class="ch-mais" data-a="menu-mais" title="Anexar arquivos e mais opções">${ic("mais1")}</button>
+            <button class="ch-mais" data-a="menu-mais" title="Anexar arquivos e mais opções">${ic("novo")}</button>
             <textarea rows="1" placeholder="Escreva para o Claude…" title="Enter envia, Shift+Enter quebra a linha. Cole ou arraste imagens aqui para anexar." data-fixa></textarea>
+            <span class="ch-mic-vaga"></span>
             <button class="ch-env" data-a="enviar" title="Enviar">${ic("enviar")}</button>
           </div>
         </div>
@@ -141,17 +143,31 @@
     // o painel abre ao lado da barra lateral, como se ela se estendesse
     const lat = document.getElementById("lateral");
     if (lat) new ResizeObserver(posicionar).observe(lat);
-    window.addEventListener("resize", posicionar);
+    window.addEventListener("resize", largura);
+    // largura ajustável: a alça fica no vão à direita do painel (fora dele, para não cobrir o texto nem a rolagem)
+    const al = document.createElement("div"); al.id = "chat-larg"; al.title = "Arraste para mudar a largura do chat (duplo clique volta ao padrão)";
+    al.setAttribute("role", "separator"); al.setAttribute("aria-orientation", "vertical");
+    document.body.appendChild(al);
+    const pronto = () => { al.onpointermove = al.onpointerup = al.onpointercancel = null; document.body.classList.remove("chat-largando"); window.dispatchEvent(new Event("resize")); };
+    al.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); try { al.setPointerCapture(e.pointerId); } catch {}
+      const r = p.getBoundingClientRect(), dx = e.clientX - r.right;
+      document.body.classList.add("chat-largando");
+      al.onpointermove = (m) => { const w = Math.min(larguraMax(), Math.max(LARG_MIN, Math.round(m.clientX - dx - r.left))); try { localStorage.setItem("chat.largura", w); } catch {} largura(); };
+      al.onpointerup = al.onpointercancel = pronto;
+    });
+    al.addEventListener("dblclick", () => { try { localStorage.removeItem("chat.largura"); } catch {} largura(); window.dispatchEvent(new Event("resize")); });
+    largura();
     p.addEventListener("click", aoClicar);
     p.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('[data-a=ver][role=button]')) { e.preventDefault(); e.stopPropagation(); e.target.click(); } });
     // grupos de ferramentas abertos pelo editor continuam abertos quando a tela se redesenha
     p.addEventListener("toggle", (e) => { const d = e.target, k = d.dataset?.k; if (k) { if (d.open) S.abertos.add(k); else S.abertos.delete(k); } }, true);
     // histórico de conversas: popup ao lado direito do painel (fica fora dele para não ser cortado)
     const h = document.createElement("aside"); h.id = "chat-hist"; h.hidden = true; h.setAttribute("aria-label", "Conversas anteriores");
-    h.innerHTML = `<div class="ch-hc"><b class="ch-hn">Conversas</b><span class="ch-hq"></span><button class="ch-i" data-a="fecha-hist" title="Fechar (Esc)">${ic("x")}</button></div>
-      <div class="ch-ht" role="tablist" aria-label="Conversas ativas ou arquivadas"><button role="tab" data-a="aba" data-v="ativas">Ativas</button><button role="tab" data-a="aba" data-v="arq">${ic("arquivar")}Arquivadas</button></div>
+    h.innerHTML = `<div class="ch-hc"><b class="ch-hn">Conversas</b><span class="ch-hq"></span><button class="ch-i" data-a="fecha-hist" title="Fechar (Esc)">${ic("fechar")}</button></div>
+      <div class="abas larga ch-ht" role="tablist" aria-label="Conversas ativas ou arquivadas"><button role="tab" data-a="aba" data-v="ativas">Ativas</button><button role="tab" data-a="aba" data-v="arq">${ic("arquivar")}Arquivadas</button></div>
       <label class="ch-hb">${ic("busca")}<input type="search" placeholder="Buscar conversas…" autocomplete="off"/></label>
-      <div class="ch-hf"><div class="ch-seg" role="group" aria-label="Como ver"><button data-a="agrupar" data-v="pasta">${ic("pasta")}Pastas</button><button data-a="agrupar" data-v="data">${ic("historico")}Recentes</button></div></div>
+      <div class="ch-hf"><div class="seg larga peq ch-seg" role="group" aria-label="Como ver"><button data-a="agrupar" data-v="pasta">${ic("pasta")}Pastas</button><button data-a="agrupar" data-v="data">${ic("historico")}Recentes</button></div></div>
       <div class="ch-hl"></div>`;
     document.body.appendChild(h);
     // confirmação de excluir fica dentro da própria linha: clicar em qualquer outro lugar do popup a desfaz (fase de captura, antes do clique agir)
@@ -178,15 +194,36 @@
       }
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviar(); }
     });
-    ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 180) + "px"; S.sugFecha = null; atualizaSug(); });
+    ta.addEventListener("input", () => { ajustaCaixa(); S.sugFecha = null; atualizaSug(); });
+    window.addEventListener("resize", ajustaCaixa); // a largura do chat muda: o texto quebra de novo
     p.addEventListener("mousedown", (e) => { if (e.target.closest(".ch-sug")) e.preventDefault(); }); // clicar na lista não tira o foco da caixa
+    ta.addEventListener("ditado", () => { if (ta.value) ajustaCaixa(); }); // o botão do ditado mudou de largura: o texto quebra de novo
     // colar imagem (Ctrl+V) ou arrastar arquivos para a caixa: viram anexo
     ta.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); subirArquivos(fs); } });
     p.addEventListener("dragover", (e) => { if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); p.classList.add("solta"); } });
     p.addEventListener("dragleave", (e) => { if (!p.contains(e.relatedTarget)) p.classList.remove("solta"); });
     p.addEventListener("drop", (e) => { p.classList.remove("solta"); const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { e.preventDefault(); subirArquivos(fs); } });
   }
-  const posicionar = () => { const p = document.getElementById("chat-painel"), lat = document.getElementById("lateral"); if (p && lat) p.style.left = Math.round(lat.getBoundingClientRect().right + 8) + "px"; posicionaHist(); };
+  // caixa de escrever: com uma linha, "+", texto e enviar lado a lado; com mais, o texto ocupa a largura toda e os botões
+  // descem para a linha de baixo (senão ficam dois vãos vazios dos lados). Só volta a uma linha quando a caixa esvazia.
+  const ajustaCaixa = () => {
+    const ta = document.querySelector("#chat-painel textarea"); if (!ta) return;
+    const lin = ta.parentElement; if (!ta.value) lin.classList.remove("multi");
+    ta.style.height = "auto";
+    if (ta.value && !lin.classList.contains("multi") && ta.scrollHeight > 40) { lin.classList.add("multi"); ta.style.height = "auto"; }
+    if (ta.value) ta.style.height = Math.min(ta.scrollHeight, 180) + "px";
+    ta.micAncora = lin.querySelector(".ch-mic-vaga"); // ditado.js: na caixa alta, o microfone fica ao lado do enviar
+  };
+  const semBarraBloqueia = () => document.body.classList.contains("sem-lateral"); // sem barra lateral (assistente, popup do canvas) o chat não abre sozinho
+  const posicionar = () => { const p = document.getElementById("chat-painel"), lat = document.getElementById("lateral"); if (p && lat) p.style.left = (document.body.classList.contains("lat-borda") ? 8 : Math.round(lat.getBoundingClientRect().right + 8)) + "px"; /* revisão e board: a barra fica escondida na borda e o chat encosta nela */ const al = document.getElementById("chat-larg"); if (al && p.offsetWidth) al.style.left = parseFloat(p.style.left) + p.offsetWidth + "px"; posicionaHist(); };
+  // largura escolhida pelo editor (sem escolha, vale o padrão do chat.css); numa janela menor ela encolhe sem perder a escolha
+  const LARG_MIN = 340, larguraMax = () => Math.max(LARG_MIN, Math.min(860, window.innerWidth - 680));
+  const largura = () => {
+    let w = 0; try { w = Number(localStorage.getItem("chat.largura")) || 0; } catch {}
+    const s = document.documentElement.style;
+    if (w) s.setProperty("--chat-w", Math.min(larguraMax(), Math.max(LARG_MIN, w)) + "px"); else s.removeProperty("--chat-w");
+    posicionar();
+  };
   const nomePasta = (pid) => (pid === "geral" ? "Geral" : S.nomes[pid] || nomeDo(pid));
   const tela = () => {
     const p = document.getElementById("chat-painel"); if (!p) return;
@@ -204,7 +241,7 @@
     p.querySelector("[data-a=menu-modelo] span").textContent = MODELOS[S.modelo] || S.modelo;
     for (const b of p.querySelectorAll("[data-a=menu-modo], [data-a=menu-modelo]")) b.disabled = trab;
     p.querySelector(".ch-pe .ch-gira").hidden = !trab;
-    const env = p.querySelector(".ch-env"); env.innerHTML = ic(trab ? "pause" : "enviar"); env.title = trab ? "Parar" : "Enviar"; env.dataset.a = trab ? "parar" : "enviar"; env.classList.toggle("parar", trab);
+    const env = p.querySelector(".ch-env"); env.innerHTML = ic(trab ? "parar" : "enviar"); env.title = trab ? "Parar" : "Enviar"; env.dataset.a = trab ? "parar" : "enviar"; env.classList.toggle("parar", trab);
     const m = p.querySelector(".ch-msgs"), noFim = m.scrollHeight - m.scrollTop - m.clientHeight < 80;
     // ferramentas em sequência viram uma linha só, recolhida (como no app); o resto sai item a item
     const partes = []; let grupo = [];
@@ -219,10 +256,24 @@
       + (S.erro ? `<div class="ch-err">${esc(S.erro)}</div>` : "")
       + revisarHtml(trab)
       + loginHtml()
-      + (!S.itens.length && !trab ? (S.pid === "geral" ? `<div class="ch-vazio">${ic("claude")}<b>Converse com o Claude</b><span>Conversa geral, aberta na pasta do EditClau. Para trabalhar num projeto, abra a Revisão ou a Montagem dele: o chat passa a abrir na pasta do projeto.</span></div>` : `<div class="ch-vazio">${ic("claude")}<b>Converse com o Claude sobre este projeto</b><span>Ele abre na pasta do projeto, com as regras e skills do EditClau. Peça uma montagem, uma conferência ou aplique notas da revisão.</span></div>`) : "");
+      + (!S.itens.length && !trab ? (S.pid === "geral" ? vazioUi("claude", "Converse com o Claude", `Conversa geral, aberta na pasta do EditClau. Para trabalhar num projeto, abra a Revisão ou a Montagem dele: o chat passa a abrir na pasta do projeto.`, "", "solto") : vazioUi("claude", "Converse com o Claude sobre este projeto", `Ele abre na pasta do projeto, com as regras e skills do EditClau. Peça uma montagem, uma conferência ou aplique notas da revisão.`, "", "solto")) : "");
     if (m._h !== html) { m.innerHTML = html; m._h = html; if (noFim || S.forcaFim) m.scrollTop = m.scrollHeight; S.forcaFim = false; }
+    desenhaConta(p);
     desenhaUso(p);
   };
+  // o app do Claude está numa conta e o chat em outra: faixa no topo com o botão que entra na conta nova (19/12/2026)
+  function desenhaConta(p) {
+    const f = p.querySelector(".ch-conta"), c = S.outraConta;
+    const h = c?.outra ? avisoUi("", "O chat está em outra conta", `O app do Claude trocou de conta, mas o chat continua em <b>${esc(c.email || "outra conta")}</b>`, `<button type="button" class="bt-m primary" data-a="trocar-conta">Trocar conta do chat</button>`) : "";
+    f.hidden = !h; if (f._h !== h) { f.innerHTML = h; f._h = h; }
+  }
+  async function conferirConta() {
+    let c; try { c = await api("/api/chat/conta"); } catch { return; }
+    // os limites de 5 h e 7 d são da conta: trocou, o valor guardado não vale mais
+    try { const antes = localStorage.getItem("chat.conta"); if (c.id && antes !== c.id) { if (antes) { S.limite = null; localStorage.removeItem("chat.limite"); } localStorage.setItem("chat.conta", c.id); } } catch {}
+    S.outraConta = c; tela();
+  }
+  setInterval(() => { if (S.aberto && !document.hidden) conferirConta(); }, 8000);
   // barra de uso em cima da caixa, cada contador com o seu gráfico: contexto desta sessão | limites da conta | tokens e custo desta conversa
   const anel = (p) => `<svg class="ch-anel" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/>${p > 0 ? `<circle class="v" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="${Math.max(p, 3)} 100"/>` : ""}</svg>`;
   function desenhaUso(p) {
@@ -353,8 +404,8 @@
     const d = document.createElement("div"); d.id = "chat-vis"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", n);
     d._t = t; d.classList.add(t === "imagem" || t === "video" ? "sobre" : "caixa");
     const corpo = t === "imagem" ? `<img src="${esc(u)}" alt="" draggable="false"/>` : t === "video" ? `<video src="${esc(u)}" controls autoplay playsinline></video>` : t === "audio" ? `<audio src="${esc(u)}" controls autoplay></audio>` : `<iframe src="${esc(u)}"></iframe>`;
-    d.innerHTML = `<div class="ch-vc"><header><b>${esc(n)}</b><span class="ch-vb"><button type="button" data-v="pasta" title="Mostrar na pasta">${ic("pasta")}</button><button type="button" data-v="x" title="Fechar (Esc)">${ic("x")}</button></span></header><div class="ch-vp ${esc(t)}">${corpo}`
-      + (t === "imagem" ? `<div class="ch-zoom" title="Roda do mouse dá zoom · arraste para mover"><button type="button" data-v="reset" title="Voltar ao tamanho inicial">100%</button><button type="button" data-v="mais" title="Aumentar">${ic("mais1")}</button></div>` : "") + `</div></div>`;
+    d.innerHTML = `<div class="ch-vc"><header><b>${esc(n)}</b><span class="ch-vb"><button type="button" data-v="pasta" title="Mostrar na pasta">${ic("pasta")}</button><button type="button" data-v="x" title="Fechar (Esc)">${ic("fechar")}</button></span></header><div class="ch-vp ${esc(t)}">${corpo}`
+      + (t === "imagem" ? `<div class="ch-zoom" title="Roda do mouse dá zoom · arraste para mover"><button type="button" data-v="reset" title="Voltar ao tamanho inicial">100%</button><button type="button" data-v="mais" title="Aumentar">${ic("novo")}</button></div>` : "") + `</div></div>`;
     const zoom = t === "imagem" ? zoomavel(d) : null;
     d.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -420,7 +471,7 @@
   const opMenu = (a, k, v, tit, desc, atual) => `<button data-a="${a}" data-k="${k}" data-v="${v}"><span>${esc(tit)}${desc ? `<small>${esc(desc)}</small>` : ""}</span>${atual ? ic("ok", "ck") : ""}</button>`;
   const menuModos = () => `<div class="ch-ms">Modo de permissão</div>` + Object.entries(MODOS).map(([v, t]) => opMenu("cfg", "modo", v, t, MODOS_DESC[v], S.modo === v)).join("");
   const menuModelos = () => `<div class="ch-ms">Modelo</div>` + Object.entries(MODELOS).map(([v, t]) => opMenu("cfg", "modelo", v, t, MODELOS_DESC[v], S.modelo === v)).join("");
-  const menuMais = () => `<button data-a="anexar"><span>Adicionar arquivos ou fotos</span>${ic("clipe")}</button><button data-a="barra"><span>Comandos de barra<small>Skills e comandos com /</small></span><b class="ch-k">/</b></button><hr><button data-a="nova"><span>Nova conversa</span>${ic("mais1")}</button><button data-a="sessoes"><span>Conversas anteriores</span>${ic("historico")}</button><button data-a="som"><span>Som dos avisos<small>${somLigado() ? "Toca quando o Claude termina, dá erro ou pede autorização" : "Desligado: só o número no ícone do chat"}</small></span>${somLigado() ? ic("ok", "ck") : ""}</button>` + (S.estado === "parado" ? `<hr>` + menuModos() : "");
+  const menuMais = () => `<button data-a="anexar"><span>Adicionar arquivos ou fotos</span>${ic("clipe")}</button><button data-a="barra"><span>Comandos de barra<small>Skills e comandos com /</small></span><b class="ch-k">/</b></button><hr><button data-a="nova"><span>Nova conversa</span>${ic("novo")}</button><button data-a="sessoes"><span>Conversas anteriores</span>${ic("historico")}</button><button data-a="som"><span>Som dos avisos<small>${somLigado() ? "Toca quando o Claude termina, dá erro ou pede autorização" : "Desligado: só o número no ícone do chat"}</small></span>${somLigado() ? ic("ok", "ck") : ""}</button>` + (S.estado === "parado" ? `<hr>` + menuModos() : "");
   // pasta onde o Claude trabalha: Geral (a do EditClau) ou um projeto; cada pasta guarda a própria conversa aberta
   const menuPastas = (lista) => `<div class="ch-ms">Pasta do Claude</div>` + opMenu("pasta", "pid", "geral", "Geral", "Pasta do EditClau, para conversar fora de um projeto", S.pid === "geral")
     + (lista?.length ? `<hr><div class="ch-ms">Projetos recentes</div>` + lista.map((p) => opMenu("pasta", "pid", p.id, p.nome, p.grupo, S.pid === p.id)).join("") : lista ? "" : `<div class="ch-ls-v">Carregando projetos…</div>`);
@@ -475,7 +526,7 @@
     box.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
   }
   function executaLocal(l) {
-    const ta = $c("textarea"); ta.value = ""; ta.style.height = "auto"; S.sug = null; $c(".ch-sug").hidden = true;
+    const ta = $c("textarea"); ta.value = ""; ajustaCaixa(); S.sug = null; $c(".ch-sug").hidden = true;
     if (l.a === "anexar") return escolherAnexos();
     if (l.a === "limpar") return limparConversa();
     $c(`[data-a="${l.a}"]`)?.click();
@@ -489,7 +540,7 @@
   // ---------- anexos ----------
   function desenhaAnexos() {
     const box = $c(".ch-anexos"); if (!box) return;
-    const h = S.anexos.map((a, i) => miniatura(a, `<button data-a="tirar-anexo" data-i="${i}" title="Tirar">${ic("x")}</button>`)).join("");
+    const h = S.anexos.map((a, i) => miniatura(a, `<button data-a="tirar-anexo" data-i="${i}" title="Tirar">${ic("fechar")}</button>`)).join("");
     box.hidden = !S.anexos.length; if (box._h !== h) { box.innerHTML = h; box._h = h; }
   }
   const addAnexo = (path, info = {}) => { if (S.anexos.length >= 12 || S.anexos.some((a) => a.path === path)) return; S.anexos.push({ nome: path.split(/[\\/]/).pop(), ...info, path }); };
@@ -575,7 +626,7 @@
     const topo = l.scrollTop, q = S.busca.trim().toLowerCase(), ss = S.ss.filter((s) => !q || String(s.titulo).toLowerCase().includes(q) || String(s.pasta || "").toLowerCase().includes(q));
     qtd.textContent = ss.length ? `${ss.length} ${ss.length === 1 ? "conversa" : "conversas"}` : "";
     if (!ss.length) {
-      l.innerHTML = `<div class="ch-vz">${ic(S.verArq ? "arquivar" : "historico")}<b>${S.ss.length ? "Nada com esse texto" : S.verArq ? "Nenhuma conversa arquivada" : "Nenhuma conversa ainda"}</b><small>${S.ss.length ? "Tente outra palavra." : S.verArq ? "Arquive uma conversa para guardá-la aqui sem apagar." : "As conversas com o Claude aparecem aqui."}</small></div>`; return;
+      l.innerHTML = vazioUi(S.ss.length ? "busca" : S.verArq ? "arquivar" : "historico", S.ss.length ? "Nada com esse texto" : S.verArq ? "Nenhuma conversa arquivada" : "Nenhuma conversa ainda", S.ss.length ? "Tente outra palavra." : S.verArq ? "Arquive uma conversa para guardá-la aqui sem apagar." : "As conversas com o Claude aparecem aqui.", "", "solto"); return;
     }
     let h = "";
     if (S.agrupar === "pasta") {
@@ -672,6 +723,7 @@
     S.conv = r.id; S.estado = r.estado; S.parcial = r.parcial || ""; S.pensando = !!r.pensando; S.uso = r.uso; S.modelo = r.modelo; S.modo = r.modo;
     S.revisar = r.revisar || null; S.cwdFora = r.cwd || null;
     S.pastaConv = r.fora ? r.pasta : null; S.projeto = r.projeto || null; S.titulo = r.titulo || null; S.contexto = r.contexto || null; S.sessaoId = r.sessao || null;
+    if (S.dasFichas[r.id] && r.sessao) lembrarFicha(S.dasFichas[r.id], r.sessao);
     if (r.limite && (r.limite.cinco != null || r.limite.sete != null)) { S.limite = r.limite; try { localStorage.setItem("chat.limite", JSON.stringify(r.limite)); } catch {} }
     S.res ||= {};
     // o sondeio e o envio podem trazer os mesmos eventos ao mesmo tempo: pula os que a tela já tem (índice do 1º evento = prox - quantidade)
@@ -750,14 +802,14 @@
     try {
       if (!S.conv) { await abrirConversa(null); if (!S.conv) return; }
       const guardados = S.anexos, anexos = guardados.map((a) => a.path);
-      ta.value = ""; ta.style.height = "auto"; S.anexos = [];
+      ta.value = ""; ajustaCaixa(); S.anexos = [];
       const manda = () => api(`/api/chat/${S.conv}/enviar`, { method: "POST", body: { texto, desde: S.desde, anexos } });
       let v = S.vez, r;
       try { r = await manda(); }
       catch (e) {
         let ok = e.status === 404 && (await reconectar());
         if (!ok && e.status === 404 && !S.conv) { await abrirConversa(null); v = S.vez; ok = !!S.conv; }
-        if (!ok) { if (!ta.value) ta.value = texto; if (!S.anexos.length) S.anexos = guardados; throw e; }
+        if (!ok) { if (!ta.value) { ta.value = texto; ajustaCaixa(); } if (!S.anexos.length) S.anexos = guardados; throw e; }
         r = await manda();
       }
       if (v !== S.vez) return;
@@ -789,7 +841,8 @@
     if (a === "rechecar") return conferirLogin();
     if (a === "revisar") return irRevisar();
     if (a === "som") { fechaMenu(); const liga = !somLigado(); try { localStorage.setItem("chat.som", liga ? "1" : "0"); toast(liga ? "Som dos avisos ligado" : "Som dos avisos desligado"); } catch {} if (liga) tocar("pronto"); return; }
-    if (a === "entrar") { await entrarNoClaude(); return conferirLogin(); }
+    if (a === "entrar") { await entrarNoClaude(); await conferirConta(); return conferirLogin(); }
+    if (a === "trocar-conta") { if (await entrarNoClaude()) { S.erro = ""; await conferirConta(); if (S.outraConta?.outra) toast("A conta ainda é diferente da do app. No navegador, entre na conta nova", 6000); } return conferirLogin(); }
     if (a === "sug") return escolheSug(+b.dataset.i);
     if (a === "barra") { fechaMenu(); const ta = $c("textarea"); ta.value = "/"; ta.focus(); ta.dispatchEvent(new Event("input")); return; }
     if (a === "menu-mais") return abreMenu(b, menuMais());
@@ -915,7 +968,7 @@
     // a pasta escolhida no botão fica enquanto a tela do EditClau não mudar de projeto; mudou, o chat volta a seguir a tela
     const nat = contexto(); if (!S.pid || S.rota !== nat) S.pid = nat; S.rota = nat;
     tela(); if (!semRetomar) retomarOuNova().then(() => { if (!auto) $c("textarea").focus(); });
-    conferirLogin(); if (!auto) carregaCmds();
+    conferirLogin(); conferirConta(); if (!auto) carregaCmds();
   }
   // pedido de um botão do EditClau (revisão, montagem…) com a preferência "chat": abre o painel na pasta da tela, abre a conversa e manda o texto
   window.chatPedido = async ({ token }) => {
@@ -923,8 +976,10 @@
     S.pid = contexto(); S.rota = S.pid; fechaHist(); zeraConversa(); clearTimeout(S.timer);
     alternar(true, true);
     const v = S.vez;
-    try { const r = await api("/api/chat/pedido", { method: "POST", body: { token, pid: S.pid } }); if (v !== S.vez) return; absorver(r); guardar(S.pid, r.id); S.forcaFim = true; }
+    const refs = S.proximaFicha; S.proximaFicha = null; S.enviandoFicha = refs;
+    try { const r = await api("/api/chat/pedido", { method: "POST", body: { token, pid: S.pid } }); if (v !== S.vez) return; if (refs) S.dasFichas[r.id] = refs; absorver(r); guardar(S.pid, r.id); S.forcaFim = true; }
     catch (e) { S.erro = e.message; }
+    finally { S.enviandoFicha = null; }
     tela(); agendar();
   };
   // abrir uma sessão do projeto neste chat (menu ⋯ da revisão, 15/12/2026): sessao = id da sessão; null = conversa nova na pasta da tela.
@@ -940,20 +995,36 @@
     $c("textarea")?.focus();
   };
   const noBanco = () => /^#\/banco(\/|$)/.test(location.hash);
-  // a conversa (não arquivada) que trabalhou por último numa destas referências do banco
+  // UMA CONVERSA POR FICHA (19/12/2026): todas as versões e ajustes de uma ficha em avaliação seguem na mesma conversa.
+  // O chat lembra qual é (perfil deste navegador); sem lembrança, vale a mais recente com o nome da ficha.
+  const lerFichas = () => { try { return JSON.parse(localStorage.getItem("chat.fichas") || "{}"); } catch { return {}; } };
+  const lembrarFicha = (refs, sessao) => { const m = lerFichas(); if (refs.every((k) => m[k] === sessao)) return; refs.forEach((k) => (m[k] = sessao)); try { localStorage.setItem("chat.fichas", JSON.stringify(m)); } catch {} };
+  const mesmaFicha = (refs) => !!S.dasFichas[S.conv]?.some((k) => refs.includes(k));
   window.sessaoDaFicha = async (refs) => {
-    let ses = []; try { ses = await api("/api/banco/sessions?desde=1"); } catch {}
-    return ses.filter((s) => !s.archived && s.refs?.some((k) => refs.includes(k))).sort((a, b) => b.pedido - a.pedido)[0] || null;
+    let todas = [], pedidos = [];
+    try { todas = await api("/api/chat/sessoes?id=geral"); } catch {}
+    try { pedidos = (await api("/api/banco/sessions?desde=1")).filter((s) => !s.archived && s.refs?.some((k) => refs.includes(k))); } catch {}
+    const m = lerFichas(), nome = new RegExp("(ficha|estilo de arte) (" + refs.join("|") + ")(?![A-Za-z0-9])", "i");
+    const achada = refs.map((k) => todas.find((s) => s.id === m[k])).find(Boolean) // "todas" vem sem as arquivadas e da mais nova para a mais antiga
+      || todas.find((s) => nome.test(s.titulo) || pedidos.some((p) => p.id === s.id));
+    if (achada) return { id: achada.id, title: achada.titulo, ocupada: ["trabalhando", "pergunta"].includes(achada.situacao) };
+    return pedidos.sort((a, b) => b.pedido - a.pedido)[0] || null;
   };
-  // avaliação de um cadastro no Banco visual (18/12/2026): o chat abre ao lado, na conversa que trabalhou naquela ficha;
+  // o próximo pedido de botão que cair no chat é desta ficha
+  window.marcarPedidoDaFicha = (refs) => { S.proximaFicha = refs; };
+  window.fichaTrabalhando = async (refs) => (mesmaFicha(refs) && S.estado !== "parado") || !!(await window.sessaoDaFicha(refs))?.ocupada;
+  // avaliação de um cadastro no Banco visual (18/12/2026): o chat abre ao lado, na conversa daquela ficha;
   // sem ela, conversa nova com o começo da frase escrito. refs = códigos e ids da ficha; pedir = o editor clicou no botão
   window.chatDaFicha = async ({ refs, rascunho, pedir }) => {
     let fechado = false; try { fechado = localStorage.getItem("chat.aval") === "0"; } catch {}
-    if (!pedir && (fechado || innerWidth <= 900 || document.body.classList.contains("sem-lateral"))) return;
+    if (!pedir && (fechado || innerWidth <= 900 || semBarraBloqueia())) return;
     montar();
+    if (S.enviandoFicha?.some((k) => refs.includes(k))) return; // o ajuste está chegando ao chat: não troca de conversa
+    if (S.aberto && mesmaFicha(refs)) { if (pedir) $c("textarea")?.focus(); return; }
     const alvo = await window.sessaoDaFicha(refs);
     if (!pedir && !document.querySelector(".av-tela")) return; // saiu da avaliação enquanto perguntava
     await window.abrirSessaoNoChat(alvo?.id || null);
+    if (S.conv) { S.dasFichas[S.conv] = refs; if (S.sessaoId) lembrarFicha(refs, S.sessaoId); }
     const ta = $c("textarea");
     if (!alvo && ta && !ta.value) { ta.value = rascunho; ta.dispatchEvent(new Event("input")); }
     if (!pedir) ta?.blur(); // aberto sozinho: Espaço e setas continuam na avaliação
@@ -974,9 +1045,12 @@
     }
     // espera a tela se montar: em "quadro inteiro" (sem barra lateral) ou em janela estreita o chat não abre sozinho
     if (S.aberto) tela();
-    if (proj && proj !== antes) setTimeout(() => { if (S.projRota === proj && !S.aberto && innerWidth > 900 && !document.body.classList.contains("sem-lateral")) alternar(true, false, true); }, 120);
+    if (proj && proj !== antes) setTimeout(() => { if (S.projRota === proj && !S.aberto && innerWidth > 900 && !semBarraBloqueia()) alternar(true, false, true); }, 120);
   }
-  document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j" && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) { if (!S.aberto && !projetoDaRota() && !noBanco()) return; e.preventDefault(); alternar(); } });
+  document.addEventListener("keydown", (e) => { // Ctrl+J vale até digitando; a tecla simples (C, trocável em Atalhos de teclado) só fora de campo e sem janela aberta
+    const ctrlJ = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j" && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName);
+    const simples = !e.repeat && !e.defaultPrevented && window.Teclas?.acao(e) === "chat" && !e.target.closest?.("input, textarea, select, [contenteditable='true'], [contenteditable='']") && !document.querySelector(".modal");
+    if (ctrlJ || simples) { if (!S.aberto && !projetoDaRota() && !noBanco()) return; e.preventDefault(); alternar(); } });
   window.addEventListener("hashchange", aoMudarRota);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) buscar(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", aoMudarRota); else aoMudarRota();

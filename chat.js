@@ -176,7 +176,7 @@ function sondarComandos(cwd) {
   });
 }
 
-module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, alvoDaPasta = () => null, sessionsFor, claudeProjects, appDir, logErro, refrescaChats, chatsDoApp, todasSessoes }) {
+module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, nomeProjeto = () => null, alvoDaPasta = () => null, sessionsFor, claudeProjects, appDir, logErro, refrescaChats, chatsDoApp, todasSessoes }) {
   const convs = new Map(); // id -> conversa
 
   // avisos para o ícone do chat (16/12/2026): terminou, deu erro ou espera uma autorização. A tela pergunta por eles em qualquer
@@ -209,6 +209,24 @@ module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, a
     c.ultimo = Date.now();
   };
 
+  // conta em que o chat está: o login do Claude Code deste PC, que é à parte do app (trocar de conta no app não troca este)
+  const arqConta = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), ".claude.json");
+  let _conta = null;
+  function contaDoChat() {
+    try {
+      const m = fs.statSync(arqConta).mtimeMs;
+      if (!_conta || _conta.m !== m) { const a = JSON.parse(fs.readFileSync(arqConta, "utf8")).oauthAccount; _conta = { m, v: a?.accountUuid ? { conta: a.accountUuid, org: a.organizationUuid || null, email: a.emailAddress || "" } : null }; }
+    } catch {} // arquivo sendo gravado: vale o último lido
+    return _conta?.v || null;
+  }
+  const idDaConta = (a) => (a ? a.conta + "/" + a.org : null);
+  // a conta em uso no app é a da sessão em que ele mexeu por último (foco ou fim de turno: datas que só o app grava)
+  function conta() {
+    const chat = contaDoChat(); let app = null, m = 0;
+    try { for (const s of chatsDoApp?.().values() || []) { const t = Math.max(s.focado || 0, s.fimTurno || 0); if (t > m && s.conta && s.org) { m = t; app = s; } } } catch {}
+    return { email: chat?.email || null, id: idDaConta(chat), outra: !!(chat && app && idDaConta(app) !== idDaConta(chat)) };
+  }
+
   function ligar(c) {
     const exe = acharClaude();
     if (!exe) throw new Error("O Claude Code não foi encontrado neste computador.");
@@ -218,7 +236,7 @@ module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, a
     if (c.sessao) args.push("--resume", c.sessao);
     const env = { ...process.env }; delete env.CLAUDECODE;
     const p = spawn(exe, args, { cwd: c.cwd, windowsHide: true, env });
-    c.proc = p; c.parcial = ""; c.erroTxt = "";
+    c.proc = p; c.parcial = ""; c.erroTxt = ""; c.contaCli = idDaConta(contaDoChat());
     let buf = "";
     p.stdout.on("data", (d) => {
       buf += d.toString("utf8"); let i;
@@ -340,6 +358,8 @@ module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, a
     const arqs = (Array.isArray(anexos) ? anexos : []).map(String).filter((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }).slice(0, 12);
     if (!texto && !arqs.length) throw new Error("mensagem vazia");
     if (!texto) texto = "Veja o que anexei.";
+    // trocou de conta com o Claude desta conversa ainda aberto: ele segue com o login antigo, então reabre (--resume)
+    if (c.proc && c.estado === "parado" && c.contaCli !== idDaConta(contaDoChat())) { const p = c.proc; c.proc = null; c.limite = null; try { p.kill(); } catch {} }
     if (!c.proc) ligar(c);
     c.parando = false;
     push(c, { k: "eu", texto, ...(arqs.length ? { anexos: arqs.map(midiaDe) } : {}) });
@@ -523,7 +543,7 @@ module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, a
     // todas as pastas: a pasta é a que o app do Claude mostra (conversa só daqui: a primeira em que ela trabalhou e que ainda existe)
     // sessão do app: abre na pasta em que o app a tem, e continua na lista mesmo com a pasta apagada (abrir explica); as outras, na primeira que existe
     const existe = (w) => { try { return fs.existsSync(w); } catch { return false; } };
-    const base = todas ? (todasSessoes?.() || []).map((s) => ({ ...s, cwd: (s.cwdApp && existe(s.cwdApp) && s.cwdApp) || (s.local && s.pastaApp) || s.cwds.find(existe) || null })).filter((s) => s.cwd) : sessionsFor(dir);
+    const base = todas ? (todasSessoes?.() || []).map((s) => ({ ...s, cwd: (s.cwdApp && existe(s.cwdApp) && s.cwdApp) || (s.local && s.pastaApp) || s.cwds.find(existe) || null })).filter((s) => s.cwd && (ativas.has(s.id) || [s.cwd, s.pastaApp].some((w) => w && doEditClau(w)))) : sessionsFor(dir);
     return base.filter((s) => (s.archived || proprias.has(s.id)) === !!arquivadas).sort((a, b) => b.updated - a.updated).slice(0, todas ? 150 : 80)
       .map((s) => ({ ...(todas ? { pasta: path.basename(s.pastaApp || s.cwd) || s.cwd, raiz: s.pastaApp || s.cwd, cwd: s.cwd, local: s.local, pai: s.pai } : {}), id: s.id, titulo: /^sess[ãa]o sem t[ií]tulo$/i.test(String(s.title).trim()) ? primeiraDaSessao(s.id) || s.title : s.title, em: s.updated, aberta: ativas.has(s.id),
         noApp: !!s.local, emUso: !ativas.has(s.id) && Date.now() - s.updated < 30000, situacao: situacaoDe(s) }));
@@ -620,10 +640,10 @@ module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, a
     p.stdout.on("data", le); p.stderr.on("data", le); p.stdin.on("error", () => {});
     const tm = setTimeout(() => { try { p.kill(); } catch {} }, 5 * 60 * 1000);
     p.on("error", (e) => { clearTimeout(tm); if (st.estado !== "ok") { st.estado = "erro"; st.erro = "Não consegui abrir o login: " + e.message; } st.proc = null; });
-    p.on("close", async () => {
+    p.on("close", async (codigo) => {
       clearTimeout(tm); st.proc = null; _login = null;
       const r = await login();
-      if (r.logado) st.estado = "ok"; else if (st.estado !== "parado") { st.estado = "erro"; st.erro = "O login não foi concluído. Tente de novo."; }
+      if (r.logado && codigo === 0) st.estado = "ok"; else if (st.estado !== "parado") { st.estado = "erro"; st.erro = "O login não foi concluído. Tente de novo."; }
     });
     return estadoEntrar();
   }
@@ -637,5 +657,5 @@ module.exports = function criarChat({ casaDoProjeto, nomeProjeto = () => null, a
   }
   function cancelarEntrar() { const s = _ent; s.estado = "parado"; s.erro = null; try { s.proc?.kill(); } catch {} s.proc = null; }
 
-  return { avisosDesde, ultima, descrever, midia: (cod) => midias.get(String(cod)) || null, abrir, achar, enviar, parar, responder, configurar, fechar, estado, sessoes, historico, login, comandos, entrar, enviarCodigo, arquivar, excluir, cancelarEntrar, estadoEntrar, existe: () => !!acharClaude(), MODELOS, MODOS };
+  return { avisosDesde, ultima, descrever, midia: (cod) => midias.get(String(cod)) || null, abrir, achar, enviar, parar, responder, configurar, fechar, estado, sessoes, historico, login, comandos, entrar, enviarCodigo, arquivar, excluir, cancelarEntrar, estadoEntrar, conta, existe: () => !!acharClaude(), MODELOS, MODOS };
 };

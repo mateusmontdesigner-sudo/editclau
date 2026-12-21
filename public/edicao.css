@@ -1,33 +1,33 @@
 /* EditClau - Criado por Mateus Silva, 2026 */
 /* Linha do tempo da revisão, só para ver (public/edicao.js): coluna dos nomes (olho, M, S) e os blocos das faixas */
-.ed.ed-emb { display: flex; flex-direction: column; flex: 1; min-height: 0; color: var(--fg); }
+.ed.ed-emb { display: flex; flex-direction: column; flex: 1; min-height: 0; color: var(--ink); }
 .ed-raiz-rev { flex: 1; min-height: 0; display: flex; }
 .ed-emb-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .ed-tl { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .ed-corpo { flex: 1; display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; }
-.ed-cab { position: relative; overflow: hidden; border-right: 1px solid var(--borda); }
-.ed-canto { position: absolute; top: 0; left: 0; right: 0; height: var(--reg, 24px); border-bottom: 1px solid var(--borda); background: linear-gradient(var(--panel), var(--panel)), var(--vidro); z-index: 2; }
+.ed-cab { position: relative; overflow: hidden; border-right: 1px solid var(--line-h); }
+.ed-canto { position: absolute; top: 0; left: 0; right: 0; height: var(--reg, 24px); border-bottom: 1px solid var(--line-h); background: linear-gradient(var(--panel), var(--panel)), var(--vidro); z-index: 2; }
 .ed-cab-in { position: relative; }
 .ed-tcab { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px; border-left: 3px solid color-mix(in srgb, var(--cor) 72%, var(--ink)); background: var(--panel2); box-sizing: border-box; }
 .ed-tnome { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-tbt { display: inline-flex; align-items: center; gap: 1px; }
-.ed-tbt button { display: inline-grid; place-items: center; width: 20px; min-width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mute); font-size: 10.5px; cursor: pointer; line-height: 1; }
-.ed-tbt button:hover { background: var(--panel); color: var(--fg); }
-.ed-tbt button.on { color: var(--fg); }
-.ed-tbt button.m.on { background: #b9432f; color: #fff; }
-.ed-tbt button.s.on { background: #c79a1f; color: #111; }
-.ed-tbt button .ic { width: 13px; height: 13px; }
+.ed-tbt button { display: inline-grid; place-items: center; width: 20px; min-width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--rs); background: none; color: var(--mute); font-size: 10.5px; cursor: pointer; line-height: 1; }
+.ed-tbt button:hover { background: var(--panel); color: var(--ink); }
+.ed-tbt button.on { color: var(--ink); }
+.ed-tbt button.m.on { background: color-mix(in srgb, var(--err) 74%, #000); color: #fff; }
+.ed-tbt button.s.on { background: var(--warn); color: #111; }
+.ed-tbt button .ic { width: var(--ic-mini); height: var(--ic-mini); }
 .ed-tbt button.olho:not(.on) { color: var(--mute); opacity: .7; }
 .ed-area { position: relative; overflow: auto; }
 .ed-in { position: relative; min-height: 100%; }
 /* régua e canto opacos: as faixas rolam por baixo deles */
-.ed-regua { position: sticky; top: 0; height: var(--reg, 24px); background: linear-gradient(var(--panel), var(--panel)), var(--vidro); border-bottom: 1px solid var(--borda); z-index: 3; cursor: pointer; overflow: visible; }
+.ed-regua { position: sticky; top: 0; height: var(--reg, 24px); background: linear-gradient(var(--panel), var(--panel)), var(--vidro); border-bottom: 1px solid var(--line-h); z-index: 3; cursor: pointer; overflow: visible; }
 .ed-regua-cv { position: absolute; top: 0; left: 0; height: 24px; display: block; pointer-events: none; }
 .ed-regua-mk { position: absolute; inset: 0; }
-.ed-fimseq { position: absolute; top: 0; bottom: 0; width: 2px; background: #b9432f; }
+.ed-fimseq { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--err); }
 .ed-linha { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--panel2) 70%, transparent); }
-.ed-linha.off { opacity: .45; }
-.ed-clip { position: absolute; top: 2px; bottom: 2px; box-sizing: border-box; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--cor) 85%, #15151b); border: 1px solid color-mix(in srgb, var(--cor) 78%, #fff); }
+.ed-linha.off { opacity: var(--desl); }
+.ed-clip { position: absolute; top: 2px; bottom: 2px; box-sizing: border-box; overflow: hidden; border-radius: var(--rs); background: color-mix(in srgb, var(--cor) 85%, #15151b); border: 1px solid color-mix(in srgb, var(--cor) 78%, #fff); }
 .ed-clip:hover { background: color-mix(in srgb, var(--cor) 86%, #fff); }
 .ed-clip b { display: block; padding: 2px 8px 0; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .ed-clip em { position: absolute; right: 8px; bottom: 2px; font-size: 9.5px; color: #e3d3ac; font-style: normal; pointer-events: none; }
@@ -62,14 +62,14 @@
 /* A: balão com o canto vivo no tempo */
 [data-nt="a"] .ed-nt { bottom: calc(3px + var(--n, 0) * 19px); width: 11px; height: 11px; translate: -1px 0; transform-origin: 0 100%; border-radius: 50% 50% 50% 2px; box-shadow: 0 0 0 1.5px var(--panel); }
 [data-nt="a"] .ed-nt:is(.com, .varias) { min-width: 17px; height: 17px; padding: 0 3px; }
-[data-nt="a"] .ed-nt.varias { min-width: 22px; padding: 0 5px; border-radius: 9px 9px 9px 2px; }
+[data-nt="a"] .ed-nt.varias { min-width: 22px; padding: 0 5px; border-radius: var(--rm) var(--rm) var(--rm) 2px; }
 [data-nt="a"] .ed-haste { height: calc(3px + var(--n, 0) * 19px); }
 [data-nt="a"] .ed-nt:hover { transform: scale(1.2); z-index: 4; }
 [data-nt="a"] .ed-nt.sel { transform: scale(1.25); box-shadow: 0 0 0 2px #fff; }
 [data-nt="a"] :is(.ed-trb, .ed-trsel) { top: calc(var(--reg, 24px) - 9px); }
 /* B: faixa própria logo abaixo dos números do tempo, com pílulas centradas no tempo */
-[data-nt="b"] .ed-regua::before { content: ""; position: absolute; left: 0; right: 0; top: 24px; bottom: 0; background: color-mix(in srgb, var(--ink) 7%, transparent); border-top: 1px solid var(--borda); }
-[data-nt="b"] .ed-canto::after { content: "Notas"; position: absolute; left: 10px; right: 0; bottom: 0; height: calc(var(--reg, 46px) - 24px); display: flex; align-items: center; border-top: 1px solid var(--borda); color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; }
+[data-nt="b"] .ed-regua::before { content: ""; position: absolute; left: 0; right: 0; top: 24px; bottom: 0; background: color-mix(in srgb, var(--ink) 7%, transparent); border-top: 1px solid var(--line); }
+[data-nt="b"] .ed-canto::after { content: "Notas"; position: absolute; left: 10px; right: 0; bottom: 0; height: calc(var(--reg, 46px) - 24px); display: flex; align-items: center; border-top: 1px solid var(--line); color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .cab-mini[data-nt="b"] .ed-canto::after { content: ""; }
 [data-nt="b"] .ed-nt { bottom: calc(6px + var(--n, 0) * 20px); width: 10px; height: 10px; translate: -50% 0; border-radius: 999px; }
 [data-nt="b"] .ed-nt:is(.com, .varias) { bottom: calc(3px + var(--n, 0) * 20px); min-width: 18px; height: 16px; padding: 0 5px; }
@@ -85,24 +85,102 @@
 [data-nt="c"] .ed-nt:hover { height: 18px; }
 [data-nt="c"] .ed-nt.sel { width: 6px; height: 18px; margin-left: -3px; box-shadow: 0 0 0 1.5px #fff; opacity: 1; }
 [data-nt="c"] .ed-nt.arrastando { height: 22px; }
-.ed-ntdica { position: fixed; z-index: 60; width: max-content; max-width: 260px; padding: 7px 10px; border: 1px solid; border-radius: 8px; background: linear-gradient(var(--panel2), var(--panel2)), var(--bg, #101a3a); color: var(--ink); font-size: 12px; line-height: 1.4; box-shadow: 0 8px 20px rgba(0,0,0,.35); pointer-events: none; }
+/* D: losango no rodapé da régua (cheio = pendente, vazado = feito); vários juntos viram um losango maior com a contagem */
+[data-nt="d"] .ed-nt { bottom: 2px; width: 14px; height: 14px; margin-left: -7px; background: none; }
+[data-nt="d"] .ed-nt::after { content: ""; position: absolute; inset: 2px; rotate: 45deg; border-radius: 2px; background: var(--nf, var(--nc)); box-shadow: 0 0 0 1.5px var(--panel); transition: transform .12s; }
+[data-nt="d"] .ed-nt.varias { width: 20px; height: 20px; margin-left: -10px; bottom: 0; }
+[data-nt="d"] .ed-nt.varias::after { inset: 3px; }
+[data-nt="d"] .ed-nt em { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-style: normal; font-size: 9.5px; font-weight: 800; line-height: 1; color: var(--nc-ink, #141416); }
+[data-nt="d"] .ed-nt.feito::after { background: var(--panel); box-shadow: inset 0 0 0 2px var(--nc), 0 0 0 1.5px var(--panel); }
+[data-nt="d"] .ed-nt.feito em { color: var(--nc); }
+[data-nt="d"] .nt-ok { display: none; }
+[data-nt="d"] .ed-nt:hover::after { transform: scale(1.2); }
+[data-nt="d"] .ed-nt.sel { z-index: 4; }
+[data-nt="d"] .ed-nt.sel::after { transform: scale(1.25); box-shadow: 0 0 0 2px #fff; }
+[data-nt="d"] .ed-nt.arrastando::after { transform: scale(1.3); }
+/* P (21/12/2026, o padrão único): nota escrita = bolinha de 7 px; comentário = pino de 10 px (círculo com o canto reto embaixo, no
+   tempo) e o traço nasce em degradê abaixo dele; vários = a contagem ao lado; feita = selo ic("ok") pequeno em cima (parte feita = selo
+   vazio). O traço desce pela timeline inteira, sempre. Mouse em cima não muda nada; o tamanho não cresce com as faixas recolhidas */
+[data-nt="p"] .ed-nt { bottom: 4px; width: 7px; height: 7px; translate: -50% 0; background: none; }
+[data-nt="p"] .ed-nt .pz { position: absolute; inset: 0; border-radius: 50%; background: var(--nc); box-shadow: 0 0 0 1.5px var(--panel); }
+[data-nt="p"] .ed-nt.com { width: 10px; height: 10px; translate: -1px 0; }
+[data-nt="p"] .ed-nt.com .pz { border-radius: 50% 50% 50% 12%; box-shadow: 0 0 0 1.2px var(--panel); }
+[data-nt="p"] .ed-nt .cnt { position: absolute; left: 100%; bottom: -1px; margin-left: 3px; font-style: normal; font-size: 9px; font-weight: 800; line-height: 1; color: var(--nc); }
+[data-nt="p"] .nt-ok { display: none; }
+[data-nt="p"] .nt-b { position: absolute; top: -5px; right: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--panel); color: var(--ok, #4ade80); display: grid; }
+[data-nt="p"] .nt-b .ic { width: 8px; height: 8px; }
+[data-nt="p"] .nt-b.pt { width: 4px; height: 4px; top: -3px; right: -4px; border: 1.5px solid var(--ok, #4ade80); }
+[data-nt="p"] .ed-nt.sel .pz { filter: drop-shadow(0 0 2px var(--nc)) drop-shadow(0 0 1px #fff); }
+[data-nt="p"] .ed-nt.copiando { background: none; }
+[data-nt="p"] .ed-nt.copiando .pz { background: #fff; }
+[data-nt="p"] .ed-ntlin i, [data-nt="p"] .ed-ntlin i.hov { opacity: .55; width: 1.5px; margin-left: -.75px; background: var(--nc); }
+[data-nt="p"] .ed-ntlin i.com { background: linear-gradient(transparent, var(--nc) 12px); }
+[data-nt="p"] .ed-ntlin i.feito, [data-nt="p"] .ed-ntlin i.feito.hov { opacity: .3; }
+[data-nt="p"] .ed-ntlin i.sel { opacity: 1; width: 2px; margin-left: -1px; }
+/* L e G (21/12/2026, guardados): losango cheio ou balão gota + traço pela timeline inteira, sempre. Nota escrita = 9 px; comentário = 14 px com o
+   número; vários no mesmo frame = 18 px com o total; feita = selo ic("ok") em cima (parte feita = selo vazio). Mouse em cima não muda nada */
+:is([data-nt="l"], [data-nt="g"]) .ed-nt { bottom: 1px; width: 13px; height: 13px; translate: -50% 0; background: none; color: var(--nc-ink, #141416); }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt.com { width: 20px; height: 20px; }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt.varias { width: 25px; height: 25px; }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt .lz { position: absolute; left: 50%; top: 50%; width: 70.7%; height: 70.7%; translate: -50% -50%; rotate: 45deg; border-radius: 2px; background: var(--nc); }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt em { position: relative; display: grid; place-items: center; width: 100%; height: 100%; font-style: normal; font-size: 9.5px; font-weight: 800; line-height: 1; }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt.varias em { font-size: 10.5px; }
+:is([data-nt="l"], [data-nt="g"]) .nt-ok { display: none; }
+:is([data-nt="l"], [data-nt="g"]) .nt-b { position: absolute; top: -5px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--panel); color: var(--ok, #4ade80); display: grid; }
+:is([data-nt="l"], [data-nt="g"]) .nt-b .ic { width: 11px; height: 11px; }
+:is([data-nt="l"], [data-nt="g"]) .nt-b.pt { width: 6px; height: 6px; top: -3px; right: -4px; border: 2px solid var(--ok, #4ade80); }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt.sel .lz { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--nc); }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt.copiando { background: none; }
+:is([data-nt="l"], [data-nt="g"]) .ed-nt.copiando .lz { background: #fff; }
+:is([data-nt="l"], [data-nt="g"]) .ed-ntlin i, :is([data-nt="l"], [data-nt="g"]) .ed-ntlin i.hov { opacity: .55; width: 1.5px; margin-left: -.75px; background: var(--nc); }
+:is([data-nt="l"], [data-nt="g"]) .ed-ntlin i.feito, :is([data-nt="l"], [data-nt="g"]) .ed-ntlin i.feito.hov { opacity: .3; }
+:is([data-nt="l"], [data-nt="g"]) .ed-ntlin i.sel { opacity: 1; width: 2px; margin-left: -1px; }
+/* G: o mesmo losango virado em balão, com a ponta no tempo (o canto vivo aponta para baixo, para o traço) */
+[data-nt="g"] .ed-nt { width: 14px; height: 14px; }
+[data-nt="g"] .ed-nt.com { width: 22px; height: 22px; }
+[data-nt="g"] .ed-nt.varias { width: 28px; height: 28px; }
+[data-nt="g"] .ed-nt .lz { rotate: -45deg; border-radius: 50% 50% 50% 2px; }
+.ed-nt-tm { position: absolute; top: 2px; margin-left: 14px; padding: 1px 4px; border-radius: var(--rs); background: var(--panel2); color: var(--ink); font-size: 10px; white-space: nowrap; pointer-events: none; z-index: 6; }
+/* R (21/12/2026, guardado): anel + fio pontilhado. Nota escrita = anel de 12 px; comentário com número = 16 px; vários no mesmo
+   frame = 22 px com a contagem do que falta; feita = ic("ok") cheio (anel com visto) e fio curto. Mouse em cima só cresce um pouco */
+[data-nt="r"] .ed-nt { bottom: 3px; width: 12px; height: 12px; translate: -50% 0; box-sizing: border-box; border: 2.2px solid var(--nc); border-radius: 50%; background: var(--panel); color: var(--nc); display: grid; place-items: center; font-size: 9px; font-weight: 800; line-height: 1; transition: transform .12s; }
+[data-nt="r"] .ed-nt.com { width: 16px; height: 16px; }
+[data-nt="r"] .ed-nt.varias { width: 22px; height: 22px; font-size: 11px; bottom: 1px; }
+[data-nt="r"] .ed-nt.feito { width: 16px; height: 16px; border: 0; background: none; }
+[data-nt="r"] .ed-nt.varias.feito { width: 22px; height: 22px; }
+[data-nt="r"] .ed-nt .ic { width: 100%; height: 100%; color: var(--nc); }
+[data-nt="r"] .nt-ok { display: none; }
+[data-nt="r"] .ed-nt:hover { transform: scale(1.2); z-index: 4; }
+[data-nt="r"] .ed-nt.sel { transform: scale(1.15); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--nc); }
+[data-nt="r"] .ed-nt.arrastando { transform: scale(1.3); }
+[data-nt="r"] .ed-nt.copiando { background: #fff; border-color: #fff; color: #0e1428; }
+[data-nt="r"] .ed-nt.copiando .ic { color: #fff; }
+[data-nt="r"] .ed-ntlin i { opacity: 1; width: 0; margin-left: 0; background: none; border-left: 1.5px dotted var(--nc); }
+[data-nt="r"] .ed-ntlin i.feito { bottom: auto; height: 14px; opacity: .75; }
+[data-nt="r"] .ed-ntlin i.sel { border-left: 2px solid var(--nc); }
+/* faixas bem baixas: só os anéis, sem número, visto nem fio (o cartão do mouse continua dizendo tudo) */
+.ed.baixa[data-nt="r"] .ed-nt, .ed.baixa[data-nt="r"] .ed-nt:is(.com, .varias) { width: 10px; height: 10px; font-size: 0; bottom: 4px; }
+.ed.baixa[data-nt="r"] .ed-nt.feito { border: 0; background: var(--nc); }
+.ed.baixa[data-nt="r"] .ed-nt .ic { display: none; }
+.ed.baixa[data-nt="r"] .ed-ntlin i { display: none; }
+.ed-ntdica { position: fixed; z-index: 60; width: max-content; max-width: 260px; padding: 7px 10px; border: 1px solid; border-radius: var(--rm); background: linear-gradient(var(--panel2), var(--panel2)), var(--bg, #101a3a); color: var(--ink); font-size: 12px; line-height: 1.4; box-shadow: 0 8px 20px rgba(0,0,0,.35); pointer-events: none; }
 .ed-ntdica[hidden] { display: none; }
 .ed-ntdica small { display: block; color: var(--mute); font-size: 11px; }
 .ed-ntdica p { display: flex; gap: 7px; align-items: flex-start; margin: 6px 0 0; }
 .ed-ntdica p span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* o número de cada comentário no seu balão, na cor dele (igual à lista lateral); nota só escrita é um balão pequeno sem número */
-.ed-ntdica p i { flex: none; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 50% 50% 50% 2px; background: var(--nc); color: var(--nc-ink, #141416); font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1; }
+.ed-ntdica p i { flex: none; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 50% 50% 50% 12%; background: var(--nc); color: var(--nc-ink, #141416); font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1; }
 .ed-ntdica p i:empty { min-width: 10px; width: 10px; height: 10px; margin: 3px 4px 0; padding: 0; }
 
 /* coluna dos nomes das faixas recolhível (botão « » no canto): só o ícone de cada trilha e um nome curto */
-.ed-cab-tog { position: absolute; right: 3px; top: 3px; width: 20px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--mute); font-size: 13px; line-height: 1; cursor: pointer; }
-.ed-cab-tog:hover { background: var(--panel2); color: var(--fg); }
+.ed-cab-tog { position: absolute; right: 3px; top: 3px; width: 20px; height: 18px; padding: 0; border: 0; border-radius: var(--rs); background: none; color: var(--mute); font-size: 13px; line-height: 1; cursor: pointer; }
+.ed-cab-tog:hover { background: var(--panel2); color: var(--ink); }
 .ed-tic { display: none; }
 .ed.cab-mini .ed-corpo { grid-template-columns: 52px minmax(0, 1fr); }
 .ed.cab-mini .ed-tnome, .ed.cab-mini .ed-tbt { display: none; }
 .ed.cab-mini .ed-tcab { justify-content: center; padding: 0 2px; }
-.ed.cab-mini .ed-tic { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; color: var(--fg); }
-.ed.cab-mini .ed-tic .ic { width: 15px; height: 15px; color: color-mix(in srgb, var(--cor) 55%, var(--ink)); }
+.ed.cab-mini .ed-tic { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; color: var(--ink); }
+.ed.cab-mini .ed-tic .ic { width: var(--ic-m); height: var(--ic-m); color: color-mix(in srgb, var(--cor) 55%, var(--ink)); }
 .ed.cab-mini .ed-tic small { font-size: 9px; line-height: 1; color: var(--mute); max-width: 44px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ed.cab-mini .ed-tcab.audio .ed-tic small { display: none; }
 .ed.cab-mini .ed-cab-tog { right: 50%; transform: translateX(50%); }
@@ -114,15 +192,15 @@
 .ed-trfundo { position: absolute; top: var(--reg, 24px); bottom: 0; background: color-mix(in srgb, var(--roxo) 9%, transparent); border-left: 1px solid color-mix(in srgb, var(--roxo) 50%, transparent); border-right: 1px solid color-mix(in srgb, var(--roxo) 50%, transparent); }
 .ed-trfundo.ctx { background: color-mix(in srgb, var(--roxo) 16%, transparent); }
 .ed-trfundo.sel { background: color-mix(in srgb, var(--roxo) 14%, transparent); border-style: dashed; }
-.ed-tracoes { position: absolute; top: calc(var(--reg, 24px) + 4px); z-index: 6; display: flex; align-items: center; gap: 4px; white-space: nowrap; pointer-events: auto; padding: 3px 5px; border-radius: 7px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--roxo); font-size: 11px; }
+.ed-tracoes { position: absolute; top: calc(var(--reg, 24px) + 4px); z-index: 6; display: flex; align-items: center; gap: 4px; white-space: nowrap; pointer-events: auto; padding: 3px 5px; border-radius: var(--rm); background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--roxo); font-size: 11px; }
 .ed-tracoes b { font-variant-numeric: tabular-nums; color: var(--roxo); margin-right: 2px; }
 .ed-tracoes i { color: var(--mute); font-style: normal; }
-.ed-tracoes button { padding: 3px 9px; font-size: 11px; font-weight: 700; border-radius: 6px; background: var(--roxo); border-color: var(--roxo); color: #fff; }
+.ed-tracoes button { padding: 3px 9px; font-size: 11px; font-weight: 700; border-radius: var(--rm); background: var(--roxo); border-color: var(--roxo); color: #fff; }
 .ed-tracoes button.x { background: transparent; border-color: transparent; color: var(--mute); padding: 3px 6px; }
 
 /* agulha azul com alça e brilho leve (20/11/2026) */
 .ed-agulha { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -0.5px; background: #3b9eff; box-shadow: 0 0 6px 1px rgba(59, 158, 255, .65), 0 0 14px 2px rgba(59, 158, 255, .25); z-index: 4; pointer-events: none; }
-.ed-agulha::before { content: ""; position: absolute; top: -1px; left: -6px; width: 14px; height: 17px; background: linear-gradient(#7cc0ff, #3b9eff); border-radius: 4px 4px 0 0; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); filter: drop-shadow(0 0 4px rgba(59, 158, 255, .9)); }
+.ed-agulha::before { content: ""; position: absolute; top: -1px; left: -6px; width: 14px; height: 17px; background: linear-gradient(#7cc0ff, #3b9eff); border-radius: var(--rs) var(--rs) 0 0; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); filter: drop-shadow(0 0 4px rgba(59, 158, 255, .9)); }
 
 /* vídeo importado (02/12/2026): forma de onda do som no clipe (SVG esticado na largura do clipe; 11/12: esmaece nas bordas, contorno e brilho) */
 .ed-clip .ed-onda { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--cor) 70%, transparent)); }
@@ -139,9 +217,11 @@
 .ed.baixa .ed-tcab { overflow: hidden; }
 .ed.baixa .ed-tnome { font-size: 10px; line-height: 1.1; }
 .ed.baixa .ed-tbt button { width: 16px; min-width: 16px; height: 13px; font-size: 9px; }
-.ed.baixa .ed-tbt button .ic { width: 11px; height: 11px; }
+.ed.baixa .ed-tbt button .ic { width: var(--ic-mini); height: var(--ic-mini); }
 .ed.baixa .ed-clip { top: 1px; bottom: 1px; border-radius: 2px; }
 .ed.baixa .ed-clip b { padding: 0 4px; font-size: 9px; line-height: 1.25; }
 .ed.baixa .ed-clip em { display: none; }
-.ed.baixa.cab-mini .ed-tic .ic { width: 11px; height: 11px; }
+.ed.baixa.cab-mini .ed-tic .ic { width: var(--ic-mini); height: var(--ic-mini); }
 .ed.baixa.cab-mini .ed-tic small { display: none; }
+[data-nt="g"] .nt-b { top: -2px; right: -3px; }
+[data-nt="g"] .nt-b.pt { top: 0; right: -1px; }

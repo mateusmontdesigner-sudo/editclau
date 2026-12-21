@@ -8,7 +8,9 @@
 
 /* ---------- base comum a todos os temas ---------- */
 :root, :root[data-tema] {
-  --rk: .6; --rp: 10px; --r: 12px; --r-g: 16px; --r-m: 8px; /* cantos iguais em todos os temas (14/12/2026) */
+  --ic-mini: 12px; --ic-p: 14px; --ic-m: 16px; --ic-g: 20px; --ic-t: 1.8; /* ícones */
+  --desl: .45; --cam-menu: color-mix(in srgb, var(--pop) 92%, transparent); --fosco-menu: blur(16px); --cam-video: rgba(10, 12, 18, .62); --fosco-video: blur(8px); /* transparência em camadas */
+  --rs: 4px; --rm: 8px; --rg: 12px; --rp: var(--rm); --r: var(--rg); --r-g: var(--rg); --r-m: var(--rm); /* cantos iguais em todos os temas (14/12/2026) */
   --fonte: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --fonte-t: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --fio: color-mix(in srgb, var(--ink) 9%, transparent);          /* linha fina (hairline) */
@@ -59,25 +61,21 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .chip { border-radius: var(--rp); border-color: transparent; background: var(--enche); font-weight: 500; }
 
 /* controle segmentado (abas em pílula) */
-.seg { background: var(--enche); border: 0; border-radius: var(--rp); padding: 3px; gap: 2px; overflow: visible; }
-.seg button { border-radius: var(--rp); padding: 6px 14px; color: var(--mute); background: transparent; }
-.seg button:hover { color: var(--ink); background: transparent; }
-.seg button.on { background: var(--panel3); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 0 0 .5px var(--fio); }
 
 /* cartões e painéis */
 .card, .box, .stage, .fside, .h-card, .d-card { border-radius: var(--r); border-color: var(--fio); box-shadow: var(--sombra-1); }
 .card:hover, .h-card:hover, .d-card:hover { border-color: var(--fio-h); }
 .card .acts button { border-radius: var(--rp); }
 .thumb, .d-capa, .h-capa { border-radius: 0; }
-.note { border-radius: 14px; border-color: var(--fio); }
-.note img { border-radius: 10px; }
-.player, .viewport { border-radius: 14px; }
+.note { border-radius: var(--rg); border-color: var(--fio); }
+.note img { border-radius: var(--rm); }
+.player, .viewport { border-radius: var(--rg); }
 
 /* barra lateral flutuante de vidro (como o Finder/Memo) */
 .lateral { border-radius: var(--r-g); border: 1px solid var(--fio); background: var(--vidro-a); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); box-shadow: var(--sombra-2), var(--brilho); padding: 14px 10px; }
 .lateral nav { gap: 2px; }
-.lateral nav a { height: 38px; border-radius: 10px; font-weight: 500; color: color-mix(in srgb, var(--ink) 82%, transparent); }
-.lateral nav a svg { width: 19px; height: 19px; color: var(--lat-ic); }
+.lateral nav a { height: 38px; border-radius: var(--rm); font-weight: 500; color: color-mix(in srgb, var(--ink) 82%, transparent); }
+.lateral nav a svg { width: var(--ic-g); height: var(--ic-g); color: var(--lat-ic); }
 .lateral nav a:hover { background: var(--enche); color: var(--ink); }
 .lateral nav a.on { background: var(--sel); color: var(--ink); font-weight: 600; }
 .lateral nav a.on svg { color: var(--lat-ic-on); }
@@ -85,7 +83,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .lat-ic:hover, .lat-ic.on { color: var(--lat-ic-on); }
 .lat-sep { background: var(--fio); }
 .lat-rodape { border-top-color: var(--fio); }
-.lat-ic { border-radius: 10px; }
+.lat-ic { border-radius: var(--rm); }
 .lat-ic:hover { background: var(--enche); }
 .lat-ic.on { background: var(--sel); color: var(--ink); }
 .lat-aba, .lat-aba:hover { background: transparent; }
@@ -96,27 +94,23 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 .lat-aba:hover { color: var(--ink); background: var(--panel3); }
 
 /* janelas (modais), menus e avisos: vidro e sombra grande */
-.modal { background: color-mix(in srgb, #000 38%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.modal .in { border-radius: var(--r-g); border: 1px solid var(--fio); background: color-mix(in srgb, var(--panel3) 92%, transparent); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); box-shadow: var(--sombra-2), var(--brilho); }
+.modal { background: color-mix(in srgb, #000 38%, transparent); backdrop-filter: var(--fosco-video); -webkit-backdrop-filter: var(--fosco-video); }
+.modal .in { border-radius: var(--r-g); border: 1px solid var(--fio); background: color-mix(in srgb, var(--panel3) 92%, transparent); backdrop-filter: var(--fosco-menu); -webkit-backdrop-filter: var(--fosco-menu); box-shadow: var(--sombra-2), var(--brilho); }
 .modal pre { border-radius: var(--r-m); border-color: var(--fio); }
-.cl-menu, .cl-sub, .and-menu, .toast-acao, .ed-toast, .d-menu { border-radius: 14px; border: 1px solid var(--fio); background: color-mix(in srgb, var(--pop) 86%, transparent); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); box-shadow: var(--sombra-2), var(--brilho); }
-.cl-menu button { border-radius: 8px; }
+.cl-menu, .cl-sub, .and-menu, .toast-acao, .ed-toast, .d-menu { border-radius: var(--rg); border: 1px solid var(--fio); background: var(--cam-menu); backdrop-filter: var(--fosco-menu); -webkit-backdrop-filter: var(--fosco-menu); box-shadow: var(--sombra-2), var(--brilho); }
+.cl-menu button { border-radius: var(--rm); }
 .cl-menu button:hover { background: var(--sel); }
-.d-pill, .d-side, .d-side-flyout, .d-selbar { border: 1px solid var(--fio); background: color-mix(in srgb, var(--pop) 84%, transparent); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); box-shadow: var(--sombra-2), var(--brilho); }
-.d-side, .d-side-flyout { border-radius: 18px; }
-#toast { border-radius: var(--rp); background: color-mix(in srgb, var(--pop) 82%, transparent); color: var(--ink); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); border: 1px solid var(--fio); box-shadow: var(--sombra-2); font-weight: 600; font-size: 14px; padding: 12px 22px; }
+.d-pill, .d-side, .d-side-flyout, .d-selbar { border: 1px solid var(--fio); background: var(--cam-menu); backdrop-filter: var(--fosco-menu); -webkit-backdrop-filter: var(--fosco-menu); box-shadow: var(--sombra-2), var(--brilho); }
+.d-side, .d-side-flyout { border-radius: var(--rg); }
+#toast { border-radius: var(--rp); background: var(--cam-menu); color: var(--ink); backdrop-filter: var(--fosco-menu); -webkit-backdrop-filter: var(--fosco-menu); border: 1px solid var(--fio); box-shadow: var(--sombra-2); font-weight: 600; font-size: 14px; padding: 12px 22px; }
 
 /* Banco visual: Vídeo | Motion | Skills vira controle segmentado (o estilo de linha vem inline do app.js) */
-.bv-motor { display: inline-flex !important; gap: 2px !important; padding: 3px !important; border: 0 !important; border-radius: var(--rp); background: var(--enche); margin-bottom: 16px !important; }
-.bv-motor-btn { padding: 7px 20px !important; border: 0 !important; border-radius: var(--rp) !important; color: var(--mute) !important; font-size: 14px !important; font-weight: 500 !important; }
-.bv-motor-btn:hover { color: var(--ink) !important; }
-.bv-motor-btn.on { background: var(--panel3) !important; color: var(--ink) !important; font-weight: 600 !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 0 0 .5px var(--fio); }
 /* selo de avisos da barra lateral: vermelho como no macOS */
-.lat-ic .lat-n { background: #ff3b30; color: #fff; }
+.lat-ic .lat-n { background: color-mix(in srgb, var(--err) 74%, #000); color: #fff; }
 
 /* filtros laterais */
 .fgrp { border-top-color: var(--fio); }
-.fgrp-h, .fopt { border-radius: 10px; }
+.fgrp-h, .fopt { border-radius: var(--rm); }
 .fsel { border-radius: var(--rp); }
 
 /* rolagem fina */
@@ -124,9 +118,9 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 
 /* escolha de tema (Configuração → Aparência): 6 temas, 3 por linha */
 .tema-op { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tema-op button { border-radius: 16px; padding: 7px; background: var(--enche); border: 1px solid transparent; }
+.tema-op button { border-radius: var(--rm); padding: 7px; background: var(--enche); border: 1px solid transparent; }
 .tema-op button.on { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); }
-.tema-op i { border-radius: 10px; border-color: var(--fio); }
+.tema-op i { border-radius: var(--rm); border-color: var(--fio); }
 .tema-op i[data-t=prata] { background: linear-gradient(90deg, rgba(255, 255, 255, .35) 0 34%, transparent 34%), linear-gradient(160deg, #d3d8de 0%, #737b86 40%, #c1c7ce 60%, #5c646f 100%); }
 .tema-op i[data-t=vidro] { background: linear-gradient(135deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .02) 45%), linear-gradient(90deg, rgba(255, 255, 255, .1) 0 34%, transparent 34%), radial-gradient(ellipse at 10% 30%, #3a4f8c, transparent 65%), radial-gradient(ellipse at 80% 100%, #2c7471, transparent 65%), #181d2c; }
 
@@ -140,9 +134,9 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 
 /* menu de tema (barra lateral): estreito, amostra + nome; o escolhido ganha anel e selo com a cor do tema */
 .cl-menu.tema-menu { width: 188px; padding: 6px; gap: 2px; }
-.tema-menu button { flex-direction: row; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: 10px; }
+.tema-menu button { flex-direction: row; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: var(--rm); }
 .tema-menu button b { flex: 1; font-size: 13.5px; font-weight: 500; }
-.tema-menu i { flex: none; width: 34px; height: 22px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, .14); transition: transform .15s; }
+.tema-menu i { flex: none; width: 34px; height: 22px; border-radius: var(--rm); border: 1px solid rgba(255, 255, 255, .14); transition: transform .15s; }
 .tema-menu button:hover i { transform: scale(1.06); }
 .tema-menu button.on b { font-weight: 650; }
 .tema-menu button.on i { outline: 2px solid var(--lat-ic); outline-offset: 2px; }
@@ -166,7 +160,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
   --line: rgba(255, 255, 255, .42); --line-h: rgba(255, 255, 255, .7); --tick: #6f7b8a; --tick2: #4b5665; --ink: #03060a; --mute: #0f161f;
   --b1: #0a2ad6; --b2: #1b6cf2; --c1: #0f7fc0; --t1: #00927f; --azul: #1b6cf2; --grad: linear-gradient(180deg, #2a78f5, #1660d8);
   --warn: #b65f00; --ok: #00806d; --err: #c0262c; --roxo: #6d32d9; --verde: #08874a; --fav: #b07d00;
-  --ok-t: #00382e; --warn-t: #4a2700; --roxo-t: #4c1d95; --c1-t: #05314f; --err-t: #6b1016;
+  --ok-t: #00382e; --warn-t: #3f2100; --roxo-t: #4c1d95; --c1-t: #05314f; --err-t: #6b1016;
   --onda1: #1b6cf2; --onda2: #12b9f2; --onda3: #00c4b2; --onda-a: #5c6979; --agulha: #141b24; --agulha-c: #1b6cf2;
   --shadow: 0 0 #0000; --sombra-pri: none; --blur: blur(22px) saturate(140%); --sobe: 0px; --textura: 0; --logo: none;
   --fundo:
@@ -214,9 +208,6 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 }
 :root[data-tema=vidro] :is(.lateral, .modal .in) { box-shadow: var(--sombra-2), var(--brilho); }
 :root[data-tema=vidro] .dn { background-color: rgba(22, 22, 24, .38); }
-:root[data-tema=vidro] :is(.seg button.on, .bv-motor-btn.on) { background: rgba(255, 255, 255, .24) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
-:root[data-tema=vidro] .seg button { color: var(--mute); }
-:root[data-tema=vidro] .seg button.on { color: #fff; }
 :root[data-tema=vidro] button.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 4px 14px rgba(0, 0, 0, .25); }
 :root[data-tema=vidro] .lote-barra { background: rgba(22, 22, 24, .66); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); box-shadow: var(--brilho), var(--sombra-2); }
 :root[data-tema=vidro] input::placeholder, :root[data-tema=vidro] textarea::placeholder { color: rgba(255, 255, 255, .58); }
@@ -235,8 +226,8 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] :is(select, input[type=search], .toolbar input[type=search]) { color-scheme: light; }
 :root[data-tema=prata] button:hover:not(.primary) { color: var(--ink); }
 :root[data-tema=prata] .modal { background: rgba(30, 30, 40, .22); }
-:root[data-tema=prata] .vez-voce { color: #12703d; background: color-mix(in srgb, #2fbf71 16%, var(--panel3)); }
-:root[data-tema=prata] :is(.proj-abas a.on, .bp-tabs button.on, .pv-abas .pv-modo.on, .pv-trechos .pv-modo.on, .pv-modo.on, .rb-modo.on, .sb2-nav) { color: var(--ink); }
+:root[data-tema=prata] .vez-voce { color: var(--ok-t); background: color-mix(in srgb, var(--ok) 16%, var(--panel3)); }
+:root[data-tema=prata] :is(.pv-modo.on, .rb-modo.on, .sb2-nav) { color: var(--ink); }
 :root[data-tema=prata] .a-acts button.premiere { color: #6d4fd6; }
 :root[data-tema=prata] .lateral nav a { color: color-mix(in srgb, var(--ink) 90%, transparent); }
 
@@ -269,7 +260,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
    Por isso o desfoque do menu vai numa camada própria (::before), e o submenu volta a desfocar de verdade. */
 .cl-menu { backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-tema=vidro] .cl-menu { backdrop-filter: none; -webkit-backdrop-filter: none; }
-.cl-menu::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
+.cl-menu::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; backdrop-filter: var(--fosco-menu); -webkit-backdrop-filter: var(--fosco-menu); }
 /* demais janelinhas flutuantes do Vidro que ficavam transparentes sem desfoque */
 :root[data-tema=vidro] :is(.d-pop, .pl-menu) { background: rgba(22, 22, 24, .56); backdrop-filter: var(--vidro-blur); -webkit-backdrop-filter: var(--vidro-blur); }
 /* caixinha do comentário na tela: fica em cima do vídeo, então é quase opaca para o texto não se misturar com a imagem */
@@ -290,17 +281,16 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 /* sem contorno em tudo (05/12/2026): etapas da montagem e abas ficam lisas; só a escolhida se destaca */
 :root[data-tema=prata] .mg-steps button:not(.on):not(.at):not(.atual):not(.ativo):not([aria-current]) { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-tema=prata] .mg-steps button:hover { background: var(--enche); }
-:root[data-tema=prata] :is(.seg button:not(.on), .bv-motor-btn:not(.on)) { background: transparent; border-color: transparent; box-shadow: none; }
 /* Prata: texto, ícones e menus em destaque sobre o metal (05/12/2026) */
 :root[data-tema=prata] { --enche: rgba(255, 255, 255, .34); --enche-h: rgba(255, 255, 255, .52); --sel: rgba(255, 255, 255, .72); --fio: rgba(20, 30, 45, .2); --c1: #05578a; }
-:root[data-tema=prata] :is(.lateral nav a, .mg-step, .seg button, .bv-motor-btn, .fgrp-h, .fopt, .lat-ic) { color: var(--ink) !important; font-weight: 600; }
+:root[data-tema=prata] :is(.lateral nav a, .mg-step, .fgrp-h, .fopt, .lat-ic) { color: var(--ink) !important; font-weight: 600; }
 :root[data-tema=prata] .mg-step .n { border-color: rgba(10, 20, 35, .5); color: var(--ink); }
-:root[data-tema=prata] :is(.mg-step.on, .lateral nav a.on, .seg button.on) { background: var(--sel) !important; box-shadow: 0 1px 4px rgba(10, 18, 30, .2); }
-:root[data-tema=prata] .ic { stroke-width: 2.2; }
+:root[data-tema=prata] :is(.mg-step.on, .lateral nav a.on) { background: var(--sel) !important; box-shadow: 0 1px 4px rgba(10, 18, 30, .2); }
+:root[data-tema=prata] .ic { stroke-width: var(--ic-t); }
 :root[data-tema=prata] ::placeholder { color: #26313f; opacity: 1; }
 /* o cartão que espera você (classe vez-voce inteira): neutro e com texto escuro no Prata */
 :root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce { background-color: var(--panel); color: var(--ink) !important; }
-:root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce :is(b, h3, .nome, .meta, span:not(.chip)) { color: var(--ink); }
+:root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce :is(b, h3, .nome, .meta, span:not(.chip, button *)) { color: var(--ink); }
 :root[data-tema=prata] :is(.card, .d-card, .h-card).vez-voce .thumb :is(span:not(.chip), b) { color: #fff; }
 /* Prata: barra de cima da revisão em destaque (05/12/2026) */
 :root[data-tema=prata] .rv-head :is(button, a.btn, .chip, select) { background: #e6eaf0 !important; border: 1px solid rgba(15, 25, 40, .24) !important; color: var(--ink) !important; font-weight: 600; box-shadow: 0 1px 3px rgba(10, 18, 30, .25); }
@@ -308,7 +298,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] .rv-head button.primary { background: var(--grad) !important; color: #fff !important; }
 :root[data-tema=prata] .rv-head button.aprovar { color: #00493d !important; border-color: rgba(0, 120, 100, .55) !important; background: #d5efe9 !important; }
 :root[data-tema=prata] .rv-head .chip.warn, :root[data-tema=prata] .rv-head [class*=desat] { color: #6a3a00 !important; border-color: rgba(170, 100, 0, .55) !important; background: #f6e6cb !important; }
-:root[data-tema=prata] .rv-head .ic { color: inherit; stroke-width: 2.3; }
+:root[data-tema=prata] .rv-head .ic { color: inherit; stroke-width: var(--ic-t); }
 :root[data-tema=prata] .rv-head .chip.pendente { color: #6a3a00 !important; border-color: rgba(170, 100, 0, .55) !important; background: #f6e6cb !important; }
 /* sombras macias (05/12/2026): dentro das janelas a sombra era cortada pela área de rolagem e virava um risco duro */
 .modal .in :is(.box, .card, .fside, .h-card, .d-card) { box-shadow: none; }
@@ -316,7 +306,7 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=prata] { --sombra-1: 0 2px 14px rgba(15, 22, 32, .09); --sombra-2: 0 18px 60px rgba(15, 22, 32, .24); --brilho: inset 0 1px 0 rgba(255, 255, 255, .45); }
 /* Prata: meio-termo (05/12/2026): fundo acinzentado nem escuro nem claro; texto grafite, não preto puro */
 :root[data-tema=prata] {
-  --bg: #8d959f; --vidro: #949ca6; --cor-janela: #949ca6; --ink: #222a34; --mute: #3d4652; --lat-ic: #24384f; --lat-ic-on: #0b4fb0;
+  --bg: #8d959f; --vidro: #949ca6; --cor-janela: #949ca6; --ink: #151c25; --mute: #262e38; --lat-ic: #24384f; --lat-ic-on: #0b4fb0;
   --fundo: radial-gradient(ellipse 120% 100% at 18% 0%, rgba(255, 255, 255, .2) 0%, rgba(255, 255, 255, .11) 30%, rgba(255, 255, 255, .04) 60%, rgba(255, 255, 255, 0) 85%),
     linear-gradient(165deg, #9fa7b1 0%, #929aa4 40%, #848c96 72%, #787f8a 100%);
 }
@@ -325,9 +315,9 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 .d-lig path { opacity: 1; filter: saturate(2.4) brightness(1.04) drop-shadow(0 0 2px rgba(140, 170, 255, .28)); }
 :root[data-tema=prata] .d-lig path { filter: saturate(3.2) brightness(.9) drop-shadow(0 0 2px rgba(80, 100, 255, .3)); }
 .d-soq circle { filter: saturate(1.9) drop-shadow(0 0 3px rgba(140, 170, 255, .5)); }
-.d-sel-halo { stroke: #009dff; opacity: 1; filter: drop-shadow(0 0 3px rgba(0, 157, 255, .55)); }
-.d-no.sel .dn { box-shadow: 0 8px 28px rgba(0, 0, 0, .3), 0 0 0 1px #009dff; }
-#d-marquee { fill: #009dff; stroke: #009dff; filter: drop-shadow(0 0 2px rgba(0, 157, 255, .45)); }
+.d-sel-halo { stroke: var(--c1); opacity: 1; filter: drop-shadow(0 0 3px rgba(0, 157, 255, .55)); }
+.d-no.sel .dn { box-shadow: 0 8px 28px rgba(0, 0, 0, .3), 0 0 0 1px var(--c1); }
+#d-marquee { fill: var(--c1); stroke: var(--c1); filter: drop-shadow(0 0 2px rgba(0, 157, 255, .45)); }
 /* Prata (05/12/2026): texto colado já em branco (vindo de outro programa ou escrito num tema escuro) usa a cor do tema.
    Só na tela: o conteúdo salvo no board não muda. */
 :root[data-tema=prata] :is(.dn-rico, .dn) :is([color="#ffffff" i], [color="#fff" i], [color="white" i], [color="#e8eeff" i], [color="#f4f6fc" i],
@@ -351,19 +341,19 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=vidro] .d-canvas-wrap { background: var(--fundo); }
 :root[data-tema=vidro] .dn { background-color: rgba(255, 255, 255, .075); border-color: rgba(255, 255, 255, .2); border-top-color: rgba(255, 255, 255, .32); box-shadow: 0 10px 30px rgba(0, 0, 0, .35), var(--brilho); }
 :root[data-tema=vidro] #dots circle { fill: rgba(255, 255, 255, .09); }
-:root[data-tema=vidro] .d-no.sel .dn { box-shadow: 0 8px 28px rgba(0, 0, 0, .3), 0 0 0 1px #009dff; }
+:root[data-tema=vidro] .d-no.sel .dn { box-shadow: 0 8px 28px rgba(0, 0, 0, .3), 0 0 0 1px var(--c1); }
 /* cantos discretos também no que tinha medida fixa, em todos os temas (14/12/2026) */
-:root[data-tema] :is(.note, .player, .viewport, .cl-menu, .cl-sub, .and-menu, .toast-acao, .ed-toast, .d-menu) { border-radius: 10px; }
-:root[data-tema] :is(.lateral nav a, .lat-ic, .cl-menu button, .fgrp-h, .fopt, .note img) { border-radius: 7px; }
-:root[data-tema] :is(.d-side, .d-side-flyout, .tema-op button) { border-radius: 12px; }
+:root[data-tema] :is(.note, .player, .viewport, .cl-menu, .cl-sub, .and-menu, .toast-acao, .ed-toast, .d-menu) { border-radius: var(--rm); }
+:root[data-tema] :is(.lateral nav a, .lat-ic, .cl-menu button, .fgrp-h, .fopt, .note img) { border-radius: var(--rm); }
+:root[data-tema] :is(.d-side, .d-side-flyout, .tema-op button) { border-radius: var(--rm); }
 /* Prata: os marcadores de nota têm cor clara e sumiam no metal: cor mais viva, contorno bem leve na cabeça e linha reforçada (14/12/2026) */
 :root[data-tema=prata] :is(.ed-nt, .timeline .mk) { box-shadow: 0 0 0 1px rgba(17, 26, 38, .2), 0 1px 3px rgba(10, 18, 30, .25); filter: saturate(1.5) brightness(.95); }
 :root[data-tema=prata] :is(.ed-ntlin i, .ed-haste, .timeline .mk::after) { width: 2.5px; background: color-mix(in srgb, var(--nc) 82%, #111a26); filter: saturate(1.4); }
-:root[data-tema=prata] .ed-ntlin i.feito { background: color-mix(in srgb, var(--nc) 80%, #111a26); opacity: .75; }
+:root[data-tema=prata] .ed-ntlin i.feito { background: color-mix(in srgb, var(--nc) 80%, #111a26); }
 /* ---------- cores por tema (14/12/2026): cada tema com a sua cor, só na paleta da marca (azul profundo, azul, ciano, turquesa e roxo) ---------- */
 /* Original: degradê azul e ciano da logo */
 :root[data-tema=original] {
-  --bg: #060b1f; --panel: rgba(16, 26, 61, .72); --panel2: rgba(27, 40, 88, .7); --panel3: #101a3d; --pop: #0e1636; --vidro: #060b1f; --fundo-v: #04081a;
+  --bg: #060b1f; --panel: rgba(16, 26, 61, .88); --panel2: rgba(27, 40, 88, .7); --panel3: #101a3d; --pop: #0e1636; --vidro: #060b1f; --fundo-v: #04081a;
   --line: rgba(64, 96, 200, .24); --line-h: #2f4fa8; --b1: #1b52e0; --b2: #1b6cf2; --c1: #12b9f2; --t1: #00c4b2; --azul: #1b6cf2;
   --grad: linear-gradient(90deg, #1b52e0, #139fd6); --aprov: linear-gradient(90deg, #17b3a5, #2aaede); --agulha-c: #12b9f2;
   --fundo: radial-gradient(ellipse 60% 45% at 0% 0%, rgba(27, 82, 224, .12), transparent 60%), linear-gradient(180deg, #070d24 0%, #050a1b 100%);
@@ -377,13 +367,13 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 :root[data-tema=escuro] :is(button.primary, button.primary:hover, .btn.primary, .code, .mg-pill, .fsel, .sb-rod.on, .mg-step.ok .n, .arow.cur .a-play) { color: #021614; }
 /* Grafite: azul liso */
 :root[data-tema=grafite] {
-  --bg: #161618; --panel: rgba(36, 36, 39, .72); --panel2: rgba(48, 48, 53, .7); --panel3: #1d1d20; --pop: #242427;
+  --bg: #161618; --panel: rgba(36, 36, 39, .88); --panel2: rgba(48, 48, 53, .7); --panel3: #1d1d20; --pop: #242427;
   --b1: #1656cc; --b2: #1b6cf2; --c1: #6ea8ff; --t1: #3f9fe0; --azul: #1b6cf2; --grad: #1b6cf2; --aprov: #6ea8ff; --c1-t: #b9d4ff;
   --agulha: #6ea8ff; --agulha-c: #6ea8ff; --lat-ic: #9ec3ff;
 }
 /* Misto: azul para roxo */
 :root[data-tema=misto] {
-  --bg: #0f0d22; --panel: rgba(27, 24, 64, .72); --panel2: rgba(40, 35, 90, .7); --panel3: #1b1840; --pop: #191637; --vidro: #0f0d22; --fundo-v: #0a0818;
+  --bg: #0f0d22; --panel: rgba(27, 24, 64, .88); --panel2: rgba(40, 35, 90, .7); --panel3: #1b1840; --pop: #191637; --vidro: #0f0d22; --fundo-v: #0a0818;
   --line: #2e2960; --line-h: #4b4292; --tick: #332e68; --tick2: #5a539c;
   --b1: #3147dc; --b2: #6a55e6; --c1: #b9a2ff; --t1: #8a4ee0; --azul: #6a55e6; --grad: linear-gradient(90deg, #3147dc, #8a4ee0); --aprov: linear-gradient(90deg, #8fa2ff, #c29bff); --c1-t: #d6c8ff;
   --onda1: #3147dc; --onda2: #6a55e6; --onda3: #8a4ee0; --onda-a: #463e88; --agulha-c: #b9a2ff; --lat-ic: #c4b4ff;
@@ -417,20 +407,174 @@ body.lat-fechada .lat-aba::before { margin-left: -2px; }
 /* microfone discreto das caixas de texto longo (14/12/2026) */
 /* a faixa da direita da caixa é dele: o texto quebra antes (vale sempre, para as linhas não pularem ao focar; 18/12/2026) */
 textarea:not(#ntext):not([readonly]):not([disabled]):not([data-sem-ditado]) { padding-right: 36px !important; }
-#dt-mic, :root[data-tema] #dt-mic { position: fixed; z-index: 100000; display: inline-flex; align-items: center; gap: 5px; min-width: 26px; height: 26px; justify-content: center; padding: 0 6px; border-radius: 8px; background: var(--pop); border: 1px solid var(--line); color: var(--mute); font-size: 11px; font-variant-numeric: tabular-nums; opacity: .75; transform: none; }
+#dt-mic, :root[data-tema] #dt-mic { position: fixed; z-index: 100000; display: inline-flex; align-items: center; gap: 5px; min-width: 26px; height: 26px; justify-content: center; padding: 0 6px; border-radius: var(--rm); background: var(--pop); border: 1px solid var(--line); color: var(--mute); font-size: 11px; font-variant-numeric: tabular-nums; opacity: .75; transform: none; }
 #dt-mic:hover, :root[data-tema] #dt-mic:hover { opacity: 1; color: var(--c1); border-color: var(--c1); background: var(--pop); }
-#dt-mic .ic { width: 14px; height: 14px; }
+#dt-mic .ic { width: var(--ic-p); height: var(--ic-p); }
 #dt-mic span:empty { display: none; }
-#dt-mic[data-estado=gravando], :root[data-tema] #dt-mic[data-estado=gravando] { opacity: 1; background: #c0262c; border-color: #c0262c; color: #fff; }
+#dt-mic[data-estado=gravando], :root[data-tema] #dt-mic[data-estado=gravando] { opacity: 1; background: color-mix(in srgb, var(--err) 74%, #000); border-color: var(--err); color: #fff; }
 #dt-mic[data-estado=escrevendo] { opacity: 1; }
 
 /* menus suspensos refinados (15/12/2026): o tema manda no vidro, estas regras só devolvem a forma dos menus novos (app.css) */
-:root[data-tema] .cl-menu, :root[data-tema] .cl-sub.cl-sessoes, :root[data-tema] .ctx-menu { border-radius: 16px; }
-:root[data-tema] .cl-menu button { border-radius: 10px; }
-:root[data-tema] .cl-menu .cl-dest { border-radius: 14px; }
-:root[data-tema] .cl-menu .cl-dest button { border-radius: 10px; }
+:root[data-tema] .cl-menu, :root[data-tema] .cl-sub.cl-sessoes, :root[data-tema] .ctx-menu { border-radius: var(--rg); }
+:root[data-tema] .cl-menu button { border-radius: var(--rm); }
+:root[data-tema] .cl-menu .cl-dest { border-radius: var(--rg); }
+:root[data-tema] .cl-menu .cl-dest button { border-radius: var(--rm); }
 :root[data-tema] .cl-menu .cl-mini { border-radius: 999px; }
-:root[data-tema] .cl-menu .cl-ic { border-radius: 9px; }
-:root[data-tema] .cl-menu .cl-dest .cl-ic { border-radius: 12px; }
+:root[data-tema] .cl-menu .cl-ic { border-radius: var(--rm); }
+:root[data-tema] .cl-menu .cl-dest .cl-ic { border-radius: var(--rm); }
 :root[data-tema] .ss-novas button { border-radius: 999px; }
-:root[data-tema] .ctx-acoes button { border-radius: 10px; }
+:root[data-tema] .ctx-acoes button { border-radius: var(--rm); }
+
+/* ===== Botões: três tamanhos (19/12/2026, opção A "fundo suave") — ver regras/interface.md =====
+   Pequeno 26 (barras e cartões), médio 32 (topo das telas, caixas e janelas), grande 40 (ação principal da tela).
+   Tela nova: .bt-p, .bt-m, .bt-g (mais .ico quando é só ícone). Botões com função própria (abas, etapas, tocar, etiquetas) ficam fora. */
+:root { --bt-p: 26px; --bt-m: 32px; --bt-g: 40px; --bt-rp: var(--rm); --bt-rm: var(--rm); --bt-rg: var(--rm); }
+:root:root :is(.bt-p, button.mini, .card .acts button, .d-card .d-rodape .d-card-ico, .a-acts button, .bv-acts button, .rv-head button, .pv-ops button,
+  .controls.barra-movel > button, .pv-toca > button, .pctl button, .tlz button, .note > .na button) {
+  box-sizing: border-box; height: var(--bt-p); min-height: 0; padding: 0 10px; border-radius: var(--bt-rp); font-size: 12.5px; font-weight: 600; line-height: 1; }
+:root:root :is(.bt-m, .btn, .topo-fixo .row > button, .toolbar > button, .cards-ctl > button, .mg-head > button, .mg-head > .row > button, .mg-nav > button, .mg-acts > button,
+  .row > button:is(.primary, .ghost, :not([class])), .cfg-box > button, .cfg-box .dois > button, .cfg-topo > button, .modal .row > button):not(.mini, .bt-p, .bt-g, .chip, .vez-btn, .rv-head *, .pv-ops *) {
+  box-sizing: border-box; height: var(--bt-m); min-height: 0; padding-top: 0; padding-bottom: 0; padding-left: 14px; padding-right: 14px; border-radius: var(--bt-rm); font-size: 14px; font-weight: 600; line-height: 1; }
+:root:root :is(.bt-g, .nf-acoes > button) { box-sizing: border-box; height: var(--bt-g); min-height: 0; border-radius: var(--bt-rg) !important; font-weight: 600; }
+:root:root :is(.bt-g, .nf-acoes > button.primary) { padding: 0 18px; font-size: 15px; }
+/* só ícone: largura fixa */
+:root:root :is(.bt-p.ico, button.mini.ico, .card .acts button.ico, .d-card .d-rodape .d-card-ico, .a-acts button.ico, .a-acts .a-fav, .rv-head button.ico, .pv-ops button.ico,
+  .controls.barra-movel > button.ico, .pv-toca > button.ico, .pctl button.ico, .tlz button, .note > .na button.ico,
+  .rv-head.rv-c1 #b-chat-rev, .rv-head.rv-c1 #b-exportar) { min-width: 28px; padding: 0 5px; }
+:root:root .a-acts .a-fav { width: 28px; padding: 0 !important; }
+:root:root :is(.bt-m.ico, .topo-fixo .row > button.ico, .toolbar > button.ico, .cards-ctl > button.ico, .mg-head > button.ico, .mg-head > .row > button.ico, .box > .row > button.ico,
+  .cfg-topo > button.ico, .modal .row > button.ico):not(.mini) { min-width: 34px; padding-left: 8px; padding-right: 8px; }
+
+/* ---------- abas (19/12/2026, opção B "linha e cápsula"): duas peças para a ferramenta inteira.
+   .abas = trocar de SEÇÃO (muda o conteúdo): linha na cor de destaque embaixo da escolhida.
+   .seg  = escolher um MODO (muda um ajuste): cápsula com a escolhida preenchida.
+   Item: button, a ou label (rádio). Escolhida: .on. Variações: .peq (barra apertada) e .larga (divide a largura toda).
+   #_ não existe na página: está só para a peça vencer os estilos genéricos de botão sem !important. ---------- */
+.abas { --ab-h: 36px; --ab-p: 14px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 2px; background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px no-repeat; }
+.seg:not(button) { --ab-h: 30px; --ab-p: 14px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%; padding: 3px; border-radius: var(--rm); background: var(--enche); }
+.abas.peq { --ab-h: 30px; --ab-p: 12px; } .seg.peq { --ab-h: 24px; --ab-p: 10px; }
+.abas[hidden], .seg[hidden] { display: none; }
+:is(.abas, .seg:not(button), #_ #_) :is(button, a, label) { position: relative; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 7px; height: var(--ab-h); min-height: 0; margin: 0; padding: 0 var(--ab-p); border: 0; background: transparent; box-shadow: none; color: var(--mute); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+:is(.abas, #_ #_) :is(button, a, label) { border-radius: 0; }
+:is(.seg:not(button), #_ #_) :is(button, a, label) { border-radius: calc(var(--rm) - 3px); }
+:is(.peq, #_ #_) :is(button, a, label) { font-size: 12px; }
+:is(.abas, .seg:not(button), #_ #_) :is(button, a, label):hover { color: var(--ink); }
+:is(.abas, .seg:not(button), #_ #_) :is(button, a, label):is(.on, :has(> input:checked)) { color: var(--ink); }
+:is(.abas, #_ #_) :is(button, a, label).on { background: linear-gradient(var(--c1), var(--c1)) bottom / 100% 2px no-repeat; }
+:is(.seg:not(button), #_ #_) :is(button, a, label):is(.on, :has(> input:checked)) { background: color-mix(in srgb, var(--c1) 22%, transparent); }
+:is(.abas, .seg:not(button), #_ #_) :is(button, a, label) :is(b, span:not(.bv-notif, .av-n, .pv-desat)) { font-size: inherit; font-weight: inherit; }
+:is(.abas, .seg:not(button), #_ #_) :is(button, a, label) :is(.n, small, .mute) { font-size: 11px; font-weight: 500; margin: 0; color: inherit; }
+:is(.abas, .seg:not(button), #_ #_) :is(button, a, label) .ic { width: var(--ic-m); height: var(--ic-m); }
+:is(.seg:not(button), #_ #_) button.ico { min-width: 0; padding: 0 11px; }
+.larga:is(.abas, .seg) { display: flex; width: 100%; }
+.larga:is(.abas, .seg) > :is(button, a, label) { flex: 1 1 auto; }
+/* só posição, por tela */
+.bv-motor { margin-bottom: 16px; }
+.cfg-abas { flex: none; }
+.aj-abas { margin-bottom: 14px; }
+.pv-abas { flex: none; margin-bottom: 8px; }
+.pv-abas .pv-trechos { gap: 2px; }
+[data-pn=timeline] > .pv-abas { margin: 0 0 6px; }
+[data-pn=previa].abas-baixo > .pv-abas { order: 4; margin: 8px 0 0; }
+.av-painel-topo #av-tabs { flex: 1 1 100%; --ab-p: 6px; }
+
+/* ---------- caixas de marcar (19/12/2026, opção B "linha acesa"): uma peça para a ferramenta inteira, sem classe na caixa.
+   checkbox = pode marcar várias (quadrada, visto); radio = só uma (redonda, ponto). Fora: .sw (chave), .pb-in (blocos) e o rádio dentro de .seg.
+   Linha de lista (.linha-cx e as listas abaixo): marcada, ganha fundo na cor de destaque e texto em negrito. ---------- */
+:root { --cx: 18px; --cx-visto: #04121c; --cx-aceso: color-mix(in srgb, var(--c1) 14%, transparent); }
+:root[data-tema=prata] { --cx-visto: #fff; }
+:root:root input:is([type=checkbox], [type=radio]):not(.sw, .pb-in, .seg *) { -webkit-appearance: none; appearance: none; box-sizing: border-box; flex: none; display: inline-grid; place-content: center; width: var(--cx) !important; height: var(--cx); min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1.5px solid color-mix(in srgb, var(--mute) 80%, transparent); border-radius: var(--rs); background: var(--panel2); box-shadow: none; vertical-align: -4px; cursor: pointer; transition: background .12s, border-color .12s; }
+:root:root input[type=radio]:not(.seg *) { border-radius: 50%; }
+:root:root input:is([type=checkbox], [type=radio]):not(.sw, .pb-in, .seg *):hover:not(:disabled) { border-color: var(--c1); }
+:root:root input:is([type=checkbox], [type=radio]):not(.sw, .pb-in, .seg *):focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
+:root:root input:is([type=checkbox], [type=radio]):not(.sw, .pb-in, .seg *):disabled { opacity: var(--desl); cursor: default; }
+:root:root input[type=checkbox]:not(.sw, .pb-in):checked { background: var(--c1); border-color: var(--c1); }
+:root:root input[type=checkbox]:not(.sw, .pb-in):checked::after { content: ""; box-sizing: content-box; width: 4px; height: 8px; border: solid var(--cx-visto); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+:root:root input[type=radio]:not(.seg *):checked { border-color: var(--c1); }
+:root:root input[type=radio]:not(.seg *):checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); }
+:root:root label:is(.bv-op, .np-tr, .cn-chk) > input { margin-top: 1px; }
+:root:root .np-trilho.compacto label.np-tr > input { margin-top: 0; }
+/* linha acesa */
+.linha-cx { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.fopt, .ex-sel-i, .linha-cx, .pl-menu label { padding: 6px 8px; border-radius: var(--rm); }
+:root:root label.linha-cx { margin: 0; padding: 8px 10px; }
+:is(.fopt, .ex-sel-i) + :is(.fopt, .ex-sel-i), .tno + .tno { margin-top: 2px; }
+.pl-menu label:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+:root:root label:is(.fopt, .ex-sel-i, .linha-cx, .cfg-lp, .bv-op, .np-tr, .cn-chk, .pl-menu *):has(> input:checked) { background: var(--cx-aceso); color: var(--ink); }
+:root:root label:is(.fopt, .ex-sel-i, .linha-cx, .pl-menu *):has(> input:checked) > span { color: var(--ink); font-weight: 600; }
+:root:root label:is(.bv-op, .np-tr, .cn-chk):has(> input:checked) { border-color: color-mix(in srgb, var(--c1) 60%, transparent); box-shadow: none; }
+:root:root label.cfg-lp.perigo:has(> input:checked) { background: color-mix(in srgb, var(--err, #e5484d) 14%, transparent); }
+
+/* ---------- cores de função (19/12/2026): erro, pronto, atenção e destaque vêm sempre do tema ---------- */
+.ch-badge[data-t=pergunta] { color: #1a1300; }
+:root[data-tema=prata] :is(.card-nova, .dn-falta-btn, .ch-badge[data-t=pergunta], .pista .pb.s.on, .ed-tbt button.s.on) { color: #fff; }
+:root[data-tema=prata] .vez:is(.vez-claude, .vez-app) { color: var(--roxo-t); }
+
+/* ---------- ícones e camadas (19/12/2026, opções B "médio" e B "leve") ----------
+   Ícone: --ic-p em etiqueta, texto e botão de 26 px; --ic-m em botão de 32 e 40; --ic-g na barra lateral e em títulos; --ic-mini só dentro de bolinha ou selo.
+   Camadas: cartão = --panel (88%, sem desfoque); menu, janela e barra solta = --cam-menu + --fosco-menu; controle em cima de vídeo = --cam-video + --fosco-video. */
+:root[data-tema=vidro], :root[data-tema=prata] { --cam-menu: color-mix(in srgb, var(--pop) 86%, transparent); --fosco-menu: var(--vidro-blur); }
+:root[data-tema=prata] { --ic-t: 2.2; }
+:where(h1, h2, h3, h4) > svg.ic { width: var(--ic-g); height: var(--ic-g); }
+:root:root :is(.bt-m, .btn, .topo-fixo .row > button, .toolbar > button, .cards-ctl > button, .mg-head > button, .mg-head > .row > button, .mg-nav > button, .mg-acts > button,
+  .row > button:is(.primary, .ghost, :not([class])), .cfg-box > button, .cfg-topo > button, .modal .row > button, .bt-g, .nf-acoes > button, .a-play):not(.mini, .bt-p, .chip, .vez-btn, .rv-head *, .pv-ops *) > svg.ic { width: var(--ic-m); height: var(--ic-m); }
+:root:root :is(.bt-p, button.mini, .card .acts button, .d-card .d-rodape .d-card-ico, .a-acts button, .bv-acts button, .rv-head button, .pv-ops button,
+  .controls.barra-movel > button, .pv-toca > button, .pctl button, .tlz button, .note > .na button) > svg.ic { width: var(--ic-p); height: var(--ic-p); }
+/* ícone no meio de uma frase (simb) */
+svg.ic.simb { margin: 0 .1em; }
+:is(.chip, small) svg.ic.simb { width: var(--ic-mini); height: var(--ic-mini); }
+
+/* ditando: o botão cresce (tempo ou "Escrevendo…") e o texto abre lugar para ele */
+textarea:not(#ntext):not([readonly]):not([disabled])[data-ditando="gravando"] { padding-right: 76px !important; }
+textarea:not(#ntext):not([readonly]):not([disabled])[data-ditando="escrevendo"] { padding-right: 128px !important; }
+
+/* ---------- temas comuns sólidos (opção A do editor, 20/12/2026) ----------
+   Original, Escuro, Grafite e Misto: nada transparente, sem desfoque e sem reflexo. Transparência, desfoque e reflexo
+   ficam só no Vidro e no Prata. Os tons são os de antes, já misturados com o fundo (mesma cor, agora opaca).
+   Exceção: controle em cima do vídeo segue semitransparente (--cam-video), para ver o quadro, mas sem desfoque. */
+:root[data-tema=original] { --panel: color-mix(in srgb, rgb(16, 26, 61) 88%, var(--bg)); --panel2: color-mix(in srgb, rgb(27, 40, 88) 70%, var(--panel)); }
+:root[data-tema=escuro] { --panel: color-mix(in srgb, rgb(14, 14, 16) 88%, var(--bg)); --panel2: color-mix(in srgb, rgb(24, 24, 27) 70%, var(--panel)); }
+:root[data-tema=grafite] { --panel: color-mix(in srgb, rgb(36, 36, 39) 88%, var(--bg)); --panel2: color-mix(in srgb, rgb(48, 48, 53) 70%, var(--panel)); }
+:root[data-tema=misto] { --panel: color-mix(in srgb, rgb(27, 24, 64) 88%, var(--bg)); --panel2: color-mix(in srgb, rgb(40, 35, 90) 70%, var(--panel)); }
+:root:is([data-tema=original], [data-tema=escuro], [data-tema=grafite], [data-tema=misto]) {
+  --cam-menu: var(--pop); --fosco-menu: none; --fosco-video: none;
+  --vidro-a: color-mix(in srgb, var(--panel3) 70%, var(--bg)); --vidro-blur: none; --blur: none; --blur-card: none; --brilho: none;
+}
+:root:is([data-tema=original], [data-tema=escuro], [data-tema=grafite], [data-tema=misto]) .top { background: var(--vidro); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root:is([data-tema=original], [data-tema=escuro], [data-tema=grafite], [data-tema=misto]) .modal .in { background: var(--panel3); }
+:root:is([data-tema=original], [data-tema=escuro], [data-tema=grafite], [data-tema=misto]) :is(.card, .d-card, .h-card) { background: color-mix(in srgb, var(--panel3) 88%, var(--bg)); }
+
+
+/* Linha das abas deslizante (20/12/2026): a linha é uma só (::after) e anda de lado até a aba escolhida; sem script, volta o fundo da aba */
+.abas { position: relative; }
+.abas::after { content: ""; position: absolute; left: 0; top: 0; width: var(--ab-w, 0); height: 2px; margin-top: -2px; background: var(--c1); transform: translate(var(--ab-x, 0), var(--ab-y, 0)); opacity: 0; pointer-events: none; }
+.abas.ab-liga::after { opacity: 1; }
+.abas.ab-anim::after { transition: transform .3s cubic-bezier(.2, .9, .3, 1), width .3s cubic-bezier(.2, .9, .3, 1); }
+:is(.abas, #_ #_).ab-liga :is(button, a, label).on { background: none; }
+@media (prefers-reduced-motion: reduce) { .abas.ab-anim::after { transition: none; } }
+/* marcadores de nota R: o tema prata não põe sombra nem traço grosso no anel e no fio pontilhado */
+:root[data-tema=prata] [data-nt="r"] .ed-nt { box-shadow: none; filter: none; }
+:root[data-tema=prata] [data-nt="r"] .ed-nt.sel { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--nc); }
+:root[data-tema=prata] [data-nt="r"] .ed-ntlin i { width: 0; background: none; filter: none; }
+:root[data-tema=prata] :is([data-nt="l"], [data-nt="g"]) .ed-nt { box-shadow: none; filter: none; }
+:root[data-tema=prata] :is([data-nt="l"], [data-nt="g"]) .ed-nt .lz { filter: saturate(1.5) brightness(.95); }
+:root[data-tema=prata] :is([data-nt="l"], [data-nt="g"]) .ed-ntlin i { width: 1.5px; }
+:root[data-tema=prata] [data-nt="p"] .ed-nt { box-shadow: none; filter: none; }
+/* P2 (21/12/2026): no tema prata a cor de cada nota escurece ~35% (marcador, contagem e traço), com um aro claro fino; sem contorno escuro */
+:root[data-tema=prata] [data-nt="p"] .ed-nt .pz { background: color-mix(in srgb, var(--nc) 62%, #111a26); box-shadow: 0 0 0 1.2px #f4f6f9; filter: none; }
+:root[data-tema=prata] [data-nt="p"] .ed-nt .cnt { color: color-mix(in srgb, var(--nc) 62%, #111a26); }
+:root[data-tema=prata] .review.tl-min .com-edicao [data-nt="p"] .ed-nt::after { background: color-mix(in srgb, var(--nc) 62%, #111a26); }
+:root[data-tema=prata] .review.tl-min .com-edicao [data-nt="p"] .ed-nt.com::after { background: linear-gradient(transparent, color-mix(in srgb, var(--nc) 62%, #111a26) 8px); }
+:root[data-tema=prata] [data-nt="p"] .ed-ntlin i { width: 1.5px; background: color-mix(in srgb, var(--nc) 62%, #111a26); filter: none; }
+:root[data-tema=prata] [data-nt="p"] .ed-ntlin i.com { background: linear-gradient(transparent, color-mix(in srgb, var(--nc) 62%, #111a26) 12px); }
+/* B2 (21/12/2026): fechar/tirar é um botão redondo com o desenho de linha ic("fechar"), uma forma só (antes: um círculo dentro de um
+   quadradinho). Vale para todo botão que só tem esse ícone, na ferramenta inteira */
+:is(button, .mp4-x, .cn-menu-x):has(> .ic-fechar:only-child) { border-radius: 50% !important; aspect-ratio: 1 / 1; min-width: 22px; min-height: 22px; padding: 0 !important; display: inline-grid !important; place-items: center; border: 0 !important; background: color-mix(in srgb, var(--ink) 9%, transparent) !important; color: var(--mute) !important; box-shadow: none !important; }
+:is(button, .mp4-x, .cn-menu-x):has(> .ic-fechar:only-child):hover { background: color-mix(in srgb, var(--ink) 17%, transparent) !important; color: var(--ink) !important; }
+svg.ic.ic-fechar { width: 50% !important; height: 50% !important; max-width: 14px; max-height: 14px; min-width: 10px; min-height: 10px; }
+#b-aprovar .mp4-x { min-width: 18px; min-height: 18px; color: inherit !important; background: rgba(255, 255, 255, .2) !important; }
+#b-aprovar .mp4-x:hover { background: rgba(255, 255, 255, .32) !important; color: inherit !important; }
+/* o estado da nota no cartão: redondo; feito = verde cheio com o visto de linha (ic("visto")) */
+.note .chip.st { border-radius: 50% !important; border: 0 !important; }
+.note .chip.st.feito { background: var(--ok, #4ade80) !important; color: #04180f !important; }
+.note .chip.st svg.ic-visto { width: 13px; height: 13px; }

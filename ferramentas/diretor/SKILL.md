@@ -27,6 +27,8 @@ Um vídeo pessoal, um cartoon e um institucional pedem linguagens diferentes, e 
 
 O diretor também aprende. A nota do editor que corrige uma decisão de direção vira lição na skill pessoal dele. O que a equipe adota para todos sobe para estas teorias ou para as fichas.
 
+**Caderno de erros (20/12/2026):** antes de começar, leia em `erros.md` (skill pessoal do editor) as linhas do Diretor e confira cada uma. Quando uma nota mostrar um erro seu (leitura, medida ou execução, não gosto), anote lá; com 3 repetições, proponha virar regra.
+
 ## Arquivos
 
 | Arquivo | Quando ler |

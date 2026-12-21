@@ -160,20 +160,12 @@ function criarPontos(o) {
       caixa?.remove();
       caixa = document.createElement("div"); caixa.className = "pt-caixa";
       // balão que nasce do número (18/12/2026): o microfone é um botão da fileira (ditado.js), nunca por cima do texto
-      caixa.innerHTML = `<div class="pt-h" title="Arraste para mover"><i class="pt-num"></i><span class="pt-tc"></span><div class="seg pt-forma"><button type="button" data-pt-f="area">Área</button><button type="button" data-pt-f="seta">Seta</button></div><button type="button" class="ghost mini ico" data-pt-x title="Fechar (Esc)">✕</button></div>
+      caixa.innerHTML = `<div class="pt-h" title="Arraste para mover"><i class="pt-num"></i><span class="pt-tc"></span><div class="seg peq pt-forma"><button type="button" data-pt-f="area">Área</button><button type="button" data-pt-f="seta">Seta</button></div><button type="button" class="ghost mini ico" data-pt-x title="Fechar (Esc)">${ic("fechar")}</button></div>
         <textarea rows="3" data-fixa data-sem-ditado placeholder="O que mudar aqui…"></textarea>
         <div class="pt-anexos"></div>
         <div class="pt-b"><button type="button" class="ghost mini ico pt-mic" data-ditar-caixa title="Ditar o comentário" aria-label="Ditar o comentário">${ic("mic")}</button><button type="button" class="ghost mini ico" data-pt-md title="Anexar imagem, vídeo ou som" aria-label="Anexar mídia">${ic("midia")}</button><button type="button" class="primary" data-pt-ok>Marcar</button></div>`;
       caixa.querySelector(".pt-h").addEventListener("pointerdown", arrastar);
       pai.appendChild(caixa);
-      // atalhos de texto dentro da caixinha (quando a revisão pede): o raio abre e fecha, e a escolha fica
-      const at = document.createElement("div"); at.className = "nf-atalhos pt-atalhos";
-      if (o.atalhos?.(at, caixa.querySelector("textarea"))) {
-        let aberto_ = false; try { aberto_ = localStorage.getItem("rv-pt-atalhos") === "1"; } catch {}
-        at.hidden = !aberto_;
-        caixa.querySelector(".pt-b").before(at);
-        caixa.querySelector("[data-pt-md]").insertAdjacentHTML("afterend",`<button type="button" class="ghost mini ico pt-raio${aberto_ ? " on" : ""}" data-pt-at title="Atalhos de texto" aria-label="Atalhos de texto">${ic("raio")}</button>`);
-      }
       // a caixinha não arrasta a prévia com zoom nem passa o clique para o vídeo
       for (const ev of ["pointerdown", "wheel"]) caixa.addEventListener(ev, (e) => e.stopPropagation());
       const ta = caixa.querySelector("textarea"); ta.value = texto;
@@ -182,12 +174,6 @@ function criarPontos(o) {
         else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(); }
       });
       caixa.addEventListener("click", (e) => {
-        const r = e.target.closest("[data-pt-at]");
-        if (r) {
-          at.hidden = !at.hidden; r.classList.toggle("on", !at.hidden);
-          try { localStorage.setItem("rv-pt-atalhos", at.hidden ? "0" : "1"); } catch {}
-          posicionar(); ta.focus(); return;
-        }
         const repintar = () => { if (caixa) { pintarCaixa(); posicionar(); } };
         if (e.target.closest("[data-pt-md]")) return o.anexar(est.nota, repintar);
         if (o.anexoClique(e, est.nota, repintar)) return;

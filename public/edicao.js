@@ -111,8 +111,8 @@ function montarLinhaDoTempo(id, opts = {}) {
   // olho e M / S: o estado é da revisão (opts.pista); faixa sem como esconder (Sem marca) não tem botão
   function botoes(tr, p) {
     if (!p) return "";
-    if (tr.tipo === "video") return `<button data-a="olho" class="olho${p.oculta ? "" : " on"}" title="${p.oculta ? "Camada escondida na Prévia rápida: clique para mostrar" : "Esconder esta camada na Prévia rápida"}">${ic(p.oculta ? "olhooff" : "olho")}</button>`;
-    return `<button data-a="m" class="${p.m ? "on m" : ""}" title="Mudo: cala esta faixa">M</button>` + (p.s == null ? "" : `<button data-a="s" class="${p.s ? "on s" : ""}" title="Solo: ouvir só esta faixa">S</button>`);
+    if (tr.tipo === "video") return `<button data-a="olho" data-tecla="fxolho" class="olho${p.oculta ? "" : " on"}" title="${p.oculta ? "Camada escondida na Prévia rápida: clique para mostrar" : "Esconder esta camada na Prévia rápida"}">${ic(p.oculta ? "olhooff" : "olho")}</button>`;
+    return `<button data-a="m" data-tecla="fxmudo" class="${p.m ? "on m" : ""}" title="Mudo: cala esta faixa">M</button>` + (p.s == null ? "" : `<button data-a="s" data-tecla="fxsolo" class="${p.s ? "on s" : ""}" title="Solo: ouvir só esta faixa">S</button>`);
   }
   $e("#ed-cab-in").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-a]"), row = e.target.closest(".ed-tcab"); if (!row) return;
@@ -144,10 +144,24 @@ function montarLinhaDoTempo(id, opts = {}) {
       const dica = (ns.length > 1 ? `${ns.length} comentários neste marcador\n` : "") + ns.map((x) => `Nota ${x.num ? x.num + " · " : ""}${x.tc || tc(t)}${x.feito ? " (feita)" : ""}: ${String(x.texto || "").slice(0, 120)}`).join("\n");
       const varias = ns.length > 1, x = xDe(t), cor = `--nc:${n.cor}`;
       let mx, andar = 0, miolo;
-      if (estilo === "c") {
-        dicas.set(String(n.id || ""), `<small>${esc(n.tc || tc(t))}</small>` + ns.slice(0, 4).map((x) => `<p><i style="--nc:${x.cor}">${x.num || ""}</i><span>${esc(String(x.texto || "").slice(0, 140))}${x.feito ? " ✓" : ""}</span></p>`).join("") + (ns.length > 4 ? `<small>mais ${ns.length - 4}</small>` : ""));
-        mx = Math.max(x, 2, fim + 3); fim = mx - 2 + k * (varias ? 16 : 4);
-        miolo = varias ? `<em>${ns.length}</em>` : "";
+      if (estilo === "c" || estilo === "d" || estilo === "r" || estilo === "l" || estilo === "g" || estilo === "p") {
+        dicas.set(String(n.id || ""), `<small>${esc(n.tc || tc(t))}</small>` + ns.slice(0, 4).map((x) => `<p><i style="--nc:${x.cor}">${x.num || ""}</i><span>${esc(String(x.texto || "").slice(0, 140))}${x.feito ? " " + ic("ok") : ""}</span></p>`).join("") + (ns.length > 4 ? `<small>mais ${ns.length - 4}</small>` : ""));
+        if (estilo === "p") { // bolinha (nota escrita) ou pino pequeno com o canto reto no tempo (comentário); vários = a contagem ao lado; feita = selo ic("ok") em cima
+          const falta = ns.filter((q) => !q.feito).length, w = (com ? 10 : 7) + (varias ? 12 : 0);
+          mx = Math.max(x, fim + 3); fim = mx + w;
+          miolo = `<i class="pz"></i>${varias ? `<em class="cnt">${ns.length}</em>` : ""}${!falta ? `<b class="nt-b">${ic("ok")}</b>` : falta < ns.length ? `<b class="nt-b pt"></b>` : ""}`;
+        } else if (estilo === "l" || estilo === "g") { // losango (l) ou balão gota (g): pequeno = nota escrita, médio com número = comentário, maior = vários (o total); feita = selo ic("ok") em cima, parte feita = selo vazio
+          const falta = ns.filter((q) => !q.feito).length, w = k * (estilo === "g" ? (varias ? 28 : com ? 22 : 14) : varias ? 25 : com ? 20 : 13);
+          mx = Math.max(x, w / 2 + 1, fim + w / 2 + 2); fim = mx + w / 2;
+          miolo = `<i class="lz"></i><em>${varias ? ns.length : n.num || ""}</em>${!falta ? `<b class="nt-b">${ic("ok")}</b>` : falta < ns.length ? `<b class="nt-b pt"></b>` : ""}`;
+        } else if (estilo === "r") { // anel: 12 px nota escrita, 16 px comentário com número, 22 px vários no mesmo frame (a contagem é quantos faltam); feita = ic("ok") cheio
+          const falta = ns.filter((q) => !q.feito).length, w = k * (varias ? 22 : com || !falta ? 16 : 12);
+          mx = Math.max(x, w / 2 + 1, fim + w / 2 + 2); fim = mx + w / 2;
+          miolo = !falta ? ic("ok") : varias ? String(falta) : String(n.num || "");
+        } else {
+          mx = Math.max(x, 2, fim + 3); fim = mx - 2 + k * (estilo === "d" ? (varias ? 20 : 15) : varias ? 16 : 4);
+          miolo = varias ? `<em>${ns.length}</em>` : "";
+        }
       } else { // A: canto vivo do balão no tempo, cresce para a direita · B: pílula centrada no tempo
         const a = estilo === "a", larg = k * (varias ? 24 : com ? (a ? 17 : 18) : a ? 11 : 10);
         mx = a ? x : Math.max(larg / 2, x);
@@ -157,13 +171,13 @@ function montarLinhaDoTempo(id, opts = {}) {
         andares[andar] = ini + larg;
         miolo = varias ? `+${ns.length}` : n.num || "";
       }
-      rg += `<span class="ed-nt${cls}${com ? " com" : ""}${sel}${varias ? " varias" : ""}" data-mk="${t}" data-nota="${esc(n.id || "")}" style="left:${mx}px;--n:${andar};${cor};--nf:${fundoNotas(ns.map((x) => x.cor))}" ${estilo === "c" ? "aria-label" : "title"}="${esc(dica)}">${miolo}${cls ? `<b class="nt-ok"></b>` : ""}</span>`;
-      if (estilo !== "c") rg += `<i class="ed-haste" data-nota="${esc(n.id || "")}" style="left:${x}px;--n:${andar};${cor}"></i>`;
-      nl += `<i class="${cls}${sel}" data-nota="${esc(n.id || "")}" style="left:${x}px;${cor}"></i>`;
+      rg += `<span class="ed-nt${cls}${com ? " com" : ""}${sel}${varias ? " varias" : ""}" data-mk="${t}" data-nota="${esc(n.id || "")}" style="left:${mx}px;--n:${andar};${cor};--nf:${fundoNotas(ns.map((x) => x.cor))}" ${estilo === "a" || estilo === "b" ? "title" : "aria-label"}="${esc(dica)}">${miolo}${cls ? `<b class="nt-ok"></b>` : ""}</span>`;
+      if (estilo === "a" || estilo === "b") rg += `<i class="ed-haste" data-nota="${esc(n.id || "")}" style="left:${x}px;--n:${andar};${cor}"></i>`;
+      nl += `<i class="${cls}${sel}${com ? " com" : ""}" data-nota="${esc(n.id || "")}" style="left:${x}px;${cor}"></i>`;
     }
     // a régua sobe conforme o estilo (e, em A e B, quando há dois andares); as trilhas começam logo abaixo dela
     const mais = Math.max(0, andares.length - 1);
-    REG = estilo === "a" ? 34 + mais * 19 : estilo === "b" ? 46 + mais * 20 : 40; $e("#ed").style.setProperty("--reg", REG + "px");
+    REG = estilo === "a" ? 34 + mais * 19 : estilo === "b" ? 46 + mais * 20 : estilo === "r" ? 50 : estilo === "l" ? 52 : estilo === "g" ? 54 : 40; // "p" usa os 40 do "c" $e("#ed").style.setProperty("--reg", REG + "px");
     const largura = Math.max(area.clientWidth, xDe(dur) + 24), hs = alturas(), alt = (hs.length ? hs[hs.length - 1].y + hs[hs.length - 1].h : REG) + 30;
     $e("#ed-in").style.width = largura + "px"; $e("#ed-in").style.height = alt + "px";
     // trechos isolados (a revisão manda): faixa roxa na parte de baixo da régua + um véu fraco atravessando a timeline; seleção I/O tracejada com as ações
@@ -176,7 +190,7 @@ function montarLinhaDoTempo(id, opts = {}) {
     if (sl && (sl.ini != null || sl.fim != null)) {
       const a = sl.ini ?? 0, b = sl.fim ?? dur, x = xDe(Math.min(a, b)), w = Math.max(4, Math.abs(xDe(b) - xDe(a)));
       rg += `<div class="ed-trsel" style="left:${x}px;width:${w}px" title="Seleção do trecho (I e O)"></div>`;
-      nl += `<b class="ed-trfundo sel" style="left:${x}px;width:${w}px"></b><span class="ed-tracoes" style="left:${x + 4}px"><b>${esc(sl.rotulo || "")}</b>${sl.ok ? `<button data-trv="criar" title="Refazer só este pedaço do vídeo, como projeto à parte">✂ Refazer só este trecho</button>` : `<i>${sl.ini == null ? "marque a entrada (I)" : "marque a saída (O)"}</i>`}<button data-trv="limpar" class="x" title="Tirar a marcação (Esc)">×</button></span>`;
+      nl += `<b class="ed-trfundo sel" style="left:${x}px;width:${w}px"></b><span class="ed-tracoes" style="left:${x + 4}px"><b>${esc(sl.rotulo || "")}</b>${sl.ok ? `<button data-trv="criar" title="Refazer só este pedaço do vídeo, como projeto à parte">${ic("tesoura")} Refazer só este trecho</button>` : `<i>${sl.ini == null ? "marque a entrada (I)" : "marque a saída (O)"}</i>`}<button data-trv="limpar" class="x" title="Tirar a marcação (Esc)">${ic("fechar")}</button></span>`;
     }
     $e("#ed-regua-mk").innerHTML = rg + `<div class="ed-fimseq" style="left:${xDe(dur)}px" title="Fim do vídeo"></div>`;
     $e("#ed-ntlin").innerHTML = nl; $e("#ed-ntlin").style.height = alt + "px";
@@ -290,10 +304,12 @@ function montarLinhaDoTempo(id, opts = {}) {
         novo = Math.min(dur, Math.max(0, Math.round(tempoNoMouse(e) * fps) / fps));
         mk.style.left = xDe(novo) + "px"; if (linha) linha.style.left = xDe(novo) + "px"; if (haste) haste.style.left = xDe(novo) + "px";
         mk.classList.toggle("copiando", e.altKey);
+        let tag = $e(".ed-nt-tm"); if (!tag) { tag = document.createElement("span"); tag.className = "ed-nt-tm"; $e("#ed-regua-mk").append(tag); } // o tempo novo ao lado do marcador
+        tag.style.left = xDe(novo) + "px"; tag.textContent = tc(novo);
         irPara(novo);
       };
       const up = (e) => {
-        mk.removeEventListener("pointermove", mv); mk.classList.remove("arrastando", "copiando");
+        mk.removeEventListener("pointermove", mv); mk.classList.remove("arrastando", "copiando"); $e(".ed-nt-tm")?.remove();
         if (moveu && Math.abs(novo - t0) >= 0.5 / fps) return opts.moverNota(nota, novo, e.altKey);
         if (moveu) return desenhar();
         mkSel = nota; area.querySelectorAll(".ed-nt.sel, .ed-ntlin i.sel").forEach((x) => x.classList.remove("sel")); mk.classList.add("sel"); linha?.classList.add("sel"); irPara(t0); opts.clicarNota?.(nota); mostrarDica();

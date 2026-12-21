@@ -36,6 +36,8 @@ node "<EditClau>/design/arte.js" "<projeto>/<slidesEm>/arte.svg" --saida "<proje
 
 ## 4. Entregar
 - Exatamente `quantidade` imagens em `saidaEm`. Depois troque `pedido.status` para `"pronto"` no `BOARD.json`: o EditClau preenche os slots sozinho.
+- **Conferência profunda nos ajustes (20/12/2026):** a imagem de antes é o `atual` do `pedido.ajustes` (sem ele, copie a saída atual para uma pasta temporária antes de renderizar); depois do render, meça com `node "<EditClau>/design/medir.js" <antes> --rec <depois> --saida <pasta temporária>` (com `--caixa` no bloco da nota e `--par` para contraste) e olhe o `testes.jpg` no que a nota pede: posição, tamanho, cor, alinhamento, margem, contraste. Compare também o resto da peça para ver se nada mais mudou. Só dê o ajuste como feito com a diferença provada. Pergunte só quando a nota for ambígua.
+- **Caderno de erros (20/12/2026):** antes de montar ou ajustar, leia `erros.md` da skill pessoal do editor (linhas do Designer). Erro seu (leitura, medida ou execução, não gosto) entra lá, como em `regras/revisao.md`.
 - Ajuste pedido depois (nota no board, rabisco, texto novo): edite o mesmo `arte.svg` e renderize de novo. Não recomece do zero.
 - Rabisco na própria saída (saída única ou slot): vem em `pedido.ajustes` (`slot`, `atual`, `rabiscada`). Abra a `rabiscada`, ajuste só aquele slot no mesmo `arte.svg` e não desenhe o rabisco na arte. Quando a imagem nova chega, o EditClau apaga sozinho o rabisco daquela saída (só o feito antes do pedido); não mexa em `rabisco` no `BOARD.json`.
 - Gosto novo que o editor demonstrar vai para "Lições novas" da skill pessoal dele; estilo aprovado pode virar um estilo salvo em *Banco visual › Design* (ofereça; modo Arte, nível 3).

@@ -11,7 +11,7 @@ const MG_ETAPAS = [
   { key: "ritmo", label: "Ritmo de corte", grupo: "Ajustes do estilo", max: 1, dica: "Quanto dura cada plano. Define a energia do vídeo." },
   { key: "legenda", label: "Legendas", grupo: "Ajustes do estilo", max: 2, aviso: "o banco pede no máximo 1 legenda + 1 tipografia de destaque", dica: "Uma legenda para a fala e, se quiser, uma tipografia de destaque." },
   { key: "transicoes", label: "Transições", grupo: "Ajustes do estilo", max: 3, aviso: "o banco pede 2–3 transições por vídeo", dica: "2 ou 3 transições, repetidas com intenção." },
-  { key: "layouts", label: "Layouts e efeitos", grupo: "Ajustes do estilo", dica: "Cenas, cards, telas divididas e efeitos especiais. ✂ = precisa recortar a pessoa (pesa na máquina)." },
+  { key: "layouts", label: "Layouts e efeitos", grupo: "Ajustes do estilo", dica: "Cenas, cards, telas divididas e efeitos especiais. A tesoura marca o que precisa recortar a pessoa (pesa na máquina)." },
   { key: "cores", label: "Cores e fontes", grupo: "Ajustes do estilo", max: 1, aviso: "uma paleta por vídeo (uma cor de destaque)", dica: "Uma paleta. Se o cliente tem kit, o kit manda nas cores." },
   { key: "audio", label: "Áudio", dica: "Trilha e efeitos sonoros do seu Banco de áudio." },
   { key: "fechamento", label: "Fechamento / CTA", max: 1, dica: "Como o vídeo termina e o que pede para quem assiste." },
@@ -21,8 +21,8 @@ const MG_ETAPAS = [
 // tipos de vídeo: o que muda nas etapas. na = etapa que normalmente não se aplica (fica apagada); dicas = aviso por etapa.
 const MG_TIPOS = [
   { key: "falado", label: "Falado", desc: "Pessoa falando para a câmera: depoimento, explicação, apresentação.", na: [], dicas: { silencios: "Vídeo falado: aqui vale a regra de corte de fala (pausas maiores que 0,2 s)." } },
-  { key: "animacao", label: "Animação / motion", desc: "Só gráficos e movimento, sem filmagem de pessoa.", na: ["cenas"], dicas: { silencios: "Animação não tem fala para cortar: normalmente esta etapa não se aplica.", voz: "Animação não tem voz filmada para limpar: normalmente esta etapa não se aplica.", layouts: "Sem pessoa filmada, os layouts com ✂ (recorte) não se aplicam. Prefira cenas, cards e efeitos gráficos.", ritmo: "Em animação o ritmo vem do motion e da trilha, não de cortes de takes." } },
-  { key: "tutorial", label: "Tutorial de tela", desc: "Narração com gravação de tela, passo a passo.", na: [], dicas: { layouts: "Em tutorial, evite recortes (✂): destaque cliques, zooms e textos guia.", silencios: "Vale para a narração: tire as pausas da voz." } },
+  { key: "animacao", label: "Animação / motion", desc: "Só gráficos e movimento, sem filmagem de pessoa.", na: ["cenas"], dicas: { silencios: "Animação não tem fala para cortar: normalmente esta etapa não se aplica.", voz: "Animação não tem voz filmada para limpar: normalmente esta etapa não se aplica.", layouts: "Sem pessoa filmada, os layouts com recorte não se aplicam. Prefira cenas, cards e efeitos gráficos.", ritmo: "Em animação o ritmo vem do motion e da trilha, não de cortes de takes." } },
+  { key: "tutorial", label: "Tutorial de tela", desc: "Narração com gravação de tela, passo a passo.", na: [], dicas: { layouts: "Em tutorial, evite recortes: destaque cliques, zooms e textos guia.", silencios: "Vale para a narração: tire as pausas da voz." } },
   { key: "produto", label: "Produto / Reels", desc: "Planos curtos do produto, b-roll e texto na tela.", na: [], dicas: { silencios: "Só se houver fala no bruto; vídeo só de imagens não precisa." } },
   { key: "institucional", label: "Institucional", desc: "Marca, equipe ou campanha: tom sóbrio e poucas transições.", na: [], dicas: { cores: "Institucional: se o cliente tem kit, o kit manda nas cores e nas fontes." } },
 ];
@@ -42,7 +42,7 @@ const MG_ETAPAS_ANIM = (() => {
     muda("ritmo", { label: "Ritmo e movimento", dica: "Quanto dura cada cena e quanta coisa se mexe nela. Na animação o ritmo vem do motion e da trilha, não de cortes de takes." }),
     muda("legenda", { label: "Texto na tela", dica: "Legenda da locução (se houver) e a tipografia dos textos animados." }),
     base.transicoes,
-    muda("layouts", { label: "Cenas e efeitos", dica: "Cards, telas, gráficos e efeitos. Sem filmagem, os itens com ✂ (recorte de pessoa) não se aplicam." }),
+    muda("layouts", { label: "Cenas e efeitos", dica: "Cards, telas, gráficos e efeitos. Sem filmagem, os itens com recorte de pessoa não se aplicam." }),
     base.cores, muda("audio", { label: "Trilha e efeitos" }), base.fechamento, base.resumo, base.mapa,
   ];
 })();
@@ -128,7 +128,7 @@ function caixaPedido(o) {
     <span class="pl-ic" aria-hidden="true"><i class="pl-gira"></i><svg class="pl-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><svg class="pl-er" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
     <div class="pl-corpo"><b class="pl-h">${esc(String(o.titulo || "").replace(/\s*[✔✓]\s*$/, ""))}</b>
       <p class="pl-st" data-st>${o.estado || ""}</p>${o.aviso ? `<p class="pl-av">${o.aviso}</p>` : ""}</div>
-    <button class="pl-x" data-x title="Fechar" aria-label="Fechar">×</button>
+    <button class="pl-x" data-x title="Fechar" aria-label="Fechar">${ic("fechar")}</button>
     <div class="pl-b"><button data-c title="Copiar a mensagem">${rot("copiar", "Copiar")}</button>${bt.nova === false ? "" : `<button data-nova title="Abrir uma sessão nova, com o texto já escrito">${rot("novo", "Sessão nova")}</button>`}${bt.reabrir === false ? "" : `<button data-de-novo title="${esc(bt.reabrirDica || "Abrir de novo a sessão deste pedido")}">${rot("claude", bt.reabrir || "Abrir sessão")}</button>`}<button class="pl-ver" data-ver title="Ver o texto do pedido">${rot("busca", "Ver texto")}</button></div>
     <pre hidden>${esc(o.prompt)}</pre>`;
   document.body.appendChild(el);
@@ -194,7 +194,7 @@ async function iniciarNoClaude(p) {
 function avisoSemPrevia(p, onRender) {
   const espera = aguardandoClaude(p), enviada = p.montagem?.status === "enviada";
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in"><h3 style="margin-top:0">Este projeto ainda não tem prévia</h3>
+  m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="aviso">Este projeto ainda não tem prévia</h3>
     ${espera ? `<p class="sub">O vídeo ainda não foi montado pelo Claude. Para a prévia aparecer aqui:</p>
       <ol class="aviso-passos"><li>Confira a <b>Montagem</b> (ritmo, legendas, transições…).</li>
         <li>${emChat() ? `Clique em <b>Enviar pedido ao Claude</b>: o pedido vai direto no chat do EditClau, sem precisar abrir mais nada.` : `Clique em <b>Iniciar a sessão do Claude</b>: o ${nomeMotor()} abre na pasta do projeto com o pedido já escrito — <b>envie a mensagem</b> lá.`}</li>
@@ -202,7 +202,7 @@ function avisoSemPrevia(p, onRender) {
       ${enviada ? `<p class="hint">O pedido já foi ${emChat() ? "enviado ao Claude" : "aberto no Claude"}${p.montagem.atualizado ? " em " + esc(fmtDate(Date.parse(p.montagem.atualizado))) : ""}. Se ele não começou (ou a sessão foi fechada), ${emChat() ? "envie" : "inicie"} de novo.</p>` : ""}`
     : `<p class="sub">Este projeto veio sem prévia. Renderize para gerar a primeira e poder revisar.</p>`}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Fechar</button>
-      ${espera ? `<button data-mg>${rot("montagem", "Montagem")}</button><button class="primary" data-ini title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Iniciar a sessão do Claude"}">${rot("claude", emChat() ? "Enviar pedido ao Claude" : "Iniciar a sessão do Claude")}</button>`
+      ${espera ? `<button data-mg>${rot("montagem", "Montagem")}</button><button class="primary" data-ini title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Iniciar a sessão do Claude"}">${rot(emChat() ? "enviar" : "claude", emChat() ? "Enviar pedido ao Claude" : "Iniciar a sessão do Claude")}</button>`
       : `<button class="primary" data-ren>${rot("render", "Renderizar prévia")}</button>`}</div></div>`;
   document.body.appendChild(m);
   m.onclick = async (e) => {
@@ -221,7 +221,7 @@ async function renderMontagem(rotaId) {
   const dir = dirId(rotaId);
   let B, projeto, receitas, audios = null, idx, m;
   try { [B, projeto, receitas, idx, m] = await Promise.all([loadCatalogo(), api("/api/projects/" + rotaId), api("/api/montagem/receitas"), api("/api/banco"), api("/api/montagem?dir=" + encodeURIComponent(dir))]); }
-  catch (e) { app.innerHTML = `<div class="empty">Erro: ${esc(e.message)}<br/><br/><button onclick="location.hash='#/videos'">← Projetos</button></div>`; return; }
+  catch (e) { app.innerHTML = avisoUi("erro", "Não deu para abrir a Montagem", esc(e.message), `<button class="bt-p" onclick="location.hash='#/videos'">Voltar aos projetos</button>`); return; }
   m ||= mgVazio(); m.briefing ||= {}; m.etapas ||= {};
   try { lembrarRecente(projeto.id, projeto.name, "montagem"); } catch {}
   try { marcarVisto(projeto.id, { sig: projeto.sig }); } catch {} // abrir conta como visto (limpa o aviso de novidade)
@@ -245,7 +245,7 @@ async function renderMontagem(rotaId) {
     const box = $("#mg-revbox"); if (!box) return;
     box.innerHTML = temPrevia()
       ? `<span>${m.status === "enviada" ? "<b>Prévia pronta.</b> Revise frame a frame e mande as notas." : "Este projeto já tem prévia."}</span><button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`
-      : aguardando() ? `<span class="mg-esperando mg-pulsa" style="display:block">⏳ Aguardando o ${nomeMotor()}… acompanhe na etapa <button class="ghost mini" data-go="mapa">Andamento</button>.</span>` : "";
+      : aguardando() ? `<span class="mg-esperando mg-pulsa" style="display:block">${ic("relogio")} Aguardando o ${nomeMotor()}… acompanhe na etapa <button class="ghost mini" data-go="mapa">Andamento</button>.</span>` : "";
     box.hidden = !box.innerHTML;
   };
   const esperarPrevia = () => {
@@ -349,7 +349,7 @@ async function renderMontagem(rotaId) {
     const out = [];
     for (const s of ETP()) { const e = m.etapas[s.key]; if (s.max && e?.modo === "escolher" && e.itens.length > s.max) out.push(`${s.label}: ${e.itens.length} escolhidas — ${s.aviso}.`); }
     const cortes = Object.values(m.etapas).flatMap((e) => e.itens || []).filter((i) => i.cut === true || i.cut === "recomendado");
-    if (cortes.length) out.push(`${cortes.map((i) => i.code).join(", ")} precisa${cortes.length > 1 ? "m" : ""} recortar a pessoa (✂): render mais pesado.`);
+    if (cortes.length) out.push(`${cortes.map((i) => i.code).join(", ")} precisa${cortes.length > 1 ? "m" : ""} recortar a pessoa: render mais pesado.`);
     return out;
   };
   // grupo "Ajustes do estilo" (04/12/2026): recolhido por padrão; abre ao entrar numa etapa dele ou quando tem algo escolhido
@@ -389,7 +389,7 @@ async function renderMontagem(rotaId) {
       <h3>Montagem ${m.status === "enviada" ? `<span class="chip finalizada">Enviada ao Claude</span>` : m.status === "montada" ? `<span class="chip aplicada">Montada</span>` : ""}</h3>
       <div class="mg-proj">${dir ? `<b>${esc(p?.name || dir.split(/[\\/]/).pop())}</b><span>${esc(dir)}</span>` : `<span class="mute">Sem projeto escolhido</span>`}</div>
       ${linhas}
-      ${av.length ? `<div class="mg-av">${av.map((a) => `<div>⚠ ${esc(a)}</div>`).join("")}</div>` : ""}
+      ${av.length ? `<div class="mg-av">${av.map((a) => `<div>${ic("aviso")} ${esc(a)}</div>`).join("")}</div>` : ""}
       ${etapa !== "resumo" ? `<div class="mg-acts"><button class="primary" data-go="resumo">${rot("lista", "Resumo")}</button></div>` : ""}
     </div>`;
   };
@@ -410,7 +410,7 @@ async function renderMontagem(rotaId) {
     const url = (rel) => `/api/projects/${rotaId}/media?f=${encodeURIComponent(rel)}`;
     const mostrar = materialMais ? material.itens : material.itens.slice(0, 18);
     box.innerHTML = `<div class="mg-mat">${mostrar.map((it) => `<figure class="mg-mt" title="${esc(it.rel)}">
-        ${!it.web ? `<div class="mg-mt-x">${esc(it.nome.split(".").pop().toUpperCase())}</div>` : it.tipo === "video" ? `<video src="${esc(url(it.rel))}#t=0.5" muted preload="metadata"></video><span class="mg-mt-v">▶</span>` : `<img src="${esc(url(it.rel))}" loading="lazy" alt="" />`}
+        ${!it.web ? `<div class="mg-mt-x">${esc(it.nome.split(".").pop().toUpperCase())}</div>` : it.tipo === "video" ? `<video src="${esc(url(it.rel))}#t=0.5" muted preload="metadata"></video><span class="mg-mt-v">${ic("play")}</span>` : `<img src="${esc(url(it.rel))}" loading="lazy" alt="" />`}
         <figcaption>${esc(it.nome)}</figcaption></figure>`).join("")}</div>
       <div class="hint" style="margin:6px 0 0">${material.total} arquivo(s) de vídeo/imagem na pasta${material.total > material.itens.length ? ` (mostrando ${material.itens.length})` : ""}.${material.itens.length > 18 ? ` <button type="button" class="ghost mini" data-matmais>${materialMais ? "Mostrar menos" : "Mostrar todos"}</button>` : ""}</div>`;
     box.querySelectorAll("video").forEach((v) => { v.onerror = () => { const f = v.closest(".mg-mt"); v.remove(); f?.querySelector(".mg-mt-v")?.remove(); f?.insertAdjacentHTML("afterbegin", `<div class="mg-mt-x">vídeo</div>`); }; });
@@ -439,7 +439,7 @@ async function renderMontagem(rotaId) {
       <div class="mg-arq-nome"><b>${esc(nomeArq(b.roteiroArquivo))}</b><span class="mute" title="${esc(b.roteiroArquivo)}">${esc(b.roteiroArquivo)}</span></div>
       <button type="button" class="ghost mini" data-rotarq>Trocar</button>
       <button type="button" class="ghost mini" data-rotpasta title="Abrir a pasta no Explorer">Abrir pasta</button>
-      <button type="button" class="ghost mini ico" data-rottirar title="Tirar o arquivo">×</button>
+      <button type="button" class="ghost mini ico" data-rottirar title="Tirar o arquivo">${ic("fechar")}</button>
     </div>
     <p class="hint" style="margin:0">O Claude abre este arquivo quando for montar — não precisa colar o texto aqui. Se o arquivo mudar de lugar, aponte de novo.</p>`;
   // ---- roteiro criado com o Claude (13/11/2026): abre a sessão na pasta do projeto com o briefing; o Claude grava Roteiro/Roteiro.md
@@ -493,7 +493,7 @@ async function renderMontagem(rotaId) {
           <label>Formato<select data-b="formato">${["9:16", "16:9", "1:1", "4:5"].map((f) => `<option ${b.formato === f ? "selected" : ""}>${f}</option>`).join("")}</select></label>
           <label>Duração
             <div class="mg-dur"><input data-b="duracao" id="mg-dur" value="${esc(b.duracaoAuto ? "" : b.duracao || "")}" placeholder="${b.duracaoAuto ? "o Claude escolhe pelo material e pelo roteiro" : "ex.: 60 s"}" ${b.duracaoAuto ? "disabled" : ""} />
-              <button type="button" class="mg-chip ${b.duracaoAuto ? "on" : ""}" data-durauto title="Deixa o Claude decidir a duração pelo material e pelo roteiro">✦ Claude escolhe</button></div></label>
+              <button type="button" class="mg-chip ${b.duracaoAuto ? "on" : ""}" data-durauto title="Deixa o Claude decidir a duração pelo material e pelo roteiro">${ic("faisca")} Claude escolhe</button></div></label>
         </div>
         ${anim ? "" : `<label>Material bruto<textarea data-b="material" placeholder="ex.: depoimentos em Brutos/, logo em assets/, narração em off">${esc(b.material || "")}</textarea></label>
         <div id="mg-thumbs"></div>`}
@@ -501,14 +501,14 @@ async function renderMontagem(rotaId) {
           <div class="mg-rot-top"><b>Roteiro</b>
             <button type="button" class="mg-chip ${modo === "tem" ? "on" : ""}" data-rotarq title="Abre o Explorer para apontar o arquivo do roteiro (.docx, .pdf, .txt…). Quem lê o arquivo é o Claude.">＋ Adicionar roteiro</button>
             <button type="button" class="mg-chip ${modo === "sem" ? "on" : ""}" data-rotmodo="sem">Não tenho roteiro</button>
-            <button type="button" class="mg-chip ${modo === "claude" ? "on" : ""} ${anim ? "destaque" : ""}" data-rotclaude title="Abre uma conversa do Claude na pasta do projeto (no chat do EditClau ou no app, conforme o seu envio), com este briefing, para vocês escreverem o roteiro juntos. Quando ela salvar, o roteiro entra aqui sozinho.">✦ Criar com o Claude</button></div>
+            <button type="button" class="mg-chip ${modo === "claude" ? "on" : ""} ${anim ? "destaque" : ""}" data-rotclaude title="Abre uma conversa do Claude na pasta do projeto (no chat do EditClau ou no app, conforme o seu envio), com este briefing, para vocês escreverem o roteiro juntos. Quando ela salvar, o roteiro entra aqui sozinho.">${ic("faisca")} Criar com o Claude</button></div>
           ${modo === "tem" ? `${cartaoRoteiro(b)}
             <label>${b.roteiroArquivo ? "Roteiro colado (opcional, o arquivo já basta)" : "Roteiro do vídeo"}<textarea data-b="roteiro" class="mg-roteiro" placeholder="Cole aqui o roteiro: falas, cenas, textos na tela… ou use ＋ Adicionar roteiro para apontar o arquivo">${esc(b.roteiro || "")}</textarea></label>
             <details class="mg-mais" ${maisAberto ?? (b.obs || "").trim() ? "open" : ""}>
               <summary>Mais detalhes (opcional) <span class="mute">observações</span></summary>${camposMais}</details>`
           : modo === "claude" ? `${b.roteiroPedido?.status === "aguardando"
-              ? `<div class="mg-esperando mg-pulsa">⏳ <b>Roteiro com o ${nomeMotor()}.</b> Converse com ele ${emChat() ? "no chat do EditClau" : "na sessão aberta na pasta do projeto"}. Quando ele salvar <code>Roteiro/Roteiro.md</code>, o roteiro entra aqui sozinho.</div>
-                 <div class="row" style="gap:8px"><button type="button" class="ghost" data-rotabrir>${rot("claude", emChat() ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button><button type="button" class="ghost" data-rotcancelar>Cancelar</button></div>`
+              ? `<div class="mg-esperando mg-pulsa">${ic("relogio")} <b>Roteiro com o ${nomeMotor()}.</b> Converse com ele ${emChat() ? "no chat do EditClau" : "na sessão aberta na pasta do projeto"}. Quando ele salvar <code>Roteiro/Roteiro.md</code>, o roteiro entra aqui sozinho.</div>
+                 <div class="row" style="gap:8px"><button type="button" class="ghost" data-rotabrir>${rot(emChat() ? "enviar" : "claude", emChat() ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button><button type="button" class="ghost" data-rotcancelar>Cancelar</button></div>`
               : `<p class="hint" style="margin:0">O Claude escreve o roteiro com você ${emChat() ? "aqui, no chat do EditClau" : "numa sessão aberta na pasta do projeto"}, usando o briefing abaixo.</p>
                  <div class="row"><button type="button" class="primary" data-rotabrir>${rot("claude", emChat() ? "Começar no chat" : "Abrir a sessão do Claude")}</button></div>`}
             <p class="hint" style="margin:0">Quanto mais você preencher aqui, menos o Claude precisa perguntar. Pode completar depois também.</p>${campos}`
@@ -517,7 +517,7 @@ async function renderMontagem(rotaId) {
         </div>
       </div>
       ${doTrilho.length ? `<div class="mg-sec"><h2>Receitas</h2><p class="sub">Combinações salvas: aplicar marca todas as etapas de uma vez (dá para ajustar depois).</p></div>
-        <div class="mg-rec">${doTrilho.map((r) => `<div class="box"><b>${esc(r.nome)}</b><span class="mute">${esc(r.descricao || Object.values(r.etapas).flatMap((e) => (e.itens || []).map((i) => i.code)).join(" · "))}</span><div class="row"><button data-rec="${r.id}">Aplicar</button><button class="ghost" data-recdel="${r.id}" title="Apagar receita">×</button></div></div>`).join("")}</div>` : ""}
+        <div class="mg-rec">${doTrilho.map((r) => `<div class="box"><b>${esc(r.nome)}</b><span class="mute">${esc(r.descricao || Object.values(r.etapas).flatMap((e) => (e.itens || []).map((i) => i.code)).join(" · "))}</span><div class="row"><button data-rec="${r.id}">Aplicar</button><button class="ghost" data-recdel="${r.id}" title="Apagar receita">${ic("fechar")}</button></div></div>`).join("")}</div>` : ""}
       ${navBar("briefing")}`;
     $(".mg-mais", $("#mg-main"))?.addEventListener("toggle", (e) => { maisAberto = e.target.open; });
     thumbsMaterial();
@@ -545,7 +545,7 @@ async function renderMontagem(rotaId) {
     const l = mgRefs(e), doBanco = e.itens?.[0];
     return `<div class="mg-refs">
       <p class="hint" style="margin:0">Link (Instagram, YouTube, TikTok…) ou arquivo do computador. Vale só neste projeto, sem cadastrar no banco: o Claude assiste e tira o jeito, nunca o conteúdo.</p>
-      <div class="mg-ref-add"><input type="url" data-refurl placeholder="Cole o link e aperte Enter" /><button type="button" class="ghost" data-reflink>${rot("mais1", "Adicionar link")}</button><button type="button" class="ghost" data-reffile>${ic("pasta")} Adicionar arquivos</button></div>
+      <div class="mg-ref-add"><input type="url" data-refurl placeholder="Cole o link e aperte Enter" /><button type="button" class="ghost" data-reflink>${rot("novo", "Adicionar link")}</button><button type="button" class="ghost" data-reffile>${ic("pasta")} Adicionar arquivos</button></div>
       ${l.length && doBanco ? `<p class="mg-nota" style="margin:0">O estilo do banco (<b>${esc(doBanco.code)}</b>) manda; as referências entram só no que você marcar em cada uma. <button type="button" class="ghost mini" data-estinc="${esc(doBanco.code)}">Tirar o do banco</button></p>` : l.length > 1 ? `<p class="hint" style="margin:0">A <b>principal</b> manda quando elas discordam.</p>` : ""}
       ${l.map((r, i) => `<div class="mg-ref">
         <div class="mg-ref-top"><span class="chip">${{ link: "link", video: "vídeo", imagem: "imagem", audio: "áudio" }[r.tipo] || r.tipo}</span><b title="${esc(r.ref)}">${esc(mgRefNome(r))}</b>
@@ -599,10 +599,10 @@ async function renderMontagem(rotaId) {
         <div class="seg">${[["motion", "Motion"], ["video", "Vídeo"]].map(([k, l]) => `<button type="button" data-estmotor="${k}" class="${estMotor === k ? "on" : ""}">${l} <span class="mute">${nMotor(k)}</span></button>`).join("")}</div>
         <input type="search" data-estq value="${esc(estQ)}" placeholder="Buscar: neon, tutorial, MS01…" />
       </div>
-      <div class="bv-tabs mg-est-tabs ${e.modo !== "escolher" ? "off" : ""}">${[{ key: "tudo", label: "Tudo" }, ...cats].map((c) => `<a href="javascript:void 0" data-estcat="${c.key}" class="${estCat === c.key ? "on" : ""}">${esc(c.label)} <span class="n">${c.key === "tudo" ? doMotor.length : doMotor.filter((i) => i.cat === c.key).length}</span></a>`).join("")}</div>
+      <div class="abas bv-tabs mg-est-tabs ${e.modo !== "escolher" ? "off" : ""}">${[{ key: "tudo", label: "Tudo" }, ...cats].map((c) => `<a href="javascript:void 0" data-estcat="${c.key}" class="${estCat === c.key ? "on" : ""}">${esc(c.label)} <span class="n">${c.key === "tudo" ? doMotor.length : doMotor.filter((i) => i.cat === c.key).length}</span></a>`).join("")}</div>
       <div class="mg-list mg-est-list ${e.modo !== "escolher" ? "off" : ""}">${ops.map((o) => { const on = it?.code === o.code;
         return `<article class="mg-opt ${on ? "on" : ""}">${thumbOpt(o)}<div class="mg-body"><div class="bv-top"><span class="code">${esc(o.code)}</span>${kitBadge(o.kit)}${cutBadge(o.cut)}</div><h3>${esc(o.name)}</h3><p class="tom">${esc(o.tom || o.fontes || "")}</p>${o.bullets?.length ? `<details><summary>Detalhes</summary><ul>${o.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul></details>` : ""}</div>
-          <button type="button" class="${on ? "" : "primary"} mg-inc" data-estinc="${esc(o.code)}">${on ? rot("ok", "Escolhido") : rot("mais1", "Usar este")}</button></article>`; }).join("") || `<p class="mute">Nada encontrado nesta aba.</p>`}</div>` : ""}
+          <button type="button" class="${on ? "" : "primary"} mg-inc" data-estinc="${esc(o.code)}">${on ? rot("ok", "Escolhido") : rot("novo", "Usar este")}</button></article>`; }).join("") || `<p class="mute">Nada encontrado nesta aba.</p>`}</div>` : ""}
     </div>`;
   }
   function redrawEstilo() { const d = $(".mg-estilo"); if (d) d.outerHTML = estiloHtml(); }
@@ -639,7 +639,7 @@ async function renderMontagem(rotaId) {
   const estiloAtivo = () => { const e = m.etapas.estilo; if (!e || e.modo === "pular") return null; if (e.modo === "claude") return "o Claude escolhe um estilo do banco"; const l = mgRefs(e), mais = (n) => n ? ` + ${n} referência${n > 1 ? "s" : ""}` : ""; if (e.itens?.[0]) return `${e.itens[0].code} · ${e.itens[0].name}` + mais(l.length); const p = l.find((r) => r.principal) || l[0]; return p ? "referência: " + mgRefNome(p) + mais(l.length - 1) : null; };
   function bannerEstilo() {
     const s = estiloAtivo(); if (!s || !["ritmo", "legenda", "transicoes", "layouts", "cores", "audio", "fechamento"].includes(etapa)) return;
-    $("#mg-main").insertAdjacentHTML("afterbegin", `<div class="mg-tipoaviso"><b>Estilo completo:</b> ${esc(s)}. Esta etapa segue o estilo. Escolher algo aqui troca só esta parte; em branco, fica tudo no estilo. <button class="ghost mini" data-go="estilo">Ver estilo</button></div>`);
+    $("#mg-main").insertAdjacentHTML("afterbegin", avisoUi("info", `Estilo completo: ${esc(s)}`, "Esta etapa segue o estilo. Escolher algo aqui troca só esta parte; em branco, fica tudo no estilo.", `<button class="bt-p" data-go="estilo">Ver estilo</button>`));
   }
   // ---- Fechamento: encerramentos prontos do banco (13/11/2026). Não é estilo para o Claude copiar: o arquivo entra no fim do vídeo como está.
   // A escolha fica em etapas.fechamento.encerramento (caminho, empresa, formato, duração, transparência, entrada, obs).
@@ -663,7 +663,7 @@ async function renderMontagem(rotaId) {
         <div class="mg-enc-t"><div class="bv-top">${v.alpha ? `<span class="chip" title="Fundo transparente: entra por cima do último plano">transparente</span>` : ""}${alvo && v.formato !== alvo ? `<span class="chip aviso" title="O vídeo é ${esc(alvo)}; este encerramento é ${esc(v.formato)}">formato ${esc(v.formato)} ≠ ${esc(alvo)}</span>` : ""}</div>
           <b class="mg-enc-nome">${esc(g.titulo)}</b>
           <div class="mg-enc-fmts">${g.versoes.map((x, i) => `<button type="button" class="mg-enc-fmt ${x === v ? "on" : ""}" data-encv="${esc(g.id)}|${i}" title="${esc(x.nome)}">${esc(x.formato)}${x.alpha ? " ◐" : ""}${x.nome.match(/\.mov$/i) ? " mov" : ""}</button>`).join("")}</div>
-          <button type="button" class="${on ? "" : "primary"} mg-inc" data-encinc="${esc(g.id)}">${on ? rot("ok", "Incluído") : outra ? rot("mais1", "Trocar para esta") : rot("mais1", "Incluir")}</button></div>
+          <button type="button" class="${on ? "" : "primary"} mg-inc" data-encinc="${esc(g.id)}">${on ? rot("ok", "Incluído") : outra ? rot("novo", "Trocar para esta") : rot("novo", "Incluir")}</button></div>
       </article>`;
   }
   // A etapa mostra só o escolhido e dois botões (01/12/2026): "Do computador…" (um arquivo) e "Das marcas…" (janela com os
@@ -694,7 +694,7 @@ async function renderMontagem(rotaId) {
       const alvo = m.briefing.formato || "";
       let lista = (enc.grupos || []).filter((g) => g.empresa === emp);
       if (alvo) lista = [...lista].sort((a, b) => (b.versoes.some((v) => v.formato === alvo) ? 1 : 0) - (a.versoes.some((v) => v.formato === alvo) ? 1 : 0));
-      md.innerHTML = `<div class="in refform mg-enc-modal-in"><div class="row" style="align-items:center;gap:10px"><h3 style="margin:0">Encerramentos das marcas</h3><span style="flex:1"></span><button class="ghost ico" data-x title="Fechar">${ic("x")}</button></div>
+      md.innerHTML = `<div class="in refform mg-enc-modal-in"><div class="row" style="align-items:center;gap:10px"><h3 style="margin:0">Encerramentos das marcas</h3><span style="flex:1"></span><button class="ghost ico" data-x title="Fechar">${ic("fechar")}</button></div>
         <div class="mg-enc-marcas">${emps.map((x) => `<button type="button" class="chip-btn ${x === emp ? "on" : ""}" data-encm="${esc(x)}">${esc(x)} <span class="mute">${(enc.grupos || []).filter((g) => g.empresa === x).length}</span></button>`).join("")}</div>
         <p class="hint" style="margin:0">Passe o mouse para ver${alvo ? ` · o formato do vídeo (${esc(alvo)}) aparece primeiro` : ""}. Para pôr ou tirar encerramentos de uma marca, use a aba <b>Marcas</b>.</p>
         <div class="mg-enc-grade">${lista.map(encCard).join("") || `<p class="hint">Esta marca não tem encerramento.</p>`}</div></div>`;
@@ -758,11 +758,11 @@ async function renderMontagem(rotaId) {
     const p = await escolherCaminho("video", "Escolher o encerramento pronto"); if (!p) return;
     let info; try { info = await api("/api/encerramentos/info", { method: "POST", body: { caminho: p } }); } catch (er) { toast(er.message); return; }
     const md = document.createElement("div"); md.className = "modal";
-    md.innerHTML = `<div class="in refform"><h3 style="margin-top:0">Usar este encerramento</h3>
+    md.innerHTML = `<div class="in refform"><h3 style="margin-top:0" data-ico="filme">Usar este encerramento</h3>
       <p class="sub"><code style="word-break:break-all">${esc(info.nome)}</code><br/>${esc(info.formato)} · ${esc(encDur(info.duracao))}${info.alpha ? " · fundo transparente" : ""}${info.audio ? " · com som" : " · sem som"}</p>
       <label>Marca<input data-ep list="enc-emps" value="${esc(encEmp || "")}" placeholder="ex.: Marca A, Marca B" /><datalist id="enc-emps">${(enc?.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
       <label>Nome<input data-nm value="${esc(info.titulo || info.nome)}" /></label>
-      <label class="chk"><input type="checkbox" data-guardar checked style="width:auto" /> Guardar nos encerramentos da marca (aparece em Marcas e nos próximos vídeos)</label>
+      <label class="chk"><input type="checkbox" data-guardar checked /> Guardar nos encerramentos da marca (aparece em Marcas e nos próximos vídeos)</label>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Usar neste vídeo</button></div></div>`;
     document.body.appendChild(md);
     md.onclick = async (ev) => {
@@ -782,7 +782,7 @@ async function renderMontagem(rotaId) {
     const escolhido = (code) => e.itens.find((i) => i.code === code);
     $("#mg-main").innerHTML = `
       <div class="mg-sec"><h2>${s.label}</h2><p class="sub">${esc(s.dica)}</p>${k === "ritmo" ? ritmoNota() : ""}</div>
-      ${k === "estilo" && !ops.length ? `<div class="mg-tipoaviso">Ainda não há estilos de Motion no banco. Para criar um: <b>Banco visual › Referência</b>, categoria <b>Estilo completo (Motion)</b>, e peça o cadastro ao Claude. Enquanto isso, dá para usar um vídeo avulso aqui embaixo.</div>` : ""}
+      ${k === "estilo" && !ops.length ? avisoUi("info", "Ainda não há estilos de Motion no banco", `Para criar um: <b>Banco visual › Referência</b>, categoria <b>Estilo completo</b>, e peça o cadastro ao Claude. Enquanto isso, dá para usar um vídeo avulso aqui embaixo.`) : ""}
       ${modoBar(k)}
       ${k === "fechamento" ? `<div class="box mg-enc" id="mg-enc"></div>` : ""}
       <div class="mg-list ${e.modo !== "escolher" ? "off" : ""}">${ops.map(({ o }) => { const it = escolhido(o.code);
@@ -795,7 +795,7 @@ async function renderMontagem(rotaId) {
             ${o.bullets?.length ? `<details ${detalhe === o.code ? "open" : ""}><summary>Detalhes</summary><ul>${o.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul></details>` : ""}
             ${it ? `<input class="mg-obs" data-obs="${esc(o.code)}" value="${esc(it.obs || "")}" placeholder="Como usar aqui (opcional): ex.: só no título de abertura" />` : ""}
           </div>
-          <button class="${it ? "" : "primary"} mg-inc" data-inc="${esc(o.code)}">${it ? rot("ok", "Incluído") : rot("mais1", "Incluir")}</button>
+          <button class="${it ? "" : "primary"} mg-inc" data-inc="${esc(o.code)}">${it ? rot("ok", "Incluído") : rot("novo", "Incluir")}</button>
         </article>`; }).join("")}</div>
       ${navBar(k)}`;
     if (k === "fechamento") { drawEnc(); encCarregar(); }
@@ -872,7 +872,7 @@ async function renderMontagem(rotaId) {
       ${ext.length > 1 ? `<div class="mg-tr-esc">
         <label><input type="radio" name="trilhaEsc" value="claude" ${escolhe ? "checked" : ""} /> O Claude escolhe <b>uma</b> entre as minhas, pelo tom do briefing${tom ? ` (“${esc(tom)}”)` : ""}</label>
         <label><input type="radio" name="trilhaEsc" value="todas" ${escolhe ? "" : "checked"} /> Usar todas, cada uma no uso marcado (trilha, abertura, fechamento…)</label>
-        ${escolhe && !tom ? `<p class="hint" style="margin:2px 0 0">⚠ O campo <b>Tom</b> do briefing está vazio: preencha para ele escolher melhor.</p>` : ""}</div>` : ""}
+        ${escolhe && !tom ? `<p class="hint" style="margin:2px 0 0">${ic("aviso")} O campo <b>Tom</b> do briefing está vazio: preencha para ele escolher melhor.</p>` : ""}</div>` : ""}
     </div>`;
   }
   async function drawAudio() {
@@ -891,7 +891,7 @@ async function renderMontagem(rotaId) {
     const noHtml = (n, d) => { const filhos = [...n.filhos].map((k) => nos.get(k)).sort((a, b) => a.label.localeCompare(b.label, "pt", { numeric: true })), aberto = !!aTOpen[n.key], marcado = aPastas.includes(n.key), herdado = !marcado && aPastas.some((s) => aNaPasta(n.key, s));
       return `<div class="tno" style="--d:${d}">${filhos.length ? `<button class="tarw ${aberto ? "on" : ""}" data-mgtopen="${esc(n.key)}" title="${aberto ? "Recolher" : "Ver subpastas"}">▸</button>` : `<span class="tarw"></span>`}<label class="fopt" title="${esc(n.key)}"><input type="checkbox" data-mgpasta="${esc(n.key)}" ${marcado || herdado ? "checked" : ""} ${herdado ? "disabled" : ""}/><span>${esc(n.label)}</span><span class="n">${n.n}</span></label></div>` + (aberto ? filhos.map((f) => noHtml(f, d + 1)).join("") : ""); };
     const filtrosHtml = `<div class="fside-h"><span>Filtros</span>${filtrado ? `<button class="ghost fclear" data-mgfclear>Limpar</button>` : ""}</div>
-      <label class="fopt fav"><input type="checkbox" data-mgfav ${aFav ? "checked" : ""}/><span>★ Só favoritos</span><span class="n">${audios.filter((a) => a.fav).length}</span></label>
+      <label class="fopt fav"><input type="checkbox" data-mgfav ${aFav ? "checked" : ""}/><span>${ic("estrelacheia")} Só favoritos</span><span class="n">${audios.filter((a) => a.fav).length}</span></label>
       <section class="fgrp open"><div class="fgrp-h apl-h"><span>Playlists</span></div>
         <div class="fgrp-b">${mgPls.length ? `<label class="fopt"><input type="radio" name="mgplf" data-mgpl="" ${!aPl ? "checked" : ""}/><span>Todas as faixas</span></label>` + mgPls.map((p) => `<label class="fopt" title="${esc(p.nome)}"><input type="radio" name="mgplf" data-mgpl="${esc(p.id)}" ${aPl === p.id ? "checked" : ""}/><span>${esc(p.nome)}</span><span class="n">${p.itens.length}</span></label>`).join("") : `<p class="hint" style="margin:4px 0">Nenhuma ainda. Use ${ic("lista")} num áudio para pôr numa playlist.</p>`}</div></section>
       <section class="fgrp ${aPOpen ? "open" : ""}"><button class="fgrp-h" data-mgfopen aria-expanded="${aPOpen}"><span class="arw">▸</span>Pastas${aPastas.length ? `<span class="fsel">${aPastas.length}</span>` : ""}</button>
@@ -902,20 +902,20 @@ async function renderMontagem(rotaId) {
     const favPl = (f) => { const a = doBanco(f); if (!a) return ""; const em = mgPls.filter((p) => p.itens.includes(f));
       return `<button class="ico a-fav ${a.fav ? "on" : ""}" data-afav="${esc(f)}" title="${a.fav ? "Tirar dos favoritos" : "Favoritar"}">${ic(a.fav ? "estrelacheia" : "estrela")}</button><button class="ico ${em.length ? "on" : ""}" data-apl="${esc(f)}" title="Pôr numa playlist${em.map((p, k) => (k ? ", " : ": ") + p.nome).join("")}">${ic("lista")}</button>`; };
     $("#mg-main").innerHTML = `
-      <div class="mg-sec"><h2>${ETP().find((x) => x.key === "audio").label}</h2><p class="sub">Trilha e efeitos sonoros do Banco de áudio. ▶ ouve; ★ favoritos aparecem primeiro. Marque para que serve cada som: o Claude põe cada um no momento certo.</p>
+      <div class="mg-sec"><h2>${ETP().find((x) => x.key === "audio").label}</h2><p class="sub">Trilha e efeitos sonoros do Banco de áudio. Clique no play para ouvir; os favoritos aparecem primeiro. Marque para que serve cada som: o Claude põe cada um no momento certo.</p>
         <details class="mg-usos"><summary>Para que serve cada uso</summary><dl>${AUD_USOS.map(([g, l]) => `<dt>${esc(g)}</dt>` + l.map(([v, t]) => `<dd><b>${esc(v)}</b>: ${esc(t)}</dd>`).join("")).join("")}</dl></details></div>
       ${modoBar("audio")}
       ${e.modo !== "pular" ? somBloco(e) : ""}
       ${trilhasBloco(e)}
-      ${e.itens.length ? `<div class="mg-escolhidos">${e.itens.map((i) => `<div class="mg-aud on"><button class="a-play" data-play="${esc(i.f)}" title="Ouvir">${ic("play")}</button><div class="a-info" title="${esc(i.externa ? i.f : "")}"><b>${esc(i.name)}</b><span>${esc(i.uso || "")}${i.externa ? " · do computador" : ""}${i.escolhida ? " · ✓ escolhida pelo Claude" + (i.motivo ? ": " + esc(i.motivo) : "") : ""}</span></div>
+      ${e.itens.length ? `<div class="mg-escolhidos">${e.itens.map((i) => `<div class="mg-aud on"><button class="a-play" data-play="${esc(i.f)}" title="Ouvir">${ic("play")}</button><div class="a-info" title="${esc(i.externa ? i.f : "")}"><b>${esc(i.name)}</b><span>${esc(i.uso || "")}${i.externa ? " · do computador" : ""}${i.escolhida ? " · " + ic("ok") + " escolhida pelo Claude" + (i.motivo ? ": " + esc(i.motivo) : "") : ""}</span></div>
         <label class="mg-dir" title="O Claude pesquisa na web a origem e a licença desta faixa antes de montar e avisa se há restrição (é triagem, não parecer jurídico)"><input type="checkbox" data-direitos="${esc(i.f)}" ${i.direitos ? "checked" : ""} /> conferir direitos</label>
-        ${usoSelect(i)}${favPl(i.f)}<button data-ainc="${esc(i.f)}" class="ico" title="Tirar">${ic("x")}</button></div>`).join("")}</div>` : ""}
+        ${usoSelect(i)}${favPl(i.f)}<button data-ainc="${esc(i.f)}" class="ico" title="Tirar">${ic("fechar")}</button></div>`).join("")}</div>` : ""}
       <div class="mg-ahub ${e.modo !== "escolher" ? "off" : ""}">
         <div class="mg-amain">
           <div class="toolbar" style="margin:12px 0 8px"><input id="mg-aq" type="search" placeholder="Buscar: corporativo, whoosh, batida…" value="${esc(aq)}" />
-            ${aPl && lista.length ? `<button class="ghost" data-apl-todas title="Incluir no vídeo todos os áudios desta playlist">${rot("mais1", "Incluir a playlist")}</button>` : ""}
+            ${aPl && lista.length ? `<button class="ghost" data-apl-todas title="Incluir no vídeo todos os áudios desta playlist">${rot("novo", "Incluir a playlist")}</button>` : ""}
             <span class="hint" style="margin:0">${achados.length > lim ? `${lim} primeiros de ${achados.length}: refine a busca ou use os filtros` : achados.length + " áudio(s)"}</span></div>
-          <div class="mg-alist" id="mg-alist">${lista.length ? lista.map((a) => `<div class="mg-aud ${esc2(a.f) ? "on" : ""}"><button class="a-play" data-play="${esc(a.f)}" title="Ouvir">${ic("play")}</button><div class="a-info"><b>${esc(a.name)}</b><span>${esc(a.root)} › ${esc(a.cat)}${a.sub ? " › " + esc(a.sub) : ""}</span></div>${favPl(a.f)}<button class="mg-ainc ${esc2(a.f) ? "" : "primary"}" data-ainc="${esc(a.f)}">${esc2(a.f) ? rot("ok", "Incluído") : rot("mais1", "Incluir")}</button></div>`).join("") : `<div class="empty">Nenhum áudio com esses filtros.</div>`}</div>
+          <div class="mg-alist" id="mg-alist">${lista.length ? lista.map((a) => `<div class="mg-aud ${esc2(a.f) ? "on" : ""}"><button class="a-play" data-play="${esc(a.f)}" title="Ouvir">${ic("play")}</button><div class="a-info"><b>${esc(a.name)}</b><span>${esc(a.root)} › ${esc(a.cat)}${a.sub ? " › " + esc(a.sub) : ""}</span></div>${favPl(a.f)}<button class="mg-ainc ${esc2(a.f) ? "" : "primary"}" data-ainc="${esc(a.f)}">${esc2(a.f) ? rot("ok", "Incluído") : rot("novo", "Incluir")}</button></div>`).join("") : vazioBusca("Nenhum áudio com esses filtros", "#mg-aq,[data-mgfclear]", "Tente outra palavra ou limpe os filtros.")}</div>
         </div>
         <aside class="fside" id="mg-afiltros">${filtrosHtml}</aside>
       </div>
@@ -1040,18 +1040,18 @@ async function renderMontagem(rotaId) {
         ${ETP().filter((s) => !["briefing", "resumo", "estilo", "cenas", "silencios", "voz", "mapa", "tempo", "anim"].includes(s.key) && (!s.grupo || usado(s.key))).map((s) => { const e = m.etapas[s.key];
           return `<h3 ${s.grupo ? 'class="mg-res-aj"' : ""}>${s.label}<button class="ghost mini ico" data-go="${s.key}" title="Editar">${ic("editar")}</button></h3>
           ${s.key === "fechamento" && e?.encerramento && e.modo === "escolher" ? `<p><b>Encerramento pronto:</b> ${esc(e.encerramento.empresa || "")} · ${esc(e.encerramento.titulo || e.encerramento.nome)} <span class="mute">(${esc(e.encerramento.formato)} · ${esc(encDur(e.encerramento.duracao))}${e.encerramento.alpha ? " · fundo transparente" : ""} · ${e.encerramento.entrada === "transicao" ? "entra com transição curta" : "entra em corte seco"})</span></p>` : ""}
-          ${!e || (e.modo === "escolher" && !e.itens.length && !e.encerramento) ? `<p class="mute">Nada escolhido — o Claude decide.</p>` : e.modo === "pular" ? `<p class="mute">Pular.</p>` : e.modo === "claude" ? `<p class="mute">O Claude sugere.</p>` : `<ul>${e.itens.map((i) => `<li><b>${esc(i.code === "AUD" ? "♪" : i.code)}</b> ${esc(i.name)}${i.uso ? ` <span class="mute">(${esc(i.uso)})</span>` : ""}${i.direitos ? ` <span class="chip" title="${esc(i.direitosResultado?.regra || "O Claude confere a licença ao montar")}">${i.direitosResultado ? esc({ livre: "✅ uso livre", condicao: "⚠️ livre com condição", "nao-achei": "❓ origem não achada", restrita: "❌ restrita" }[i.direitosResultado.selo] || i.direitosResultado.selo) : "🔎 conferir direitos"}</span>` : ""}${i.obs ? ` — <i>${esc(i.obs)}</i>` : ""}</li>`).join("")}</ul>`}
+          ${!e || (e.modo === "escolher" && !e.itens.length && !e.encerramento) ? `<p class="mute">Nada escolhido — o Claude decide.</p>` : e.modo === "pular" ? `<p class="mute">Pular.</p>` : e.modo === "claude" ? `<p class="mute">O Claude sugere.</p>` : `<ul>${e.itens.map((i) => `<li><b>${i.code === "AUD" ? ic("audio") : esc(i.code)}</b> ${esc(i.name)}${i.uso ? ` <span class="mute">(${esc(i.uso)})</span>` : ""}${i.direitos ? ` <span class="chip" title="${esc(i.direitosResultado?.regra || "O Claude confere a licença ao montar")}">${simb(i.direitosResultado ? esc({ livre: "✅ uso livre", condicao: "⚠️ livre com condição", "nao-achei": "❓ origem não achada", restrita: "❌ restrita" }[i.direitosResultado.selo] || i.direitosResultado.selo) : "🔎 conferir direitos")}</span>` : ""}${i.obs ? ` — <i>${esc(i.obs)}</i>` : ""}</li>`).join("")}</ul>`}
           ${s.key === "audio" && e?.som && e.modo !== "pular" ? `<p><b>Estilo sonoro:</b> ${esc(e.som.code)} · ${esc(e.som.name)} <span class="mute">(o vídeo inteiro)</span></p>` : ""}
           ${s.key === "audio" && e && e.modo !== "pular" && e.itens.filter((i) => i.externa).length > 1 ? `<p class="mg-nota">${e.trilhaEscolha === "todas" ? "Usar todas as trilhas, cada uma no uso marcado." : "O Claude escolhe uma das trilhas pelo tom do briefing."}</p>` : ""}
           ${e?.obs ? `<p class="mg-nota">${esc(e.obs)}</p>` : ""}`; }).join("")}
       </div>
-      ${av.length ? `<div class="mg-av" style="margin-top:12px">${av.map((a) => `<div>⚠ ${esc(a)}</div>`).join("")}</div>` : ""}
+      ${av.length ? `<div class="mg-av" style="margin-top:12px">${av.map((a) => `<div>${ic("aviso")} ${esc(a)}</div>`).join("")}</div>` : ""}
       <div class="box mg-fim">
         <h3>Enviar o pedido</h3>
         <p class="sub" style="margin:0 0 10px">Abre o Claude com o pedido já escrito, é só enviar. Ele monta o vídeo e a revisão abre ao vivo quando terminar.</p>
         ${dir ? `<pre>${esc(pedido())}</pre>` : ""}
         <div class="row">
-          <button class="primary" id="mg-enviar" title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Abrir a sessão do Claude com o pedido"}" ${dir ? "" : "disabled"}>${rot("claude", "Enviar pedido ao Claude")}</button>
+          <button class="primary" id="mg-enviar" title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Abrir a sessão do Claude com o pedido"}" ${dir ? "" : "disabled"}>${rot("enviar", "Enviar pedido ao Claude")}</button>
           <button id="mg-copiar" class="ico" title="Copiar pedido" ${dir ? "" : "disabled"}>${ic("copiar")}</button>
           <span style="flex:1"></span>
           <input id="mg-recnome" placeholder="Nome da receita" style="max-width:220px" /><button id="mg-recsalvar" title="Salvar como receita: guarda as escolhas destas etapas para reaproveitar">${rot("receita", "Salvar")}</button>
@@ -1152,7 +1152,7 @@ async function renderMontagem(rotaId) {
   }
   const cnComApagou = () => toastAcao("Comentário apagado", "Desfazer (Ctrl+Z)", () => cnComTroca(cnHist, cnRefaz, "Desfeito"));
   const cnComTotal = () => (cen?.cenas || []).reduce((n, c) => n + (cen.com?.[c.arquivo]?.length || 0), 0);
-  const cnComLista = (c, dis) => (cen.com?.[c.arquivo] || []).map((x, i) => `<div class="cn-com-it" data-i="${i}"><div class="cn-com-cab">${x.t == null ? "" : `<span class="cn-com-n">${i + 1}</span>`}<button type="button" class="cn-com-tc${x.t == null ? " todo" : ""}" data-cn-com-ir="${i}" title="${x.t == null ? "Comentário da cena toda" : "Ir até este ponto do vídeo"}">${x.t == null ? "cena toda" : cnFmt(x.t)}</button><span class="cn-com-quem">Você</span><button type="button" class="ghost mini ico" data-cn-com-del="${i}" title="Apagar este comentário" ${dis ? "disabled" : ""}>${ic("x")}</button></div><div class="cn-com-tx">${esc(x.texto)}</div></div>`).join("");
+  const cnComLista = (c, dis) => (cen.com?.[c.arquivo] || []).map((x, i) => `<div class="cn-com-it" data-i="${i}"><div class="cn-com-cab">${x.t == null ? "" : `<span class="cn-com-n">${i + 1}</span>`}<button type="button" class="cn-com-tc${x.t == null ? " todo" : ""}" data-cn-com-ir="${i}" title="${x.t == null ? "Comentário da cena toda" : "Ir até este ponto do vídeo"}">${x.t == null ? "cena toda" : cnFmt(x.t)}</button><span class="cn-com-quem">Você</span><button type="button" class="ghost mini ico" data-cn-com-del="${i}" title="Apagar este comentário" ${dis ? "disabled" : ""}>${ic("fechar")}</button></div><div class="cn-com-tx">${esc(x.texto)}</div></div>`).join("");
   // micro-atalhos dos comentários (11/12/2026): frases prontas no botão direito das caixas de texto, abaixo de Cortar/Copiar/Colar/Selecionar tudo.
   // Os padrões ficam aqui, no programa (vão em toda atualização e instalação); os que o editor cria (menu: "Adicionar novo atalho…") ficam no perfil dele,
   // em pessoal/atalhos-comentario.json (rota /api/atalhos-comentario), e vão no "Meu perfil", como os atalhos da nota da Revisão.
@@ -1212,7 +1212,7 @@ async function renderMontagem(rotaId) {
     const op = (id, rot, off) => `<button type="button" data-op="${id}" ${off ? "disabled" : ""}><b>${rot}</b></button>`;
     m.innerHTML = op("cortar", "Cortar", !sel) + op("copiar", "Copiar", !sel) + op("colar", "Colar", false) + op("todos", "Selecionar tudo", !ta.value)
       + `<div class="cn-menu-sep"></div><div class="cl-h">Frases prontas</div>`
-      + todos.map(([r, t], i) => `<button type="button" data-at="${i}" title="${esc(t)}"><b>${esc(r)}</b>${i >= CN_ATALHOS.length ? `<span class="cn-menu-x" data-rm="${i - CN_ATALHOS.length}" title="Apagar este atalho">×</span>` : ""}</button>`).join("")
+      + todos.map(([r, t], i) => `<button type="button" data-at="${i}" title="${esc(t)}"><b>${esc(r)}</b>${i >= CN_ATALHOS.length ? `<span class="cn-menu-x" data-rm="${i - CN_ATALHOS.length}" title="Apagar este atalho">${ic("fechar")}</span>` : ""}</button>`).join("")
       + `<div class="cn-menu-sep"></div>` + op("novo", "+ Adicionar novo atalho…", false);
     const corr = blocoCorretor(p, () => fecha()); if (corr) m.prepend(corr);
     document.body.appendChild(m);
@@ -1255,7 +1255,7 @@ async function renderMontagem(rotaId) {
   function cnComFeitos(c) {
     const rs = cnRodadas().map((r) => ({ ...r, lista: r.lista.filter((x) => (c ? cnCenaDoCom(x) === c : !cnCenaDoCom(x))) })).filter((r) => r.lista.length);
     if (!rs.length) return "";
-    const rod = (r) => `<div class="cn-rodada ${r.est}"><div class="cn-rodada-t">${r.est === "indo" ? "⏳" : r.est === "feito" ? ic("ok") : ic("x")}<b>Rodada ${r.n}</b><span>${FEITO_ROT[r.est]}</span></div>${r.lista.map((x) => `<div class="cn-feito-it">${x.t == null ? "" : `<span class="cn-feito-t">${cnFmt(x.t)}</span>`}<span class="cn-feito-tx">${esc(x.texto)}</span></div>`).join("")}</div>`;
+    const rod = (r) => `<div class="cn-rodada ${r.est}"><div class="cn-rodada-t">${r.est === "indo" ? ic("relogio") : r.est === "feito" ? ic("ok") : ic("x")}<b>Rodada ${r.n}</b><span>${FEITO_ROT[r.est]}</span></div>${r.lista.map((x) => `<div class="cn-feito-it">${x.t == null ? "" : `<span class="cn-feito-t">${cnFmt(x.t)}</span>`}<span class="cn-feito-tx">${esc(x.texto)}</span></div>`).join("")}</div>`;
     const antes = rs.slice(0, -1);
     return `<div class="cn-feitos">${antes.length ? `<details><summary>${antes.length === 1 ? "1 rodada anterior" : antes.length + " rodadas anteriores"}</summary>${antes.map(rod).join("")}</details>` : ""}${rod(rs[rs.length - 1])}</div>`;
   }
@@ -1315,7 +1315,7 @@ async function renderMontagem(rotaId) {
     if (!rs.length) return lista;
     const aberto = cnGrAberto(c, rs), novos = cen.com?.[c.arquivo]?.length || 0;
     const quanto = (r) => [r.coms.length ? `${r.coms.length} comentário${r.coms.length > 1 ? "s" : ""}` : "", r.mud.length ? `${r.mud.length} mudança${r.mud.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
-    const com = (x, i) => `<div class="cn-gr-it"><span class="cn-com-n">${i + 1}</span>${x.t == null ? "<span></span>" : `<button type="button" class="cn-com-tc" data-cn-tocar="${x.agora}" title="${x.aprox ? "Posição aproximada: os cortes mudaram depois deste comentário" : "Ir até este ponto"}">${x.aprox ? "≈ " : ""}${cnFmt(x.agora)}</button>`}<span class="cn-gr-tx">${esc(x.texto)}${x.feito ? `<span class="cn-gr-feito">✓ ${esc(x.feito)}</span>` : ""}</span></div>`;
+    const com = (x, i) => `<div class="cn-gr-it"><span class="cn-com-n">${i + 1}</span>${x.t == null ? "<span></span>" : `<button type="button" class="cn-com-tc" data-cn-tocar="${x.agora}" title="${x.aprox ? "Posição aproximada: os cortes mudaram depois deste comentário" : "Ir até este ponto"}">${x.aprox ? "≈ " : ""}${cnFmt(x.agora)}</button>`}<span class="cn-gr-tx">${esc(x.texto)}${x.feito ? `<span class="cn-gr-feito">${ic("ok")} ${esc(x.feito)}</span>` : ""}</span></div>`;
     const mud = (m) => `<button type="button" class="cn-gr-mud ${m.tipo}" data-cn-tocar="${m.t}" title="Ir até este ponto"><span class="cn-gr-sinal">${m.tipo === "sai" ? "×" : "+"}</span><span>${m.tipo === "sai" ? "Saiu" : "Entrou"} ${cnSeg(m.dur)}</span><span class="cn-gr-quando">${cnFmt(m.t)}</span></button>`;
     const corpo = (r) => `<div class="cn-gr-c">${r.obs ? `<div class="cn-gr-obs">Pedido geral: ${esc(r.obs)}</div>` : ""}${r.coms.map(com).join("")}${r.mud.length ? `<div class="cn-gr-sub">O que mudou</div>${r.mud.map(mud).join("")}` : r.est === "feito" ? `<div class="cn-gr-sub">${r.comparou ? "Os cortes desta cena não mudaram" : "Rodada anterior a esta função: sem o registro do que mudou"}</div>` : ""}</div>`;
     const grupo = (k, ab, cabeca, conteudo, cls) => `<div class="cn-gr ${cls}${ab ? " aberto" : ""}"${k === "novos" ? "" : ` style="--marca:${cnCor(+k)};--marca-ink:#17121f"`}>${cabeca}${ab ? conteudo : ""}</div>`;
@@ -1419,17 +1419,17 @@ async function renderMontagem(rotaId) {
   function cnPintar() {
 
     const body = $("#cn-body"); if (!body || !cen) return;
-    if (!cen.brutos.length && !(cen.material || []).length && !cen.mtBusy) { body.innerHTML = `<div class="box"><p class="sub" style="margin:0 0 8px">Não achei vídeos neste projeto. ${dicaI("Escolha os vídeos brutos (podem estar em qualquer pasta do computador; nada é movido nem alterado), ou traga um arquivo que já veio pronto de outro programa.")}</p><div class="row" style="gap:8px"><button class="primary" data-dc-add>${ic("mais")} Adicionar vídeo bruto</button><button class="ghost" data-mt-add>${ic("importar")} Trazer arquivos de outro programa</button><button class="ghost" data-mt-pasta>${ic("pasta")} Trazer uma pasta</button></div></div>`; return; }
+    if (!cen.brutos.length && !(cen.material || []).length && !cen.mtBusy) { body.innerHTML = `<div class="box"><p class="sub" style="margin:0 0 8px">Não achei vídeos neste projeto. ${dicaI("Escolha os vídeos brutos (podem estar em qualquer pasta do computador; nada é movido nem alterado), ou traga um arquivo que já veio pronto de outro programa.")}</p><div class="row" style="gap:8px"><button class="primary" data-dc-add>${ic("novo")} Adicionar vídeo bruto</button><button class="ghost" data-mt-add>${ic("importar")} Trazer arquivos de outro programa</button><button class="ghost" data-mt-pasta>${ic("pasta")} Trazer uma pasta</button></div></div>`; return; }
     const f = cen.form, p = cen.pedidoDecupagem, ag = decAguardando(), dis = ag ? "disabled" : "", b = m.briefing || {};
     const temRoteiro = !!(b.roteiro || b.roteiroArquivo);
     const temRes = !!(cen.cenas.length || (cen.silencios || []).length), iaRes = p && p.status !== "aguardando" ? balaoIA(p.resumo, { titulo: "decupagem" }) : "";
     const pedidoHtml = `<div class="box cn-pedido">
       <h3 class="cn-tit cn-tit-p">${ic("editar")} Pedido ao Claude</h3>
-      <div class="cn-g"><b>Vídeos</b><div class="cn-vids">${cen.brutos.map((v) => `<label class="cn-chk" title="${esc(v.rel)}"><input type="checkbox" data-dc-bruto="${esc(v.rel)}" ${f.brutos.includes(v.rel) ? "checked" : ""} ${dis}/><img src="/api/montagem/silencios/miniatura?${sQ()}&f=${encodeURIComponent(v.rel)}" alt="" loading="lazy"/><span>${esc(v.nome)}<br/><span class="mute">${cnFmt(v.dur)}${cnFora(v.rel) ? " · de outra pasta" : v.rel.includes("/") && !/^brutos?\//i.test(v.rel) ? " · " + esc(v.rel.split("/").slice(0, -1).join("/")) : ""}</span></span>${v.extra && cnFora(v.rel) ? `<button type="button" class="ghost mini ico" data-dc-rm="${esc(v.rel)}" title="Tirar da lista (o arquivo não é apagado)" ${dis}>✕</button>` : ""}</label>`).join("")}<button class="ghost cn-add" data-dc-add ${dis}>${ic("mais")} Adicionar vídeo</button></div>${cen.brutos.some((v) => v.solto) ? `<p class="hint" style="margin:0">Sem pasta <code>Bruto</code>: listei os vídeos que achei soltos no projeto. Desmarque o que não for bruto.</p>` : ""}</div>
+      <div class="cn-g"><b>Vídeos</b><div class="cn-vids">${cen.brutos.map((v) => `<label class="cn-chk" title="${esc(v.rel)}"><input type="checkbox" data-dc-bruto="${esc(v.rel)}" ${f.brutos.includes(v.rel) ? "checked" : ""} ${dis}/><img src="/api/montagem/silencios/miniatura?${sQ()}&f=${encodeURIComponent(v.rel)}" alt="" loading="lazy"/><span>${esc(v.nome)}<br/><span class="mute">${cnFmt(v.dur)}${cnFora(v.rel) ? " · de outra pasta" : v.rel.includes("/") && !/^brutos?\//i.test(v.rel) ? " · " + esc(v.rel.split("/").slice(0, -1).join("/")) : ""}</span></span>${v.extra && cnFora(v.rel) ? `<button type="button" class="ghost mini ico" data-dc-rm="${esc(v.rel)}" title="Tirar da lista (o arquivo não é apagado)" ${dis}>${ic("fechar")}</button>` : ""}</label>`).join("")}<button class="ghost cn-add" data-dc-add ${dis}>${ic("novo")} Adicionar vídeo</button></div>${cen.brutos.some((v) => v.solto) ? `<p class="hint" style="margin:0">Sem pasta <code>Bruto</code>: listei os vídeos que achei soltos no projeto. Desmarque o que não for bruto.</p>` : ""}</div>
       <div class="cn-g"><b>Instruções</b><textarea data-dc-obs rows="3" placeholder="opcional: ex.: use só o segundo take da abertura; corte os erros de fala; mantenha a risada no fim" ${dis}>${esc(f.obs)}</textarea>
         <div class="nf-atalhos cn-atalhos">${dcAtHtml(f.obs, dis)}</div>
         <p class="hint" style="margin:4px 0 0">${temRoteiro ? `${ic("lista")} O roteiro do Briefing vai junto: o Claude corta seguindo o roteiro. Clique num atalho para pôr a frase nas instruções; de novo, para tirar.` : `Clique num atalho para pôr a frase nas instruções; de novo, para tirar. Sem roteiro no <button class="ghost mini" data-go="briefing">Briefing</button>: o Claude decide pela própria fala.`}</p></div>
-      <div class="row${ag ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${ag ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está decupando… esta tela atualiza sozinha.</span><button class="ghost" data-dc-cancelar>Cancelar pedido</button>` : `<button class="primary" data-dc-pedir>${ic("claude")} ${cen.cenas.length || cen.silencios?.length ? "Pedir de novo" : "Enviar pedido ao Claude"}</button>`}</div>
+      <div class="row${ag ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${ag ? `<span class="mg-esperando">${ic("relogio")} O ${nomeMotor()} está decupando… esta tela atualiza sozinha.</span><button class="ghost" data-dc-cancelar>Cancelar pedido</button>` : `<button class="primary" data-dc-pedir>${ic("enviar")} ${cen.cenas.length || cen.silencios?.length ? "Pedir de novo" : "Enviar pedido ao Claude"}</button>`}</div>
       ${p && p.status !== "aguardando" ? `<p class="hint" style="margin:6px 0 0">Último pedido: ${esc(p.status)}${p.fim ? " em " + new Date(p.fim).toLocaleString("pt-BR") : ""}${p.comentarios?.length ? ` · ${p.comentarios.length} comentário(s)` : ""}</p>${temRes ? "" : iaRes}${balaoIA(p.erro, { erro: true })}` : ""}
     </div>`;
     // resultado: cenas por bruto (com o motivo) e o que sobrou sem silêncios
@@ -1451,7 +1451,7 @@ async function renderMontagem(rotaId) {
         </div>`; }).join("")}
       ${(() => { const o = cnComFeitos(null); return o ? `<div class="cn-g"><b>Comentários de cenas que saíram</b>${o}</div>` : ""; })()}
       <div class="cn-g"><b>Ajustar com comentários</b><p class="hint" style="margin:0 0 6px">Comente cada vídeo no chat do card dele: pause no momento, escreva e clique em <b>Marcar ponto</b>. O Claude recebe o comentário com o tempo exato, e o ponto fica marcado na onda do vídeo (Ctrl+Z desfaz, Ctrl+Y refaz). Botão direito na caixa traz frases prontas (remover respiração, J-Cut…) e deixa criar as suas. Aqui embaixo vai o que vale para tudo (opcional).</p><textarea data-dc-refazer rows="2" placeholder="comentário geral, ex.: troque o take da abertura pelo primeiro; deixe as pausas mais curtas" ${ag ? "disabled" : ""}>${esc(cen.refazerTxt || "")}</textarea>
-        <div class="row" style="justify-content:flex-end"><button class="primary cn-pedir" data-dc-refazer-ir ${ag ? "disabled" : ""}>${ic("claude")} <span data-dc-refazer-n>${cnComTotal() ? `Pedir o ajuste ao Claude (${cnComTotal()} comentário${cnComTotal() > 1 ? "s" : ""})` : "Pedir o ajuste ao Claude"}</span></button></div></div>
+        <div class="row" style="justify-content:flex-end"><button class="primary cn-pedir" data-dc-refazer-ir ${ag ? "disabled" : ""}>${ic("enviar")} <span data-dc-refazer-n>${cnComTotal() ? `Pedir o ajuste ao Claude (${cnComTotal()} comentário${cnComTotal() > 1 ? "s" : ""})` : "Pedir o ajuste ao Claude"}</span></button></div></div>
     </div>` : "";
     // ida e volta: levar para o Premiere/CapCut e trazer de volta o que foi feito lá (uma faixa só, o bruto refeito ou já composto)
     const nLevar = cen.cenas.filter((c) => c.levar !== false).length;
@@ -1459,12 +1459,12 @@ async function renderMontagem(rotaId) {
     const upHtml = `<div class="box cn-io">
       <div class="cn-io-l"><div class="cn-io-t"><b>Levar para outro programa</b>${dicaI(temLevar ? "As cenas (já sem silêncios, se tiver) em ordem, na pasta Decupagem. Em \"Com XML\" vai também a sequência montada, que abre no Premiere, no DaVinci e em outros programas que leem XML; \"Só as cenas\" serve para qualquer programa (CapCut e outros). Só vão as cenas marcadas em \"levar\" no Resultado." : cen.cenas.length ? "Nenhuma cena marcada em \"levar\" no Resultado." : "Depois da decupagem, leve as cenas para tratar cor, tirar fundo ou fazer upscale.")}${cen.cenas.length ? ` <span class="mute">${nLevar} de ${cen.cenas.length} cena(s)</span>` : ""}</div>
         <div class="row" style="gap:8px"><button class="ghost" data-cn-levar="premiere" ${temLevar ? "" : "disabled"} title="Cenas + XML com a sequência montada (Premiere, DaVinci e outros programas que abrem XML)">${ic("exportar")} Com XML ${progIcones(["premiere", "davinci"])}</button><button class="ghost" data-cn-levar="capcut" ${temLevar ? "" : "disabled"} title="Só as cenas, numeradas em ordem, para qualquer programa (CapCut e outros)">${ic("exportar")} Só as cenas ${progIcones(["capcut"])}</button></div></div>
-      <div class="cn-io-l"><div class="cn-io-t"><b>Trazer material de outro programa ${progIcones(["premiere", "davinci", "capcut"])}</b>${dicaI(`Exportou do seu programa de edição? Traga vídeos, áudios e imagens (um ou vários, ou uma pasta inteira): o bruto refeito ou já com inserções e elementos, locução, trilha, logos. Cada vez que trouxer, soma ao que já está na lista, e o ✕ tira um. Eles viram o material do vídeo, na ordem da lista: pode ter outra duração, cortes, cor tratada ou fundo removido. O Claude segue a partir daí${cen.montada ? " e ajusta a montagem já feita" : ""}. Para vários arquivos: Ctrl ou Shift + clique na janela de escolher.`)}</div>
+      <div class="cn-io-l"><div class="cn-io-t"><b>Trazer material de outro programa ${progIcones(["premiere", "davinci", "capcut"])}</b>${dicaI(`Exportou do seu programa de edição? Traga vídeos, áudios e imagens (um ou vários, ou uma pasta inteira): o bruto refeito ou já com inserções e elementos, locução, trilha, logos. Cada vez que trouxer, soma ao que já está na lista, e o X tira um. Eles viram o material do vídeo, na ordem da lista: pode ter outra duração, cortes, cor tratada ou fundo removido. O Claude segue a partir daí${cen.montada ? " e ajusta a montagem já feita" : ""}. Para vários arquivos: Ctrl ou Shift + clique na janela de escolher.`)}</div>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="${mats.length ? "ghost" : "primary"}" data-mt-add ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens. Marque um ou vários (Ctrl ou Shift + clique). Cada vez que trouxer, soma ao que já está na lista">${ic("importar")} ${mats.length ? "Trazer mais arquivos" : "Trazer arquivos"}</button><button class="ghost" data-mt-pasta ${agM || busy ? "disabled" : ""} title="Vídeos, áudios e imagens de uma pasta (cada tipo em ordem de nome). Soma ao que já está na lista">${ic("pasta")} ${mats.length ? "Trazer mais de uma pasta" : "Trazer uma pasta"}</button>${mats.length ? `<button class="ghost" data-mt-limpar ${agM || busy ? "disabled" : ""} title="Tira todos da lista (apaga só as cópias no projeto)">${ic("lixo")} Limpar a lista</button>` : ""}</div>
-        ${mb ? `<div class="cn-mats-busy${mb.erro ? " erro" : ""}"><div class="cn-mats-t"><b>${mb.erro ? "Não consegui trazer" : "Trazendo… " + (mb.nomes.length > 1 ? mb.nomes.length + " arquivos" : "1 arquivo")}</b> <span class="mute">${mb.erro ? "" : "copio para o projeto e faço a cópia leve; arquivo grande leva um tempo e a lista abaixo se atualiza sozinha"}</span></div><ol class="cn-mats">${mb.nomes.map((n) => `<li>${mb.erro ? "✕" : "⏳"} <b>${esc(n)}</b></li>`).join("")}</ol>${mb.erro ? `<p class="erro" style="margin:4px 0">${esc(mb.erro)}</p><button class="ghost mini" data-mt-fechar>Fechar</button>` : ""}</div>` : ""}
+        ${mb ? `<div class="cn-mats-busy${mb.erro ? " erro" : ""}"><div class="cn-mats-t"><b>${mb.erro ? "Não consegui trazer" : "Trazendo… " + (mb.nomes.length > 1 ? mb.nomes.length + " arquivos" : "1 arquivo")}</b> <span class="mute">${mb.erro ? "" : "copio para o projeto e faço a cópia leve; arquivo grande leva um tempo e a lista abaixo se atualiza sozinha"}</span></div><ol class="cn-mats">${mb.nomes.map((n) => `<li>${ic(mb.erro ? "x" : "relogio")} <b>${esc(n)}</b></li>`).join("")}</ol>${mb.erro ? `<p class="erro" style="margin:4px 0">${esc(mb.erro)}</p><button class="ghost mini" data-mt-fechar>Fechar</button>` : ""}</div>` : ""}
         ${mats.length ? `<div class="cn-mats-t"><b>Trazido</b> <span class="mute">${[["video", "vídeo(s)"], ["audio", "áudio(s)"], ["imagem", "imagem(ns)"]].map(([t, n]) => [mats.filter((x) => (x.tipo || "video") === t).length, n]).filter((a) => a[0]).map((a) => a[0] + " " + a[1]).join(" · ")} · vídeo: ${cnFmt(mats.filter((x) => (x.tipo || "video") === "video").reduce((a, x) => a + (x.dur || 0), 0))}${mats.length > 1 ? " · a montagem segue esta ordem" : ""}</span></div><ol class="cn-mcs">${mats.map((x, k) => cnMatCard(x, k, mats.length, agM)).join("")}</ol><datalist id="mt-rotulos"><option value="Apresentador"><option value="Entrevistado"><option value="Take de apoio"><option value="B-roll"><option value="Produto"><option value="Locução"><option value="Trilha"><option value="Logo"></datalist>` : ""}
         ${mats.length ? `<div class="cn-g" style="margin-top:8px"><b>Direcionamento para o Claude</b><textarea data-mt-obs rows="3" placeholder="opcional: ex.: o vídeo já tem os textos da abertura e o logo; adicione só legendas e os cards de preço; não cubra a parte de baixo" ${agM ? "disabled" : ""}>${esc(cen.mtObs ?? cen.materialObs ?? "")}</textarea>
-          <div class="row${agM ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${agM ? `<span class="mg-esperando">⏳ O ${nomeMotor()} está ${pm.montada ? "atualizando a montagem" : "seguindo"} com o material… esta tela atualiza sozinha.</span><button class="ghost" data-mt-cancelar>Cancelar pedido</button>` : `<button class="primary" data-mt-pedir>${ic("claude")} ${cen.montada ? "Pedir para atualizar a montagem" : (mats.length > 1 ? "Pedir para montar a partir deles" : "Pedir para montar a partir dele")}</button>`}</div>
+          <div class="row${agM ? " mg-pulsa" : ""}" style="justify-content:flex-end;gap:8px">${agM ? `<span class="mg-esperando">${ic("relogio")} O ${nomeMotor()} está ${pm.montada ? "atualizando a montagem" : "seguindo"} com o material… esta tela atualiza sozinha.</span><button class="ghost" data-mt-cancelar>Cancelar pedido</button>` : `<button class="primary" data-mt-pedir>${ic("enviar")} ${cen.montada ? "Pedir para atualizar a montagem" : (mats.length > 1 ? "Pedir para montar a partir deles" : "Pedir para montar a partir dele")}</button>`}</div>
           ${pm && !agM ? `<p class="hint" style="margin:4px 0 0">Último pedido: ${esc(pm.status)}${pm.fim ? " em " + new Date(pm.fim).toLocaleString("pt-BR") : ""}</p>${balaoIA(pm.resumo, { titulo: "material" })}${balaoIA(pm.erro, { erro: true })}` : ""}</div>` : ""}
       </div></div>`;
     body.innerHTML = pedidoHtml + res + upHtml; cnComMarcas(); cnAtCarregar();
@@ -1545,7 +1545,7 @@ async function renderMontagem(rotaId) {
       const form = cen?.form || { brutos: p?.brutos || r.brutos.map((v) => v.rel), obs: p && !p.refazer ? p.obs || "" : "" };
       cen = { ...r, form, rel: cen?.rel || null, refazerTxt: cen?.refazerTxt || "", com: cen?.com || cnComLer() };
       Object.assign(m, { cenas: r.cenas, decupagem: r.decupagem, pedidoDecupagem: r.pedidoDecupagem, silencios: r.silencios, voz: r.voz });
-    } catch (e) { $("#cn-body").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
+    } catch (e) { $("#cn-body").innerHTML = avisoUi("erro", "Não deu para listar os vídeos", esc(e.message)); return; }
     cnPintar(); drawSteps(); drawSum(); cnAcompanhar();
     const mm = $("#mg-main");
     mm.onchange = (ev) => {
@@ -1689,10 +1689,10 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   function painelFase() {
     const fase = faseMontagem(), PASSOS = ["Montagem", "Revisão"];
     const idx = { inicio: 0, montando: 0, revisao: 1 }[fase];
-    const chat = emChat(), esperaBts = `<button class="ghost mini" data-mpacao="enviar">${rot("claude", chat ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button><button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
+    const chat = emChat(), esperaBts = `<button class="ghost mini" data-mpacao="enviar">${rot(chat ? "enviar" : "claude", chat ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button><button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
     const A = {
-      inicio: ["O Claude ainda não montou o vídeo. Ele monta direto.", `<button class="primary" data-mpacao="enviar">${rot("claude", "Enviar pedido ao Claude")}</button>`],
-      montando: [chat ? "⏳ O Claude está montando o vídeo, acompanhe no chat do EditClau. Esta tela avança sozinha quando ele terminar." : "⏳ O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
+      inicio: ["O Claude ainda não montou o vídeo. Ele monta direto.", `<button class="primary" data-mpacao="enviar">${rot("enviar", "Enviar pedido ao Claude")}</button>`],
+      montando: [chat ? ic("relogio") + " O Claude está montando o vídeo, acompanhe no chat do EditClau. Esta tela avança sozinha quando ele terminar." : ic("relogio") + " O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
       revisao: ["Vídeo montado. A revisão abre ao vivo, sem esperar render.", `<button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`],
     }[fase];
     return `<ol class="mp-fases">${PASSOS.map((p, i) => `<li class="${i < idx ? "feito" : i === idx ? "on" : ""}"><b>${i < idx ? ic("ok") : i + 1}</b>${p}</li>`).join("")}</ol>
@@ -1777,12 +1777,12 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
     const ST = { rascunho: "Rascunho", enviada: "Enviada", montada: "Montada" }, PL = { proposto: "proposto", aprovado: "aprovado", ajustar: "em ajuste", pendente: "pendente" };
     const janela = document.createElement("div"); janela.className = "modal";
     janela.innerHTML = `<div class="in" style="max-width:600px">
-      <h3 style="margin-top:0">Histórico da montagem</h3>
+      <h3 style="margin-top:0" data-ico="historico">Histórico da montagem</h3>
       <p class="sub" style="margin:0 0 12px">O EditClau guarda uma cópia ao recomeçar, ao enviar ao Claude, ao aplicar uma receita e ao restaurar. Ficam as 10 últimas. O vídeo montado e a revisão não mudam.</p>
       ${lista.length ? `<div style="display:grid;gap:8px;max-height:55vh;overflow:auto">${lista.map((h) => `<div class="box row" style="margin:0;align-items:center;justify-content:space-between;gap:12px">
         <div style="min-width:0"><b>${esc(new Date(h.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}</b> · ${esc(h.motivo || "")}
           <div class="hint" style="margin:2px 0 0">${esc(ST[h.status] || h.status || "")} · ${h.etapas} etapa(s) · ${h.cenas ? `plano ${esc(PL[h.plano] || h.plano)} com ${h.cenas} cena(s)` : "sem plano"}</div></div>
-        <button data-hist="${esc(h.id)}">${rot("desfazer", "Restaurar")}</button></div>`).join("")}</div>`
+        <button data-hist="${esc(h.id)}">${rot("historico", "Restaurar")}</button></div>`).join("")}</div>`
       : `<p class="mute">Ainda não há cópias desta montagem. A primeira é feita ao recomeçar, enviar ao Claude ou aplicar uma receita.</p>`}
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-fechar>Fechar</button></div></div>`;
     janela.addEventListener("click", async (ev) => {

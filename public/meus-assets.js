@@ -10,16 +10,16 @@ const maTam = (n) => (n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 
 async function renderMeusAssets() {
   let d, idx, B;
   try { [d, idx, B] = await Promise.all([api("/api/assets"), api("/api/banco"), loadCatalogo()]); }
-  catch (e) { app.innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
+  catch (e) { app.innerHTML = avisoUi("erro", "Não deu para abrir os seus assets", esc(e.message)); return; }
   if (location.hash !== "#/banco/assets") return;
   const arrasta = !!window.editclauJanela;
   app.innerHTML = `
     <div class="topo-fixo"><div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
       <div><h1>Banco visual</h1><div class="bv-counts"><span><b data-n></b></span><span>${arrasta ? "Arraste um cartão para o seu editor de vídeo" : "No navegador não dá para arrastar para outros programas: abra pelo ícone do EditClau (com a Janela do EditClau baixada em Configuração → Atualizar aplicativo), ou use <b>Mostrar na pasta</b>"}</span></div></div>
-      <div class="row"><button class="ghost" data-atualizar title="Procurar de novo nas pastas">${rot("render", "Atualizar")}</button><button class="primary" data-add>${rot("novo", "Pasta")}</button></div>
+      <div class="row"><button class="ghost" data-atualizar title="Procurar de novo nas pastas">${rot("atualizar", "Atualizar")}</button><button class="primary" data-add>${rot("novo", "Pasta")}</button></div>
     </div>
-    <div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4)">${linhaMotores("assets", B, idx)}</div>
-    <div class="bv-bar"><div class="bv-tabs">${[["", "Tudo"], ["video", "Vídeos"], ["imagem", "Imagens"], ["fav", "★ Favoritos"]].map(([k, l]) => `<button type="button" class="ma-tipo" data-tipo="${k}">${l}</button>`).join("")}</div>
+    <div class="seg bv-motor">${linhaMotores("assets", B, idx)}</div>
+    <div class="bv-bar"><div class="abas bv-tabs">${[["", "Tudo"], ["video", "Vídeos"], ["imagem", "Imagens"], ["fav", ic("estrelacheia") + " Favoritos"]].map(([k, l]) => `<button type="button" class="ma-tipo" data-tipo="${k}">${l}</button>`).join("")}</div>
       <div class="row bv-filters"><input id="ma-q" type="search" placeholder="Buscar pelo nome ou pela pasta" value="${esc(ma.busca)}" /></div></div></div>
     <div class="area-rola"><div class="ma"><aside class="ma-pastas"></aside><div><div class="ma-grade"></div><div class="ma-fim"></div></div></div></div>`;
   ligarMotores();
@@ -50,8 +50,8 @@ async function renderMeusAssets() {
   };
 
   const card = (x) => `<figure class="ma-card" data-i="${x.i}" data-f="${esc(x.f)}" ${arrasta ? `draggable="true"` : ""} title="${esc(x.pasta.join(" › "))}">
-    <div class="ma-thumb"><img loading="lazy" draggable="false" src="${maUrl("miniatura", x)}" alt="" onerror="this.replaceWith('sem miniatura')" />${x.tipo === "video" ? `<span class="ma-vid">▶</span>` : ""}
-      <button type="button" class="ma-fav ${x.fav ? "on" : ""}" data-fav title="Favorito">★</button></div>
+    <div class="ma-thumb"><img loading="lazy" draggable="false" src="${maUrl("miniatura", x)}" alt="" onerror="this.replaceWith('sem miniatura')" />${x.tipo === "video" ? `<span class="ma-vid">${ic("play")}</span>` : ""}
+      <button type="button" class="ma-fav ${x.fav ? "on" : ""}" data-fav title="Favorito">${ic("estrelacheia")}</button></div>
     <figcaption><span>${esc(x.nome)}</span><button type="button" data-mostrar title="Mostrar na pasta">${ic("pasta")}</button></figcaption></figure>`;
   const maisCards = () => { const parte = vistos.slice(postos, postos + 120); postos += parte.length; grade.insertAdjacentHTML("beforeend", parte.map(card).join("")); };
   const olho = new IntersectionObserver((es) => { if (es[0].isIntersecting && postos < vistos.length) maisCards(); }, { rootMargin: "600px" });
@@ -66,7 +66,7 @@ async function renderMeusAssets() {
     $("[data-n]", app).textContent = `${vistos.length} de ${d.itens.length} elemento${d.itens.length === 1 ? "" : "s"}`;
     app.querySelectorAll(".ma-tipo").forEach((b) => b.classList.toggle("on", b.dataset.tipo === ma.tipo));
     postos = 0; grade.innerHTML = ""; maisCards();
-    if (!vistos.length) grade.innerHTML = `<div class="empty">${d.pastas.length ? "Nada encontrado com esse filtro." : "Aponte uma pasta com os seus elementos (fundos, transições, texturas, efeitos…) no botão <b>+ Pasta</b>."}</div>`;
+    if (!vistos.length) grade.innerHTML = d.pastas.length ? vazioBusca("Nada encontrado com esse filtro", "#ma-q") : vazioUi("pasta", "Nenhuma pasta ainda", "Aponte uma pasta com os seus elementos (fundos, transições, texturas, efeitos…) no botão <b>+ Pasta</b>.");
     arvore();
   };
   const recarregar = async (forcar) => { try { d = await api("/api/assets" + (forcar ? "?atualizar=1" : "")); } catch (e) { toast(e.message); } desenhar(); };

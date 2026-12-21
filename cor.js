@@ -296,7 +296,10 @@ function aplicar(fonte, opt) {
 
   // 3) render
   const tR = Date.now();
-  const escala = opt.largura ? Math.min(1, Number(opt.largura) / info.w) : 1;
+  // cópia da prévia (assets/previa/) sai sempre leve (19/12/2026): até 1280 px no lado maior, ~3 Mbps e keyframe a cada 1 s.
+  // Em 1080p a 20 Mbps a prévia ao vivo engasgava.
+  const previaLeve = !umQuadro && /[\\/]assets[\\/]previa[\\/][^\\/]+$/i.test(saida);
+  const escala = Math.min(opt.largura ? Math.min(1, Number(opt.largura) / info.w) : 1, previaLeve ? 1280 / Math.max(info.w, info.h) : 1);
   if (umQuadro) {
     const png = ext === "png" ? saida : path.join(tmp, "saida.png");
     r = rodar(CLI, ["render-frame", "--project", proj, "--time", "0", "--scale", String(escala), "--out", png], { cwd: tmp });
@@ -313,7 +316,7 @@ function aplicar(fonte, opt) {
     // som original do trecho, sem reprocessar a imagem
     const args = ["-v", "error", "-y", "-i", mp4];
     if (info.audio) args.push("-ss", String(inicio), "-t", String(duracao), "-i", fonte, "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "256k", "-shortest");
-    args.push("-c:v", "copy", "-movflags", "+faststart", saida);
+    args.push(...(previaLeve ? ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-force_key_frames", "expr:gte(t,n_forced)"] : ["-c:v", "copy"]), "-movflags", "+faststart", saida);
     r = rodar("ffmpeg", args);
     if (r.status !== 0) throw new Error("ffmpeg não gravou o MP4 final: " + (r.stderr || "").slice(-300));
     const out = sondar(saida);
@@ -333,7 +336,7 @@ function aplicar(fonte, opt) {
   }
   const res = {
     ok: true, fonte, saida, tipo: umQuadro ? "quadro" : "video", quadro: umQuadro && !info.imagem ? tQuadro : null,
-    inicio: umQuadro ? null : inicio, duracao: umQuadro ? null : +duracao.toFixed(3), largura: opt.largura ? Number(opt.largura) : info.w,
+    inicio: umQuadro ? null : inicio, duracao: umQuadro ? null : +duracao.toFixed(3), largura: previaLeve ? Math.round((info.w * escala) / 2) * 2 : opt.largura ? Number(opt.largura) : info.w,
     receita: { item: rec.chave, looks: rec.looks, lut: rec.lut, ajustes: rec.ajustes },
     espaco: espacoDe(fonte, info, antes), medidas: { antes, depois }, avisos, comparar,
     segundos: { render: +segRender.toFixed(1), total: +((Date.now() - t0) / 1000).toFixed(1) }, criado: new Date().toISOString(),

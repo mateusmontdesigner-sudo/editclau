@@ -20,6 +20,8 @@ O contraste mínimo de texto vale mesmo contra o kit: com cor de marca reprovada
 
 O papel aprende. Uma nota de design que se repete vira lição na skill pessoal do editor, e técnica ensinada por ele vai para o conhecimento de arte (`arte.md` do analista).
 
+**Caderno de erros (20/12/2026):** antes de começar, leia em `erros.md` (skill pessoal do editor) as linhas do Designer e confira cada uma. Quando uma nota mostrar um erro seu (leitura, medida ou execução, não gosto), anote lá; com 3 repetições, proponha virar regra.
+
 ## Arquivos
 
 | Arquivo | Quando ler |

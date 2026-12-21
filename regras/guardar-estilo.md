@@ -24,7 +24,7 @@ Veja se este projeto já tem ficha da mesma categoria (linha **Origem**, abaixo)
 
 A categoria e o texto do editor mandam:
 
-- **`estilo` (Estilo completo):** o vídeo todo, uma ficha `MS` em `fichas/motion-estilos.md`, formato da seção **"Estilo completo (Motion)"** do `adicionar-referencia.md`;
+- **`estilo` (Estilo completo):** o vídeo todo, uma ficha `MS` em `fichas/motion-estilos.md`, formato da seção **"Estilo completo"** do `adicionar-referencia.md`;
 - **legenda, layout, transição, efeito, paleta, ritmo:** só aquele elemento (no `trecho` marcado, se houver), na ficha e na categoria correspondentes do banco;
 - **`outro`:** classifique pelo que o editor descreveu.
 
@@ -53,6 +53,18 @@ Guarde a tabela de números em `banco-visual/medidas/<código>-projeto.md`.
    - **neutra:** monte uma amostra curta com o mesmo jeito, textos neutros e filmagem de banco gratuito, numa pasta temporária **fora** das pastas de projetos, renderize direto e use o resultado como `video` e clipe.
 5. Confira uma tira de quadros da prévia antes de dar por pronto.
 6. Marque o item do `novos.json` como cadastrado, como em qualquer referência.
+
+## Peças prontas (Estilo completo de projeto)
+
+Quando o estilo sai de um projeto HyperFrames aprovado, guarde também as **peças** em `banco-visual/pecas/<código>/`, para os próximos vídeos reaproveitarem em vez de recriar:
+
+- o que separar: título, legenda, card, transição, abertura, fecho e efeito próprio do estilo, como funções que o `montar.js` de outro projeto chama (ou o bloco HTML, CSS e GSAP com os campos marcados);
+- texto, fotos e vídeos viram **campos**; cores e fontes viram variáveis, para a marca do cliente trocar;
+- vão junto as fontes e os efeitos sonoros que as peças usam;
+- **ficam fora** o conteúdo e os arquivos do cliente (logo, vinheta, encerramento, fundos, fotos), a filmagem, a voz e a trilha;
+- um `LEIAME.md` diz como usar, os campos e o que não virou peça;
+- **prova:** monte uma amostra curta com texto neutro, numa pasta temporária fora das pastas de projetos, renderize, compare os quadros com o vídeo de origem e guarde como `amostra.mp4`. Peça que não sai igual não entra;
+- a ficha e o item do catálogo dizem que o estilo tem peças e onde.
 
 ## Nunca
 

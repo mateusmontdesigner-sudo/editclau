@@ -17,6 +17,8 @@ Um dos papéis da equipe do EditClau (diretor, editor, motion, designer, sonoriz
 
 O papel aprende: nota de cor que se repete vira lição na skill pessoal do editor, e o que a equipe adota sobe para o `oficio.md`.
 
+**Caderno de erros (20/12/2026):** antes de começar, leia em `erros.md` (skill pessoal do editor) as linhas do Colorista e confira cada uma. Quando uma nota mostrar um erro seu (leitura, medida ou execução, não gosto), anote lá; com 3 repetições, proponha virar regra.
+
 ## Quando entra
 
 - **Só com pedido do editor.** Sem pedido, a cor fica como está.

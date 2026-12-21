@@ -4,6 +4,7 @@
 const http = require("http");
 const fs = require("fs");
 const os = require("os");
+const maquina = require("./maquina");
 const path = require("path");
 const { spawn, execFile } = require("child_process");
 const tocavel = require("./tocavel"); // cópia para ver/ouvir do que o navegador não abre
@@ -1844,6 +1845,8 @@ async function executarDesinstalar(b) {
 // o que o editor pode marcar ao exportar o perfil (05/12/2026); sem escolha = tudo
 const ITENS_PERFIL = ["estilo", "banco", "marcas", "receitas", "extensoes"];
 const itemDoArquivo = (rel) => (rel.startsWith("pessoal/") ? "extensoes" : "marcas");
+// de qual dos cinco itens é cada linha do plano de importação (a prévia deixa marcar o que aplicar)
+const itemDoRotulo = (rotulo) => (rotulo.startsWith("banco/") ? "banco" : rotulo.startsWith("skills/") || rotulo.startsWith("CLAUDE.md") ? "estilo" : itemDoArquivo(rotulo));
 // tamanho de cada item no arquivo (os binários vão em base64: ~4/3 do disco)
 function tamanhosPerfil() {
   const peso = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
@@ -1920,7 +1923,7 @@ function planoPerfil(d, preferirArquivo) {
   const por = (rotulo, destino, vindo, data, extra = {}) => {
     const aqui = lerBuf(destino);
     const r = perfilCore.decidir({ rel: rotulo, aqui, vindo, dataAqui: dataDe(destino), dataVindo: data || padrao, ...extra, intocado: !!aqui && (preferirArquivo || extra.intocado) });
-    if (r.acao !== "igual") plano.push({ rotulo, destino, ...r });
+    if (r.acao !== "igual") plano.push({ rotulo, destino, item: itemDoRotulo(rotulo), ...r });
   };
   for (const [rel, b64] of Object.entries(cl.banco || {})) {
     const destino = path.resolve(banco, rel);
@@ -1952,7 +1955,7 @@ function planoPerfil(d, preferirArquivo) {
     const nova = !aqui || preferirArquivo ? vinda.texto : perfilCore.somarSecao(aqui.texto, vinda.texto);
     if (!aqui || nova.trim() !== aqui.texto.trim()) {
       const buf = Buffer.from(montarClaudeMd(nova, true), "utf8");
-      plano.push({ rotulo: "CLAUDE.md (seção Editor deste PC)", destino: CLAUDE_MD, acao: aqui ? "soma" : "novo", buf });
+      plano.push({ rotulo: "CLAUDE.md (seção Editor deste PC)", destino: CLAUDE_MD, item: "estilo", acao: aqui ? "soma" : "novo", buf });
     }
   }
   return plano;
@@ -1960,7 +1963,11 @@ function planoPerfil(d, preferirArquivo) {
 function resumirPlano(plano, receitas) {
   const de = (a) => plano.filter((p) => p.acao === a).map((p) => p.rotulo);
   const r = { novos: de("novo"), atualizam: de("atualiza"), somam: de("soma"), ficam: de("fica") };
-  return { ...r, receitas: { novas: receitas.novas, atualizadas: receitas.atualizadas, ficam: receitas.ficam } };
+  const porItem = Object.fromEntries(ITENS_PERFIL.filter((k) => k !== "receitas").map((k) => {
+    const dele = (a) => plano.filter((p) => p.item === k && p.acao === a).map((p) => p.rotulo);
+    return [k, { novos: dele("novo"), atualizam: dele("atualiza"), somam: dele("soma"), ficam: dele("fica") }];
+  }));
+  return { ...r, porItem, receitas: { novas: receitas.novas, atualizadas: receitas.atualizadas, ficam: receitas.ficam } };
 }
 // grava o plano; o que for trocado ou somado vai antes para backups/perfil-<data>/
 function aplicarPlano(plano, carimbo) {
@@ -1979,7 +1986,7 @@ function aplicarPlano(plano, carimbo) {
 // Programa limpo (escopo "equipe", nome antigo; GitHub e instalador): só programa e regras da equipe.
 // Perfil: só o que é pessoal, e só do mesmo editor (ou PC sem editor), juntando com o daqui. Perfil antigo que ainda traz o
 // programa e as regras da equipe: essas partes são ignoradas.
-function importarConfig(d, aplicar, comPastas = false, preferirArquivo = false) {
+function importarConfig(d, aplicar, comPastas = false, preferirArquivo = false, itensEscolhidos = null) {
   const escopo = d?.escopo === "equipe" ? "equipe" : "perfil";
   if (!d || d.tipo !== "editclau-config" || (escopo === "perfil" && !d.config)) throw Object.assign(new Error("este arquivo não é uma configuração exportada do EditClau"), { code: 400 });
   const ed = editorAtual(), edArq = String(d.editor?.nome || "").trim();
@@ -1994,8 +2001,11 @@ function importarConfig(d, aplicar, comPastas = false, preferirArquivo = false) 
   // ip = o mesmo perfil, mas só quando o editor pediu para trazer as pastas (padrão: não traz; cada PC tem as suas)
   const ip = ic && comPastas ? ic : null;
   const roots = ip ? raizes(ip.roots, CONFIG.roots) : [], aroots = ip ? raizes(ip.audioRoots, CONFIG.audioRoots) : [];
-  const receitas = perfilCore.juntarReceitas(readJson(RECEITAS_FILE, []), ic ? d.receitas : [], dataDe(RECEITAS_FILE), d.receitasEm || Date.parse(d.exportadoEm) || 0);
-  const plano = pessoal ? planoPerfil(d, preferirArquivo) : [];
+  // itensEscolhidos (só ao aplicar): lista dos cinco itens que o editor marcou na prévia; vazio de marca = nada daquele item entra
+  const escolheu = (k) => !(aplicar && Array.isArray(itensEscolhidos)) || itensEscolhidos.includes(k);
+  let receitas = perfilCore.juntarReceitas(readJson(RECEITAS_FILE, []), ic ? d.receitas : [], dataDe(RECEITAS_FILE), d.receitasEm || Date.parse(d.exportadoEm) || 0);
+  if (!escolheu("receitas")) receitas = { ...receitas, novas: [], atualizadas: [] };
+  const plano = pessoal ? planoPerfil(d, preferirArquivo).filter((p) => escolheu(p.item)) : [];
   if (pessoal) resumo.perfil = resumirPlano(plano, receitas);
   const favs = ip ? (d.audioFavoritos || []).map(doPortatil).filter((f) => !audioData.favoritos.includes(path.resolve(f)) && fs.existsSync(f)) : [];
   if (ic) Object.assign(resumo, { receitasNovas: receitas.novas.length, pastasNoArquivo: (ic.roots || []).length + (ic.audioRoots || []).length + Object.keys(ic.names || {}).length, trazPastas: !!ip, ...(ip ? { roots, audioRoots: aroots, favoritosNovos: favs.length, nomes: Object.keys(ic.names || {}).length } : {}) });
@@ -2365,7 +2375,7 @@ function projectInfoDesign(dir) {
   const algumResultado = (board?.nos || []).some((n) => (n.resultados || []).length);
   const capaRotulo = vezB.quem === "claude" ? "Gerando…" : renders.length ? "Arte pronta" : algumResultado ? "Variações" : (board?.nos || []).length ? "Estrutura" : "";
   return {
-    cor: corB.hex, marca: corB.marca, vez: vezB, capaRotulo,
+    cor: corB.hex, marca: corB.marca, marcaId: board?.marca || null, vez: vezB, capaRotulo,
     id: idOf(dir), dir, rascunho, name: nomeB,
     formato: board?.formato || "1:1", status: board?.status || "rascunho",
     atualizado: updated, sig, grupo, rel: relB,
@@ -2653,8 +2663,9 @@ const filaJobs = []; let jobsAtivos = 0;
 // 17/12/2026 (oficial, pedido do editor): prévia também com 1 worker, igual ao MP4 final e às faixas. Com vários workers o
 // desfoque animado (filter: blur) sai atrasado em cada Chrome e a entrada "recomeça" (ver regras/codigo.md, "Render com 1 worker").
 // Testado: opções de GPU/composição não resolvem e trechos em paralelo ficam mais lentos (6 × 1 worker: 892 s; 1 worker: ~600 s).
-function argsWorkers() {
-  return ["--no-low-memory-mode", "--workers", "1"];
+// 19/12/2026: sem desfoque no projeto e com memória livre, 2 workers (maquina.js).
+function argsWorkers(dir) {
+  return ["--no-low-memory-mode", "--workers", String(maquina.workers(dir))];
 }
 const maxJobs = () => Math.max(1, parseInt(CONFIG.rendersSimultaneos, 10) || 1);
 function proximoDaFila() { while (jobsAtivos < maxJobs() && filaJobs.length) filaJobs.shift()(); }
@@ -2827,7 +2838,10 @@ function instalarSkillsFerramentas() {
 // conversa geral (fora de projeto): id "geral" abre o Claude na própria pasta do EditClau
 const chatDir = (id) => (String(id || "") === "geral" ? APP : pathOf(String(id || "")));
 let _chat;
-const chat = () => (_chat = _chat || require("./chat")({ casaDoProjeto: (d) => (ehProjetoDesign(d) ? d : casaDoProjeto(d)), nomeProjeto: projetoDaPasta, alvoDaPasta: alvoDoChat, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro, refrescaChats: () => { chatsMemo = null; }, chatsDoApp: () => desktopChats(),
+// lista de conversas do chat (20/12/2026, pedido do editor): só as do EditClau, ou seja, abertas na pasta do programa,
+// no banco visual ou dentro de um projeto de vídeo ou de board (pastas monitoradas e avulsos). Conversa de outra pasta fica de fora.
+const conversaDoEditClau = (dir) => { if (!dir) return false; try { return dentro(dir, APP) || dentro(dir, pastaBanco()) || dentroDasRaizes(dir) || dentroDasRaizesDesign(dir) || (CONFIG.ocultos || []).some((o) => dentro(dir, o)); } catch { return false; } };
+const chat = () => (_chat = _chat || require("./chat")({ doEditClau: conversaDoEditClau, casaDoProjeto: (d) => (ehProjetoDesign(d) ? d : casaDoProjeto(d)), nomeProjeto: projetoDaPasta, alvoDaPasta: alvoDoChat, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro, refrescaChats: () => { chatsMemo = null; }, chatsDoApp: () => desktopChats(),
   // todas as conversas do Claude neste PC (qualquer pasta), com o título e o "arquivada" do app
   // histórico do chat (17/12/2026): as mesmas sessões que o app lista, ou seja, as da conta em uso nele (a do registro mexido por
   // último), na pasta que o app mostra. Sessão de outra conta e id antigo de uma sessão do app ficam de fora; o que o app não conhece vai como "só aqui".
@@ -3227,22 +3241,22 @@ function desktopChats() {
   const L = process.env.LOCALAPPDATA || "", R = process.env.APPDATA || "";
   const bases = [path.join(R, "Claude", "claude-code-sessions")];
   try { for (const d of fs.readdirSync(path.join(L, "Claude-Data"))) bases.push(path.join(L, "Claude-Data", d, "claude-code-sessions")); } catch {}
-  const walk = (d, depth, conta) => {
+  const walk = (d, depth, conta, org) => {
     let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
       const full = path.join(d, e.name);
-      if (e.isDirectory() && depth < 3) walk(full, depth + 1, conta || e.name);
+      if (e.isDirectory() && depth < 3) walk(full, depth + 1, conta || e.name, conta ? org || e.name : null); // claude-code-sessions/<conta>/<organização>/
       else if (e.isFile() && /^local_[0-9a-f-]{36}\.json$/i.test(e.name)) {
         try {
           const st = fs.statSync(full), c = chatsArq.get(full);
           let v = c && c.m === st.mtimeMs && c.s === st.size ? c.v : undefined;
-          if (v === undefined) { const j = JSON.parse(fs.readFileSync(full, "utf8")); v = j.cliSessionId ? [j.cliSessionId, { local: j.sessionId, title: j.title, archived: !!j.isArchived, arq: full, focado: j.lastFocusedAt || 0, fimTurno: j.lastTurnEdgeAt || 0, conta, pasta: j.originCwd || j.cwd || null, cwd: j.cwd || null, pai: j.displayParentSessionId || null, anteriores: Array.isArray(j.priorCliSessionIds) ? j.priorCliSessionIds : [], mexido: st.mtimeMs }] : null; chatsArq.set(full, { m: st.mtimeMs, s: st.size, v }); }
+          if (v === undefined) { const j = JSON.parse(fs.readFileSync(full, "utf8")); v = j.cliSessionId ? [j.cliSessionId, { local: j.sessionId, title: j.title, archived: !!j.isArchived, arq: full, focado: j.lastFocusedAt || 0, fimTurno: j.lastTurnEdgeAt || 0, conta, org, pasta: j.originCwd || j.cwd || null, cwd: j.cwd || null, pai: j.displayParentSessionId || null, anteriores: Array.isArray(j.priorCliSessionIds) ? j.priorCliSessionIds : [], mexido: st.mtimeMs }] : null; chatsArq.set(full, { m: st.mtimeMs, s: st.size, v }); }
           if (v) map.set(v[0], v[1]);
         } catch {}
       }
     }
   };
-  bases.forEach((b) => walk(b, 0, null));
+  bases.forEach((b) => walk(b, 0, null, null));
   chatsMemo = { t: Date.now(), map };
   return map;
 }
@@ -3465,7 +3479,7 @@ const SEM_APP_CLAUDE = "O app do Claude para desktop não está instalado neste 
 function openUrl(url) {
   if (/^claude:/i.test(url)) {
     const exe = claudeExe(); if (!exe) return false;
-    spawn(exe, [url], { detached: true, windowsHide: true, stdio: "ignore" }).on("error", () => {}).unref();
+    spawn(exe, [url], { detached: true, windowsHide: true, stdio: "ignore" }).on("error", () => {}).unref(); // direto no app: foi assim que o resume criou a sessão do projeto às 00:08 (21/12/2026)
     return true;
   }
   spawn("explorer.exe", [url], { detached: true, windowsHide: true }).unref();
@@ -3482,7 +3496,7 @@ const pedidosChat = new Map(); // token -> { dir, prompt, session, em }
 function abrirAgente(dir, prompt, o = {}) {
   if (!ehProjetoDesign(dir)) dir = casaDoProjeto(dir); // board (17/12/2026): abre na pasta do BOARD.json, porque saidaEm e as referências do pedido são relativos a ela
   const motor = "claude";
-  if (destinoPedidos() === "chat" && chat().existe()) {
+  if (!o.forcarApp && destinoPedidos() === "chat" && chat().existe()) { // forcarApp: o editor pediu "no app" de propósito
     const token = require("crypto").randomBytes(12).toString("hex"), agora = Date.now();
     for (const [k, v] of pedidosChat) if (agora - v.em > 10 * 60 * 1000) pedidosChat.delete(k);
     pedidosChat.set(token, { dir, prompt: String(prompt || ""), session: o.session || null, em: agora });
@@ -3739,11 +3753,28 @@ function bancoIndex() {
   const reais = {};
   try { for (const f of fs.readdirSync(path.join(BANCO, "previews", "real"))) { const m = /^([A-Z]{1,3}\d{2,3})\.mp4$/.exec(f); if (m) reais[m[1]] = Math.round(fs.statSync(path.join(BANCO, "previews", "real", f)).mtimeMs); } } catch {}
   const novos = readNovos();
-  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: recadastrosDaTela(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), espelhos: lerEspelhos(), pessoais: lerPessoais(), skills: skillsDoBanco() };
+  return { arquivos: [...extra, ...fichas], previews, clips, reais, medidas: medidasDasFichas(), recadastros: recadastrosDaTela(), refVideos, menu: CONFIG.bancoMenuUrl, novos, novosArquivo: NOVOS_FILE, datas: bancoFicha.datasFichas(BANCO, novos), conhecimentoN: Object.fromEntries(Object.keys(CONHECIMENTO).map((m) => [m, entradasConhecimento(conhecimentoDoEditor(m))])), espelhos: lerEspelhos(), pessoais: lerPessoais(), skills: skillsDoBanco() };
 }
 // ABA SKILLS (03/12/2026): skills de criação do programa que aparecem no Banco visual (ferramentas/<skill>/banco.json:
 // titulo, resumo, pedido) com o texto da própria skill e os ESTILOS SALVOS dela, que são do perfil do editor:
 // banco-visual/skills/<skill>/estilos/<id>/estilo.json (+ estilo.md, previa.png, modelo aprovado). Servidos por /api/banco/skills/…
+// CONHECIMENTO por motor do Banco visual (20/12/2026, pedido do editor): a técnica, que vale para qualquer estilo. O da equipe são
+// os textos de teoria das skills (ferramentas/<skill>/…, "banco:" = arquivo do banco visual); o do editor mora no perfil, em
+// banco-visual/skills/<dono>/conhecimento.md, gravado pela skill dona quando o editor pede "anota no conhecimento de vídeo/motion/arte".
+const CONHECIMENTO = {
+  video: { dono: "editor-base", titulo: "Seu conhecimento de vídeo", equipe: [["editor-base/teoria-edicao.md", "Teoria de edição"], ["editor-base/texto.md", "Texto e legenda"], ["editor-base/layout.md", "Layout e tipografia"], ["editor-base/audio.md", "Áudio"], ["sonorizador/teoria.md", "Som (sonorizador)"], ["colorista/oficio.md", "Cor (colorista)"], ["diretor/teoria-cinema.md", "Cinema (diretor)"], ["diretor/teoria-redes.md", "Redes (diretor)"], ["banco:fichas/acabamento.md", "Padrão de acabamento"]] },
+  motion: { dono: "motion", titulo: "Seu conhecimento de motion", equipe: [["motion/teoria.md", "Teoria de motion"], ["motion/oficio.md", "Ofício do motion"], ["motion/plano-unico.md", "Plano único"]] },
+  design: { dono: "analista-de-referencia", titulo: "Seu conhecimento de arte", equipe: [["analista-de-referencia/arte-conhecimento.md", "Conhecimento de arte"], ["designer/teoria.md", "Teoria do designer"]] },
+};
+const conhecimentoDoEditor = (motor) => { try { return fs.readFileSync(path.join(BANCO, "skills", CONHECIMENTO[motor].dono, "conhecimento.md"), "utf8"); } catch { return ""; } };
+const entradasConhecimento = (t) => (String(t).match(/^### /gm) || []).length;
+function conhecimentoDoMotor(motor) {
+  const c = CONHECIMENTO[motor]; if (!c) return null;
+  const ler = (rel) => { try { return fs.readFileSync(rel.startsWith("banco:") ? path.join(BANCO, rel.slice(6)) : path.join(APP, "ferramentas", rel), "utf8"); } catch { return ""; } };
+  const seu = conhecimentoDoEditor(motor);
+  return { seu: { titulo: c.titulo, arquivo: "banco-visual/skills/" + c.dono + "/conhecimento.md", texto: seu, n: entradasConhecimento(seu) },
+    equipe: c.equipe.map(([rel, titulo]) => ({ id: rel, titulo, texto: ler(rel) })).filter((e) => e.texto) };
+}
 function skillsDoBanco() {
   const out = [], raiz = path.join(APP, "ferramentas");
   let nomes = [];
@@ -4080,7 +4111,7 @@ const server = http.createServer(async (req, res) => {
         const rel = decodeURIComponent(seg.slice(3).join("/")) || "index.html", f = safeJoin(workDir(dirV), rel);
         if (!f || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 404, { erro: "arquivo não encontrado" });
         if (/\.html?$/i.test(f)) {
-          const html = semTrocasDoMp4(workDir(dirV), f, fs.readFileSync(f, "utf8")), tag = `<script src="/aovivo/${seg[1]}/runtime.js"></script>`;
+          const html = semTrocasDoMp4(workDir(dirV), f, fs.readFileSync(f, "utf8")), tag = `<meta name="hyperframes-studio-preview" content="1"><script src="/aovivo/${seg[1]}/runtime.js"></script>`; // o meta liga no runtime o carregamento só das mídias perto da agulha
           const comRuntime = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
           res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
           return res.end(comRuntime);
@@ -4329,7 +4360,7 @@ const server = http.createServer(async (req, res) => {
         if (b.session && !/^[0-9a-f-]{36}$/i.test(b.session)) return send(res, 400, { erro: "sessão inválida" });
         // pedido que manda conferir quadros ou rabiscos precisa enxergar imagem 
         const tarefa = b.tarefa || (/quadros\.js|marcac|rabisco|\.png|\.jpe?g/i.test(String(b.prompt || "")) ? "imagem" : "codigo");
-        const r = abrirAgente(dir, b.prompt, { session: b.session, motor: b.motor, tarefa });
+        const r = abrirAgente(dir, b.prompt, { session: b.session, motor: b.motor, tarefa, forcarApp: !!b.forcarApp });
         if (!r.ok) return falhaAgente(res, r, dir, b.prompt);
         return send(res, 200, r);
       }
@@ -4365,7 +4396,7 @@ const server = http.createServer(async (req, res) => {
         fs.mkdirSync(path.join(dir, "renders", "editclau"), { recursive: true });
         const wd = workDir(dir), outAbs = path.join(dir, PREVIA_TMP);
         fs.rmSync(outAbs, { force: true });
-        const args = ["npx", "hyperframes", "render", ".", "--quality", "draft", ...argsWorkers(), "-o", outAbs];
+        const args = ["npx", "hyperframes", "render", ".", "--quality", "draft", ...argsWorkers(wd), "-o", outAbs];
         runJob(seg[2], "render", wd, args, (code, job) => {
           if (code !== 0) return fs.rmSync(outAbs, { force: true });
           try { trocarPrevia(dir); } catch (e) { job.state = "erro"; job.log += "\nNão consegui substituir a prévia: " + e.message; }
@@ -4723,7 +4754,7 @@ const server = http.createServer(async (req, res) => {
       if (seg[2] === "importar" && req.method === "POST") {
         const b = await readBody(req);
         let r;
-        try { r = importarConfig(b.dados?.escopo === "equipe" ? null : b.dados, !!b.aplicar, b.pastas === true); }
+        try { r = importarConfig(b.dados?.escopo === "equipe" ? null : b.dados, !!b.aplicar, b.pastas === true, false, Array.isArray(b.itens) ? b.itens.filter((k) => ITENS_PERFIL.includes(k)) : null); }
         catch (e) { return send(res, e.code || 500, { erro: e.message }); }
         send(res, 200, r);
         if (r.reiniciar) reiniciarServidor(); // programa novo: o servidor volta em ~2 s e a página recarrega
@@ -5222,6 +5253,16 @@ const server = http.createServer(async (req, res) => {
           else if (["monte", "gerar", "gerando", "escolher", "conferir", "pronto", "entregue", "pausado"].includes(b.etapa)) fs.writeFileSync(f, JSON.stringify({ etapa: b.etapa, em: new Date().toISOString() }), "utf8");
           else return send(res, 400, { erro: "etapa inválida" });
           scanDesignCache.t = 0; return send(res, 200, { ok: true, vez: vezMod().vezBoard(dir, 0) });
+        }
+        // Marca do board (20/12/2026): escolhida ao criar o projeto e trocada no menu ⋯ do card; grava board.marca (id do kit)
+        if (acao === "marca" && req.method === "POST") {
+          const b = await readBody(req), bf = path.join(dir, BOARD_FILE), board = readJson(bf, null);
+          if (!board) return send(res, 404, { erro: "board não encontrado" });
+          const id = String(b.marca || "");
+          if (id && !marcasMod().ler().marcas.some((m) => m.id === id)) return send(res, 400, { erro: "marca não encontrada" });
+          if (id) board.marca = id; else delete board.marca;
+          board.atualizado = new Date().toISOString(); fs.writeFileSync(bf, JSON.stringify(board, null, 2), "utf8");
+          scanDesignCache.t = 0; return send(res, 200, { ok: true });
         }
         if (acao === "folder" && req.method === "POST") { explorador.abrir(req, res, casaDoProjeto(dir)); return send(res, 200, { ok: true }); }
         if (acao === "ocultar" && req.method === "POST") { // some da lista; nada muda no disco
@@ -6067,13 +6108,16 @@ const server = http.createServer(async (req, res) => {
           if (seg[4] === "excluir") return send(res, 200, C.excluir(seg[3]));
           if (seg[4] === "abrir-app") { // abre a conversa no app do Claude (para excluir, renomear ou fixar por lá)
             if (!/^[0-9a-f-]{36}$/i.test(seg[3])) return send(res, 400, { erro: "conversa inválida" });
-            const c = desktopChats().get(seg[3]); if (!c || !/^local_[0-9a-f-]{36}$/i.test(c.local || "")) return send(res, 404, { erro: "O app do Claude não conhece esta conversa." });
-            if (!openUrl(`claude://claude.ai/epitaxy/${c.local}`)) return send(res, 409, { erro: SEM_APP_CLAUDE });
+            // conversa que nasceu no chat do EditClau (ou no terminal) ainda não está na lista do app: o app a retoma pelo id da sessão
+            const c = desktopChats().get(seg[3]), conhecida = c && /^local_[0-9a-f-]{36}$/i.test(c.local || "");
+            if (!openUrl(conhecida ? `claude://claude.ai/epitaxy/${c.local}` : `claude://resume?session=${seg[3]}`)) return send(res, 409, { erro: SEM_APP_CLAUDE });
             return send(res, 200, { ok: true });
           }
           return send(res, 404, { erro: "rota desconhecida" });
         }
         // entrar na conta do Claude pelo botão (claude auth login): abre o navegador e recebe o código que a página mostra
+        // o app do Claude trocou de conta e o chat (login do Claude Code) continua na outra? (19/12/2026)
+        if (seg[2] === "conta" && req.method === "GET") return send(res, 200, C.conta());
         if (seg[2] === "entrar") {
           if (req.method === "GET") return send(res, 200, C.estadoEntrar());
           const b = await readBody(req);
@@ -6383,6 +6427,7 @@ const server = http.createServer(async (req, res) => {
 
     if (seg[0] === "api" && seg[1] === "banco") {
       if (!seg[2]) return send(res, 200, bancoIndex());
+      if (seg[2] === "conhecimento" && req.method === "GET") { const c = conhecimentoDoMotor(u.searchParams.get("motor")); return c ? send(res, 200, c) : send(res, 404, { error: "motor desconhecido" }); }
       // Pedir cadastro (11/12/2026): abre o agente na pasta do EditClau com o pedido; /sessions acha a sessão em que o
       // editor enviou o pedido depois de ?desde= (para o "Abrir a sessão" da janela voltar nela)
       if (seg[2] === "sessions" && req.method === "GET") {

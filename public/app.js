@@ -69,13 +69,14 @@ async function enviarImport(arq, opcoes, barra, enviando, depois) {
 
 // Meu perfil: o que levar (05/12/2026). Devolve a escolha já no clique de "Exportar" (a janela "Salvar como" precisa dele);
 // a última escolha fica lembrada neste navegador.
+const ICONE_ITEM = { estilo: ic("editar"), banco: ic("banco"), marcas: ic("marca"), receitas: ic("receita"), extensoes: ic("link") };
 const ITENS_DO_PERFIL = [["estilo", "Estilo e lições", "Sua skill e a seção “Editor deste PC”"], ["banco", "Banco visual", "Fichas, referências e prévias"],
   ["marcas", "Marcas e encerramentos", "Banco de marcas e seus arquivos"], ["receitas", "Receitas", "Receitas de montagem"], ["extensoes", "Extensões pessoais", "Pasta pessoal/"]];
 function escolherItensDoPerfil(nuvem, confirmar) {
   let fora = []; try { fora = JSON.parse(localStorage.getItem("cfg-exp-fora") || "[]"); } catch {}
   const x = document.createElement("div"); x.className = "modal"; document.body.appendChild(x);
-  x.innerHTML = `<form class="in refform" style="max-width:480px"><h3 style="margin-top:0">${nuvem ? "Meu perfil na nuvem" : "Meu perfil"}: o que levar?</h3>
-    ${ITENS_DO_PERFIL.map(([k, t, d]) => `<label class="chk" style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" value="${k}" ${fora.includes(k) ? "" : "checked"} /><span style="flex:1"><b>${t}</b><br><span class="hint">${d}</span></span><span class="hint" data-tam="${k}"></span></label>`).join("")}
+  x.innerHTML = `<form class="in refform" style="max-width:480px"><h3 style="margin-top:0" data-ico="pessoa">${nuvem ? "Meu perfil na nuvem" : "Meu perfil"}: o que levar?</h3>
+    ${ITENS_DO_PERFIL.map(([k, t, d]) => `<label class="chk linha-cx"><input type="checkbox" value="${k}" ${fora.includes(k) ? "" : "checked"} /><span style="flex:1"><b>${t}</b><br><span class="hint">${d}</span></span><span class="hint" data-tam="${k}"></span></label>`).join("")}
     <p class="hint" data-aviso style="margin:8px 0 0"></p>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Exportar</button></div></form>`;
   const caixas = [...x.querySelectorAll("input")], ok = x.querySelector("[type=submit]"), aviso = x.querySelector("[data-aviso]");
@@ -120,7 +121,7 @@ async function gerarInstaladorModal(job) {
     lista.innerHTML = fs_.map((f) => `<label class="kit-f ${f.disponivel ? "" : "off"}"><input type="checkbox" data-f="${f.id}" ${f.disponivel ? (f.padrao === false ? "" : "checked") : "disabled"} />
       <div><b>${esc(f.nome)}</b><span>${esc(f.para)}</span>${f.disponivel ? `<small>${fmtBytes(f.tamanho)} · de ${esc(f.origem)}${f.pronto ? " · já preparado" : ""}</small>` : `<small class="kit-falta">Não vai: ${esc(f.motivo || "indisponível")}</small>`}</div></label>`).join("");
     somar(); bGerar.disabled = false;
-  } catch (er) { lista.innerHTML = `<p class="bv-aviso">Não consegui conferir as ferramentas (${esc(er.message)}). Dá para gerar sem elas.</p>`; bGerar.disabled = false; }
+  } catch (er) { lista.innerHTML = avisoUi("", "Não consegui conferir as ferramentas", `Dá para gerar sem elas. ${esc(er.message)}`); bGerar.disabled = false; }
   m.onchange = somar;
   m.onclick = (e) => {
     if (e.target.closest("[data-x]") || e.target === m) return m.remove();
@@ -161,7 +162,7 @@ async function desinstalarModal() {
   m.innerHTML = `<div class="in refform" style="max-width:660px"><h3 style="margin:0">Desinstalar o EditClau</h3><div data-c><p class="hint">Conferindo o que o EditClau tem neste PC…</p></div></div>`;
   document.body.appendChild(m);
   const c = m.querySelector("[data-c]");
-  let p; try { p = await api("/api/config/desinstalar"); } catch (er) { c.innerHTML = `<p class="bv-aviso">Não consegui conferir (${esc(er.message)}).</p><div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div>`; m.onclick = (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); }; return; }
+  let p; try { p = await api("/api/config/desinstalar"); } catch (er) { c.innerHTML = avisoUi("erro", "Não consegui conferir", esc(er.message)) + `<div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div>`; m.onclick = (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); }; return; }
   c.innerHTML = `<p class="sub" style="margin:0">Marque o que sai deste PC. <b>Seus projetos, entregas e pastas de áudio e de encerramentos ficam</b>${p.protegidas.length ? ` (${p.protegidas.length} pasta(s) protegida(s))` : ""}.</p>
     <div class="kit-lista">${p.grupos.map((g) => `<label class="kit-f"><input type="checkbox" data-g="${g.id}" ${g.padrao ? "checked" : ""} />
       <div><b>${esc(g.nome)}${g.tamanho ? ` · ${fmtBytes(g.tamanho)}` : ""}</b><span>${esc(g.detalhe)}</span>${g.aviso ? `<small class="kit-falta">${esc(g.aviso)}</small>` : ""}${g.bloqueados.length ? `<small class="kit-falta">Fica de fora (tem projetos dentro): ${esc(g.bloqueados.join(", "))}</small>` : ""}</div></label>`).join("")}</div>
@@ -184,7 +185,7 @@ async function desinstalarModal() {
         ${r.final ? `<div class="bv-resolver"><div><b>Terminando sozinho</b><span>Em instantes abre uma janela preta, <b>Terminar desinstalação do EditClau</b>: ela desliga o EditClau (esta página para de responder) e apaga ${r.finais.includes("programa") ? "a pasta do programa" : ""}${r.finais.length > 1 ? " e " : ""}${r.finais.includes("ferramentas") ? "as ferramentas portáteis (e tira elas do PATH)" : ""}. Se a janela não abrir, dê dois cliques no arquivo, que ficou na Área de Trabalho.</span><small>${esc(r.final)}</small></div></div>` : `<p class="hint">Pronto.</p>`}
         ${r.perfil ? `<p class="hint">Perfil salvo em <code>${esc(r.perfil)}</code>. Para reinstalar: o instalador, passo “Já tenho perfil em outro PC”.</p>` : ""}
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div>`;
-    } catch (er) { c.innerHTML = `<p class="bv-aviso">Não deu: ${esc(er.message)}</p><div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div>`; }
+    } catch (er) { c.innerHTML = avisoUi("erro", "Não deu para remover", esc(er.message)) + `<div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div>`; }
   };
 }
 // "Abrir/Iniciar no Claude" num PC sem o app do Claude para desktop: explica, leva ao download e deixa copiar o
@@ -235,7 +236,7 @@ function cartaoAviso({ tom = "ok", icone = "ok", sobre = "", cor = "", titulo, d
     + (sobre ? `<span class="et-sobre">${cor ? `<i style="background:${esc(cor)}"></i>` : ""}<span>${esc(sobre)}</span></span>` : "")
     + `<b>${esc(titulo)}</b>${detalhe ? `<small>${esc(detalhe)}</small>` : ""}`
     + (acao ? `<span class="et-acoes"><button type="button" class="et-bt">${esc(acao)}</button><button type="button" class="et-depois">Depois</button></span>` : "")
-    + `</div><button type="button" class="et-x" title="Fechar este aviso" aria-label="Fechar aviso">${ic("x")}</button>`;
+    + `</div><button type="button" class="et-x" title="Fechar este aviso" aria-label="Fechar aviso">${ic("fechar")}</button>`;
   el.querySelectorAll(".et-x, .et-depois").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); el.remove(); }));
   const box = caixaAvisos(); box.appendChild(el);
   const todos = box.querySelectorAll(".ed-toast"); if (todos.length > 5) todos[0].remove();
@@ -251,7 +252,7 @@ function toastAcao(texto, rotulo, fn) {
   caixaAvisos().appendChild(el); contarAviso(el, 7000);
 }
 // ms: quanto tempo o aviso fica na tela (padrão 2,2 s; aviso longo de ler pede mais)
-const toast = (t, ms = 2200) => { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), ms); };
+const toast = (t, ms = 2200) => { const el = $("#toast"); el.innerHTML = simb(esc(t)); el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), ms); };
 // aparência (Configuração): paleta e cantos ficam no navegador; o index.html aplica antes de pintar a página
 const TEMAS = [["original", "Original"], ["escuro", "Escuro"], ["grafite", "Grafite"], ["misto", "Misto"], ["vidro", "Vidro"], ["prata", "Prata"]]; // os 2 últimos são do apple.css (04/12/2026; Claro e Areia saíram no mesmo dia)
 const temaAtual = () => { let t = {}; try { t = JSON.parse(localStorage.getItem("editclau.tema") || "{}"); } catch {} return { tema: t.tema || "original" }; };
@@ -274,7 +275,7 @@ const STATUS_IC = { aberta: "editar", finalizada: "enviar", aplicada: "faisca" }
 
 // trabalhos em andamento (render de prévia, exportação de faixas): card no canto do cabeçalho, em qualquer tela.
 // A exportação ganha um card maior, com o andamento de cada faixa. Clique leva ao projeto.
-const ITEM_EST = { fila: ["·", "na fila"], rodando: ["", ""], feito: ["✓", "pronta"], reaproveitado: ["↺", "sem mudança, reaproveitada"], erro: ["✖", "erro"] };
+const ITEM_EST = { fila: ["·", "na fila"], rodando: ["", ""], feito: [ic("ok"), "pronta"], reaproveitado: [ic("historico"), "sem mudança, reaproveitada"], erro: [ic("x"), "erro"] };
 const itemHTML = (it) => {
   const pct = it.pct == null ? null : Math.max(0, Math.min(100, Math.round(it.pct)));
   const lado = it.estado === "rodando" ? (it.total ? `${it.n}/${it.total}` : pct == null ? "…" : pct + "%") : it.total && it.estado !== "fila" ? `${it.total}` : "";
@@ -330,7 +331,7 @@ function arrastavelFixo(box, grip, key) {
       const pct = j.pct == null ? null : Math.max(2, Math.min(100, Math.round(j.pct)));
       const itens = exp && j.itens?.length ? `<ul class="tb-itens">${j.itens.map(itemHTML).join("")}</ul>` : "";
       const legenda = j.erro ? `${esc(j.nome)} · ${esc(j.erro)}` : esc(j.nome);
-      return `<a class="tb ${acabou ? j.state : "rodando"} ${itens ? "exp" : ""}" href="#/p/${j.id}" title="${j.erro ? esc(j.erro) : esc(j.nome) + " — abrir o projeto"}"><span class="tb-t"><b>${esc(txt)}</b><small>${legenda}</small></span><span class="tb-p">${pct == null ? "…" : pct + "%"}</span>${acabou ? "" : `<button type="button" class="tb-cancelar" data-cancelar="${j.id}" title="Cancelar ${exp || j.kind === "mp4" ? "a exportação" : "o render"}" aria-label="Cancelar">×</button>`}<span class="tb-trilho"><i class="${pct == null && !acabou ? "indef" : ""}" style="width:${acabou ? 100 : pct == null ? 35 : pct}%"></i></span>${itens}</a>`;
+      return `<a class="tb ${acabou ? j.state : "rodando"} ${itens ? "exp" : ""}" href="#/p/${j.id}" title="${j.erro ? esc(j.erro) : esc(j.nome) + " — abrir o projeto"}"><span class="tb-t"><b>${simb(esc(txt))}</b><small>${legenda}</small></span><span class="tb-p">${pct == null ? "…" : pct + "%"}</span>${acabou ? "" : `<button type="button" class="tb-cancelar" data-cancelar="${j.id}" title="Cancelar ${exp || j.kind === "mp4" ? "a exportação" : "o render"}" aria-label="Cancelar">${ic("fechar")}</button>`}<span class="tb-trilho"><i class="${pct == null && !acabou ? "indef" : ""}" style="width:${acabou ? 100 : pct == null ? 35 : pct}%"></i></span>${itens}</a>`;
     }).join("");
   };
   tick(); setInterval(tick, 1500);
@@ -393,7 +394,8 @@ function balaoNova(p) {
   if (p.review) {
     const v = vistos[p.id] || {};
     txt = estadoRev(p) !== v.rev ? "Novo · revisão" : "Nova prévia";
-    if (txt === "Nova prévia" && p.previaDesatualizada) return ""; // o projeto mudou depois do render: a capa já diz "Prévia desatualizada"
+    if (p.previaDesatualizada) return ""; // o projeto mudou depois do render: a capa já diz "Prévia desatualizada" (nova prévia ou nova revisão, a etiqueta da capa basta)
+    if (txt === "Novo · revisão" && p.vez?.quem === "voce") return ""; // o card já diz "Sua vez · Revisar a rodada"
   }
   return `<span class="card-nova" title="Algo novo que você ainda não abriu">● ${txt}</span>`;
 }
@@ -410,9 +412,9 @@ function progressoNosCards(lista) {
       : prep ? (acabou ? (j.state === "ok" ? "Timeline pronta ✔" : j.state === "cancelado" ? "Cancelado" : "Erro no preparo ✖") : `Preparando timeline · ${pct == null ? "…" : pct + "%"}`) : acabou ? (j.state === "ok" ? (exp ? "Faixas exportadas ✔" : "Prévia pronta ✔") : j.state === "cancelado" ? "Cancelado" : exp ? "Erro na exportação ✖" : "Erro no render ✖")
       : `${exp ? "Exportando faixas" : "Renderizando prévia"}${j.etapa ? " · " + j.etapa : ""} · ${pct == null ? "…" : pct + "%"}`;
     let bx = el.querySelector(".cp-x");
-    if (!bx) { el.insertAdjacentHTML("beforeend", `<button type="button" class="cp-x" data-cancelar="${j.id}" title="Cancelar" aria-label="Cancelar">×</button>`); bx = el.querySelector(".cp-x"); }
+    if (!bx) { el.insertAdjacentHTML("beforeend", `<button type="button" class="cp-x" data-cancelar="${j.id}" title="Cancelar" aria-label="Cancelar">${ic("fechar")}</button>`); bx = el.querySelector(".cp-x"); }
     bx.hidden = acabou;
-    $(".cp-t", el).textContent = j.erro ? `${rotulo} · ${j.erro}` : rotulo;
+    $(".cp-t", el).innerHTML = simb(esc(j.erro ? `${rotulo} · ${j.erro}` : rotulo));
     if (j.erro) $(".cp-t", el).title = j.erro;
     const i = $(".cp-trilho i", el); i.className = pct == null && !acabou ? "indef" : ""; i.style.width = (acabou ? 100 : pct == null ? 35 : pct) + "%";
   });
@@ -437,7 +439,7 @@ window.addEventListener("hashchange", route);
 
 // Barra lateral: recolher/expandir (fica guardado no navegador; Ctrl+B também alterna)
 function alternarLateral(fechar) {
-  if (noBoard()) return quadroInteiro(); // no board a barra fica sempre recolhida: Ctrl+B esconde e mostra
+  if (document.body.classList.contains("lat-borda")) return fixarLateral(); // revisão e board: Ctrl+B deixa a barra fixa à mostra
   if (document.body.classList.contains("lat-trabalho")) return;
   const f = fechar ?? !document.body.classList.contains("lat-fechada");
   document.body.classList.toggle("lat-fechada", f);
@@ -449,20 +451,26 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !e.target.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); alternarLateral(); }
 });
 
-// Board de Nós (16/12/2026): a lateral aparece recolhida, flutuando por cima do quadro; "Quadro inteiro" (botão do topo ou Ctrl+B) a esconde
-const noBoard = () => document.body.classList.contains("dfull") && !document.body.classList.contains("d-ver");
-const quadroInteiroLigado = () => { try { return localStorage.getItem("editclau.design.inteiro") === "1"; } catch { return false; } };
-function pintarQuadroInteiro() {
-  const b = $("#b-inteiro"); if (!b) return;
-  const on = document.body.classList.contains("sem-lateral");
-  b.innerHTML = ic(on ? "telasair" : "tela"); b.title = on ? "Mostrar a barra lateral (Ctrl+B)" : "Quadro inteiro: esconder a barra lateral (Ctrl+B)";
-}
-function quadroInteiro() {
-  const on = !document.body.classList.contains("sem-lateral");
-  document.body.classList.toggle("sem-lateral", on);
-  try { localStorage.setItem("editclau.design.inteiro", on ? "1" : "0"); } catch {}
-  pintarQuadroInteiro(); window.dispatchEvent(new Event("resize"));
-}
+// Revisão e Board (opção A do editor, 20/12/2026): a barra lateral fica escondida e aparece por cima, sem empurrar nada,
+// quando o mouse encosta na borda esquerda (#lat-zona); some quando o mouse sai. Ctrl+B a deixa fixa à mostra (ou esconde de novo).
+let latTimer = 0;
+function mostrarLateral(on) { clearTimeout(latTimer); document.body.classList.toggle("lat-mostra", on); }
+function fixarLateral() { const f = !document.body.classList.contains("lat-fixa"); document.body.classList.toggle("lat-fixa", f); mostrarLateral(f); }
+(function bordaLateral() {
+  const lat = $("#lateral"); if (!lat) return;
+  const zona = document.createElement("div"); zona.id = "lat-zona"; zona.setAttribute("aria-hidden", "true"); document.body.appendChild(zona);
+  const b = document.body;
+  // some 0,4 s depois que o mouse sai; espera enquanto o mouse volta para ela ou um menu/janela aberto por ela continua na tela
+  const esconder = () => { clearTimeout(latTimer); latTimer = setTimeout(function tenta() {
+    if (b.classList.contains("lat-fixa") || !b.classList.contains("lat-mostra")) return;
+    if (lat.matches(":hover") || zona.matches(":hover") || document.querySelector(".cl-menu, .modal")) { latTimer = setTimeout(tenta, 400); return; }
+    b.classList.remove("lat-mostra");
+  }, 400); };
+  zona.addEventListener("mouseenter", () => { clearTimeout(latTimer); latTimer = setTimeout(() => mostrarLateral(true), 200); }); // 0,2 s parado na borda: não pisca ao passar
+  zona.addEventListener("mouseleave", () => { if (b.classList.contains("lat-mostra")) esconder(); else clearTimeout(latTimer); });
+  lat.addEventListener("mouseenter", () => { if (b.classList.contains("lat-mostra")) clearTimeout(latTimer); });
+  lat.addEventListener("mouseleave", () => { if (b.classList.contains("lat-borda")) esconder(); });
+})();
 // modo foco da revisão: esconde a barra do EditClau e o cabeçalho do projeto (fica guardado no navegador)
 const focoLigado = () => { try { return localStorage.getItem("rv-foco") === "1"; } catch { return false; } };
 // A barra do topo saiu de cena (virou a lateral): se não existir ou estiver escondida, a altura é 0.
@@ -491,14 +499,19 @@ let pontoRev = null;
 function route() {
   cleanup(); cleanup = () => {};
   const h = location.hash.replace(/^#\/?/, "");
-  const aba = h.startsWith("banco") ? "banco" : h.startsWith("audio") ? "audio" : h.startsWith("encerramentos") || h.startsWith("marcas") ? "marcas" : (h.startsWith("guia") || h.startsWith("ajuda")) ? "ajuda"
+  const aba = h.startsWith("banco") || h.startsWith("marcas") || h.startsWith("encerramentos") ? "banco" : h.startsWith("audio") ? "audio" : (h.startsWith("guia") || h.startsWith("ajuda")) ? "ajuda"
     : (h.startsWith("design") || h.startsWith("d/")) ? "design" : (h.startsWith("videos") || h.startsWith("p/") || h.startsWith("ed/") || h.startsWith("montagem/") || h.startsWith("sb/")) ? "hub" : "home";
   document.querySelectorAll(".lateral nav a, .lateral .lat-ic[data-nav]").forEach((a) => a.classList.toggle("on", aba === a.dataset.nav));
   const board = h.startsWith("d/"), boardVer = board && /[?&]ver=1/.test(h);
   // a barra lateral aparece em tudo menos no assistente, no popup do canvas (?ver=1) e no board em "quadro inteiro"
-  document.body.classList.toggle("sem-lateral", !["home", "hub", "design", "banco", "audio", "marcas", "ajuda"].includes(aba) || h.startsWith("bem-vindo") || boardVer || (board && quadroInteiroLigado()) || h.startsWith("ed/") || h.startsWith("sb/"));
+  document.body.classList.toggle("sem-lateral", !["home", "hub", "design", "banco", "audio", "ajuda"].includes(aba) || h.startsWith("bem-vindo") || boardVer || h.startsWith("ed/") || h.startsWith("sb/"));
   // revisão, montagem (10/12/2026) e board (16/12/2026): a barra aparece sempre recolhida, sem mexer na preferência das outras telas
   const trabalho = h.startsWith("p/") || h.startsWith("montagem/") || board;
+  const borda = (h.startsWith("p/") || board) && !boardVer, bordaAntes = document.body.classList.contains("lat-borda"); // barra que aparece na borda
+  document.body.classList.toggle("lat-borda", borda);
+  if (!borda) document.body.classList.remove("lat-fixa");
+  if (!document.body.classList.contains("lat-fixa")) mostrarLateral(false);
+  if (borda !== bordaAntes) setTimeout(() => window.dispatchEvent(new Event("resize")), 0); // o chat e o board se reposicionam
   document.body.classList.toggle("lat-trabalho", trabalho);
   document.body.classList.toggle("lat-fechada", trabalho || lateralFechada());
   document.body.classList.toggle("fit", h.startsWith("p/") || h.startsWith("ed/")); // revisão e edição: tudo numa tela, sem rolar
@@ -508,12 +521,14 @@ function route() {
   document.body.classList.toggle("bg-onda", !trabalho && !document.body.classList.contains("sem-lateral") && ["home", "hub", "design"].includes(aba)); fundoAnimado.atualizar(); // fundo animado só nas listagens
   medirTopo();
   if (h.startsWith("p/")) { const [pid, q] = h.slice(2).split("?"); return renderReview(pid, new URLSearchParams(q || "")); } // ?ctx=<trecho>: abre no modo "No contexto"
+  if (h.startsWith("banco/marcas")) return renderMarcas(decodeURIComponent(h.slice(13).split("?")[0] || "")); // Marcas virou um botão do Banco visual (20/12/2026)
   if (h.startsWith("banco")) return renderBanco(decodeURIComponent(h.slice(6) || ""));
   if (h.startsWith("audio/estilos")) return renderEstilosSom();
   if (h.startsWith("audio")) return renderAudio();
-  if (h.startsWith("marcas")) return renderMarcas(decodeURIComponent(h.slice(7).split("?")[0] || ""));
-  if (h.startsWith("encerramentos")) { location.replace("#/marcas"); return; } // o banco de encerramentos virou parte das Marcas (01/12/2026)
+  if (h.startsWith("marcas")) { location.replace("#/banco/" + h); return; } // links antigos de Marcas (antes de 20/12/2026)
+  if (h.startsWith("encerramentos")) { location.replace("#/banco/marcas"); return; } // o banco de encerramentos virou parte das Marcas (01/12/2026)
   if (h.startsWith("guia") || h.startsWith("ajuda")) return renderAjuda(); // "#/ajuda" continua valendo (links antigos)
+  if (h === "vitrine") { app.innerHTML = `<div style="max-width:880px;margin:0 auto;padding:20px"><h2>Vitrine de interface <small class="hint">(sem botão: só pelo endereço #/vitrine)</small></h2><div id="vt-raiz"></div></div>`; window.montarVitrine && window.montarVitrine($("#vt-raiz", app), { TEMAS, temaAtual, aplicarTema }); return; } // peças do padrão visual, só para conferir (regras/interface.md)
   if (h.startsWith("bem-vindo")) return renderBemVindo();                              // assistente da primeira abertura (bemvindo.js)
   if (h.startsWith("montagem/") && h.length > 9) return renderMontagem(h.slice(9)); // a Montagem é uma tela do projeto (entra pelo card)
   if (h.startsWith("ed/") && h.length > 3) { location.replace("#/p/" + h.slice(3)); return; } // a edição fica na revisão (link antigo da tela à parte)
@@ -539,7 +554,7 @@ const ETAPA_VIS = {
   rascunho: ["editar", "#9aa4b2"], enviada: ["enviar", "#9b87f5"], montada: ["montagem", "#22c3d6"],
   aberta: ["marcar", "#3b9dff"], finalizada: ["faisca", "#9b87f5"], aplicada: ["ok", "#22c3d6"],
   marcar: ["ok", "#2fbf71"], desmarcar: ["desfazer", "#9aa4b2"], manter: ["menos", "#9aa4b2"],
-  auto: ["atualizar", "#9aa4b2"], monte: ["no", "#3b9dff"], gerar: ["faisca", "#22c3d6"], gerando: ["enviar", "#9b87f5"],
+  auto: ["atualizar", "#9aa4b2"], monte: ["no", "#3b9dff"], gerar: ["faisca", "#22c3d6"], gerando: ["relogio", "#9b87f5"],
   escolher: ["olho", "#f06ab0"], conferir: ["marcar", "#e8c547"], pronto: ["imagem", "#7bd88f"],
 };
 const etapaIco = (k) => { const [i, c] = ETAPA_VIS[k] || ETAPA_VIS.manter; return `<span class="et-ico" style="--et:${c}">${ic(i)}</span>`; };
@@ -618,7 +633,7 @@ function exportarProjetoModal({ lado, id, nome }) {
       if (viaNuvem) { toast(`Zip pronto (${fmtBytes(j.tamanho)}) — abrindo a pasta e o Google Drive`); abrirPastaENuvem(pasta); }
       else toast(`Zip pronto: ${j.saida.split(/[\\/]/).pop()} (${fmtBytes(j.tamanho)})`);
       if (!m.isConnected) return;
-      const tr = $(".ex-prog", m); tr.hidden = false; $(".cp-t", tr).textContent = "Pronto ✔ " + fmtBytes(j.tamanho); $(".cp-trilho i", tr).style.width = "100%"; tr.className = "ex-prog card-prog ok";
+      const tr = $(".ex-prog", m); tr.hidden = false; $(".cp-t", tr).innerHTML = simb("Pronto ✔ ") + fmtBytes(j.tamanho); $(".cp-trilho i", tr).style.width = "100%"; tr.className = "ex-prog card-prog ok";
       $("#ex-total", m).textContent = fmtBytes(j.tamanho); $(".ex-tot span", m).textContent = "O .zip ocupou";
       $("#ex-arq", m).textContent = j.saida.split(/[\\/]/).pop(); $("#ex-onde", m).textContent = "Salvo em " + pasta; $("#ex-livre", m).textContent = "";
       $("#ex-ir", m).textContent = "Mostrar no Explorer"; $("#ex-ir", m).disabled = false; $("#ex-ir", m).dataset.mostrar = pasta;
@@ -723,7 +738,7 @@ function criarCardsVideo() {
       if (!ja.includes("montar")) itens.push(["montar", p.montagem ? "Montagem" : "Montar", "Ritmo, legendas, transições, efeitos, cores, áudio e fechamento"]);
       if (!ja.includes("rev") && temPrevia(p)) itens.push(["rev", "Revisar", ""]);
     }
-    if (esperandoClaude(p)) itens.push(["iniciar", "Abrir o pedido de novo ↗", "Se a mensagem não foi enviada ou a sessão foi fechada"], ["cancelar", "Cancelar a espera", "A montagem volta a rascunho; nada é apagado"]);
+    if (esperandoClaude(p)) itens.push(["iniciar", "Abrir o pedido de novo", "Se a mensagem não foi enviada ou a sessão foi fechada"], ["cancelar", "Cancelar a espera", "A montagem volta a rascunho; nada é apagado"]);
     itens.push(["claude", "Sessão do Claude", "Abre a conversa atual do projeto neste chat"]);
     if (!ja.includes("folder")) itens.push(["folder", "Abrir pasta", ""]);
     itens.push(["cor", "Trocar a cor…", "A cor do marcador deste projeto"]);
@@ -767,8 +782,8 @@ function criarCardsVideo() {
     const acs = principais(p);
     const base = acs.map(([a, t], i) => a === "trava"
       ? `<button class="trava" data-a="trava" aria-disabled="true" title="A revisão libera quando o Claude publicar a prévia">${rot("trava", t)}</button>`
-      : i === 0 ? `<button class="primary" data-a="${a}" title="${t.replace(" ↗", "")}">${rot(ICA[a], t.replace(" ↗", ""))}</button>`
-      : `<button class="ico sec" data-a="${a}" title="${t.replace(" ↗", "")}">${ic(ICA[a])}</button>`).join("");
+      : i === 0 ? `<button class="primary" data-a="${a}" title="${t}">${rot(ICA[a], t)}</button>`
+      : `<button class="ico sec" data-a="${a}" title="${t}">${ic(ICA[a])}</button>`).join("");
     return base + `<button class="ghost mais ico" data-a="mais" title="Mais ações">${ic("mais")}</button>`;
   };
   // uma etiqueta só por card: a etapa mais avançada (exportado → revisão → montagem); o resto vai na dica do mouse
@@ -786,13 +801,13 @@ function criarCardsVideo() {
     else if (mg) [cls, txt] = ["mgc", mg.status === "montada" ? "Montagem ✓" : mg.status === "enviada" ? (temPrevia(p) ? "Montagem enviada ao Claude" : `Aguardando o ${nomeMotor()}`) : "Montagem: rascunho"];
     else [cls, txt] = ["", "Sem revisão"];
     const pausa = p.pausado ? `<span class="chip pausado" title="Projeto pausado: você marcou para continuar outro dia. É só uma marca; nada no disco muda.">${ic("pause")} Pausado</span> ` : "";
-    if (!temVez) return { chip: pausa + `<span class="chip ${cls}" title="${esc(dica || txt)}">${txt}</span>`, texto: "" };
+    if (!temVez) return { chip: pausa + `<span class="chip ${cls}" title="${esc(dica || txt)}">${simb(txt)}</span>`, texto: "" };
     if (a && !r?.pendentes && entregas.length && /^(Exportado|Entregue)/.test(p.vez.motivo || "")) txt = entregas.filter((x) => x.startsWith("faixas ")).join(" + ").replace(/^f/, "F");
     else if (!r && !mg && !a) txt = "";
     return { chip: /^Pausado/.test(p.vez.motivo || "") ? "" : pausa, texto: txt ? `<span title="${esc(dica || txt)}">${txt}</span>` : "" };
   };
   // "↩ Montagem · Decupagem": onde o editor parou neste projeto; um clique abre direto lá
-  const parouEm = (p) => { const r = exportadoP(p) ? null : lerRecentes().find((x) => x.id === p.id); return r ? ` <button class="ghost mini rec-parou" data-a="${r.tela === "p" ? "rev" : "montar"}" title="Continuar de onde você parou">↩ ${esc(rotuloRecente(r))}</button>` : ""; };
+  const parouEm = (p) => { const r = exportadoP(p) ? null : lerRecentes().find((x) => x.id === p.id); return r ? ` <button class="ghost mini rec-parou" data-a="${r.tela === "p" ? "rev" : "montar"}" title="Continuar de onde você parou">${ic("voltar")} ${esc(rotuloRecente(r))}</button>` : ""; };
   const card = (p) => {
     if (p.type === "montagem") return cardMontagem(p);
     const v = p.videos.find((x) => x.playable);
@@ -949,8 +964,8 @@ async function renderHub(force) {
   ligarLixeira($("#b-lixeira"), "video", () => renderHub(true));
   mostrarPastasNovas(force);
   let list = [];
-  try { list = await api("/api/projects" + (force ? "?atualizar=1" : "")); } catch (e) { $("#grupos").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
-  if (!list.length) { $("#grupos").innerHTML = `<div class="empty">Nenhum projeto encontrado ainda.<br/><br/><button class="primary" onclick="document.getElementById('b-importar').click()">+ Começar projeto</button> <button onclick="document.getElementById('b-pastas').click()">Pastas de projetos</button></div>`; return; }
+  try { list = await api("/api/projects" + (force ? "?atualizar=1" : "")); } catch (e) { $("#grupos").innerHTML = avisoUi("erro", "Não deu para listar os projetos", esc(e.message)); return; }
+  if (!list.length) { $("#grupos").innerHTML = vazioUi("filme", "Nenhum projeto ainda", "Comece um projeto ou aponte a pasta onde os seus vídeos ficam.", `<button class="primary bt-m" onclick="document.getElementById('b-importar').click()">Começar projeto</button><button class="bt-m" onclick="document.getElementById('b-pastas').click()">Pastas de projetos</button>`); return; }
   semearVistos(list);
   FILTROS.find((f) => f.key === "pasta").opts = [...new Set(list.map((p) => p.grupo))].map((g) => [g, g.split(" · ").slice(-1)[0]]);
   for (const f of FILTROS) hub.f[f.key] = (hub.f[f.key] || []).filter((v) => f.opts.some((o) => o[0] === v));
@@ -988,7 +1003,7 @@ async function renderHub(force) {
         ? (and.length ? `<section class="grp grp-and"><div class="grp-title grp-and-t">Em andamento · ${and.length}</div><div class="${gcls}">${and.map(card).join("")}</div></section>` : "")
           + (and.length && ent.length ? `<div class="divisoria"><span>Entregues e pausados · ${ent.length}</span></div>` : "")
           + Object.entries(gEnt).map(([g, ps]) => `<section class="grp"><div class="grp-title">${esc(g)} · ${ps.length}</div><div class="${gcls}">${ps.map(card).join("")}</div></section>`).join("")
-        : `<div class="empty">Nenhum projeto com esses filtros.</div>`;
+        : vazioBusca("Nenhum projeto com esses filtros", "#q,[data-fclear]", "Tente outro nome ou limpe os filtros.");
     }
     { // atalhos: só o que é meu / o que o Claude está fazendo
       const n = (q) => list.filter((p) => (Array.isArray(q) ? q : [q]).includes(p.vez?.quem)).length, on = (k) => (hub.f.vez || []).join() === k;
@@ -1026,7 +1041,7 @@ async function renderHub(force) {
   $("#q").oninput = (e) => { hub.q = e.target.value.trim().toLowerCase(); draw(); };
   $("#vez-rap").onclick = (e) => { const b = e.target.closest("[data-vez]"); if (!b) return; const v = b.dataset.vez.split(","); hub.f.vez = (hub.f.vez || []).join() === v.join() ? [] : v; saveHub(); drawFiltros(); draw(); };
   $("#b-atualizar").onclick = () => renderHub(true);
-  document.querySelector(".seg").onclick = (e) => { const b = e.target.closest("[data-view]"); if (!b) return; hub.view = b.dataset.view; saveHub(); draw(); };
+  document.querySelector(".toolbar .seg").onclick = (e) => { const b = e.target.closest("[data-view]"); if (!b) return; hub.view = b.dataset.view; saveHub(); draw(); };
   $("#filtros").onclick = (e) => {
     if (e.target.closest("[data-fclear]")) { hub.f = {}; saveHub(); drawFiltros(); draw(); return; }
     const h = e.target.closest("[data-fopen]"); if (!h) return;
@@ -1086,8 +1101,8 @@ async function irParaSessao(id, onde, sessao = null, nova = false) {
       await window.abrirSessaoNoChat(sessao, id);
       return toast(sessao ? "Sessão aberta no chat do EditClau" : "Conversa nova aberta no chat do EditClau");
     }
-    if (sessao) { try { await api(`/api/chat/sessao/${sessao}/abrir-app`, { method: "POST", body: {} }); return toast("Abrindo a sessão no app do Claude…"); } catch (e) { if (!/não conhece/i.test(e.message)) throw e; } }
-    const rc = await api(`/api/projects/${id}/claude`, { method: "POST", body: sessao ? { session: sessao } : {} });
+    if (sessao) { try { await api(`/api/chat/sessao/${sessao}/abrir-app`, { method: "POST", body: {} }); return toast("Abrindo a sessão no app do Claude…"); } catch (e) { if (!/não conhece/i.test(e.message)) throw e; return toast("Não consegui abrir esta conversa no app do Claude."); } } // nunca troca a conversa do chat (21/12/2026)
+    const rc = await api(`/api/projects/${id}/claude`, { method: "POST", body: { ...(sessao ? { session: sessao } : {}), forcarApp: true } });
     if (!noChat(rc)) toast(sessao ? `Abrindo a sessão no ${nomeMotor()}…` : `Abrindo sessão nova no ${nomeMotor()}…`);
   } catch (e) { if (!avisoSemClaude(e)) toast("Erro: " + e.message); }
 }
@@ -1104,7 +1119,7 @@ function subSessoes(menu, id) {
     sub.innerHTML = `<div class="cl-h">Sessões deste projeto</div>` + (lista === null ? `<div class="ls-vazio">Procurando sessões…</div>` : lista.length
       ? lista.slice(0, 8).map((x, i) => `<div class="ss-l" data-s="${esc(x.id)}"><button class="ss-ap" data-onde="chat" title="Abrir no chat do EditClau"><b>${esc(x.title || "Sessão sem título")}</b><span>${i === 0 ? "mais recente · " : ""}${fmtDate(x.updated)}</span></button><button class="ss-i" data-onde="app" title="Abrir no app do Claude" aria-label="Abrir no app do Claude">${ic("abrir")}</button></div>`).join("")
       : `<div class="ls-vazio">Nenhuma sessão do Claude achada para este projeto.</div>`)
-      + `<div class="ss-novas"><button data-nova="chat">${ic("mais")}<span>Nova no chat</span></button><button data-nova="app">${ic("abrir")}<span>Nova no app</span></button></div>`;
+      + `<div class="ss-novas"><button data-nova="chat">${ic("novo")}<span>Nova no chat</span></button><button data-nova="app">${ic("abrir")}<span>Nova no app</span></button></div>`;
     const r = menu.getBoundingClientRect(), w = sub.offsetWidth + 8;
     sub.style.top = Math.max(0, dest.offsetTop - 6) + "px";
     sub.style.left = (r.left >= w + 8 ? -w : menu.offsetWidth + 8) + "px";
@@ -1133,7 +1148,7 @@ async function startRender(id, jobEl, btn, done) {
     if (document.hidden) return;
     const j = await api(`/api/projects/${id}/job`).catch(() => null); if (!j) return;
     const lines = (j.log || "").trim().split(/\r?\n/).filter(Boolean);
-    jobEl.textContent = j.state === "cancelado" ? "Render cancelado" : (j.state === "rodando" ? "Renderizando… " : j.state === "ok" ? "Prévia pronta ✔ " : "Erro no render ✖ ") + (lines.slice(-1)[0] || "").slice(0, 120);
+    jobEl.innerHTML = j.state === "cancelado" ? "Render cancelado" : simb(j.state === "rodando" ? "Renderizando… " : j.state === "ok" ? "Prévia pronta ✔ " : "Erro no render ✖ ") + esc((lines.slice(-1)[0] || "").slice(0, 120));
     if (j.state !== "rodando") { clearInterval(t); btn.disabled = false; if (j.state === "ok") { toast("Prévia renderizada"); done && done(); } }
   }, 2000);
   const prev = cleanup; cleanup = () => { clearInterval(t); prev(); };
@@ -1171,7 +1186,7 @@ async function openFichaPicker(selecionadas, usadas, onOk) {
   m.innerHTML = `<div class="in bp">
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Inserir do banco visual</h3><button class="ghost" data-x>Fechar</button></div>
     <div class="row bp-bar"><input id="bp-q" type="search" placeholder="Buscar: whip, lower third, karaokê, T50…" />
-      <div class="bp-tabs"><button data-cat="tudo" class="on">Tudo</button>${cats.map((c) => `<button data-cat="${c.key}">${esc(c.label)}</button>`).join("")}</div></div>
+      <div class="abas bp-tabs"><button data-cat="tudo" class="on">Tudo</button>${cats.map((c) => `<button data-cat="${c.key}">${esc(c.label)}</button>`).join("")}</div></div>
     <div class="bp-list" id="bp-list"></div>
     <div class="row bp-foot"><div class="nf-chips" id="bp-sel"></div><span style="flex:1"></span><button class="primary" data-ok>Inserir na nota</button></div></div>`;
   document.body.appendChild(m);
@@ -1185,7 +1200,7 @@ async function openFichaPicker(selecionadas, usadas, onOk) {
   const card = (i) => `<button class="bp-card ${sel.has(i.code) ? "on" : ""}" data-code="${i.code}" title="${esc((i.bullets || [])[0] || i.tom || "")}">${thumb(i)}
     <span class="bp-tx"><span class="bp-top"><b>${i.code}</b><span class="chip bp-alc ${ALCANCE[i.cat]}">${ALCANCE_LBL[ALCANCE[i.cat]]}</span>${kitBadge(i.kit)}</span><span class="bp-nm">${esc(i.name)}</span><span class="bp-tom">${esc(i.tom || i.fontes || "")}</span></span></button>`;
   const drawSel = () => {
-    $("#bp-sel", m).innerHTML = sel.size ? [...sel].map((c) => `<span class="chip nf ${ALCANCE[BY[c]?.cat] || ""}">${c} · ${esc(BY[c]?.name || "")}<button data-rm="${c}" title="Tirar">×</button></span>`).join("") : `<span class="hint" style="margin:0">Clique nas fichas para escolher (pode mais de uma).</span>`;
+    $("#bp-sel", m).innerHTML = sel.size ? [...sel].map((c) => `<span class="chip nf ${ALCANCE[BY[c]?.cat] || ""}">${c} · ${esc(BY[c]?.name || "")}<button data-rm="${c}" title="Tirar">${ic("fechar")}</button></span>`).join("") : `<span class="hint" style="margin:0">Clique nas fichas para escolher (pode mais de uma).</span>`;
     $("[data-ok]", m).disabled = !sel.size && !selecionadas.length;
   };
   const draw = () => {
@@ -1197,7 +1212,7 @@ async function openFichaPicker(selecionadas, usadas, onOk) {
       const g = itens.filter((i) => ALCANCE[i.cat] === a);
       if (g.length) h += `<div class="bp-sec">${a === "momento" ? "Neste momento (frame da nota)" : a === "abertura" ? "Abertura do vídeo" : "Vídeo inteiro"}</div><div class="bp-grid">${g.map(card).join("")}</div>`;
     }
-    $("#bp-list", m).innerHTML = h || `<div class="empty">Nada encontrado.</div>`;
+    $("#bp-list", m).innerHTML = h || vazioBusca("Nada encontrado");
   };
   // hover: um vídeo por vez, como no banco
   const stopClip = (th) => { th.classList.remove("playing"); th.querySelector("video.hov")?.remove(); };
@@ -1223,12 +1238,12 @@ async function openFichaPicker(selecionadas, usadas, onOk) {
   let qt; $("#bp-q", m).oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { st.q = e.target.value.trim().toLowerCase(); draw(); }, 120); };
   draw(); drawSel(); $("#bp-q", m).focus();
 }
-const fichaChips = (codes, BY, rm) => (codes || []).map((c) => { const i = BY?.[c], a = ALCANCE[i?.cat]; return `<span class="chip nf ${a || ""}" title="${a ? ALCANCE_LBL[a] : ""}">${c}${i ? " · " + esc(i.name) : ""}${a === "video" ? " (vídeo inteiro)" : a === "abertura" ? " (abertura)" : ""}${rm ? `<button data-${rm}="${c}" title="Tirar">×</button>` : ""}</span>`; }).join("");
+const fichaChips = (codes, BY, rm) => (codes || []).map((c) => { const i = BY?.[c], a = ALCANCE[i?.cat]; return `<span class="chip nf ${a || ""}" title="${a ? ALCANCE_LBL[a] : ""}">${c}${i ? " · " + esc(i.name) : ""}${a === "video" ? " (vídeo inteiro)" : a === "abertura" ? " (abertura)" : ""}${rm ? `<button data-${rm}="${c}" title="Tirar">${ic("fechar")}</button>` : ""}</span>`; }).join("");
 
 // ---------------------------------------------------------------- mídias na revisão (b-roll, imagem, som)
 // banco de áudio: guarda o caminho original; arquivo do PC: copiado para <projeto>/revisao-midia/
 const tipoMidia = (nome) => /\.(mp3|wav|m4a|aac|ogg|flac|aiff?|aifc|opus|wma|amr|ac3|caf|mka)$/i.test(nome) ? "audio" : /\.(jpe?g|png|webp|gif|avif|bmp|tiff?|heic|heif|psd)$/i.test(nome) ? "imagem" : "video";
-const ICONE_MIDIA = { audio: "♪", video: "▶", imagem: "▣" };
+const ICONE_MIDIA = { audio: ic("audio"), video: ic("play"), imagem: ic("imagem") };
 const midiaUrl = (id, m) => m.origem === "banco-audio" ? `/api/audio/file?f=${encodeURIComponent(m.arquivo)}` : mediaUrl(id, m.arquivo);
 // cada mídia anexada vira uma miniatura: a imagem, um quadro do vídeo ou a onda do som
 const ONDA_MD = `<svg viewBox="0 0 44 20" aria-hidden="true">${[5, 9, 14, 8, 18, 12, 20, 10, 16, 7, 11].map((h, i) => `<rect x="${i * 4}" y="${10 - h / 2}" width="2.4" height="${h}" rx="1.2"/>`).join("")}</svg>`;
@@ -1237,7 +1252,7 @@ const midiaChips = (midias, rm, id) => (midias || []).map((m, k) => {
   const figura = m.tipo === "imagem" ? `<img class="mdt-m" src="${url}" alt="" loading="lazy" />`
     : m.tipo === "video" ? `<video class="mdt-m" src="${url}#t=0.1" muted playsinline preload="metadata"></video><b class="mdt-play">${ic("play")}</b>`
       : `<i class="mdt-m">${ONDA_MD}</i>`;
-  return `<span class="mdt mdt-${m.tipo}" data-md="${k}" title="${esc(m.nome)}${trecho ? " · " + trecho : ""}\n${esc(m.arquivo)}${m.origem === "banco-audio" ? " (banco de áudio)" : ""}${m.fonte ? " · fonte: " + esc(m.fonte) : ""}\nclique para ${m.tipo === "audio" ? "ouvir" : "abrir"}">${figura}<small>${esc(trecho || m.nome)}</small>${rm ? `<button type="button" data-mdrm="${k}" title="Tirar" aria-label="Tirar">×</button>` : ""}</span>`;
+  return `<span class="mdt mdt-${m.tipo}" data-md="${k}" title="${esc(m.nome)}${trecho ? " · " + trecho : ""}\n${esc(m.arquivo)}${m.origem === "banco-audio" ? " (banco de áudio)" : ""}${m.fonte ? " · fonte: " + esc(m.fonte) : ""}\nclique para ${m.tipo === "audio" ? "ouvir" : "abrir"}">${figura}<small>${esc(trecho || m.nome)}</small>${rm ? `<button type="button" data-mdrm="${k}" title="Tirar" aria-label="Tirar">${ic("fechar")}</button>` : ""}</span>`;
 }).join("");
 // trecho marcado de um som (entrada/saída em segundos do arquivo original), ex.: "0:12.4–0:20.0"
 function fmtTrecho(m) { const f = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`; return `${f(m.entrada)}–${f(m.saida)}`; }
@@ -1288,7 +1303,7 @@ function openMidiaPicker(id, onAdd) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in bp mp">
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Inserir mídia na nota</h3><button class="primary" data-x>Pronto</button></div>
-    <div class="bp-tabs" style="margin-bottom:10px"><button data-aba="audio" class="on">Banco de áudio</button><button data-aba="pc">Arquivo do PC</button><button data-aba="online">Bancos online</button></div>
+    <div class="abas bp-tabs" style="margin-bottom:10px"><button data-aba="audio" class="on">Banco de áudio</button><button data-aba="pc">Arquivo do PC</button><button data-aba="online">Bancos online</button></div>
     <div data-p="audio" class="mp-pane"><div class="row bp-bar"><input id="mp-q" type="search" placeholder="Buscar: whoosh, impacto, trilha, riser…" /><label class="vscale">Ordenar <select id="mp-sort"><option value="nome">Nome</option><option value="dur">Duração</option><option value="rec">Mais recentes</option><option value="pasta">Pasta</option></select></label><span class="hint" id="mp-count" style="margin:0"></span></div>
       <div class="mp-aud"><div class="bp-list" id="mp-list"><div class="empty">Carregando o banco de áudio…</div></div><aside class="fside mp-fside" id="mp-filtros"></aside></div>
       <div class="mp-player" id="mp-player" hidden>
@@ -1298,7 +1313,7 @@ function openMidiaPicker(id, onAdd) {
         <div class="mpp-marcas">
           <button id="mpp-in" title="Marcar a entrada no ponto em que o áudio está (tecla I)">Entrada <b id="mpp-in-t">—</b></button>
           <button id="mpp-out" title="Marcar a saída no ponto em que o áudio está (tecla O)">Saída <b id="mpp-out-t">—</b></button>
-          <button class="ghost ico" id="mpp-limpar" title="Limpar entrada e saída" hidden>${ic("x")}</button>
+          <button class="ghost ico" id="mpp-limpar" title="Limpar entrada e saída" hidden>${ic("fechar")}</button>
           <span class="hint" id="mpp-dica" style="margin:0">Marque entrada e saída para o Claude usar só esse trecho.</span>
           <span style="flex:1"></span>
           <button class="ghost" id="mpp-cancelar" title="Parar o áudio e fechar esta janela">Cancelar</button>
@@ -1352,7 +1367,7 @@ function openMidiaPicker(id, onAdd) {
         + (aberto ? filhos.map((x) => no(x, d + 1)).join("") : "");
     };
     box.innerHTML = `<div class="fside-h"><span>Filtros</span>${any ? `<button class="ghost fclear" data-fclear>Limpar</button>` : ""}</div>
-      <label class="fopt fav"><input type="checkbox" id="mp-afav" ${st.fav ? "checked" : ""}/><span>★ Só favoritos</span><span class="n">${lista.filter((a) => a.fav).length}</span></label>
+      <label class="fopt fav"><input type="checkbox" id="mp-afav" ${st.fav ? "checked" : ""}/><span>${ic("estrelacheia")} Só favoritos</span><span class="n">${lista.filter((a) => a.fav).length}</span></label>
       ${pls.length ? `<section class="fgrp ${st.open.pl ?? true ? "open" : ""}"><button class="fgrp-h" data-fopen="pl"><span class="arw">▸</span>Playlists${st.pl ? `<span class="fsel">1</span>` : ""}</button><div class="fgrp-b">
         <label class="fopt"><input type="radio" name="mpl" data-plf="" ${!st.pl ? "checked" : ""}/><span>Todas as faixas</span></label>${pls.map((p) => `<label class="fopt" title="${esc(p.nome)}"><input type="radio" name="mpl" data-plf="${p.id}" ${st.pl === p.id ? "checked" : ""}/><span>${esc(p.nome)}</span><span class="n">${p.itens.length}</span></label>`).join("")}</div></section>` : ""}
       ${topo.length > 1 ? grupo(FA[0]) : ""}
@@ -1370,8 +1385,8 @@ function openMidiaPicker(id, onAdd) {
     const todos = lista.filter(ok), itens = todos.sort(cmp).slice(0, 200);
     $("#mp-count", m).textContent = todos.length === lista.length ? `${lista.length} áudio(s)` : `${todos.length} de ${lista.length} áudio(s)`;
     $("#mp-list", m).innerHTML = itens.length ? itens.map((a) => `<div class="mp-row ${atual?.f === a.f ? "tocando" : ""}" data-f="${esc(a.f)}"><button class="mp-play ico" data-ouvir title="Ouvir">${ic(atual?.f === a.f && !pa.paused ? "pause" : "play")}</button>
-      <span class="mp-nm">${a.fav ? "★ " : ""}${esc(a.name)}</span><span class="mp-cat">${esc([a.cat, a.sub].filter((x) => x && x !== "(raiz)").join(" / ") || a.root)}</span><span class="mp-dur">${a.dur ? fmtDur(a.dur) : ""}</span>
-      <button data-usar>Usar</button></div>`).join("") + (todos.length > 200 ? `<div class="hint">Mostrando 200 de ${todos.length}; refine a busca.</div>` : "") : `<div class="empty">Nada encontrado.</div>`;
+      <span class="mp-nm">${a.fav ? ic("estrelacheia") + " " : ""}${esc(a.name)}</span><span class="mp-cat">${esc([a.cat, a.sub].filter((x) => x && x !== "(raiz)").join(" / ") || a.root)}</span><span class="mp-dur">${a.dur ? fmtDur(a.dur) : ""}</span>
+      <button data-usar>Usar</button></div>`).join("") + (todos.length > 200 ? `<div class="hint">Mostrando 200 de ${todos.length}; refine a busca.</div>` : "") : vazioBusca("Nada encontrado");
   };
   // ---- reprodutor único embaixo da lista (play da linha ou clique na onda), com entrada e saída do trecho a usar
   const pa = new Audio(); let atual = null, picosAtual = null, ent = null, sai = null;
@@ -1456,7 +1471,7 @@ function openMidiaPicker(id, onAdd) {
     if (atual?.f === a.f && (ent != null || sai != null)) { md.entrada = ent ?? 0; md.saida = sai ?? arred(durAtual()); }
     return md;
   };
-  $("#mpp-usar", m).onclick = (e) => { if (!atual) return; const md = mdAudio(atual); add(md); e.currentTarget.textContent = "✓ Adicionado" + trechoTxt(md); };
+  $("#mpp-usar", m).onclick = (e) => { if (!atual) return; const md = mdAudio(atual); add(md); e.currentTarget.innerHTML = simb("✓ Adicionado") + trechoTxt(md); };
   // Espaço toca/pausa o reprodutor (não o vídeo da revisão por trás); I e O marcam entrada e saída. Fora dos campos de texto.
   // Escuta no window, fase de captura: chega antes dos atalhos da revisão e os segura enquanto a janela está aberta.
   const onTecla = (e) => {
@@ -1468,7 +1483,7 @@ function openMidiaPicker(id, onAdd) {
   };
   window.addEventListener("keydown", onTecla, true);
   new ResizeObserver(() => pintarOnda()).observe($("#mpp-wave", m));
-  api("/api/audio").then((j) => { lista = j.list || []; pls = j.playlists || []; lista.forEach((a) => (a.pasta = pastaDe(a))); montarArvore(); drawFiltros(); drawAudio(); }).catch((e) => ($("#mp-list", m).innerHTML = `<div class="empty">Banco de áudio indisponível: ${esc(e.message)}</div>`));
+  api("/api/audio").then((j) => { lista = j.list || []; pls = j.playlists || []; lista.forEach((a) => (a.pasta = pastaDe(a))); montarArvore(); drawFiltros(); drawAudio(); }).catch((e) => ($("#mp-list", m).innerHTML = avisoUi("erro", "Banco de áudio indisponível", esc(e.message))));
   let qt; $("#mp-q", m).oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { st.q = e.target.value.trim().toLowerCase(); drawAudio(); }, 120); };
   $("#mp-sort", m).onchange = (e) => { st.sort = e.target.value; drawAudio(); };
   const refiltrar = () => { drawFiltros(); drawAudio(); };
@@ -1495,7 +1510,7 @@ function openMidiaPicker(id, onAdd) {
   const subir = async (files) => {
     for (const f of files) {
       $("#mp-st", m).textContent = `Copiando ${f.name}…`;
-      try { const md = await enviarMidia(id, f); add(md); $("#mp-st", m).textContent = `${f.name} copiado ✔`; $("#mp-thumbs", m).insertAdjacentHTML("beforeend", thumbHtml(md)); }
+      try { const md = await enviarMidia(id, f); add(md); $("#mp-st", m).innerHTML = simb(esc(`${f.name} copiado ✔`)); $("#mp-thumbs", m).insertAdjacentHTML("beforeend", thumbHtml(md)); }
       catch (e) { $("#mp-st", m).textContent = `${f.name}: ${e.message}`; }
     }
   };
@@ -1504,7 +1519,7 @@ function openMidiaPicker(id, onAdd) {
   const subirOnline = async (files) => {
     for (const f of files) {
       $("#mo-st", m).textContent = `Copiando ${f.name}…`;
-      try { const md = await enviarMidia(id, f); if (fonte) md.fonte = fonte; add(md); $("#mo-st", m).textContent = `${f.name} copiado ✔${fonte ? " · fonte: " + fonte : ""}`; $("#mo-thumbs", m).insertAdjacentHTML("beforeend", thumbHtml(md)); }
+      try { const md = await enviarMidia(id, f); if (fonte) md.fonte = fonte; add(md); $("#mo-st", m).innerHTML = simb(esc(`${f.name} copiado ✔${fonte ? " · fonte: " + fonte : ""}`)); $("#mo-thumbs", m).insertAdjacentHTML("beforeend", thumbHtml(md)); }
       catch (e) { $("#mo-st", m).textContent = `${f.name}: ${e.message}`; }
     }
   };
@@ -1533,7 +1548,7 @@ function openMidiaPicker(id, onAdd) {
     const row = e.target.closest(".mp-row"), a = row && lista.find((x) => x.f === row.dataset.f);
     // play da linha ou clique em qualquer parte da linha (fora do Usar): toca / pausa esse áudio
     if (a && (e.target.closest("[data-ouvir]") || !e.target.closest("button"))) { if (atual?.f === a.f && !pa.paused) pa.pause(); else tocar(a); }
-    if (a && e.target.closest("[data-usar]")) { const md = mdAudio(a); add(md); e.target.closest("[data-usar]").textContent = md.entrada != null ? "✓ Trecho" : "✓ Adicionado"; }
+    if (a && e.target.closest("[data-usar]")) { const md = mdAudio(a); add(md); e.target.closest("[data-usar]").innerHTML = simb(md.entrada != null ? "✓ Trecho" : "✓ Adicionado"); }
     if (e.target.closest("[data-x]") || e.target === m) fechar();
   };
   $("#mp-q", m).focus();
@@ -1544,7 +1559,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   app.innerHTML = `<div class="empty">Carregando…</div>`;
   let proj, rev;
   try { [proj, rev] = await Promise.all([api(`/api/projects/${id}`), api(`/api/projects/${id}/review`)]); }
-  catch (e) { app.innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
+  catch (e) { app.innerHTML = avisoUi("erro", "Não deu para abrir esta tela", esc(e.message)); return; }
   rev.rodadas = rev.rodadas || [];
   let rodada = rev.rodadas[rev.rodadas.length - 1] || null;
   // rodada nova? (avisa ao lado do seletor de rodada enquanto esta tela não foi aberta); abrir já conta como vista
@@ -1576,7 +1591,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     $("#nfichas").innerHTML = fichaChips(nfichas, BY, "nfrm");
     const pend = rodada?.status === "aberta" ? rodada.notas.filter((n) => n.status !== "feito").flatMap((n) => n.fichas || []) : [];
     const av = BY ? avisoFichas([...pend, ...nfichas], BY) : "";
-    $("#nf-aviso").hidden = !av; $("#nf-aviso").textContent = av;
+    $("#nf-aviso").hidden = !av; $("#nf-aviso").innerHTML = av ? avisoUi("", "", esc(av)) : "";
   }
 
   // grava o REVISAO.json. Nunca falha em silêncio: avisa por toast e, no conflito (o Claude gravou uma nota enquanto
@@ -1641,17 +1656,16 @@ async function renderReview(id, params = new URLSearchParams()) {
         <span id="claude-chip"></span><span id="aprov-chip"></span>
         <button id="b-render" class="ico" title="Renderizar uma prévia nova">${ic("render")}</button>
         <button id="b-aprovar" class="aprovar" title="Exportar o MP4 final deste vídeo (não aprova nem finaliza o vídeo)">${rot("ok", "Exportar MP4")}</button>
-        <button id="b-estilo" title="Guardar o jeito deste vídeo (ou só uma legenda, transição, efeito…) no seu banco visual">${rot("mais1", "Guardar no banco")}</button>
+        <button id="b-chat-rev" title="Abrir a conversa do Claude deste projeto no chat do EditClau">${rot("claude", "Claude")}</button>
         <button id="b-exportar" title="Exportar faixas por camada (sem tratamento de cor) para o seu programa de edição">${rot("faixas", "Faixas")}</button>
         <button id="b-exportar-zip" class="ghost ico" title="Exportar o projeto em .zip">${ic("exportar")}</button>
-        <button id="b-vg" class="ghost ico" aria-label="Vídeo grande">${ic("arranjo")}</button>
-        <button id="b-mais" class="ghost mais ico" title="Mais ações: Claude, timeline, pasta, foco">${ic("mais")}</button>
+        <button id="b-mais" class="ghost mais ico" title="Mais ações: guardar no banco, timeline, pasta, foco">${ic("mais")}</button>
         <!-- ações raras: ficam escondidas e guardam o estado (desativado/oculto); o menu ⋯ usa elas -->
-        <span hidden><button id="b-claude">Abrir a sessão do Claude</button><button id="b-studio" title="Abrir a timeline do projeto (Studio)">Timeline</button>
+        <span hidden><button id="b-estilo">Guardar no banco</button><button id="b-claude">Abrir a sessão do Claude</button><button id="b-studio" title="Abrir a timeline do projeto (Studio)">Timeline</button>
           <button id="b-pasta">Pasta</button><button id="b-foco">Foco</button></span>
       </div>
     </div>
-    <button class="foco-sair" id="b-foco-sair" title="Mostrar as barras de cima de novo (tecla H)">${rot("foco", "H")}</button>
+    <button class="foco-sair" id="b-foco-sair" data-tecla="foco" title="Mostrar as barras de cima de novo (tecla H)">${rot("foco", "H")}</button>
     <div class="job" id="jobline" hidden style="margin-bottom:12px"></div>
     <div class="review">
       <!-- quatro janelas (Prévia, Timeline, Nota, Revisão) que o dock (montarDock) encaixa onde o editor deixou -->
@@ -1659,10 +1673,10 @@ async function renderReview(id, params = new URLSearchParams()) {
         <!-- o vídeo fica com a janela toda; prévia, escala e dados do vídeo vão compactos na barra do player -->
         <!-- abas da prévia (Vídeo inteiro · Trecho · No contexto): aparecem quando há trecho. Ela e a barra do player
              têm alça ⠿: arrastar para cima ou para baixo do vídeo (duplo clique volta ao padrão) -->
-        <!-- de onde vem a prévia (HyperFrames): Ao vivo (código) ou Último render (MP4). Abas fixas no topo, 08/11/2026 -->
-        <div class="pv-abas pv-fonte" id="pv-fonte" hidden><span class="pv-trechos" id="pv-modos"></span></div>
-        <div class="pv-abas barra-movel" id="pv-abas" data-barra="abas" hidden><span class="barra-grip" title="Arraste para cima ou para baixo do vídeo (duplo clique: posição padrão)">⠿</span><span class="pv-trechos" id="pv-trechos"></span></div>
+        <div class="abas peq pv-abas barra-movel" id="pv-abas" data-barra="abas" hidden><span class="barra-grip" title="Arraste para cima ou para baixo do vídeo (duplo clique: posição padrão)">⠿</span><span class="pv-trechos" id="pv-trechos"></span></div>
         <div class="vlayout" id="vlayout">
+          <!-- de onde vem a prévia (HyperFrames): Prévia rápida (código) ou Último render (MP4). Botão no canto, com a lista (20/12/2026; antes abas no topo) -->
+          <button type="button" class="ghost mini pv-fonte" id="pv-fonte" hidden aria-haspopup="menu"></button>
           <!-- zoom da prévia: lupa, Ctrl + roda ou pinça no touchpad; com zoom, arrastar (ou a roda apertada) desliza o vídeo -->
           <div class="viewport" id="viewport"><div class="player" id="player"></div><span class="tc-sobre" id="tc-sobre"></span>
             <!-- ferramentas do rabisco (D): fora do player, não crescem com o zoom -->
@@ -1672,36 +1686,36 @@ async function renderReview(id, params = new URLSearchParams()) {
               <span class="rb-sep"></span>
               <button data-rbc="#ff2d2d" class="rb-cor" title="Vermelho"><i style="background:#ff2d2d"></i></button><button data-rbc="#ffd400" class="rb-cor" title="Amarelo"><i style="background:#ffd400"></i></button><button data-rbc="#22d3ee" class="rb-cor" title="Ciano"><i style="background:#22d3ee"></i></button>
               <span class="rb-sep"></span>
-              <button data-rbx="desf" class="ico" title="${Teclas.dica("undo", "Desfazer o último traço")}">${ic("desfazer")}</button><button data-rbx="limpar" class="ico" title="Apagar o rabisco">${ic("lixo")}</button><button data-rbx="fechar" class="ico" title="Parar de rabiscar (D ou Esc); o rabisco fica até mudar de frame ou marcar a nota">${ic("x")}</button>
+              <button data-rbx="desf" class="ico" title="${Teclas.dica("undo", "Desfazer o último traço")}">${ic("desfazer")}</button><button data-rbx="limpar" class="ico" title="Apagar o rabisco">${ic("lixo")}</button><button data-rbx="fechar" class="ico" title="Parar de rabiscar (D ou Esc); o rabisco fica até mudar de frame ou marcar a nota">${ic("fechar")}</button>
             </div></div>
         </div>
-        <div class="controls barra-movel" data-barra="ctl">
+        <div class="controls barra-movel pv-barra" data-barra="ctl">
           <span class="barra-grip" title="Arraste para cima ou para baixo do vídeo (duplo clique: posição padrão)">⠿</span>
-          <span class="tc" id="tc">00:00:00:00</span><span class="tc-dur" id="tcdur" title="Duração do vídeo"></span>
-          <span class="pv-ops">
-            <label class="pv-sel" title="Zoom da prévia (Ctrl + roda ou pinça no touchpad sobre o vídeo; com zoom, arraste para deslizar)">${ic("busca")}<select id="zsel"><option value="1">Caber</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select></label>
-            <button class="pv-modo rb-modo" id="b-rabisco" title="Rabiscar na prévia (D): círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para o Claude.">${ic("rabisco")}Rabiscar</button>
-            <button type="button" class="pv-modo gu-modo" id="b-guias" title="Guias de rede social e composição na prévia" aria-haspopup="true">Guias</button>
-            <span class="pv-info" id="vinfo" role="button" tabindex="0" aria-label="Dados do vídeo" title="Dados do vídeo">${ic("info")}</span>
-            <button type="button" class="ghost mini ico tk-abre" id="b-teclas" title="Atalhos de teclado: ver e trocar as teclas" aria-label="Atalhos de teclado">${ic("teclado")}</button>
+          <span class="pv-tempo"><span class="tc" id="tc">00:00:00:00</span><span class="tc-dur" id="tcdur" title="Duração do vídeo"></span></span>
+          <span class="pv-toca"><button id="b-m1f" data-tecla="l1" class="ico" title="-1 frame (←; Shift+← volta 1 s)">${ic("fprev")}</button>
+          <button id="b-play" data-tecla="play" class="primary ico" title="Play / pause (Espaço)">${ic("play")}</button>
+          <button id="b-p1f" data-tecla="r1" class="ico" title="+1 frame (→; Shift+→ avança 1 s)">${ic("fnext")}</button></span>
+          <span class="pv-fim"><span class="pv-ops">
+            <label class="pv-sel pv-zoom" title="Zoom da prévia (Ctrl + roda ou pinça no touchpad sobre o vídeo; com zoom, arraste para deslizar)">${ic("busca")}<b id="zval"></b><select id="zsel" aria-label="Zoom da prévia"><option value="1">Caber</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select></label>
+            <button class="pv-modo rb-modo" id="b-rabisco" data-tecla="rab" title="Rabiscar na prévia (D): círculo, seta ou caneta no frame parado. Ao marcar a nota, o quadro com o rabisco vai junto para o Claude." aria-label="Rabiscar na prévia">${ic("rabisco")}</button>
+            <button type="button" class="pv-modo gu-modo" id="b-guias" data-tecla="guias" title="Guias de rede social e composição na prévia" aria-label="Guias" aria-haspopup="true">${ic("grade")}</button>
+            <span class="pv-info" id="vinfo" role="button" tabindex="0" aria-label="Dados do vídeo" title="Dados do vídeo" hidden>${ic("info")}</span>
+            <button type="button" class="ghost mini ico tk-abre" id="b-teclas" title="Atalhos de teclado: ver e trocar as teclas" aria-label="Atalhos de teclado" hidden>${ic("teclado")}</button>
+            <button type="button" class="ghost mini ico" id="b-pvmais" title="Mais: dados do vídeo e atalhos de teclado" aria-label="Mais" aria-haspopup="menu">${ic("mais")}</button>
             <span id="audio-chip"></span>
             <select id="vsel" hidden></select>
           </span>
-          <span class="grow"></span>
-          <button id="b-m1f" class="ico" title="-1 frame (←; Shift+← volta 1 s)">${ic("fprev")}</button>
-          <button id="b-play" class="primary ico" title="Play / pause (Espaço)">${ic("play")}</button>
-          <button id="b-p1f" class="ico" title="+1 frame (→; Shift+→ avança 1 s)">${ic("fnext")}</button>
-          <span class="pv-ctl-slot" id="pvctl"></span>
+          <span class="pv-ctl-slot" id="pvctl"></span></span>
+          <i class="pv-quebra"></i>
         </div>
       </section>
       <section class="stage pn pn-tl" data-pn="timeline">
         <div class="tl-barra">
-          <button type="button" class="ghost mini vg-faixas-b" id="b-faixas-ver"></button>
-          <label class="tlz tlf" title="Zoom da timeline (Alt + roda do mouse sobre a timeline). Dois cliques: o vídeo inteiro cabe na timeline">${ic("busca")}<input type="range" id="s-zoom" min="0" max="1000" value="0" /><span id="zlbl">1×</span></label>
-          <label class="tlz tlf" title="Altura das faixas (Shift + roda do mouse sobre a timeline). Dois cliques: todas as faixas cabem na janela"><span class="tla">↕</span><input type="range" id="s-alt" min="0" max="1000" value="0" /></label>
-          <span class="tlz tlf tl-marcas" id="s-marcas" role="group" aria-label="Estilo dos marcadores de nota"><button type="button" data-estilo="a" title="Marcadores de nota: balões numerados" aria-label="Marcadores de nota: balões numerados"><svg width="18" height="14" viewBox="0 0 18 14" fill="currentColor" aria-hidden="true"><path d="M4 12V7a5 5 0 1 1 5 5z"/></svg></button><button type="button" data-estilo="b" title="Marcadores de nota: faixa própria de notas" aria-label="Marcadores de nota: faixa própria de notas"><svg width="18" height="14" viewBox="0 0 18 14" fill="currentColor" aria-hidden="true"><rect x="1" y="3" width="16" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="6" cy="7" r="2"/><circle cx="12" cy="7" r="2"/></svg></button><button type="button" data-estilo="c" title="Marcadores de nota: traços finos (padrão)" aria-label="Marcadores de nota: traços finos (padrão)"><svg width="18" height="14" viewBox="0 0 18 14" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="2.4" height="10" rx="1"/><rect x="8" y="2" width="2.4" height="10" rx="1"/><rect x="13" y="2" width="2.4" height="10" rx="1"/></svg></button></span>
-          <button class="ghost mini tl-ed" id="tl-ed" hidden title="Editar a timeline: arraste o bloco para mover, puxe as bordas para aparar, arraste para outra faixa para trocar; botão direito no bloco para dividir no cursor e mais. Cada mudança vai direto para o projeto e para AJUSTES-TIMELINE.json (o Claude não desfaz). Depois, renderize a prévia.">✎ Editar faixas</button>
-          <button class="ghost mini" id="tl-desf" hidden title="Desfaz a última mudança feita na timeline">↶ Desfazer</button>
+          <button type="button" class="ghost mini vg-faixas-b" id="b-faixas-ver" data-tecla="faixas"></button>
+          <label class="tlz tlf" data-tecla="tlmenos tlmais tlcaber" title="Zoom da timeline (Alt + roda do mouse sobre a timeline). Dois cliques: o vídeo inteiro cabe na timeline">${ic("zoommais")}<input type="range" id="s-zoom" min="0" max="1000" value="0" /><span id="zlbl">1×</span></label>
+          <label class="tlz tlf" data-tecla="altmenos altmais" title="Altura das faixas (Shift + roda do mouse sobre a timeline). Dois cliques: todas as faixas cabem na janela">${ic("altura")}<input type="range" id="s-alt" min="0" max="1000" value="0" /></label>
+          <button class="ghost mini tl-ed" id="tl-ed" hidden title="Editar a timeline: arraste o bloco para mover, puxe as bordas para aparar, arraste para outra faixa para trocar; botão direito no bloco para dividir no cursor e mais. Cada mudança vai direto para o projeto e para AJUSTES-TIMELINE.json (o Claude não desfaz). Depois, renderize a prévia.">${ic("editar")} Editar faixas</button>
+          <button class="ghost mini" id="tl-desf" hidden title="Desfaz a última mudança feita na timeline">${ic("desfazer")} Desfazer</button>
           <span class="tl-somnota" id="tl-somnota" hidden></span>
           <span class="hint">Espaço play · Clique na tela comentar (arraste: área ou seta) · ← → frame · Shift+← → 1 s · Home/End início/fim · F tela cheia · D rabiscar · N nota · Ctrl+Enter marcar · I/O trecho · H foco · Ctrl+Z desfazer</span>
         </div>
@@ -1716,20 +1730,20 @@ async function renderReview(id, params = new URLSearchParams()) {
       <aside class="notecol pn" data-pn="nota">
         <div class="box">
           <h3>Nota em <span class="tcsmall" id="tcnote" style="color:var(--c1)">00:00:00:00</span></h3>
-          <div class="nt-caixa"><textarea id="ntext" placeholder="O que mudar neste frame…"></textarea><span class="nt-sinal" id="nt-sinal" role="status" hidden><i></i><span></span></span><button type="button" id="b-ditar" title="Ditar a nota: clique, fale e clique de novo (Esc cancela). A transcrição é feita neste computador">${rot("mic", "Ditar")}</button></div>
+          <!-- Banco, Mídia, Ditar e Marcar no rodapé da própria caixa (20/12/2026): a escrita ganha a linha que era dos botões -->
+          <div class="nt-caixa"><textarea id="ntext" placeholder="O que mudar neste frame…"></textarea>
+            <div class="nt-pe"><button type="button" class="ghost ico" id="b-banco" aria-label="Banco visual" title="Ficha do banco visual (transição, efeito, layout, legenda…) para esta nota">${ic("banco")}</button><button type="button" class="ghost ico" id="b-midia" aria-label="Mídia" title="B-roll, imagem ou efeito sonoro (banco de áudio ou PC). Também dá para arrastar arquivos para esta caixa.">${ic("midia")}</button><span class="nt-sinal" id="nt-sinal" role="status" hidden><i></i><span></span></span><button type="button" id="b-ditar" title="Ditar a nota: clique, fale e clique de novo (Esc cancela). A transcrição é feita neste computador">${rot("mic", "Ditar")}</button><button class="primary" id="b-add" data-tecla="marcar" title="A nota fica presa ao frame da agulha (Enter envia · Shift+Enter quebra a linha)">${rot("marcar", "Marcar")}</button></div></div>
           <div class="nf-atalhos" id="nf-atalhos"></div>
           <div class="nf-row"><div class="nf-chips" id="nfichas"></div><div class="nf-chips" id="nmidias"></div></div>
           <div class="nf-aviso" id="nf-aviso" hidden></div>
-          <!-- Banco e Mídia na linha do Marcar: a caixa de texto fica com o resto da altura -->
-          <div class="nf-acoes"><button type="button" id="b-atalhos" aria-label="Atalhos de texto" title="Atalhos de texto para a nota (também no botão direito da caixa)">${ic("raio")}</button><button id="b-banco" title="Ficha do banco visual (transição, efeito, layout, legenda…) para esta nota">${rot("banco", "Banco")}</button><button id="b-midia" title="B-roll, imagem ou efeito sonoro (banco de áudio ou PC). Também dá para arrastar arquivos para esta caixa.">${rot("midia", "Mídia")}</button><button class="primary" id="b-add" title="A nota fica presa ao frame da agulha (Enter envia · Shift+Enter quebra a linha)">${rot("marcar", "Marcar neste frame")}</button></div>
         </div>
       </aside>
       <aside class="side pn" data-pn="revisao">
         <div class="box">
-          <h3>Revisão <span id="rinfo"></span><span style="flex:1"></span><button id="b-desf" class="mini desf ico" title="Desfazer (Ctrl+Z)" disabled>${ic("desfazer")}</button><button id="b-ref" class="mini desf ico" title="Refazer (Ctrl+Shift+Z)" disabled>${ic("refazer")}</button><select id="rsel"></select></h3>
+          <h3>Revisão <span id="rinfo"></span><span class="rv-acoes"><button id="b-desf" data-tecla="undo" class="mini desf ico" title="Desfazer (Ctrl+Z)" disabled>${ic("desfazer")}</button><button id="b-ref" data-tecla="redo" class="mini desf ico" title="Refazer (Ctrl+Shift+Z)" disabled>${ic("refazer")}</button><select id="rsel"></select></span></h3>
           <div class="notes" id="notes"></div>
           <div class="row" style="margin-top:12px;justify-content:space-between">
-            <button id="b-new" class="ghost" title="Nova rodada">${rot("mais1", "Rodada")}</button>
+            <button id="b-new" class="ghost" title="Nova rodada">${rot("novo", "Rodada")}</button>
             <button id="b-fin" class="primary" title="Finalizar revisão e gerar a mensagem para o Claude">${rot("enviar", "Finalizar")}</button>
           </div>
         </div>
@@ -1741,7 +1755,6 @@ async function renderReview(id, params = new URLSearchParams()) {
   // comentar direto na tela (pontos.js)
   const pontos = criarPontos({
     player,
-    atalhos: (box, ta) => { if (!vgLigado()) return false; montarAtalhosNota(box, ta, rb.cor); return true; },
     video: () => video, notas: () => rodada?.notas, fps: () => fps, frameNow: () => frameNow(), tc: (f) => tcOf(f, fps),
     pode: () => !rb.on, zoom: () => zoomPv > 1.001,
     desenharTracos: (...a) => desenharTracos(...a),
@@ -1782,6 +1795,11 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (!w || !h) return;
     player.style.aspectRatio = w + " / " + h;
     const fit = document.body.classList.contains("fit") && viewport.clientHeight > 0;
+    // coluna estreita: o vídeo encostaria no botão do canto (Rápida / Render), então ele desce. A conta usa a altura
+    // toda, sem a folga, para não ficar indo e voltando
+    const lay = $("#vlayout"), bt = $("#pv-fonte");
+    const cheio = Math.min(w, lay.clientWidth - 4, (fit ? lay.clientHeight - 4 : Math.max(240, window.innerHeight * 0.76)) * (w / h));
+    lay.classList.toggle("com-botao", !!bt && !bt.hidden && (lay.clientWidth - cheio) / 2 < bt.offsetWidth + 4);
     const maxW = (viewport.clientWidth || $("#vlayout").clientWidth) - 4;
     const maxH = fit ? viewport.clientHeight - 4 : Math.max(240, window.innerHeight * 0.76);
     player.style.width = Math.min(w, maxW, maxH * (w / h)) + "px";
@@ -1802,6 +1820,17 @@ async function renderReview(id, params = new URLSearchParams()) {
     sel.querySelector("option.livre")?.remove();
     if (![...sel.options].some((o) => o.value === v)) sel.insertAdjacentHTML("afterbegin", `<option class="livre" value="${v}">${Math.round(zoomPv * 100)}%</option>`);
     sel.value = v;
+    const ampliado = zoomPv > 1.001; // o botão do menu mostra "Caber" ou o zoom atual
+    $("#zval").textContent = ""; // o número já aparece no botão do menu (antes repetia: "400% 400%")
+    sel.parentElement.classList.toggle("on", ampliado);
+    ajustarBarraPv(); // o número do zoom alarga a lupa: confere se ainda cabe numa linha
+  }
+  // barra da prévia: larga = uma linha (tempo, play no meio, ferramentas); se não couber sem um botão pisar no outro, duas linhas
+  function ajustarBarraPv() {
+    const b = $(".pv-barra"); if (!b) return;
+    b.classList.toggle("curta", b.clientWidth < 310);
+    b.classList.toggle("larga", b.clientWidth >= 600);
+    if (b.classList.contains("larga") && b.scrollWidth > b.clientWidth + 1) b.classList.remove("larga");
   }
   function zoomPrevia(z, ax = 0, ay = 0, suave = false) {
     z = Math.min(8, Math.max(1, z));
@@ -1840,7 +1869,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   window.addEventListener("resize", onResize);
 
   // janelas encaixáveis (como os painéis do Premiere): Prévia, Timeline, Nota e Revisão ficam numa árvore de divisões,
-  // lado a lado ("row") ou uma embaixo da outra ("col"). A alça ⠿ no alto de cada janela leva ela para a borda de outra
+  // lado a lado ("row") ou uma embaixo da outra ("col"). A barrinha na borda de cima de cada janela leva ela para a borda de outra
   // (esquerda, direita, em cima, embaixo); os divisores mudam largura e altura e o que está dentro se ajusta sozinho.
   // Fica guardado no navegador (um arranjo para a tela deitada, outro em pé); "Restaurar layout" (menu ⋯) volta ao padrão.
   const rv = $(".review");
@@ -1866,7 +1895,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   const chaveDock = () => "rv-dock-" + (emPe() ? "empe" : "deitado");
   const dockPadrao = () => (emPe()
     ? { d: "col", s: [0.42, 0.2, 0.38], c: ["previa", "timeline", { d: "row", s: [0.5, 0.5], c: ["nota", "revisao"] }] }
-    : { d: "row", s: [0.74, 0.26], c: [{ d: "col", s: [0.54, 0.46], c: [{ d: "row", s: [0.5, 0.5], c: ["nota", "revisao"] }, "timeline"] }, "previa"] });
+    : { d: "row", s: [0.68, 0.32], c: [{ d: "col", s: [0.74, 0.26], c: ["previa", "timeline"] }, { d: "col", s: [0.62, 0.38], c: ["revisao", "nota"] }] }); // prévia grande (20/12/2026)
   const folhas = (n) => (typeof n === "string" ? [n] : n.c.flatMap(folhas));
   // tira divisões com um filho só e junta divisões do mesmo sentido; os tamanhos de cada divisão somam 1
   function normalizar(n) {
@@ -1971,6 +2000,7 @@ async function renderReview(id, params = new URLSearchParams()) {
         s[m.j - 1] = (m.soma * na) / tot; s[m.j] = m.soma - s[m.j - 1];
         el.previousElementSibling.style.flex = `${s[m.j - 1]} 1 0px`; el.nextElementSibling.style.flex = `${s[m.j]} 1 0px`;
         el.previousElementSibling.dataset.s = s[m.j - 1]; el.nextElementSibling.dataset.s = s[m.j];
+        if (recolhida()) aplicarRecolhida(); // com a timeline recolhida as vizinhas repartem a coluna toda, também durante o arrasto (20/12/2026)
       };
       const soltar = () => {
         removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); removeEventListener("pointercancel", soltar);
@@ -1983,15 +2013,9 @@ async function renderReview(id, params = new URLSearchParams()) {
     g.addEventListener("dblclick", () => { n.s[i - 1] = n.s[i] = (n.s[i - 1] + n.s[i]) / 2; guardarDock(); montarDock(); });
     return g;
   }
-  // arranjo "vídeo grande" (14/12/2026): vídeo em cima na largura toda, a nota em uma linha, as faixas recolhidas numa barra e os
-  // comentários em grade embaixo (na lateral em tela larga). Vem ligado; o botão no alto volta às janelas encaixáveis, que ficam guardadas.
-  const vgPref = () => { try { return localStorage.getItem("rv-vg") !== "0"; } catch { return true; } };
-  const vgLigado = () => vgPref() && dockLigado();
-  const faixasAbertas = () => { try { return localStorage.getItem("rv-vg-faixas") === "1"; } catch { return false; } };
-  const guardarVg = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch {} };
-  // timeline recolhida numa faixa só: no vídeo grande é o padrão; nas janelas encaixáveis é escolha do editor (botão Faixas)
+  // timeline recolhida numa faixa só, pelo botão Faixas das janelas encaixáveis (fica no navegador)
   const recPref = () => { try { return localStorage.getItem("rv-faixas-rec") === "1"; } catch { return false; } };
-  const recolhida = () => (vgLigado() ? !faixasAbertas() : dockLigado() && recPref() && PAINEIS.timeline.classList.contains("com-edicao"));
+  const recolhida = () => dockLigado() && recPref() && PAINEIS.timeline.classList.contains("com-edicao");
   // nas janelas encaixáveis, a da timeline passa a ter a altura da faixa e as vizinhas de coluna ficam com o resto
   function aplicarRecolhida() {
     const rec = recolhida(); rv.classList.toggle("tl-min", rec);
@@ -2006,35 +2030,20 @@ async function renderReview(id, params = new URLSearchParams()) {
     folha.style.flex = "0 0 auto";
     [folha.previousElementSibling, folha.nextElementSibling].forEach((g) => g?.classList.add("parado"));
   }
-  function pintarVg() {
-    const on = vgLigado(), abertas = faixasAbertas();
-    rv.classList.toggle("vg", on); rv.classList.toggle("vg-faixas", on && abertas);
-    const b = $("#b-vg");
-    b.hidden = !dockLigado(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
-    b.title = on ? "Vídeo grande ligado. Clique para voltar às janelas que você arruma" : "Vídeo grande: vídeo na largura toda, nota em uma linha e faixas recolhidas";
+  function pintarFaixasB() {
     aplicarRecolhida();
     const f = $("#b-faixas-ver"), rec = recolhida();
     f.innerHTML = rot(rec ? "cima" : "baixo", "Faixas"); f.title = rec ? "Abrir as faixas da timeline" : "Recolher as faixas numa barra só";
-    if (!on) rv.querySelector(".notecol").classList.remove("atalhos-on");
     requestAnimationFrame(() => { if (rec) { const a = rv.querySelector(".ed-area"); if (a) a.scrollTop = 0; } linhaTempo?.redesenhar(); });
   }
-  $("#b-vg").onclick = () => { const on = !vgPref(); guardarVg("rv-vg", on); montarDock(); toast(on ? "Vídeo grande" : "Janelas encaixáveis de volta"); };
-  $("#b-faixas-ver").onclick = () => {
-    if (vgLigado()) guardarVg("rv-vg-faixas", !faixasAbertas()); else guardarVg("rv-faixas-rec", !recPref());
-    pintarVg(); reflow();
-  };
-  // atalhos de texto: no vídeo grande abrem por cima da linha da nota
-  const notaCol = rv.querySelector(".notecol"), fecharAtalhos = () => notaCol.classList.remove("atalhos-on");
-  $("#b-atalhos").onclick = () => notaCol.classList.toggle("atalhos-on");
-  rv.addEventListener("pointerdown", (e) => { if (!e.target.closest(".notecol")) fecharAtalhos(); }, true);
-  notaCol.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharAtalhos(); });
+  $("#b-faixas-ver").onclick = () => { try { localStorage.setItem("rv-faixas-rec", recPref() ? "0" : "1"); } catch {} pintarFaixasB(); reflow(); };
 
   function montarDock() {
     // as janelas mudam de lugar na mesma tarefa (o vídeo não chega a sair da página, então não pausa)
     Object.values(PAINEIS).forEach((el) => rv.appendChild(el));
     dockEl.innerHTML = "";
-    pintarVg();
-    if (!dockLigado() || vgPref()) { dockEl.remove(); rv.classList.remove("dock-on"); return reflow(); }
+    pintarFaixasB();
+    if (!dockLigado()) { dockEl.remove(); rv.classList.remove("dock-on"); return reflow(); }
     dockEl.appendChild(caixaDock(dock)); rv.appendChild(dockEl); rv.classList.add("dock-on");
     aplicarRecolhida();
     reflow();
@@ -2073,7 +2082,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   const NOMES = { previa: "Prévia", timeline: "Timeline", nota: "Nota", revisao: "Revisão" };
   for (const [p, el] of Object.entries(PAINEIS)) {
     const grip = document.createElement("button"); grip.className = "grip"; grip.type = "button";
-    grip.title = `Arraste para mudar a janela ${NOMES[p]} de lugar`; grip.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i>";
+    grip.title = `Arraste para mudar a janela ${NOMES[p]} de lugar`;
     el.appendChild(grip);
     grip.addEventListener("pointerdown", (ev) => {
       ev.preventDefault(); try { grip.setPointerCapture(ev.pointerId); } catch {}
@@ -2099,7 +2108,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       };
     });
   }
-  function restaurarArranjo() { guardarVg("rv-vg", false); try { localStorage.removeItem(chaveDock()); } catch {} dock = dockPadrao(); montarDock(); toast("Layout padrão da revisão"); }
+  function restaurarArranjo() { try { localStorage.removeItem(chaveDock()); } catch {} dock = dockPadrao(); montarDock(); toast("Layout padrão da revisão"); }
   // como os espaços de trabalho do Premiere: até 5 layouts de tela com nome (menu ⋯ → Layouts de tela), guardando o arranjo das janelas e a altura das faixas.
   // A lista é uma só (não depende de tela deitada/em pé nem de haver edição de efeitos: isso mudava a chave depois de salvar e o layout "sumia");
   // ao aplicar, o arranjo se ajusta às janelas desta revisão (a de efeitos entra ou sai).
@@ -2118,7 +2127,7 @@ async function renderReview(id, params = new URLSearchParams()) {
   function aplicarPreset(k) {
     const p = lerPresets()[k], d = p && ajustarDock(p.dock);
     if (!d) { toast("Não consegui aplicar esse layout: salve o atual por cima dele"); return false; }
-    dock = d; guardarDock(); guardarVg("rv-vg", false);
+    dock = d; guardarDock();
     montarDock();
     if (p.alt) { altFaixas = p.alt; try { localStorage.setItem("rv-faixa-alt", altFaixas); } catch {} drawFaixas(); }
     toast(`Layout "${p.nome}"`); return true;
@@ -2184,7 +2193,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     // leve (20/11/2026): a tela roda a 60 quadros/s e o vídeo a 30: sem quadro novo, não mexe no texto nem na agulha
     const marca = f + "|" + tot + "|" + zoom + "|" + arrastandoTl; if (marca === draw.ult) return; draw.ult = marca;
     $("#tc").textContent = $("#tc-sobre").textContent = $("#tcnote").textContent = tcOf(f, fps);
-    $("#tcdur").textContent = duration ? " / " + tcOf(Math.round(duration * fps), fps) : "";
+    $("#tcdur").textContent = duration ? " / " + tcOf(Math.round(duration * fps), fps).replace(/^00:/, "") : "";
     const pct = (f / tot) * 100; head.style.left = pct + "%"; fill.style.width = pct + "%";
     if (zoom > 1 && !arrastandoTl) { // mantém a agulha dentro da parte visível
       const x = (pct / 100) * tlin.clientWidth, a = tl.scrollLeft, b = a + tl.clientWidth;
@@ -2284,8 +2293,8 @@ async function renderReview(id, params = new URLSearchParams()) {
   function atualizarBotoesTL() {
     const b = $("#tl-ed"), d = $("#tl-desf"); if (!b) return;
     b.hidden = proj.type !== "hyperframes";
-    b.classList.toggle("on", editandoTL); b.textContent = editandoTL ? "✎ Editando faixas" : "✎ Editar faixas";
-    d.hidden = !ajustesN; d.textContent = `↶ Desfazer (${ajustesN})`;
+    b.classList.toggle("on", editandoTL); b.innerHTML = simb(editandoTL ? "✎ Editando faixas" : "✎ Editar faixas");
+    d.hidden = !ajustesN; d.innerHTML = `${ic("desfazer")} Desfazer (${ajustesN})`;
     $("#lanes")?.classList.toggle("editando", editandoTL);
   }
   const blocoDe = (el) => { const f = (faixas?.faixas || []).find((x) => x.id === el.dataset.f); return f ? { f, b: f.blocos[+el.dataset.i] } : null; };
@@ -2423,7 +2432,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (ops.includes("faixa")) for (const x of (f.tipo === "audio" ? FX_SOM : FX_VIS)) if (x !== f.id) itens.push(["faixa", `Levar para ${NOMES_FX[x]}`, false, { faixa: x }]);
     document.querySelectorAll(".cl-menu").forEach((x) => x.remove());
     const m = document.createElement("div"); m.className = "cl-menu tl-menu";
-    m.innerHTML = `<div class="cl-h">${esc(b.nome)}</div>` + itens.map(([op, rot, off], i) => `<button data-i="${i}" ${off ? "disabled" : ""}><b>${esc(rot)}</b></button>`).join("");
+    m.innerHTML = `<div class="cl-h">${esc(b.nome)}</div>` + itens.map(([op, rot, off], i) => `<button data-i="${i}" ${off ? "disabled" : ""}><b>${simb(esc(rot))}</b></button>`).join("");
     document.body.appendChild(m);
     m.style.top = Math.min(ev.clientY, window.innerHeight - m.offsetHeight - 8) + "px";
     m.style.left = Math.min(ev.clientX, window.innerWidth - m.offsetWidth - 8) + "px";
@@ -2619,18 +2628,15 @@ async function renderReview(id, params = new URLSearchParams()) {
     tirarLinha();
     if (proj.type !== "hyperframes" && proj.type !== "video") return;
     const tl = document.querySelector(".pn-tl"); tl.classList.add("com-edicao");
-    pintarVg(); // a escolha de recolher vale a partir daqui
+    pintarFaixasB(); // a escolha de recolher vale a partir daqui
     const raiz = document.createElement("div"); raiz.className = "ed-raiz-rev";
     // faixa do trecho na régua e ações da seleção I/O: não deixam o clique virar "arrastar a agulha" e abrem/ligam o trecho
     raiz.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-trecho],[data-trv]")) e.stopPropagation(); }, true);
     raiz.addEventListener("click", (e) => { const s = e.target.closest("[data-trecho]"); if (s) { e.stopPropagation(); location.hash = "#/p/" + s.dataset.trecho; return; } if (e.target.closest("[data-trv]")) { e.stopPropagation(); acaoTrecho(e); } });
     tl.querySelector(".tl-corpo").insertBefore(raiz, $("#medidor-grip"));
     // estilo dos marcadores de nota na régua: "c" (traços finos) é o padrão; a escolha fica neste PC
-    const estiloNotas = () => { try { const v = localStorage.getItem("ed-nt-estilo"); return v === "a" || v === "b" ? v : "c"; } catch { return "c"; } };
-    const pintarEstilo = () => document.querySelectorAll("#s-marcas button").forEach((b) => { const on = b.dataset.estilo === estiloNotas(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-    const seletor = $("#s-marcas");
-    if (seletor) seletor.onclick = (e) => { const v = e.target.closest("[data-estilo]")?.dataset.estilo; if (!v) return; try { localStorage.setItem("ed-nt-estilo", v); } catch {} pintarEstilo(); linhaTempo?.redesenhar(); };
-    pintarEstilo();
+    // marcadores de nota na régua: um estilo só, o "p" (bolinha para nota escrita, pino pequeno para comentário, traço pela timeline inteira), padrão desde 21/12/2026. Os outros (a, b, c, d, r, l, g) ficam guardados no edicao.js/css, sem seletor
+    const estiloNotas = () => "p";
     linhaTempo = montarLinhaDoTempo(id, { raiz, estiloNotas, grande: () => rv.classList.contains("tl-min"), pista: pistaDaLinha, alternar: alternarPista, faixaSel: () => faixaSel, selecionarFaixa: (f) => { faixaSel = f; },
       tempo: () => tAtual(), arquivo: () => videoRel, duracao: () => duration, tocando: () => !!video && (!video.paused || !!ctx?.tocando),
       trechos: () => trechosDe().map((x) => ({ id: x.id, nome: x.nome, ini: x.ini, fim: x.fim, ctx: ctx?.t.id === x.id, previa: !!x.previa })),
@@ -2652,8 +2658,8 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (modoVivo()) { montarVivo(voltarAoFrame); return; }
     if (!videoRel) {
       player.innerHTML = aguardandoClaude(proj)
-        ? `<div class="empty sem-previa"><b>Ainda sem prévia</b><br/>O Claude ainda não montou este vídeo.<br/>Inicie a sessão com o pedido; quando ela terminar, a prévia aparece aqui sozinha.<br/><br/><button class="primary" id="b-iniciar">Iniciar a sessão do Claude ↗</button> <button id="b-irmont">Abrir a Montagem</button></div>`
-        : `<div class="empty">Nenhuma prévia renderizada.<br/><br/><button class="primary" onclick="document.getElementById('b-render').click()">Renderizar prévia</button></div>`;
+        ? vazioUi("filme", "Ainda sem prévia", "O Claude ainda não montou este vídeo. Inicie a sessão com o pedido: quando ela terminar, a prévia aparece aqui sozinha.", `<button class="primary bt-m" id="b-iniciar">${ic("claude")} Iniciar a sessão do Claude</button><button class="bt-m" id="b-irmont">Abrir a Montagem</button>`, "solto")
+        : vazioUi("filme", "Nenhuma prévia renderizada", "Renderize para ver o vídeo aqui.", `<button class="primary bt-m" onclick="document.getElementById('b-render').click()">Renderizar prévia</button>`, "solto");
       $("#b-iniciar") && ($("#b-iniciar").onclick = () => iniciarNoClaude(proj));
       $("#b-irmont") && ($("#b-irmont").onclick = () => (location.hash = "#/montagem/" + id));
       return;
@@ -2669,7 +2675,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     let info;
     try { await carregarTocadorHF(); info = await infoComposicao(id); }
     catch (e) {
-      player.innerHTML = `<div class="empty">Não consegui tocar ao vivo: ${esc(e.message)}<br/><br/><button id="b-ir-mp4">Ver o último render</button></div>`;
+      player.innerHTML = vazioUi("aviso", "Não consegui tocar ao vivo", esc(e.message), `<button class="bt-m" id="b-ir-mp4">Ver o último render</button>`, "solto");
       $("#b-ir-mp4").onclick = () => { try { localStorage.setItem("rv-modo", "mp4"); } catch {} mountVideo(voltarAoFrame); };
       return;
     }
@@ -2696,29 +2702,39 @@ async function renderReview(id, params = new URLSearchParams()) {
       }
     }, 2500);
   }
-  // abas "Ao vivo" | "Último render · data" (08/11/2026; antes um botão Ao vivo/MP4 na barra do player, que confundia)
-  function pintarModo() {
-    const box = $("#pv-modos"), barra = $("#pv-fonte"); if (!box || !barra) return;
-    if (proj.type !== "hyperframes") { box.innerHTML = ""; barra.hidden = true; return; }
-    const vivo = modoVivo();
+  // de onde vem a prévia: um botão no canto mostra a fonte ativa e abre a lista (20/12/2026, para o vídeo ganhar altura)
+  function fonteDaPrevia() {
     const v = proj.videos?.find((x) => x.rel === videoRel) || proj.videos?.find((x) => x.playable);
     const quando = v?.mtime ? new Date(v.mtime).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "";
-    const desat = !!(v && proj.previaDesatualizada);
-    const tVivo = "Toca o projeto direto do código, sem esperar render: o que o Claude mudar aparece na hora.";
-    const tMp4 = !v ? "Ainda não há nenhum MP4 renderizado deste projeto."
-      : "O MP4 renderizado: é ele que vale para aprovar e exportar." + (desat ? " O projeto mudou depois deste render." : "");
-    box.innerHTML = `<button class="pv-modo ${vivo ? "on" : ""}" data-modo="vivo" title="${esc(tVivo)}">Prévia rápida</button>`
-      + `<button class="pv-modo ${vivo ? "" : "on"}" data-modo="mp4" ${v ? "" : "disabled"} title="${esc(tMp4)}">${v ? "Último render" + (quando ? " · " + esc(quando) : "") : "Nenhum render ainda"}${desat ? `<span class="pv-desat" aria-label="desatualizado"></span>` : ""}</button>`;
-    const mudou = barra.hidden; barra.hidden = false;
-    if (mudou && video) sizePlayer();
+    return { v, quando, desat: !!(v && proj.previaDesatualizada), vivo: modoVivo() };
   }
-  $("#pv-modos").onclick = (e) => {
-    const b = e.target.closest("[data-modo]"); if (!b || b.disabled) return; b.blur();
-    const querVivo = b.dataset.modo === "vivo"; if (querVivo === modoVivo()) return;
-    const f = frameNow();
-    try { localStorage.setItem("rv-modo", querVivo ? "vivo" : "mp4"); } catch {}
-    video?.pause?.();
-    mountVideo(f);
+  function pintarModo() {
+    const b = $("#pv-fonte"); if (!b) return;
+    if (proj.type !== "hyperframes") { b.hidden = true; return; }
+    const { desat, vivo } = fonteDaPrevia();
+    b.innerHTML = `<span>${vivo ? "Rápida" : "Render"}</span>${desat ? '<span class="pv-desat" aria-label="desatualizado"></span>' : ""}${ic("baixo")}`;
+    b.title = vivo ? "Prévia rápida: toca o projeto direto do código. Clique para trocar." : "Último render: o MP4, que vale para aprovar e exportar. Clique para trocar.";
+    const apareceu = b.hidden; b.hidden = false;
+    if (apareceu && video) sizePlayer();
+  }
+  $("#pv-fonte").onclick = (e) => {
+    const b = e.currentTarget; b.blur();
+    const { v, quando, desat, vivo } = fonteDaPrevia();
+    const item = (modo, on, nome, dica, parado) => `<button type="button" role="menuitemradio" aria-checked="${on}" data-modo="${modo}" title="${esc(dica)}" ${parado ? "disabled" : ""}>${ic(on ? "ok" : modo === "vivo" ? "play" : "tela")}<span>${esc(nome)}</span></button>`;
+    const menu = document.createElement("div"); menu.className = "ctx-menu ctx-acoes"; menu.setAttribute("role", "menu");
+    menu.innerHTML = "<div>" + item("vivo", vivo, "Prévia rápida", "Toca o projeto direto do código, sem esperar render: o que o Claude mudar aparece na hora.")
+      + item("mp4", !vivo, v ? "Último render" + (quando ? " · " + quando : "") + (desat ? " (desatualizado)" : "") : "Nenhum render ainda",
+        v ? "O MP4 renderizado: é ele que vale para aprovar e exportar." + (desat ? " O projeto mudou depois deste render." : "") : "Ainda não há nenhum MP4 renderizado deste projeto.", !v) + "</div>";
+    const r = b.getBoundingClientRect(), fechar = Teclas.flutuar(r.left, r.bottom + 6, menu);
+    menu.onclick = (ev) => {
+      const it = ev.target.closest("[data-modo]"); if (!it || it.disabled) return;
+      fechar();
+      const querVivo = it.dataset.modo === "vivo"; if (querVivo === modoVivo()) return;
+      const f = frameNow();
+      try { localStorage.setItem("rv-modo", querVivo ? "vivo" : "mp4"); } catch {}
+      video?.pause?.();
+      mountVideo(f);
+    };
   };
   function ligarVideo(voltarAoFrame) {
     player.appendChild(video.el || video);
@@ -2742,7 +2758,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     // vídeo (flutuando) só quando a faixa some — tela cheia ou modo foco —, e os traz de volta ao sair.
     const pc = document.createElement("div"); pc.className = "pctl";
     pc.innerHTML = `<select id="rsel-speed" title="Velocidade da reprodução">${[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => `<option value="${r}" ${r === rate ? "selected" : ""}>${r}×</option>`).join("")}</select>
-      <button id="b-fs" class="ico" title="${Teclas.dica("full", "Tela cheia")}">${ic("tela")}</button>`;
+      <button id="b-fs" data-tecla="full" class="ico" title="${Teclas.dica("full", "Tela cheia")}">${ic("tela")}</button>`;
     document.querySelector(".pctl")?.remove(); ($("#pvctl") || viewport).appendChild(pc); posicionarPctl();
     $("#rsel-speed").onchange = (e) => { rate = +e.target.value; video.playbackRate = rate; e.target.blur(); };
     $("#b-fs").onclick = (e) => { e.currentTarget.blur(); toggleFs(); };
@@ -2814,13 +2830,12 @@ async function renderReview(id, params = new URLSearchParams()) {
     indiceCor(rodada?.notas);
     const notas = (rodada?.notas || []).slice().sort((a, b) => a.frame - b.frame);
     $("#rinfo").innerHTML = (rodada ? `<span class="chip ${rodada.status}">${ic(STATUS_IC[rodada.status])}${STATUS[rodada.status]}</span>` : `<span class="chip">${ic("chat")}sem notas</span>`)
-      + (notas.length ? `<span class="rv-n" title="Notas nesta rodada">${notas.length}</span>` : "")
       + (revRodadaNova ? `<span class="rev-nova" title="Rodada nova do Claude nesta revisão">● nova rodada</span>` : "");
     const cartao = (n) => `
       <div class="note ${selNote === n.id ? "sel" : ""}" data-id="${n.id}" style="--nc:${corNota(n)}">
         ${n.thumb ? `<img src="${n.thumb}" data-go="${n.frame}" alt="" ${n.ponto ? 'class="pt-th"' : ""} />` : `<div></div>`}
         <div>
-          <div class="t">${n.ponto ? `<i class="pt-num">${n.ponto.num}</i>` : `<i class="pt-num escrita" title="Nota escrita"></i>`}<a data-go="${n.frame}" class="tcsmall">${tcOf(n.frame, fps)}</a><span class="chip st ${n.status === "feito" ? "feito" : "pendente"}" role="img" aria-label="${n.status === "feito" ? "feito" : "pendente"}" title="${n.status === "feito" ? "Feito" : "Pendente: ainda não aplicado"}">${ic(n.status === "feito" ? "ok" : "relogio")}</span></div>
+          <div class="t">${n.ponto ? `<i class="pt-num${n.status === "feito" ? " feito" : ""}">${n.ponto.num}</i>` : `<i class="pt-num escrita${n.status === "feito" ? " feito" : ""}" title="Nota escrita"></i>`}<a data-go="${n.frame}" class="tcsmall">${tcOf(n.frame, fps)}</a><span class="chip st ${n.status === "feito" ? "feito" : "pendente"}" role="img" aria-label="${n.status === "feito" ? "feito" : "pendente"}" title="${n.status === "feito" ? "Feito" : "Pendente: ainda não aplicado"}">${ic(n.status === "feito" ? "visto" : "relogio")}</span></div>
           <div class="txt">${esc(n.texto)}</div>
           ${n.fichas?.length ? `<div class="nf-chips">${fichaChips(n.fichas, BY)}</div>` : ""}
           ${n.midias?.length ? `<div class="nf-chips" data-nmd="${n.id}">${midiaChips(n.midias, rodada.status === "aberta" && n.status !== "feito", id)}</div>` : ""}
@@ -3380,7 +3395,9 @@ async function renderReview(id, params = new URLSearchParams()) {
       + trechosDe().filter((t) => (t.previa || modoVivo()) && t.dir).map((t) => { const ns = rodada.notas.filter((n) => n.segundos >= t.ini && n.segundos < t.fim); return ns.length ? `Trecho no lugar: de ${fmtSeg(t.ini)} a ${fmtSeg(t.fim)} o vídeo que o editor revisa é o trecho "${t.nome}" (${t.dir}). ${ns.length} nota(s) caem nesse intervalo (${ns.map((n) => n.tc || fmtSeg(n.segundos)).join(", ")}): aplique no projeto do trecho (tempo no trecho = tempo da nota − ${fmtSeg(t.ini)}), não no index.html do vídeo inteiro, e confira os quadros com quadros.js na pasta do trecho. Leia regras/trecho.md.\n` : ""; }).join("")
       // ajustes que o editor fez na timeline do EditClau: já estão no HTML e são intocáveis (regras/revisao.md)
       + (ajustesN ? `O editor fez ${ajustesN} ajuste(s) na timeline do EditClau, já aplicados no HTML e listados em ${proj.dir}\\AJUSTES-TIMELINE.json. Leia antes de mexer: não desfaça, não refaça e não "corrija" nada dali; mexa só no que as notas pedem. Se uma nota conflitar com um ajuste, siga a nota só no que ela diz e explique na resposta.\n` : "")
-      + `Não renderize a prévia inteira: o editor revisa ao vivo no EditClau, que recarrega sozinho quando o HTML muda (só renderize, com node "${proj.previaJs}" "${proj.dir}", se uma nota for de som e você precisar medir o áudio).\n`
+      // comentário da nota curto (pedido do editor, 20/12/2026): o cartão da nota mostra a resposta inteira
+      + `Resposta de cada nota (campo "resposta"): uma frase direta, até ~140 caracteres, dizendo o que mudou; medidas, quadros conferidos e explicações vão aqui na conversa, não na resposta.\n`
+      + `Não renderize a prévia inteira: o editor revisa ao vivo no EditClau, que recarrega sozinho quando o HTML muda (nem em nota de som: meça os arquivos de áudio com o ffmpeg; só renderize se o editor pedir).\n`
       + `Depois confira: node "${proj.previaJs.replace(/previa\.js$/, "quadros.js")}" "${proj.dir}" depois ${rodada.id} — abra cada imagem antes | depois; nota que não aparece mudada no quadro volta para pendente com a explicação na resposta.`;
     // o pedido sai ao clicar: no Chat do EditClau já vai enviado na conversa do projeto; no app, abre a sessão com a mensagem copiada (lá é Ctrl+V e Enter)
     abrirSessaoDoProjeto(id, prompt, "Revisão finalizada ✔").catch((er) => { if (!avisoSemClaude(er)) toast("Erro: " + er.message); });
@@ -3434,7 +3451,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (rodando) {
       const et = renderMp4.etapa || "";
       const txt = /^Aplicando cor/.test(et) ? et : et === "Na fila" ? "Na fila…" : et === "Conferindo o som" ? "Conferindo o som…" : `Exportando MP4… ${pctR}%`;
-      html = rot("ok", esc(txt)) + (renderMp4.direto ? `<span class="mp4-x" title="Cancelar a exportação">${ic("x")}</span>` : "");
+      html = rot("ok", esc(txt)) + (renderMp4.direto ? `<span class="mp4-x" title="Cancelar a exportação">${ic("fechar")}</span>` : "");
       titulo = `Render do MP4 final: ${et || "rodando"} (${pctR}%)\nO arquivo vai para: ${renderMp4.arquivo || proj.entrega}`;
     } else if (falhou) {
       html = rot("ok", "Exportar MP4 · falhou");
@@ -3460,6 +3477,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     $("#aprov-chip") && ($("#aprov-chip").innerHTML = "");
   }
   // Guardar no banco (07/12/2026): a mesma janela do cadastro, com o vídeo do projeto; quem escreve a ficha é o Claude (regras/guardar-estilo.md)
+  $("#b-chat-rev").onclick = (e) => { e.currentTarget.blur(); irParaSessao(id, "chat"); };
   $("#b-estilo").onclick = () => {
     const arq = expDe(rev, proj?.exportacao?.invalidas).mp4?.arquivo || "", app_ = String(proj.previaJs || "").replace(/[\\/]previa\.js$/i, "");
     const noDir = (p) => (/^([a-z]:|[\\/])/i.test(p) ? p : proj.dir + "\\" + p.replace(/\//g, "\\"));
@@ -3494,8 +3512,8 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     document.querySelector(".modal.mp4-falha")?.remove();
     const motivo = renderMp4?.erro || "O render parou sem dizer o motivo.";
     const m = document.createElement("div"); m.className = "modal mp4-falha";
-    m.innerHTML = `<div class="in" style="max-width:520px"><h3 style="margin-top:0">A exportação do MP4 não saiu</h3><p class="sub" style="overflow-wrap:anywhere">${esc(motivo)}</p>
-      <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button class="ghost" data-x>Fechar</button><button class="ghost" data-c>${rot("faisca", "Pedir ajuda ao Claude")}</button><button class="primary" data-r>${rot("render", "Tentar de novo")}</button></div></div>`;
+    m.innerHTML = `<div class="in" style="max-width:520px"><h3 style="margin-top:0" data-ico="aviso">A exportação do MP4 não saiu</h3><p class="sub" style="overflow-wrap:anywhere">${esc(motivo)}</p>
+      <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button class="ghost" data-x>Fechar</button><button class="ghost" data-c>${rot("enviar", "Pedir ajuda ao Claude")}</button><button class="primary" data-r>${rot("atualizar", "Tentar de novo")}</button></div></div>`;
     m.onclick = (e) => {
       if (e.target.closest("[data-c]")) { m.remove(); pedirMp4AoClaude(motivo); }
       else if (e.target.closest("[data-r]")) { m.remove(); exportarMp4(); }
@@ -3570,7 +3588,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     ].filter(([, l]) => l.length);
     const todos = grupos.flatMap(([, l]) => l.map(([k]) => k));
     const m = document.createElement("div"); m.className = "modal";
-    m.innerHTML = `<div class="in"><h3 style="margin-top:0">O que exportar (${nomeEd})?</h3>
+    m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="exportar">O que exportar (${nomeEd})?</h3>
       <p class="sub">Marque o que quiser levar. Tudo marcado é a entrega completa; menos que isso sai numa pasta separada, sem apagar a completa.</p>
       ${editor === "premiere" ? `<div class="ex-sel-g"><b>Formato da entrega</b>
         <label class="ex-sel-i"><input type="radio" name="ex-fmt" value="unica" checked/><span>Uma faixa por tipo (recomendado): a filmagem em um arquivo por trecho contínuo do bruto, voz, trilha e efeitos sonoros em um arquivo cada</span></label>
@@ -3597,7 +3615,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     const nomeEd = editor === "capcut" ? "só as faixas" : "com XML", v = previaAtual();
     const dialogo = (html) => { const m = document.createElement("div"); m.className = "modal"; m.innerHTML = `<div class="in">${html}</div>`; document.body.appendChild(m); return m; };
     if (proj.previaDesatualizada) {
-      const m = dialogo(`<h3 style="margin-top:0">Renderize a prévia antes de exportar</h3>
+      const m = dialogo(`<h3 style="margin-top:0" data-ico="render">Renderize a prévia antes de exportar</h3>
         <p class="sub">Algum arquivo do projeto mudou depois desta prévia. As faixas saem dos arquivos atuais, então você veria uma versão e exportaria outra. Renderize a prévia, confira e exporte em seguida.</p>
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-r>Renderizar prévia</button></div>`);
       m.onclick = (e) => { if (e.target.closest("[data-r]")) { m.remove(); $("#b-render").click(); } if (e.target.closest("[data-x]") || e.target === m) m.remove(); };
@@ -3607,7 +3625,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     // esta versão já foi entregue para este editor: avisa e deixa abrir a pasta em vez de exportar de novo sem querer
     const feita = !faixas && expDe(rev).faixas.find((x) => x.editor === editor && v.mtime <= Date.parse(x.em) + 5000);
     if (feita && !exportarFaixas.deNovo) {
-      const m = dialogo(`<h3 style="margin-top:0">Faixas já exportadas</h3>
+      const m = dialogo(`<h3 style="margin-top:0" data-ico="faixas">Faixas já exportadas</h3>
         <p class="sub">As faixas desta versão (${nomeEd}) já foram exportadas em ${fmtDate(Date.parse(feita.em))}.<br/><span style="word-break:break-all">${esc(feita.pasta || "")}</span><br/><br/>Exportar de novo substitui os arquivos dessa pasta (feche o programa de edição antes, se ele estiver com eles abertos).</p>
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="ghost" data-de-novo>Exportar de novo</button><button class="primary" data-abrir>Abrir a pasta</button></div>`);
       m.onclick = async (e) => {
@@ -3639,7 +3657,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     // prévia já em dia: confirma antes de gastar minutos de render sem necessidade
     if (!proj.previaDesatualizada && previaAtual()) {
       const m = document.createElement("div"); m.className = "modal";
-      m.innerHTML = `<div class="in"><h3 style="margin-top:0">A prévia já está atualizada</h3><p class="sub">Nenhum arquivo do projeto mudou depois da última prévia. Renderizar de novo gera a mesma coisa e leva alguns minutos.</p>
+      m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="ok">A prévia já está atualizada</h3><p class="sub">Nenhum arquivo do projeto mudou depois da última prévia. Renderizar de novo gera a mesma coisa e leva alguns minutos.</p>
         <div class="row" style="justify-content:flex-end"><button class="primary" data-x>Cancelar</button><button class="ghost" data-ok>Renderizar mesmo assim</button></div></div>`;
       document.body.appendChild(m);
       m.onclick = (ev) => {
@@ -3722,7 +3740,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     const exp = j.kind === "exportar";
     if (j.state === "rodando") { jl.hidden = false; jl.textContent = (exp ? "Exportando faixas… " : "Renderizando prévia nova… ") + (lines.slice(-1)[0] || "").slice(0, 120); jobVisto = j.started; }
     else if (jobVisto === j.started) {
-      jl.textContent = j.state === "ok" ? (exp ? "Faixas exportadas ✔ (pasta aberta no Explorador)" : "Prévia nova pronta ✔") : (exp ? "Erro na exportação ✖ " : "Erro no render ✖ ") + (lines.slice(-1)[0] || "").slice(0, 120);
+      jl.innerHTML = j.state === "ok" ? simb(exp ? "Faixas exportadas ✔ (pasta aberta no Explorador)" : "Prévia nova pronta ✔") : simb(exp ? "Erro na exportação ✖ " : "Erro no render ✖ ") + esc((lines.slice(-1)[0] || "").slice(0, 120));
       if (exp && j.state === "ok") toast("Faixas exportadas ✔");
       // arquivo da entrega anterior aberto em outro programa: a mensagem do exportador já diz o que fazer
       const emUso = exp && j.state !== "ok" && lines.find((l) => l.startsWith("ARQUIVO EM USO"));
@@ -3739,14 +3757,14 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     linhaTempo?.redesenhar?.(); // a timeline nova (edição) também mostra o trecho e a seleção I/O
     const lay = $("#tr-lay"); if (!lay || !duration) return;
     const pc = (s) => (Math.min(duration, Math.max(0, s)) / duration) * 100;
-    let h = trechosDe().map((t) => `<div class="tr-band ${ctx?.t.id === t.id ? "ctx" : ""}" style="left:${pc(t.ini)}%;width:${Math.max(0.4, pc(t.fim) - pc(t.ini))}%"><span data-tr="${t.id}" title="Trecho ${esc(t.nome)} (${fmtSeg(t.ini)}–${fmtSeg(t.fim)}), separado do vídeo inteiro · clique para abrir">✂ ${esc(t.nome)}</span></div>`).join("");
+    let h = trechosDe().map((t) => `<div class="tr-band ${ctx?.t.id === t.id ? "ctx" : ""}" style="left:${pc(t.ini)}%;width:${Math.max(0.4, pc(t.fim) - pc(t.ini))}%"><span data-tr="${t.id}" title="Trecho ${esc(t.nome)} (${fmtSeg(t.ini)}–${fmtSeg(t.fim)}), separado do vídeo inteiro · clique para abrir">${ic("tesoura")} ${esc(t.nome)}</span></div>`).join("");
     const { ini, fim } = trechoSel;
     // seleção I/O: tracejada, com os botões em cima dela (os tempos, ✂ Refazer só este trecho e ×)
     if (ini != null || fim != null) {
       const a = ini ?? 0, b = fim ?? duration, ok = ini != null && fim != null;
       h += `<div class="tr-sel" style="left:${pc(Math.min(a, b))}%;width:${Math.max(0.2, Math.abs(pc(b) - pc(a)))}%"><span class="tr-acoes ${pc(Math.min(a, b)) > 62 ? "dir" : ""}"><b title="${Teclas.dica("ent", "Entrada")} e ${Teclas.dica("sai", "saída")}">${ini != null ? fmtSeg(ini) : "…"}–${fim != null ? fmtSeg(fim) : "…"}</b>`
-        + (ok ? `<button data-trv="criar" title="Refazer só este pedaço do vídeo, como projeto à parte">✂ Refazer só este trecho</button>` : `<i>${ini == null ? Teclas.dica("ent", "marque a entrada") : Teclas.dica("sai", "marque a saída")}</i>`)
-        + `<button data-trv="limpar" class="x" title="Tirar a marcação (Esc)">×</button></span></div>`;
+        + (ok ? `<button data-trv="criar" title="Refazer só este pedaço do vídeo, como projeto à parte">${ic("tesoura")} Refazer só este trecho</button>` : `<i>${ini == null ? Teclas.dica("ent", "marque a entrada") : Teclas.dica("sai", "marque a saída")}</i>`)
+        + `<button data-trv="limpar" class="x" title="Tirar a marcação (Esc)">${ic("fechar")}</button></span></div>`;
     }
     lay.innerHTML = h;
   }
@@ -3936,7 +3954,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     let ref = null;
     const m = document.createElement("div"); m.className = "modal";
     m.innerHTML = `<form class="in refform">
-      <h3 style="margin-top:0">✂ Refazer só este trecho</h3>
+      <h3 style="margin-top:0" data-ico="tesoura">${ic("tesoura")} Refazer só este trecho</h3>
       <p class="sub" style="margin:0"><b>${fmtSeg(ini)} – ${fmtSeg(fim)}</b> (${(fim - ini).toFixed(2)} s). Vira um projeto à parte em <code>trechos/</code>: o vídeo inteiro não muda e nada é juntado a ele. A prévia, a revisão e as faixas saem só deste pedaço, no tempo dele.</p>
       <label>Nome do trecho<input name="nome" required value="trecho ${trechosDe().length + 1}" /></label>
       <label>O que mudar neste trecho<textarea name="pedido" rows="4" placeholder="Ex.: entrou a fala nova “de receituário” (ElevenLabs); complete a animação com uma imagem de receituário e ponha o CONSTANTEMENTE no tempo novo."></textarea></label>
@@ -3967,7 +3985,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
       let st = `Sessão nova aberta no ${nomeMotor()} com o pedido`, chatT = false;
       try { const rt = await api(`/api/projects/${r.id}/claude`, { method: "POST", body: { prompt } }); if (noChat(rt)) { chatT = true; st = "Pedido enviado no chat do EditClau"; } }
       catch (er) { st = null; if (!avisoSemClaude(er)) toast("Erro: " + er.message); }
-      m.querySelector(".in").innerHTML = `<h3 style="margin-top:0">Trecho “${esc(r.info.nome)}” criado ✔</h3>
+      m.querySelector(".in").innerHTML = `<h3 style="margin-top:0" data-ico="tesoura">Trecho “${esc(r.info.nome)}” criado ${ic("ok")}</h3>
         <p class="sub">${st ? `<b>${st}.</b>${chatT ? "" : " Confira e envie."}` : copiou ? `Não abri o ${nomeMotor()}: a mensagem está copiada, cole numa sessão (Ctrl+V).` : "Copie a mensagem abaixo e envie ao Claude."} A prévia do trecho está sendo renderizada.</p><pre>${esc(prompt)}</pre>
         <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Ficar aqui</button><button class="primary" data-ir>Abrir o trecho</button></div>`;
       m.querySelector("[data-ir]").onclick = () => { m.remove(); location.hash = "#/p/" + r.id; };
@@ -4021,6 +4039,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     undo: () => desfazer(), redo: () => refazer(),
     ent: () => marcarTrecho("ini"), sai: () => marcarTrecho("fim"),
     full: () => toggleFs(), foco: () => toggleFoco(),
+    atalhos: () => { video?.pause(); if (document.fullscreenElement) document.exitFullscreen(); Teclas.abrir(); },
     faixas: () => ($("#b-faixas-ver").offsetParent ? $("#b-faixas-ver").click() : toast("As faixas já estão na tela")),
     // linha do tempo (15/12/2026)
     tlcaber: () => { setZoom(1); tl.scrollLeft = 0; linhaTempo?.rolarInicio(); mudarAltura(0, 0, alturaCabe()); toast("Timeline inteira à vista"); },
@@ -4069,21 +4088,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     if (e.shiftKey) return;
     const ta = e.target.closest("#ntext, .pt-caixa textarea");
     if (ta) {
-      menuTextoCom(e, (p) => {
-        if (!ta.isConnected) return;
-        const cx = document.createElement("div"); cx.className = "nf-atalhos ctx-menu ctx-textos";
-        let fechar = () => {};
-        const corr = blocoCorretor(p, () => fechar());
-        const box = corr ? document.createElement("div") : cx;
-        if (corr) {
-          box.className = "nf-atalhos"; cx.append(corr, box);
-          // a frase entra depois da palavra errada (que está selecionada), sem tomar o lugar dela
-          box.addEventListener("click", (ev) => { if (ev.target.closest("[data-at]") && ta.value.slice(ta.selectionStart, ta.selectionEnd) === p.errada) ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd); }, true);
-        }
-        montarAtalhosNota(box, ta, rb.cor);
-        fechar = Teclas.flutuar(e.clientX + 2, e.clientY + 2, cx);
-        cx.addEventListener("click", (ev) => { if (ev.target.closest("[data-at-editar]")) fechar(); });
-      });
+      menuAtalhosNota(e, ta, rb.cor);
       return;
     }
     if (!e.target.closest("#viewport, .pt-camada") || e.target.closest("input, textarea, select, .pt-caixa, .rb-barra, .pctl")) return;
@@ -4091,7 +4096,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     const menu = document.createElement("div"); menu.className = "ctx-menu ctx-acoes"; menu.setAttribute("role", "menu");
     const item = (id) => { const a = Teclas.info(id); return `<button type="button" role="menuitem" data-fazer="${id}" style="--c:${a.cor}">${ic(a.icone)}<span>${a.nome}</span><kbd>${esc(Teclas.nome(id))}</kbd></button>`; };
     menu.innerHTML = [["nova", "rab"], ehTrecho ? [] : ["ent", "sai"], ["ant", "prox"], ["play", "guias", "full"]].filter((g) => g.length).map((g) => `<div>${g.map(item).join("")}</div>`).join("")
-      + `<div><button type="button" role="menuitem" data-copiar>${ic("copiar")}<span>Copiar o tempo (timecode)</span></button><button type="button" role="menuitem" data-teclas>${ic("teclado")}<span>Atalhos de teclado…</span></button></div>`;
+      + `<div><button type="button" role="menuitem" data-copiar>${ic("copiar")}<span>Copiar o tempo (timecode)</span></button><button type="button" role="menuitem" data-teclas>${ic("teclado")}<span>Atalhos de teclado…</span><kbd>${esc(Teclas.nome("atalhos"))}</kbd></button></div>`;
     const fechar = Teclas.flutuar(e.clientX, e.clientY, menu);
     menu.onclick = (ev) => {
       const b = ev.target.closest("button"); if (!b) return;
@@ -4116,6 +4121,22 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   const tirarOuvinte = Teclas.aoMudar(pintarDicas);
   pintarDicas();
   $("#b-teclas").onclick = (e) => { e.currentTarget.blur(); video?.pause(); Teclas.abrir(); };
+  // "⋯" da barra da prévia: o que se usa pouco (dados do vídeo e atalhos) sai da barra e vem para cá
+  $("#b-pvmais").onclick = (e) => {
+    const b = e.currentTarget; b.blur();
+    const menu = document.createElement("div"); menu.className = "ctx-menu ctx-acoes"; menu.setAttribute("role", "menu");
+    menu.innerHTML = `<div><button type="button" role="menuitem" data-pv="dados">${ic("info")}<span>Dados do vídeo</span></button><button type="button" role="menuitem" data-pv="teclas">${ic("teclado")}<span>Atalhos de teclado…</span><kbd>${esc(Teclas.nome("atalhos"))}</kbd></button></div>`;
+    const r = b.getBoundingClientRect(), fechar = Teclas.flutuar(r.left, r.bottom + 6, menu);
+    menu.onclick = (ev) => {
+      const item = ev.target.closest("[data-pv]"); if (!item) return;
+      fechar();
+      if (item.dataset.pv === "teclas") return $("#b-teclas").click();
+      // a janela de dados se posiciona e fecha em relação ao "⋯" (o ⓘ fica escondido, mas guarda o resumo do vídeo)
+      $("#vinfo").onclick({ currentTarget: { get title() { return $("#vinfo").title; }, getBoundingClientRect: () => b.getBoundingClientRect(), contains: (n) => b.contains(n), classList: b.classList, blur() {} } });
+    };
+  };
+  const barraPv = $(".pv-barra");
+  if (barraPv) new ResizeObserver(ajustarBarraPv).observe(barraPv);
   $("#b-foco").onclick = (e) => { e.currentTarget.blur(); toggleFoco(); };
   $("#b-exportar-zip").onclick = (e) => { e.currentTarget.blur(); exportarProjetoModal({ lado: "video", id, nome: proj.name || "projeto" }); };
   $("#b-foco-sair").onclick = (e) => { e.currentTarget.blur(); toggleFoco(); };
@@ -4143,9 +4164,9 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     if (!ehTrecho && proj.type === "hyperframes") itens.push(["trecho", "Refazer só um trecho…", `${Teclas.dica("ent", "Marque entrada")} e ${Teclas.dica("sai", "saída")}: vira um projeto à parte, sem mexer no vídeo inteiro`, false, null, "clipe"]);
     if (!st.hidden) itens.push(["studio", "Abrir timeline (Studio)", st.disabled ? st.title : "Editar à mão; depois renderize a prévia", st.disabled, null, "timeline"]);
     itens.push(["banco", "Guardar no banco…", "O jeito deste vídeo, ou só uma legenda, transição ou efeito", false, null, "banco"],
-      sep("Projeto"), ["teclas", "Atalhos de teclado…", "Ver e trocar as teclas da Revisão", false, null, "teclado"], ["pasta", "Abrir pasta", "No Explorador", false, null, "pasta"],
+      sep("Projeto"), ["teclas", "Atalhos de teclado…", "Ver e trocar as teclas da Revisão", false, null, "teclado", { tecla: Teclas.nome("atalhos") }], ["pasta", "Abrir pasta", "No Explorador", false, null, "pasta"],
       ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar", false, null, "exportar"],
-      sep("Tela"), ["foco", "Modo foco", "Esconde as barras de cima (tecla H)", false, null, "foco"],
+      sep("Tela"), ["foco", "Modo foco", "Esconde as barras de cima", false, null, "foco", { tecla: Teclas.nome("foco") }],
       ["layouts", "Layouts de tela", "Passe o mouse: até 5 layouts com nome para salvar e trocar", false, null, "grade", { seta: true }]);
     const menu = menuEm(mais, itens, (v) => {
       if (v === "banco") return $("#b-estilo").click();
@@ -4194,9 +4215,9 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   }
   function abrirAudioModal(a) {
     const m = document.createElement("div"); m.className = "modal";
-    m.innerHTML = `<div class="in"><h3 style="margin-top:0">Checagem de áudio da prévia</h3>
+    m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="som">Checagem de áudio da prévia</h3>
       <p class="sub">Medida automaticamente quando a prévia é publicada (o Claude mede, não “ouve”): volume geral ${a.lufs != null ? `<b>${a.lufs.toFixed(1)} LUFS</b>` : "—"} · pico ${a.pico != null ? `<b>${a.pico.toFixed(1)} dBFS</b>` : "—"}${a.vozTrilha ? ` · voz ${a.vozTrilha.voz?.toFixed(1)} / trilha ${a.vozTrilha.trilha?.toFixed(1)} LUFS` : ""}.</p>
-      ${a.avisos.length ? `<ul class="aud-lista">${a.avisos.map((x, i) => `<li class="${x.nivel}"><span>${x.nivel === "atencao" ? "⚠" : "ℹ"}</span><div>${esc(x.texto)}</div><button data-ir="${i}">Ir para ${fmtDur(x.ini)}</button></li>`).join("")}</ul>` : `<p>Nada a apontar: volume, picos, silêncios e trilha × voz dentro do esperado.</p>`}
+      ${a.avisos.length ? `<ul class="aud-lista">${a.avisos.map((x, i) => `<li class="${x.nivel}"><span>${ic(x.nivel === "atencao" ? "aviso" : "info")}</span><div>${esc(x.texto)}</div><button data-ir="${i}">Ir para ${fmtDur(x.ini)}</button></li>`).join("")}</ul>` : `<p>Nada a apontar: volume, picos, silêncios e trilha × voz dentro do esperado.</p>`}
       <p class="hint">Se algo soar errado, marque uma nota no trecho dizendo o quê (ex.: “trilha alta de 0:05 a 0:09”, “voz baixa no depoimento 2”).</p>
       <div class="row" style="justify-content:flex-end"><button class="primary" data-x>Fechar</button></div></div>`;
     document.body.appendChild(m);
@@ -4231,7 +4252,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   }
   // o Claude terminou o MP4 final e gravou exportacao.mp4: avisa e deixa abrir a pasta
   function exportadoToast(exp) {
-    const el = edToast("Exportação concluída ✓", exp.manual ? "Marcada à mão como entregue" : (exp.arquivo || "MP4 final pronto"), true, "", exp.manual ? "" : "Abrir a pasta");
+    const el = edToast("Exportação concluída", exp.manual ? "Marcada à mão como entregue" : (exp.arquivo || "MP4 final pronto"), true, "", exp.manual ? "" : "Abrir a pasta");
     if (exp.manual) return;
     el.style.cursor = "pointer";
     el.onclick = () => api(`/api/projects/${id}/abrir-entrega`, { method: "POST", body: { editor: "final" } }).then(() => toast("Abrindo a pasta da entrega…")).catch((err) => toast("Erro: " + err.message));
@@ -4258,7 +4279,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     renderSelectors(); renderNotes(); renderAprovacao();
     if (rodada?.id === rodAntes) {
       for (const n of rodada.notas || []) if (n.status === "feito" && antes.has(n.id) && antes.get(n.id) !== "feito") notaToast(n);
-      if (statusAntes && statusAntes !== "aplicada" && rodada.status === "aplicada") edToast(`Revisão ${rodada.id.toUpperCase()} aplicada`, `O ${nomeMotor()} terminou esta rodada ✓`, true);
+      if (statusAntes && statusAntes !== "aplicada" && rodada.status === "aplicada") edToast(`Revisão ${rodada.id.toUpperCase()} aplicada`, `O ${nomeMotor()} terminou esta rodada`, true);
     }
     const exportadoAgora = expDe(rev).mp4;
     if (exportadoAgora && exportadoAgora.em !== exportadoAntes) exportadoToast(exportadoAgora);
@@ -4359,7 +4380,7 @@ async function alertaLixeira(itens) {
     try { return { ...x, junto: (await api(`/api/${x.lado === "design" ? "design/" : ""}projects/${x.id}/lixeira`)).junto || [] }; } catch { return { ...x, junto: [] }; }
   }))).filter((x) => x.junto.length);
   if (!achados.length) return "";
-  const linha = (j) => `<li>${j.pasta ? "📁" : "📄"} ${esc(j.nome)}${j.pasta ? ` <small>${j.arquivos} ${j.arquivos === 1 ? "arquivo" : "arquivos"}</small>` : ""}</li>`;
+  const linha = (j) => `<li>${ic(j.pasta ? "pasta" : "nota")} ${esc(j.nome)}${j.pasta ? ` <small>${j.arquivos} ${j.arquivos === 1 ? "arquivo" : "arquivos"}</small>` : ""}</li>`;
   const lista = (l) => `<ul>${l.slice(0, 8).map(linha).join("")}${l.length > 8 ? `<li>… e mais ${l.length - 8}</li>` : ""}</ul>`;
   const varios = itens.length > 1;
   return `<div class="aviso-perigo" role="alert"><b>${ic("lixo")} Os seus arquivos vão junto para a lixeira</b>
@@ -4411,10 +4432,10 @@ async function audioPastasModal(done) {
         <div class="pst">${p.arvore?.length ? `<button type="button" class="pst-seta ${abertas.has(p.label) ? "on" : ""}" data-abre="${esc(p.label)}" title="Subpastas">▸</button>` : `<i class="pst-seta"></i>`}
         <div><b>${esc(p.label)}</b><span>${esc(p.path)}</span></div>
         <span class="chip ${p.existe ? "" : "pendente"}">${p.existe ? p.audios + " áudio(s)" + (p.arvore?.length ? " · " + p.arvore.length + " subpasta(s)" : "") : "pasta não encontrada"}</span>
-        <button class="ghost" data-del="${p.i}" title="Tirar da lista (não apaga nada do disco)">×</button></div>
+        <button class="ghost" data-del="${p.i}" title="Tirar da lista (não apaga nada do disco)">${ic("fechar")}</button></div>
         ${p.arvore?.length && abertas.has(p.label) ? `<div class="pst-arv">${arvHtml(p.arvore, p.label, 0)}</div>` : ""}</div>`).join("") : `<p class="mute" style="margin:0">Nenhuma pasta ainda.</p>`}</div>
       <h3 style="margin:8px 0 0">Adicionar pastas</h3>
-      ${fila.length > 1 ? `<div class="pst-list">${fila.map((f, i) => `<div class="pst pst-fila"><label class="pst-rot">Nome curto<input data-fnome="${i}" value="${esc(f.label)}" /></label><span class="pst-cam">${esc(f.path)}</span><button class="ghost" data-ftira="${i}" title="Não adicionar esta">×</button></div>`).join("")}</div>
+      ${fila.length > 1 ? `<div class="pst-list">${fila.map((f, i) => `<div class="pst pst-fila"><label class="pst-rot">Nome curto<input data-fnome="${i}" value="${esc(f.label)}" /></label><span class="pst-cam">${esc(f.path)}</span><button class="ghost" data-ftira="${i}" title="Não adicionar esta">${ic("fechar")}</button></div>`).join("")}</div>
         <div class="row" style="gap:8px"><button type="button" id="ap-procurar">Procurar mais…</button><button type="button" class="ghost" id="ap-limpar">Limpar seleção</button></div>`
       : `${campoCaminho({ rotulo: "Pasta de músicas e efeitos", vazio: "Escolher pastas", dica: "Várias de uma vez com Ctrl ou Shift + clique · as subpastas entram junto", valor: fila[0]?.path || "", input: 'id="ap-path"', botao: 'id="ap-procurar"' })}
         <label class="cc-campo cc-depois">Nome curto<input id="ap-label" placeholder="ex.: Trilhas" value="${esc(fila[0]?.label || "")}" /></label>`}
@@ -4535,11 +4556,11 @@ async function renderInicio() {
     <div class="area-rola">
     <section class="ini-criar" aria-label="Criar projeto">
       <button type="button" class="ini-big ini-video" id="ini-video" title="Escolha como começar um projeto de vídeo">
-        <span class="ini-ic">${ic("filme")}</span><span class="ini-mais">${ic("mais1")}</span>
+        <span class="ini-ic">${ic("filme")}</span><span class="ini-mais">${ic("novo")}</span>
         <b>Criar vídeo</b><span class="ini-d">Montagem, revisão por frame e entrega do vídeo</span>
       </button>
       <button type="button" class="ini-big ini-design" id="ini-design" title="Escolha como começar um projeto no board de nós">
-        <span class="ini-ic">${ic("no")}</span><span class="ini-mais">${ic("mais1")}</span>
+        <span class="ini-ic">${ic("no")}</span><span class="ini-mais">${ic("novo")}</span>
         <b>Criar no Board de Nós</b><span class="ini-d">Carrosséis, posts, capas e vídeos por IA num canvas de referências</span>
       </button>
     </section>
@@ -4567,8 +4588,8 @@ async function renderInicio() {
       $("#h-continuar").innerHTML = rec.length ? `<div class="ini-sec"><h2>Continuar de onde parei</h2></div><div class="rec-fila">${rec.map((r) => { const pj = videos.find((v) => v.id === r.id), cp = pj?.capa;
         return `<a class="rec-cont" href="${hashRecente(r)}"><span class="rec-ic">${cp ? `<img src="/api/projects/${esc(r.id)}/capa?i=1&v=${encodeURIComponent(cp.v)}" alt="" draggable="false" />` : ""}${ic("play")}</span><span class="rec-txt"><i class="rec-ctx">Retomar</i><b>${esc(r.nome || "Projeto")}</b><span class="rec-etapa">${ic("voltar")}${esc(rotuloRecente(r))}</span></span><span class="rec-seta">${ic("seta")}</span></a>`; }).join("")}</div>` : "";
     }
-    if (!videos.length && !designs.length) { $("#h-lista").innerHTML = `<div class="empty">Nenhum projeto ainda.<br/><br/><button onclick="location.hash='#/videos'">Projetos de vídeo</button> <button onclick="location.hash='#/design'">Projetos do Board de Nós</button></div>`; return; }
-    if (!vis.length) { $("#h-lista").innerHTML = `<div class="empty">Nada bateu com a busca.</div>`; return; }
+    if (!videos.length && !designs.length) { $("#h-lista").innerHTML = vazioUi("filme", "Comece o seu primeiro projeto", "Os projetos de vídeo e de arte aparecem aqui.", `<button class="bt-m" onclick="location.hash='#/videos'">Projetos de vídeo</button><button class="bt-m" onclick="location.hash='#/design'">Projetos do Board de Nós</button>`); return; }
+    if (!vis.length) { $("#h-lista").innerHTML = vazioBusca("Nenhum projeto com essa busca", "#hq"); return; }
     $("#h-lista").innerHTML = `<div class="grid d-cards h-cards ${hview === "lista" ? "list lista" : ""}">${vis.map((x) => (x.lado === "video" ? CV.card(x.p) : cardDesign(x.p))).join("")}</div>`;
     marcarView(); marcarClaude();
   };
@@ -4798,13 +4819,14 @@ function cliqueCardDesign(e, getLista, recarregar) {
       menuEm(dm, menuSecoes(travarEtapa([
         ["etapa", "Mudar etapa", "Ajustar à mão de quem é a vez e a etapa mostrada", false, subEtapaBoard(proj)],
         ["folder", "Abrir pasta", "No Explorador"],
+        ["marca", "Trocar a marca…", proj?.marcaId ? "Agora: " + (proj.marca || "marca do kit") : "Sem marca: escolha o kit que a arte segue"],
         ["cor", "Trocar a cor…", "A cor do marcador deste projeto"],
         ["exportarzip", "Exportar projeto (.zip)…", "Compacta o projeto para guardar ou enviar"],
         ["copias", "Usar os originais da pasta", "Troca as cópias das referências pelos arquivos iguais da pasta do projeto"],
         ["ocultar", "Ocultar da lista", "Nada muda no disco"],
         ["lixeira", "Mover para a lixeira…", "Dá para restaurar pelo botão Lixeira"],
       ], dm.closest(".d-card")), [
-        ["Projeto", { etapa: ["marcar"], folder: ["pasta"], cor: ["gota"], exportarzip: ["exportar"], copias: ["copiar"] }],
+        ["Projeto", { etapa: ["marcar"], folder: ["pasta"], marca: ["marca"], cor: ["gota"], exportarzip: ["exportar"], copias: ["copiar"] }],
         ["Lista", { ocultar: ["olhooff"], lixeira: ["lixo"] }],
       ]), async (v) => {
         try {
@@ -4815,6 +4837,15 @@ function cliqueCardDesign(e, getLista, recarregar) {
             return;
           }
           if (v === "cor") { const k = dm.closest(".d-card"); paletaCor(pid, k.querySelector(".cor-mk") || k); return; }
+          if (v === "marca") {
+            const l = await listaMarcas();
+            menuMarca(dm, proj?.marcaId, async (id) => {
+              if ((proj?.marcaId || "") === id) return;
+              try { await api(`/api/design/projects/${pid}/marca`, { method: "POST", body: { marca: id } }); toast(id ? "Marca do projeto: " + (l.find((x) => x.id === id)?.nome || "") : "Projeto sem marca"); recarregar(); }
+              catch (er) { toast("Erro: " + er.message); }
+            }, l);
+            return;
+          }
           if (v === "etapa") { mudarEtapaBoard(proj, () => { recarregar(); }); return; }
           if (v.startsWith("etapa|")) { await aplicarEtapaBoard(proj, v.slice(6), () => { recarregar(); }); return; }
           if (v === "exportarzip") { exportarProjetoModal({ lado: "design", id: pid, nome: proj?.name || "projeto" }); return; }
@@ -4902,12 +4933,10 @@ async function renderDesignHub(force) {
       $("#d-vez-rap").innerHTML = `<button class="vez-btn ${on("voce") ? "on" : ""}" data-dvez="voce" title="Só os boards em que a ação é sua">Sua vez <b>${n("voce")}</b></button><button class="vez-btn ${on("claude,app") ? "on" : ""}" data-dvez="claude,app" title="Só os boards em que o ${nomeMotor()} está gerando">Claude <b>${n(["claude", "app"])}</b></button>`; }
     drawFiltros(); marcarView();
     if (!lista.length) {
-      $("#d-grupos").innerHTML = `<div class="empty">Nenhum projeto do board ainda.<br/><br/>
-        <button class="primary" onclick="document.getElementById('d-importar').click()">${rot("novo", "Começar projeto")}</button>
-        <button onclick="document.getElementById('d-pastas').click()">Pastas do board</button></div>`;
+      $("#d-grupos").innerHTML = vazioUi("no", "Nenhum projeto do board ainda", "Comece um ou aponte a pasta onde as suas artes ficam.", `<button class="primary bt-m" onclick="document.getElementById('d-importar').click()">${rot("novo", "Começar projeto")}</button><button class="bt-m" onclick="document.getElementById('d-pastas').click()">Pastas do board</button>`);
       return;
     }
-    if (!vis.length) { $("#d-grupos").innerHTML = `<div class="empty">Nada bateu com a busca ou com os filtros.</div>`; return; }
+    if (!vis.length) { $("#d-grupos").innerHTML = vazioBusca("Nenhum projeto com esses filtros", "#dq,[data-dfclear]", "Tente outro nome ou limpe os filtros."); return; }
     const and = vis.filter(emAndamentoP).sort((a, b) => ordenaAndamento(a, b, "atualizado")), ent = vis.filter((p) => !emAndamentoP(p));
     const grupos = {}; for (const p of ent) (grupos[p.grupo || "Avulsos"] ||= []).push(p);
     const dcls = `d-cards ${dhub.view === "lista" ? "lista" : ""}`;
@@ -4974,6 +5003,7 @@ function miniConfirmComecarDesign(src, materialTexto) {
     <div class="mc-caminho" title="${esc(src)}">${esc(src)}</div>
     ${materialTexto ? `<div class="sub mc-material">${esc(materialTexto)}</div>` : ""}
     ${formatoEscolhaHtml(FORMATOS_BOARD)}
+    ${campoMarcaHtml()}
     <div class="mc-acoes">
       <div class="mc-bts">
         <button type="button" class="ghost" data-x>Cancelar</button>
@@ -4983,15 +5013,39 @@ function miniConfirmComecarDesign(src, materialTexto) {
     <div class="job" hidden></div>
   </form>`;
   document.body.appendChild(m);
-  const f = $("form", m); f.formato.value = fmtPadrao;
+  const f = $("form", m); f.formato.value = fmtPadrao; ligarCampoMarca(f);
   m.onclick = (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); };
   f.onsubmit = async (e) => {
     e.preventDefault(); const btn = $("button[type=submit]", f), job = $(".job", f);
     btn.disabled = true; job.hidden = false; job.textContent = "Começando…";
     try { try { localStorage.setItem("editclau.designFormato", f.formato.value); } catch {}
       const r = await api("/api/design/importar", { method: "POST", body: { src, formato: f.formato.value, nome } });
+      if (f.marca.value) await api(`/api/design/projects/${r.id}/marca`, { method: "POST", body: { marca: f.marca.value } }).catch(() => toast("A marca não foi gravada: troque no menu ⋯ do card"));
       m.remove(); toast("Projeto do board começado"); location.hash = "#/d/" + r.id;
     } catch (er) { job.textContent = "Erro: " + er.message; btn.disabled = false; }
+  };
+}
+
+// Marca do board (pedido do editor, 20/12/2026): escolhida ao criar o projeto e trocada no menu ⋯ do card.
+// Menu com a marcação da escolhida e a bolinha da cor principal de cada marca.
+let marcasCache = null, marcasCacheT = 0;
+async function listaMarcas() {
+  if (!marcasCache || Date.now() - marcasCacheT > 30000) { try { marcasCache = (await api("/api/marcas")).marcas || []; } catch { marcasCache = []; } marcasCacheT = Date.now(); }
+  return marcasCache;
+}
+const marcaPonto = (m) => m?.cores?.[0] ? `<i class="d-marca-cor" style="background:${esc(m.cores[0])}"></i>` : ic("marca");
+function menuMarca(btn, atual, onPick, lista) {
+  menuEm(btn, [["", "Sem marca", "A arte não segue nenhum kit"], ...lista.map((m) => [m.id, m.nome, ""])], onPick, undefined, (mn) => {
+    mn.classList.add("cl-menu-esc");
+    mn.querySelectorAll("[data-v]").forEach((b) => { const on = b.dataset.v === (atual || ""); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); b.insertAdjacentHTML("afterbegin", b.dataset.v ? marcaPonto(lista.find((x) => x.id === b.dataset.v)) : ic("menos")); });
+  });
+}
+const campoMarcaHtml = () => `<div class="fmt-escolha cc-marca"><b>Marca</b><button type="button" class="ghost cc-marca-bt" data-marca-bt title="O kit que a arte segue: cores, fontes e logos vão no pedido ao Claude">${ic("menos")}<span>Sem marca</span></button><input type="hidden" name="marca" value="" /></div>`;
+function ligarCampoMarca(f) {
+  const bt = f.querySelector("[data-marca-bt]"); if (!bt) return;
+  bt.onclick = async () => {
+    const l = await listaMarcas();
+    menuMarca(bt, f.marca.value, (v) => { f.marca.value = v; const m = l.find((x) => x.id === v); bt.innerHTML = m ? `${marcaPonto(m)}<span>${esc(m.nome)}</span>` : `${ic("menos")}<span>Sem marca</span>`; }, l);
   };
 }
 
@@ -5003,6 +5057,7 @@ async function novoDesignModal(onFim) {
     <header class="ex-cab"><span class="ex-ic">${ic("novo")}</span><div><h3>Novo projeto do board</h3><p>Cria a pasta e abre o board.</p></div></header>
     <label class="cc-campo">Nome<input name="nome" required placeholder="ex.: Carrossel 3 motivos aula gratuita" /></label>
     ${formatoEscolhaHtml(FORMATOS_BOARD, "Formato")}
+    ${campoMarcaHtml()}
     ${campoCaminho({ rotulo: "Salvar em", titulo: "Escolher a pasta onde salvar", input: 'name="pasta"' })}
     <div class="cc-fim" hidden>${ic("pasta")}<span>Vai ficar em</span><b></b></div>
     <div class="job" hidden></div>
@@ -5016,12 +5071,13 @@ async function novoDesignModal(onFim) {
     fim.hidden = !p || !n; fim.title = p + "\\" + n;
     fim.querySelector("b").textContent = p.split(/[\\/]/).pop() + " › " + n;
   };
-  f.pasta.value = ultimoDestino(pastas, true); pintarCamposCaminho(m); onde(); f.nome.focus();
+  f.pasta.value = ultimoDestino(pastas, true); pintarCamposCaminho(m); onde(); f.nome.focus(); ligarCampoMarca(f);
   f.oninput = onde;
   m.onclick = (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); };
   f.onsubmit = async (e) => { e.preventDefault(); job.hidden = false; job.textContent = "Criando…";
     const destino = limparCaminho(f.pasta.value);
     try { const r = await api("/api/design/novo", { method: "POST", body: { nome: f.nome.value, destino, formato: f.formato.value } });
+      if (f.marca.value) await api(`/api/design/projects/${r.id}/marca`, { method: "POST", body: { marca: f.marca.value } }).catch(() => toast("O projeto foi criado, mas a marca não foi gravada: troque no menu ⋯ do card"));
       lembrarDestino(destino, true);
       m.remove(); toast("Projeto criado"); location.hash = "#/d/" + r.id; onFim && onFim();
     } catch (er) { job.textContent = "Erro: " + er.message; }
@@ -5040,9 +5096,9 @@ async function pastasDesignModal(onFim) {
   const draw = async () => {
     let pastas = []; try { pastas = await api("/api/design/pastas"); } catch (e) { return toast(e.message); }
     m.innerHTML = `<div class="in refform" style="max-width:720px">
-      <h3 style="margin-top:0">Pastas do board</h3>
+      <h3 style="margin-top:0" data-ico="pasta">Pastas do board</h3>
       <p class="sub" style="margin:0">Onde o EditClau procura por projetos do board (pastas com <code>BOARD.json</code>).</p>
-      <div class="pst-list">${pastas.length ? pastas.map((p) => `<div class="pst"><div><b>${esc(p.label)}</b><span>${esc(p.path)}</span></div><span class="chip">${p.projetos} projeto(s)</span><button class="ghost" data-del="${p.i}" title="Tirar da lista (não apaga nada)">×</button></div>`).join("") : `<div class="empty" style="padding:16px">Nenhuma pasta cadastrada ainda.</div>`}</div>
+      <div class="pst-list">${pastas.length ? pastas.map((p) => `<div class="pst"><div><b>${esc(p.label)}</b><span>${esc(p.path)}</span></div><span class="chip">${p.projetos} projeto(s)</span><button class="ghost" data-del="${p.i}" title="Tirar da lista (não apaga nada)">${ic("fechar")}</button></div>`).join("") : vazioUi("pasta", "Nenhuma pasta cadastrada ainda", "", "", "mini")}</div>
       <div class="job" hidden></div>
       <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="ghost" data-x>Fechar</button><button class="primary" id="dp-add">${rot("novo", "Adicionar pasta")}</button></div>
     </div>`;
@@ -5079,6 +5135,7 @@ async function salvarRascunhoModal(r) {
   m.innerHTML = `<form class="in refform cc-form">
     <header class="ex-cab"><span class="ex-ic">${ic("imagem")}</span><div><h3>Onde guardar este board?</h3><p>Ele ainda é um rascunho. O board e as referências vão juntos.</p></div></header>
     <label class="cc-campo">Nome<input name="nome" required value="${esc(nomeIni === "Board sem título" ? "" : nomeIni)}" placeholder="ex.: Carrossel 3 motivos aula gratuita" /></label>
+    ${campoMarcaHtml()}
     ${campoCaminho({ rotulo: "Guardar em", titulo: "Escolher onde guardar o board", input: 'name="destino"' })}
     <div class="cc-fim" hidden>${ic("pasta")}<span>Vai ficar em</span><b></b></div>
     <div class="job" hidden></div>
@@ -5092,7 +5149,7 @@ async function salvarRascunhoModal(r) {
     fim.hidden = !p || !n; fim.title = p + "\\" + n;
     fim.querySelector("b").textContent = p.split(/[\\/]/).pop() + " › " + n;
   };
-  f.destino.value = ultimoDestino(pastas, true); pintarCamposCaminho(m); onde();
+  f.destino.value = ultimoDestino(pastas, true); pintarCamposCaminho(m); onde(); ligarCampoMarca(f);
   f.oninput = onde;
   m.onclick = async (e) => {
     if (e.target.closest("[data-voltar]")) { m.remove(); location.hash = "#/d/" + r.id; return; }
@@ -5110,6 +5167,7 @@ async function salvarRascunhoModal(r) {
     try {
       await new Promise((ok) => setTimeout(ok, 500)); // deixa terminar a gravação que a saída do canvas acabou de pedir
       const res = await api(`/api/design/projects/${r.id}/salvar`, { method: "POST", body: { nome: f.nome.value, destino } });
+      if (f.marca.value && res.id) await api(`/api/design/projects/${res.id}/marca`, { method: "POST", body: { marca: f.marca.value } }).catch(() => toast("A marca não foi gravada: troque no menu ⋯ do card"));
       lembrarDestino(destino, true);
       m.remove(); toast("Board guardado em " + res.dir + (res.trocados ? ` · ${res.trocados} referência${res.trocados > 1 ? "s" : ""} que já estava${res.trocados > 1 ? "m" : ""} na pasta passa${res.trocados > 1 ? "m" : ""} a usar o original` : "")); if (location.hash.startsWith("#/design")) route();
     } catch (er) { job.textContent = "Erro: " + er.message; }
@@ -5124,7 +5182,7 @@ async function renderDesignProjeto(id) {
   const ouvintes = [];
   const ouvir = (alvo, evento, fn, opts) => { alvo.addEventListener(evento, fn, opts); ouvintes.push(() => alvo.removeEventListener(evento, fn, opts)); };
   let p, board; try { [p, board] = await Promise.all([api("/api/design/projects/" + id), api("/api/design/projects/" + id + "/board")]); }
-  catch (e) { app.innerHTML = `<div class="empty">Erro: ${esc(e.message)}<br/><br/><button onclick="location.hash='#/design'">← Board de Nós</button></div>`; return; }
+  catch (e) { app.innerHTML = avisoUi("erro", "Não deu para abrir o board", esc(e.message), `<button class="bt-p" onclick="location.hash='#/design'">Voltar ao Board de Nós</button>`); return; }
   if (!somenteVer) rascunhoAberto = p.rascunho ? { id, nome: () => board.nome } : null; // board vazio: ao sair, pergunta onde guardar
   if (!somenteVer) marcarVisto(id, { sig: p.sig }); // abrir o projeto conta como visto (limpa o aviso de novidade no card e no Início)
 
@@ -5241,7 +5299,7 @@ async function renderDesignProjeto(id) {
 
   app.innerHTML = `
     <div class="d-canvas-wrap" id="d-wrap">
-      <div class="d-vazio-dica" id="d-vazio-dica" hidden><div><b>Board vazio</b>Arraste imagens do Explorer para cá<br/>ou adicione nós pela barra lateral.</div></div>
+      <div class="d-vazio-dica" id="d-vazio-dica" hidden>${vazioUi("no", "Board vazio", "Arraste imagens do Explorer para cá<br/>ou adicione nós pela barra lateral.", "", "solto")}</div>
       <svg id="d-canvas" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" style="fill: color-mix(in srgb, var(--ink, #fff) 15%, transparent)"/></pattern>
@@ -5265,15 +5323,14 @@ async function renderDesignProjeto(id) {
         <button class="d-pill d-salvo" id="b-salvo" title="Estado do salvamento (clique para gravar agora)"></button>
       </div>
       <div class="d-topo-dir">
-        <select class="d-pill d-marca" id="d-marca" title="Marca deste board: a paleta e as fontes dela aparecem na barra de cores, e o Claude recebe a identidade nos pedidos"><option value="">Sem marca</option></select>
         <button class="d-pill" id="b-etapa" title="Mudar a etapa do board à mão (de quem é a vez)">Etapa</button>
         <button class="d-pill d-pill-ico" id="b-undo" title="Desfazer (Ctrl+Z)" disabled>${ic("desfazer")}</button>
         <button class="d-pill d-pill-ico" id="b-redo" title="Refazer (Ctrl+Shift+Z)" disabled>${ic("refazer")}</button>
         <span class="d-sep"></span>
         <button class="d-pill d-pill-ico" id="b-exportar" title="Exportar o projeto em .zip">${ic("exportar")}</button>
         <button class="d-pill d-pill-ico" id="b-folder" title="Abrir pasta no Explorer">${ic("pasta")}</button>
-        <button class="d-pill d-pill-ico" id="b-reset" title="Centralizar">${ic("atualizar")}</button>
-        <button class="d-pill d-pill-ico" id="b-inteiro" onclick="quadroInteiro(); this.blur()"></button>
+        <button class="d-pill d-pill-ico" id="b-reset" title="Centralizar">${ic("centralizar")}</button>
+        <button class="d-pill d-pill-ico" id="b-chat-proj" title="Chat do Claude deste projeto (Ctrl+J)" onclick="document.getElementById('lat-chat')?.click(); this.blur()">${ic("claude")}</button>
       </div>
 
       <div class="d-side" id="d-side">
@@ -5348,7 +5405,7 @@ async function renderDesignProjeto(id) {
         <button data-sel="desagrupar" data-grupo title="Desfazer o grupo (os nós continuam)">${ic("grade")}<span>Desagrupar</span></button>
         <button data-sel="quadro" data-multi title="Juntar num quadro com título">${ic("pasta")}<span>Quadro</span></button>
         <button data-sel="apagar" class="perigo" title="Excluir (Delete)">${ic("lixo")}<span>Excluir</span></button>
-        <button data-sel="limpar" class="d-selbar-x" title="Limpar seleção (Esc)">×</button>
+        <button data-sel="limpar" class="d-selbar-x" title="Limpar seleção (Esc)">${ic("fechar")}</button>
       </div>
 
       <div class="d-zoom">
@@ -5430,7 +5487,7 @@ async function renderDesignProjeto(id) {
 
   // ---------------- Marca do board (Marcas, 13/11/2026): board.marca = id do kit. A paleta entra na barra de cores, as fontes num seletor
   // (aplicam no texto selecionado) e o servidor manda a identidade da marca nos pedidos ao Claude (cores, fontes, logos).
-  let marcasLista = [], marcaKit = null;
+  let marcaKit = null;
   const pintaMarca = () => {
     const cc = $("#d-sb-cores"), sf = $("#d-sb-fonte"); if (!cc || !sf) return;
     cc.querySelectorAll(".dn-cor-marca, .dn-cor-sep").forEach((x) => x.remove());
@@ -5440,15 +5497,14 @@ async function renderDesignProjeto(id) {
     sf.hidden = !fs.length; sf.innerHTML = `<option value="">Fonte da marca</option>` + fs.map((f) => `<option value="${esc(f.familia)}">${esc(f.familia)}${f.peso ? " · " + esc(f.peso) : ""}${f.uso ? " (" + esc(f.uso) + ")" : ""}</option>`).join("");
     const css = fs.filter((f) => f.url).map((f) => `@font-face{font-family:'${f.familia.replace(/'/g, "")}';src:url('${f.url}')}`).join("");
     if (css) { const st = document.createElement("style"); st.className = "d-marca-css"; st.textContent = css; document.head.appendChild(st); }
-    $("#d-marca").value = board.marca && marcasLista.some((m) => m.id === board.marca) ? board.marca : "";
   };
   const carregarMarca = async () => {
     if (!board.marca) { marcaKit = null; return pintaMarca(); }
     try { marcaKit = await api("/api/marcas/" + board.marca); } catch { marcaKit = null; }
     pintaMarca();
   };
-  api("/api/marcas").then((r) => { marcasLista = r.marcas || []; $("#d-marca").innerHTML = `<option value="">Sem marca</option>` + marcasLista.map((m) => `<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join(""); carregarMarca(); }).catch(() => {});
-  $("#d-marca").onchange = (e) => { board.marca = e.target.value || undefined; if (!board.marca) delete board.marca; salvar(); marcar(); carregarMarca(); toast(board.marca ? "Marca do board: " + (marcasLista.find((m) => m.id === board.marca)?.nome || "") : "Board sem marca"); };
+  // a marca é escolhida ao criar o projeto e trocada no menu ⋯ do card (20/12/2026); aqui o board só aplica a paleta e as fontes dela
+  carregarMarca();
   let rangeFonte = null;
   $("#d-sb-fonte").addEventListener("pointerdown", () => { const sel = window.getSelection(); rangeFonte = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null; });
   $("#d-sb-fonte").onchange = (e) => {
@@ -5680,7 +5736,7 @@ async function renderDesignProjeto(id) {
         return `<div class="dn-uma dn-vid dn-vid-ia${usado ? " on" : ""}" style="height:${altClipe(n)}px" data-ver-video="${esc(r.rel)}" title="Clique para abrir em tamanho grande">
           <video src="${midia(r.rel)}#t=0.1" muted playsinline preload="metadata"></video><div class="scrub"><i></i></div><span class="scrub-t"></span>
           <span class="dn-vid-info">${ic("play")}${r.duracao ? mmss(r.duracao) : ""}${r.w ? ` · ${r.w}×${r.h}` : ""}</span>
-          <button type="button" class="dn-vid-usar${usado ? " on" : ""}" data-ia-pick="${n.id}" data-rel="${esc(r.rel)}" title="${usado ? "Este clipe sai pelo soquete como referência. Clique para deixar de usar" : "Usar este clipe como referência dos próximos nós"}">${usado ? "✓ Usado" : "Usar"}</button></div>`; })()}
+          <button type="button" class="dn-vid-usar${usado ? " on" : ""}" data-ia-pick="${n.id}" data-rel="${esc(r.rel)}" title="${usado ? "Este clipe sai pelo soquete como referência. Clique para deixar de usar" : "Usar este clipe como referência dos próximos nós"}">${usado ? ic("ok") + " Usado" : "Usar"}</button></div>`; })()}
       ${res.length > 1 ? `<div class="dn-ia-gal-t">${res.length} clipes · clique para ver</div>
         <div class="dn-ia-gal">${res.map((r) => `<div class="dn-ia-th${n.escolhida === r.rel ? " on" : ""}${clipeVisto(n)?.rel === r.rel ? " vendo" : ""}" data-video-ver-no="${n.id}" data-rel="${esc(r.rel)}" title="${esc((r.modelo ? r.modelo + " · " : "") + (r.duracao ? r.duracao + "s · " : "") + (r.custo ? r.custo + " créditos" : ""))}">
           <video src="${midia(r.rel)}#t=0.1" muted preload="metadata"></video><div class="scrub"><i></i></div><button type="button" class="dn-ia-ver" data-ver-video="${esc(r.rel)}" title="Abrir em tamanho grande">⤢</button>${n.escolhida === r.rel ? `<span class="dn-ia-usada">usado</span>` : ""}</div>`).join("")}</div>` : ""}
@@ -5811,7 +5867,7 @@ async function renderDesignProjeto(id) {
           <div class="dq-tit" contenteditable="true" data-quadro-tit="${g.id}" data-vazio="Sem título">${esc(g.titulo || "")}</div>
         </foreignObject>
         <foreignObject x="${c.x2 - 34}" y="${c.y - QUADRO_TOPO + 4}" width="28" height="26">
-          <button class="dq-x" data-quadro-x="${g.id}" title="Desfazer o quadro (os nós ficam)">×</button>
+          <button class="dq-x" data-quadro-x="${g.id}" title="Desfazer o quadro (os nós ficam)">${ic("fechar")}</button>
         </foreignObject>
       </g>`;
     }).join("");
@@ -6283,7 +6339,10 @@ async function renderDesignProjeto(id) {
     const TOPO = 72, FOLGA = 14; // TOPO: abaixo dos botões do alto da tela
     let y = r.top - p.top - h - FOLGA;
     if (y < TOPO) y = r.bottom - p.top + FOLGA;
-    const esq = document.body.classList.contains("sem-lateral") ? 8 : Math.max(8, ($("#lateral")?.getBoundingClientRect().right || 0) + 14 - p.left); // não entra embaixo da barra lateral do app
+    // não entra embaixo da barra lateral do app nem do chat aberto (que fica por cima do board)
+    const lat = document.body.classList.contains("sem-lateral") ? 0 : $("#lateral")?.getBoundingClientRect().right || 0;
+    const chat = document.body.classList.contains("chat-aberto") ? $("#chat-painel")?.getBoundingClientRect().right || 0 : 0;
+    const esq = Math.max(8, Math.max(lat, chat) + 14 - p.left);
     b.style.left = Math.max(esq, Math.min(p.width - w - 8, r.left - p.left + r.width / 2 - w / 2)) + "px";
     b.style.top = Math.max(TOPO, Math.min(p.height - h - 8, y)) + "px";
   }
@@ -6550,7 +6609,7 @@ async function renderDesignProjeto(id) {
         <span class="d-visor-sep"></span>
         <span class="d-visor-nome" title="${esc(rel.split("/").pop())}">${esc(rel.split("/").pop())}</span>
       </div>
-      <button class="d-visor-x" title="Fechar (Esc)">×</button>`;
+      <button class="d-visor-x" title="Fechar (Esc)">${ic("fechar")}</button>`;
     $("#d-wrap").appendChild(v);
     const fechar = () => { v.remove(); document.removeEventListener("keydown", tecla); };
     // nó de saída em slots: ← → trocam para a imagem do slot anterior/seguinte (com imagem)
@@ -6729,7 +6788,6 @@ async function renderDesignProjeto(id) {
     e.preventDefault();
   });
   try { const sp = JSON.parse(localStorage.getItem("editclau.design.side") || "null"); if (sp) { const s = $("#d-side"); s.style.left = sp.left; s.style.top = sp.top; s.style.transform = "none"; s.style.setProperty("--d-side-x", sp.left); } } catch {}
-  pintarQuadroInteiro();
 
   // remover/trocar imagem do nó de referência (botão direito)
   ouvir(app, "contextmenu", async (e) => {
@@ -7152,7 +7210,7 @@ async function renderDesignProjeto(id) {
     v.innerHTML = `
       <div class="d-visor-view"><div class="d-visor-palco" style="display:flex;align-items:center;justify-content:center"><video src="${midia(rel)}" controls autoplay style="max-width:100%;max-height:100%"></video></div></div>
       <div class="d-visor-barra"><span class="d-visor-nome">${esc(rel.split("/").pop())}</span></div>
-      <button class="d-visor-x" title="Fechar (Esc)">×</button>`;
+      <button class="d-visor-x" title="Fechar (Esc)">${ic("fechar")}</button>`;
     $("#d-wrap").appendChild(v);
     // o palco não tem tamanho próprio: sem limite em pixels o vídeo abria no tamanho original (vertical 1080×1920 passava da tela)
     const caber = () => { const r = v.getBoundingClientRect(), vd = v.querySelector("video"); if (!vd) return; vd.style.maxWidth = Math.max(200, r.width - 140) + "px"; vd.style.maxHeight = Math.max(150, r.height - 120) + "px"; vd.style.borderRadius = "10px"; };
@@ -7200,7 +7258,27 @@ async function renderDesignProjeto(id) {
   ouvir(document, "selectionchange", guardarRico);
 
   $("#b-undo").onclick = desfazer;
-  $("#b-etapa").onclick = async () => { let pi = p; try { pi = await api(`/api/design/projects/${p.id}`); } catch {} mudarEtapaBoard(pi, () => {}); };
+  // Etapa num menu preso ao botão, no canto (20/12/2026): abre ao passar o mouse e fecha ao sair do botão e do menu;
+  // o clique continua abrindo (tela de toque)
+  let etT = 0, etMenu = null, etAbrindo = false;
+  const sairEtapa = () => { clearTimeout(etT); etT = setTimeout(() => { if (!$("#b-etapa")?.matches(":hover") && !etMenu?.matches(":hover")) etMenu?._fechar?.(); }, 300); };
+  const abrirEtapa = async (bt, porClique) => {
+    if (etMenu?.isConnected || etAbrindo) return;
+    etAbrindo = true;
+    let pi = p; try { pi = await api(`/api/design/projects/${p.id}`); } catch {}
+    etAbrindo = false;
+    if (!porClique && !bt.matches(":hover")) return; // o mouse já saiu enquanto lia a etapa
+    const atual = pi?.vez?.manual || "auto";
+    etMenu = menuEm(bt, ETAPAS_BOARD.map(([v, t, d]) => [v, t, d]), (v) => { if (v !== atual) aplicarEtapaBoard(pi, v); }, undefined, (m) => {
+      m.classList.add("cl-menu-esc");
+      m.querySelectorAll("[data-v]").forEach((b) => { const on = b.dataset.v === atual; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); const [ico, cor] = ETAPA_VIS[b.dataset.v] || ETAPA_VIS.manter; b.insertAdjacentHTML("afterbegin", ic(ico)); b.firstElementChild.style.color = cor; });
+    });
+    etMenu.onpointerenter = () => clearTimeout(etT);
+    etMenu.onpointerleave = sairEtapa;
+  };
+  $("#b-etapa").onpointerenter = (e) => { if (e.pointerType === "touch") return; clearTimeout(etT); const bt = e.currentTarget; etT = setTimeout(() => abrirEtapa(bt), 120); };
+  $("#b-etapa").onpointerleave = sairEtapa;
+  $("#b-etapa").onclick = (e) => { const bt = e.currentTarget; bt.blur(); clearTimeout(etT); abrirEtapa(bt, true); };
   $("#b-redo").onclick = refazer;
   $("#b-salvo").onclick = () => gravarAgora(false); // tentar de novo depois de uma falha
   // Ctrl+S grava na hora
@@ -7211,7 +7289,7 @@ async function renderDesignProjeto(id) {
   // Centralizar: enquadra todos os nós na tela e devolve a barra lateral à posição de origem.
   $("#b-reset").onclick = () => {
     const s = $("#d-side");
-    s.style.left = ""; s.style.top = ""; s.style.transform = "";
+    s.style.left = ""; s.style.top = ""; s.style.transform = ""; s.style.removeProperty("--d-side-x"); // sem a medida velha, a barra volta a sair de baixo do chat
     try { localStorage.removeItem("editclau.design.side"); } catch {}
     const ns = board.nos || [];
     if (!ns.length) { view = { x: 40, y: 40, z: 1 }; aplicarView(); salvarView(); return; }
@@ -7351,7 +7429,7 @@ async function encAbrirViewer(gid, aoMudar) {
         ${v.avulso ? "" : `<p class="hint" style="margin:10px 0 0">${pasta ? `Vem da pasta <code>${esc(pasta.caminho)}</code>.` : "Vem de uma pasta cadastrada."} Para mudar o nome ou a marca, renomeie o arquivo ou mova para outra subpasta no Explorador (ou mude a marca da pasta em <b>Pastas…</b>): a lista atualiza sozinha.</p>`}
         ${aberto.editando && v.avulso ? `<div class="refform" style="margin-top:12px"><label>Marca<input data-ee list="enc-emps3" value="${esc(g.empresa === "Sem marca" ? "" : g.empresa)}" /><datalist id="enc-emps3">${(enc.marcas || enc.empresas || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
           <label>Nome<input data-en value="${esc(g.titulo)}" /></label><div class="row" style="justify-content:flex-end;gap:8px"><button class="ghost" data-ec>Cancelar</button><button class="primary" data-es>Salvar</button></div></div>` : ""}
-      </div><button class="ghost ico enc-v-x" data-x title="Fechar">${ic("x")}</button></div>`;
+      </div><button class="ghost ico enc-v-x" data-x title="Fechar">${ic("fechar")}</button></div>`;
   };
   md.onclick = async (ev) => {
     const t = ev.target, gr = (enc.grupos || []).find((x) => x.id === aberto.gid), v = gr && versaoDe(gr, aberto.i);
@@ -7378,8 +7456,8 @@ async function encAbrirViewer(gid, aoMudar) {
 }
 // abas do Banco de áudio (04/12/2026): Sons (os arquivos das pastas de áudio) | Estilos sonoros (S50–S59, o jeito do som do vídeo)
 function abasAudio(on) {
-  const b = (k, href, l) => `<a href="${href}" class="bv-motor-btn ${on === k ? "on" : ""}" style="padding:12px 28px;border-bottom:3px solid ${on === k ? "var(--marca,#5a3a2a)" : "transparent"};font-weight:${on === k ? "700" : "500"};color:${on === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px;text-decoration:none">${l}</a>`;
-  return `<div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4)">${b("sons", "#/audio", "Sons")}${b("estilos", "#/audio/estilos", "Estilos sonoros")}</div>`;
+  const b = (k, href, l) => `<a href="${href}" class="bv-motor-btn ${on === k ? "on" : ""}">${l}</a>`;
+  return `<div class="seg bv-motor">${b("sons", "#/audio", "Sons")}${b("estilos", "#/audio/estilos", "Estilos sonoros")}</div>`;
 }
 // exemplo audível de um estilo sonoro (04/12/2026): um tocador só para a página toda; o botão [data-esplay] toca/pausa e mostra o progresso.
 // Serve aos cartões do Banco de áudio e à grade da etapa Áudio da Montagem (lá ele fica dentro do botão do estilo, por isso o clique é tratado na captura e não escolhe o estilo).
@@ -7412,7 +7490,7 @@ document.addEventListener("keydown", (ev) => { const b = ev.target.closest && ev
 window.addEventListener("hashchange", esParar);
 async function renderEstilosSom() {
   app.innerHTML = `<div class="topo-fixo"><div class="hero"><h1>Banco de áudio</h1></div>${abasAudio("estilos")}</div><div class="area-rola"><div id="es-lista"><div class="empty">Carregando…</div></div></div>`;
-  let r; try { r = await api("/api/audio/estilos"); } catch (e) { $("#es-lista").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
+  let r; try { r = await api("/api/audio/estilos"); } catch (e) { $("#es-lista").innerHTML = avisoUi("erro", "Não deu para abrir os estilos sonoros", esc(e.message)); return; }
   const tira = (t) => esc(String(t).split(String.fromCharCode(96)).join("")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
   $("#es-lista").innerHTML = `<p class="sub" style="margin:0 0 14px;max-width:820px">O jeito do som do vídeo inteiro: quantos efeitos entram, de que tipo, em que volume, que trilha e quanto seguir a batida. Um por vídeo, para o som não virar mistura. Escolha na etapa <b>Áudio</b> da Montagem ou peça numa nota da revisão (ex.: "som no estilo S53"). Para mudar ou criar um estilo, peça ao Claude: eles ficam no <code>estilos-sonoros.md</code> do EditClau. O ${ic("play")} na capa toca um exemplo curto de cada estilo (trilha e efeitos do banco gratuito; a voz é de locutor de IA, só para mostrar como a trilha abaixa na fala).</p>
     <div class="es-barra"><button type="button" class="ghost mini" id="es-todos" data-aberto="0">Mostrar todos os detalhes</button></div>
@@ -7452,7 +7530,7 @@ async function renderAudio(force) {
       <div class="ap-info" id="ap-ir" title="Ir até este áudio na lista"><b id="ap-name"></b><span id="ap-path"></span></div>
       <span class="ap-t" id="ap-t">0:00 / 0:00</span>
       <div class="ap-bar" id="ap-bar"><i id="ap-fill"></i></div>
-      <button class="ghost ico" id="ap-close" title="Parar">${ic("x")}</button>
+      <button class="ghost ico" id="ap-close" title="Parar">${ic("fechar")}</button>
     </div>`;
   const recarregar = () => { cleanup(); cleanup = () => {}; renderAudio(true); };
   $("#a-pastas").onclick = () => audioPastasModal(recarregar);
@@ -7463,11 +7541,11 @@ async function renderAudio(force) {
   const luzPr = () => api("/api/premiere/estado").then((r) => { $("#a-premiere")?.classList.toggle("on", !!r.painel); $("#alist")?.classList.toggle("pr-on", !!r.painel); }).catch(() => {});
   luzPr(); const tPr = setInterval(luzPr, 3000);
   let data;
-  try { data = await api("/api/audio" + (force ? "?atualizar=1" : "")); } catch (e) { $("#alist").innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
+  try { data = await api("/api/audio" + (force ? "?atualizar=1" : "")); } catch (e) { $("#alist").innerHTML = avisoUi("erro", "Não deu para abrir o banco de áudio", esc(e.message)); return; }
   const list = data.list, pls = data.playlists || [];
   $("#a-extrair").onclick = () => extrairSonsModal(data.roots, recarregar);
   if (aud.pl && !pls.some((p) => p.id === aud.pl)) aud.pl = null;
-  if (!data.roots.length) { $("#alist").innerHTML = `<div class="empty">Nenhuma pasta de áudio ainda.<br/><br/><button class="primary" id="a-pastas2">Escolher pastas de áudio</button></div>`; $("#a-pastas2").onclick = () => audioPastasModal(recarregar); return; }
+  if (!data.roots.length) { $("#alist").innerHTML = vazioUi("audio", "Nenhuma pasta de áudio ainda", "Aponte onde ficam as suas músicas e efeitos.", `<button class="primary bt-m" id="a-pastas2">Escolher pastas de áudio</button>`); $("#a-pastas2").onclick = () => audioPastasModal(recarregar); return; }
   const byF = new Map(list.map((a) => [a.f, a]));
   list.forEach((a) => (a.pasta = pastaDe(a)));
   const FA = [
@@ -7516,9 +7594,9 @@ async function renderAudio(force) {
         + (aberto ? filhos.map((f) => no(f, d + 1)).join("") : "");
     };
     $("#afiltros").innerHTML = `<div class="fside-h"><span>Filtros</span>${any ? `<button class="ghost fclear" data-fclear>Limpar</button>` : ""}</div>
-      <label class="fopt fav"><input type="checkbox" id="afav" ${aud.fav ? "checked" : ""}/><span>★ Só favoritos</span><span class="n">${list.filter((a) => a.fav).length}</span></label>
+      <label class="fopt fav"><input type="checkbox" id="afav" ${aud.fav ? "checked" : ""}/><span>${ic("estrelacheia")} Só favoritos</span><span class="n">${list.filter((a) => a.fav).length}</span></label>
       <section class="fgrp open apl"><div class="fgrp-h apl-h"><span>Playlists</span><button class="ghost mini" data-plnova title="Criar uma playlist">+ Nova</button></div>
-        <div class="fgrp-b">${pls.length ? `<label class="fopt"><input type="radio" name="aplf" data-plf="" ${!aud.pl ? "checked" : ""}/><span>Todas as faixas</span></label>` + pls.map((p) => `<div class="apl-l"><label class="fopt" title="${esc(p.nome)}"><input type="radio" name="aplf" data-plf="${p.id}" ${aud.pl === p.id ? "checked" : ""}/><span>${esc(p.nome)}</span><span class="n">${p.itens.length}</span></label><button class="ghost mini ico" data-plren="${p.id}" title="Renomear">${ic("editar")}</button><button class="ghost mini ico" data-pldel="${p.id}" title="Apagar a playlist (os áudios ficam)">${ic("x")}</button></div>`).join("") : `<p class="hint" style="margin:4px 0">Nenhuma ainda. Use ${ic("lista")} num áudio para pôr numa playlist.</p>`}</div></section>`
+        <div class="fgrp-b">${pls.length ? `<label class="fopt"><input type="radio" name="aplf" data-plf="" ${!aud.pl ? "checked" : ""}/><span>Todas as faixas</span></label>` + pls.map((p) => `<div class="apl-l"><label class="fopt" title="${esc(p.nome)}"><input type="radio" name="aplf" data-plf="${p.id}" ${aud.pl === p.id ? "checked" : ""}/><span>${esc(p.nome)}</span><span class="n">${p.itens.length}</span></label><button class="ghost mini ico" data-plren="${p.id}" title="Renomear">${ic("editar")}</button><button class="ghost mini ico" data-pldel="${p.id}" title="Apagar a playlist (os áudios ficam)">${ic("lixo")}</button></div>`).join("") : `<p class="hint" style="margin:4px 0">Nenhuma ainda. Use ${ic("lista")} num áudio para pôr numa playlist.</p>`}</div></section>`
       + (topo.length > 1 ? grupo(FA[0]) : "")
       + `<section class="fgrp ${openP ? "open" : ""}">
           <button class="fgrp-h" data-fopen="pasta" aria-expanded="${openP}"><span class="arw">▸</span>Pastas${selP.length ? `<span class="fsel">${selP.length}</span>` : ""}</button>
@@ -7545,7 +7623,7 @@ async function renderAudio(force) {
     vis = visible();
     $("#acount").textContent = vis.length === list.length ? `${list.length} áudio(s)` : `${vis.length} de ${list.length} áudio(s)`;
     $("#alist").innerHTML = vis.length ? `<div class="alist">${vis.slice(0, shown).map(row).join("")}</div>${vis.length > shown ? `<div class="row" style="justify-content:center;margin:14px 0"><button id="a-more">Mostrar mais (${vis.length - shown})</button></div>` : ""}`
-      : `<div class="empty">Nenhum áudio com esses filtros.</div>`;
+      : vazioBusca("Nenhum áudio com esses filtros", "#aq,[data-fclear]", "Tente outra palavra ou limpe os filtros.");
     document.querySelectorAll(".arow").forEach((r) => io.observe(r));
   };
 
@@ -7688,12 +7766,14 @@ const loadCatalogo = async () => {
   new Function(await r.text())();
   return (bancoData = window.BANCO);
 };
-const bv = { query: "", noCut: false, soPessoal: false };
+const bv = { query: "", noCut: false, soPessoal: false, ordem: (() => { try { return localStorage.getItem("editclau.banco.ordem") || "recentes"; } catch { return "recentes"; } })() };
+// ordem dos cartões do Banco visual (20/12/2026, pedido do editor): padrão "Mais recentes"; "Por categoria" é o jeito antigo (seções)
+const ORDENS_BANCO = [["recentes", "Mais recentes", "O que você cadastrou hoje vem primeiro"], ["antigos", "Mais antigos", ""], ["nome", "Nome (A–Z)", ""], ["codigo", "Código", "L01, L02… em ordem"], ["categoria", "Por categoria", "Uma seção por categoria, a mais recente primeiro"]];
 const prevUrl = (r) => `/api/banco/previews/${encodeURIComponent(r)}.jpg`;
 const rich = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 const motorDoNovo = (d) => (d.categoria === "estilo" ? "motion" : d.categoria === "design" ? "design" : "video"); // design = arte parada (modo Arte do analista, 08/12/2026)
-const LABEL_NOVO = { estilo: "Estilo completo (Motion): o vídeo todo como referência", design: "Arte parada (Design): post, carrossel, capa, cartaz", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, o Claude classifica" };
-const cutBadge = (c) => c === true ? `<span class="chip cut">✂ recorte</span>` : c === "recomendado" ? `<span class="chip cut">✂ recomendado</span>` : c === "opcional" ? `<span class="chip">✂ opcional</span>` : "";
+const LABEL_NOVO = { estilo: "Estilo completo: o vídeo todo como referência", design: "Arte parada (Design): post, carrossel, capa, cartaz", legenda: "Legenda / texto na tela", layout: "Layout / cena / mockup", transicao: "Transição", efeito: "Efeito", paleta: "Paleta / fontes", ritmo: "Ritmo / b-roll / CTA", outro: "Não sei, o Claude classifica" };
+const cutBadge = (c) => c === true ? `<span class="chip cut">${ic("tesoura")} recorte</span>` : c === "recomendado" ? `<span class="chip cut">${ic("tesoura")} recomendado</span>` : c === "opcional" ? `<span class="chip">${ic("tesoura")} opcional</span>` : "";
 const kitBadge = (k) => k ? `<span class="chip kit" title="Estilo do cliente ${esc(k)}">${esc(k)}</span>` : "";
 
 // NOTIFICAÇÃO DE AVALIAÇÃO (12/12/2026): bolinha com quantas fichas esperam a avaliação, na aba "Para avaliar" e nos botões
@@ -7709,6 +7789,10 @@ setInterval(async () => {
   try {
     const l = await (await fetch("/api/banco/recadastros/recadastros.json", { cache: "no-store" })).json();
     if (!vigiaBanco || marcaAval(l) === vigiaBanco.marca) return;
+    // fora da avaliação aberta, avisa também qual ficha ganhou versão nova
+    const antes = new Map(vigiaBanco.marca.split("|").map((x) => x.split(":")).map(([id, , v]) => [id, +v]));
+    const novas = l.filter((x) => x.status === "aguardando" && antes.has(x.id) && (x.versao || 1) > antes.get(x.id));
+    if (novas.length) toast(novas.map((x) => `${x.codigo || x.nome}: versão ${x.versao || 1} chegou`).join(" · "), 6000);
     bancoData = null; // ficha nova: o catálogo também mudou
     const topo = $(".area-rola")?.scrollTop || 0;
     await renderBanco(vigiaBanco.rota);
@@ -7739,28 +7823,35 @@ async function verBancoClaude() {
 // repõe a marca quando a busca ou um filtro redesenha os cards; pergunta ao servidor a cada 4,5 s
 setInterval(() => (tiqueBanco++ % 3 ? marcarBancoClaude() : verBancoClaude()), 1500);
 
-// avaliação aberta e o Claude reenviou a ficha: avisa no alto da tela, com o botão para ver a versão nova
-function avisarFichaReenviada(r, rota) {
+// avaliação aberta e o Claude reenviou a ficha (19/12/2026): a prévia atualiza sozinha e avisa a versão nova.
+// Com comentário ou rabisco sem enviar, nada some: fica o botão "Ver a versão nova", que leva os comentários junto.
+const abrirDoCartao = (id) => { const c = document.querySelector(`#bmain [data-recad="${CSS.escape(id)}"]`); c ? c.click() : toast("A versão nova está em Para avaliar"); };
+function avisarFichaReenviada(r, rota, aval) {
   const tela = document.querySelector(".av-tela"), marca = (x) => `${x.versao || 1}|${x.enviado || ""}`;
+  const trocar = async (novo) => {
+    const chave = (v) => `editclau.aval.${r.id}-v${v || 1}`;
+    try { const s = localStorage.getItem(chave(r.versao)); if (s && s !== "[]" && chave(r.versao) !== chave(novo.versao)) { localStorage.setItem(chave(novo.versao), s); localStorage.removeItem(chave(r.versao)); } } catch {}
+    const caixa = () => document.querySelector(".av-tela .av-caixa textarea"), escrito = caixa()?.value || ""; // o que ainda não foi salvo vai junto
+    aval.fechar(); bancoData = null; await renderBanco(rota); abrirDoCartao(r.id);
+    const ta = escrito.trim() && caixa(); if (ta) { ta.value = escrito; ta.dispatchEvent(new Event("input")); }
+    toast(`${r.codigo || r.nome}: versão ${novo.versao || 1} chegou`, 5000);
+  };
   const relogio = setInterval(async () => {
     if (!tela?.isConnected) return clearInterval(relogio);
-    if (document.hidden) return;
+    if (document.hidden || document.querySelector(".modal")) return;
     let novo; try { novo = (await (await fetch("/api/banco/recadastros/recadastros.json", { cache: "no-store" })).json()).find((x) => x.id === r.id); } catch { return; }
     if (!tela.isConnected || !novo || novo.status !== "aguardando" || marca(novo) === marca(r)) return;
     clearInterval(relogio);
+    if (!aval.pendente()) return trocar(novo);
+    toast(`Versão ${novo.versao || 1} chegou. Envie ou apague o que está escrito, ou clique em Ver a versão nova`, 7000);
     tela.querySelector(".av-topo .av-acoes")?.insertAdjacentHTML("afterbegin", `<button type="button" class="primary" data-versao title="O Claude reenviou a ficha">${rot("atualizar", "Ver a versão nova")}</button>`);
-    tela.querySelector("[data-versao]")?.addEventListener("click", async () => {
-      tela.querySelector("[data-x]").click(); // os comentários não enviados ficam de rascunho
-      bancoData = null; await renderBanco(rota);
-      const card = document.querySelector(`#bmain [data-recad="${CSS.escape(r.id)}"]`);
-      card ? card.click() : toast("A versão nova está em Para avaliar");
-    });
+    tela.querySelector("[data-versao]")?.addEventListener("click", () => trocar(novo));
   }, 4000);
 }
 async function renderBanco(rota) {
   if (rota === "assets") return renderMeusAssets(); // Meus assets (10/12/2026, public/meus-assets.js)
   let idx, B;
-  try { [idx, B] = await Promise.all([api("/api/banco"), loadCatalogo()]); } catch (e) { app.innerHTML = `<div class="empty">Erro: ${esc(e.message)}</div>`; return; }
+  try { [idx, B] = await Promise.all([api("/api/banco"), loadCatalogo()]); } catch (e) { app.innerHTML = avisoUi("erro", "Não deu para abrir esta tela", esc(e.message)); return; }
   const BY = Object.fromEntries(B.ITEMS.map((i) => [i.code, i]));
   // em avaliação (11/12/2026): primeira versão de um cadastro ou ficha refeita que o editor ainda não aprovou
   const emAval = (idx.recadastros || []).filter((r) => ["aguardando", "ajuste"].includes(r.status) && (r.tipo === "arte" || BY[r.codigo]));
@@ -7785,7 +7876,7 @@ async function renderBanco(rota) {
   if (rota === "skills" || rota.startsWith("skills/")) { rota = ""; motor = "video"; }
   if (tab === "desenhos") motor = "motion"; // Desenho animado é categoria de Motion
   if (motor === "design" && mdaCat !== "design" && !["tudo", "design", "conhecimento", "arquivos", "avaliar"].includes(tab)) motor = "video"; // Referências, Ritmo… são de Vídeo
-  if (rota === "design" || rota === "conhecimento") motor = "design"; // #/banco/design abre os estilos; #/banco/conhecimento, o repertório de arte
+  if (rota === "design") motor = "design"; // #/banco/design abre os estilos; Conhecimento é do motor aberto (20/12/2026)
   try { localStorage.setItem("editclau.banco.motor", motor); } catch {}
   const desenhos = desenhosDoBanco(idx), artes = artesDoBanco(idx);
   const motorDe = (i) => i.motor || "video";
@@ -7796,7 +7887,14 @@ async function renderBanco(rota) {
   // sem data, ficam no fim na ordem do catálogo. "Nova" = cadastrada há menos de NOVA_DIAS dias.
   const NOVA_DIAS = 7, datas = idx.datas || {}, recentes = {};
   for (const [c, t] of Object.entries(datas)) if (Date.now() - t <= NOVA_DIAS * 864e5) recentes[c] = t;
-  const ordenar = (l) => [...l.filter((i) => datas[i.code]).sort((a, b) => datas[b.code] - datas[a.code]), ...l.filter((i) => !datas[i.code])];
+  // ordem escolhida no botão (ORDENS_BANCO); sem data = cadastro antigo: fica no fim em "Mais recentes" e no começo em "Mais antigos"
+  const ordenar = (l) => {
+    if (bv.ordem === "nome") return [...l].sort((a, b) => String(a.name).localeCompare(String(b.name), "pt", { sensitivity: "base" }));
+    if (bv.ordem === "codigo") return [...l].sort((a, b) => a.code.localeCompare(b.code, "pt", { numeric: true }));
+    const com = l.filter((i) => datas[i.code]), sem = l.filter((i) => !datas[i.code]);
+    if (bv.ordem === "antigos") return [...sem, ...com.sort((a, b) => datas[a.code] - datas[b.code])];
+    return [...com.sort((a, b) => datas[b.code] - datas[a.code]), ...sem.reverse()];
+  };
   // RECADASTRO (01/12/2026): ficha refeita pelo método de escaneamento esperando a aprovação do editor (recadastro.js do EditClau);
   // aparece no topo da aba da categoria da ficha, como as referências que aguardam cadastro
   const recads = emAval.filter((r) => r.tipo !== "arte" && (BY[r.codigo].motor || "video") === motor);
@@ -7814,10 +7912,19 @@ async function renderBanco(rota) {
   const utilitarios = motor !== "video" ? [] : ["referencias", "ritmo"]; // Motion só com as fichas dele; "Novos" não é mais aba (as que aguardam aparecem no topo de cada aba)
   const catsVisiveis = [...catsNoMotor, ...B.CATS.filter((c) => utilitarios.includes(c.key) && !catsNoMotor.includes(c))].filter((c) => c.key !== "novos");
   const abaAval = { key: "avaliar", label: "Para avaliar" }; // Vídeo, Motion e Design: lista só o que espera a sua avaliação (12/12/2026)
-  const tabs = motor === "design" ? [{ key: "tudo", label: "Estilos" }, abaAval, { key: "conhecimento", label: "Conhecimento" }] : [{ key: "tudo", label: "Tudo" }, abaAval, ...catsVisiveis, ...(motor === "motion" ? [{ key: "desenhos", label: "Desenho animado" }] : []), { key: "arquivos", label: "Arquivos .md" }];
+  // mesmo padrão nos três motores (20/12/2026): Tudo | Para avaliar (só com ficha esperando) | categorias do motor; Arquivos virou botão
+  const avalAqui = listaAval.length || tab === "avaliar" ? [abaAval] : [];
+  const tabs = motor === "design" ? [{ key: "tudo", label: "Tudo" }, ...avalAqui, { key: "conhecimento", label: "Conhecimento" }] : [{ key: "tudo", label: "Tudo" }, ...avalAqui, ...catsVisiveis, ...(motor === "motion" ? [{ key: "desenhos", label: "Desenho animado" }] : []), { key: "conhecimento", label: "Conhecimento" }];
+  // Arquivos de cada motor: só os dele, sem os antigos (preferencias.md e as fichas design-*.md que saíram da tela)
+  const ARQ_VIDEO = ["clientes.md", "referencias.md"]; // o acabamento está no Conhecimento
+  const arquivosMotor = motor === "video" ? idx.arquivos.filter((f) => ARQ_VIDEO.includes(f) || B.CATS.some((c) => c.file === f && !c.motor))
+    : motor === "motion" ? [...idx.arquivos.filter((f) => B.CATS.some((c) => c.file === f && c.motor === "motion")), ...desenhos.arquivos.map((a) => a[0])]
+    : artes.arquivos.map((a) => a[0]);
+  const rotArq = Object.fromEntries([...B.CATS.filter((c) => /\.md$/.test(c.file || "")).map((c) => [c.file, c.label]), ...desenhos.arquivos, ...artes.arquivos]);
+  const mostrarOrdem = !["arquivos", "ritmo", "conhecimento", "referencias", "avaliar"].includes(tab);
   const n = (k) => {
     if (k === "avaliar") return listaAval.length;
-    if (k === "conhecimento") return artes.nConhecimento;
+    if (k === "conhecimento") return idx.conhecimentoN?.[motor] || 0; // entradas do seu caderno
     if (k === "tudo") return itemsNoMotor.length + (motor === "motion" ? desenhos.total : motor === "design" ? artes.total : 0);
     if (k === "desenhos") return desenhos.total;
     if (k === "referencias") return Object.keys(B.REFS).length;
@@ -7833,19 +7940,25 @@ async function renderBanco(rota) {
         <div class="bv-counts">${catsNoMotor.filter((c) => !["ritmo", "novos"].includes(c.key)).map((c) => `<span><b>${n(c.key)}</b> ${esc(c.label.toLowerCase())}</span>`).join("")}${motor === "design" ? `<span><b>${artes.total}</b> estilo${artes.total === 1 ? "" : "s"} de arte</span>` : ""}<span><b>${pend.length}</b> pendente${pend.length === 1 ? "" : "s"}</span>${recads.length ? `<span class="bv-recad-n"><b>${recads.length}</b> recadastro${recads.length === 1 ? "" : "s"} para aprovar</span>` : ""}</div>
       </div>
       <div class="row">
-        ${pendTodos ? `<button id="b-cad" title="Pede ao Claude o cadastro de todas as referências que aguardam (de qualquer motor)">${rot("claude", "Pedir cadastro ao Claude (" + pendTodos + ")")}</button>` : ""}
+        ${pendTodos ? `<button id="b-cad" title="Pede ao Claude o cadastro de todas as referências que aguardam (de qualquer motor)">${rot("enviar", "Pedir cadastro ao Claude (" + pendTodos + ")")}</button>` : ""}
         <button class="primary" id="b-addref" title="Adicionar referência">${rot("novo", "Referência")}</button>
       </div>
     </div>
-    <div class="bv-motor" style="display:flex;gap:0;margin-bottom:12px;border-bottom:1px solid var(--linha,#e4e4e4);padding-bottom:0">
+    <div class="seg bv-motor">
       ${linhaMotores(motor, B, idx)}
     </div>
     <div class="bv-bar">
-      <div class="bv-tabs">${tabs.map((t) => `<a href="#/banco/${t.key === "tudo" ? "" : t.key}" class="${tab === t.key || (t.key === "tudo" && tab === "design") ? "on" : ""}">${esc(t.label)} ${t.key === "avaliar" ? bolinha(n("avaliar")) : `<span class="n">${n(t.key)}</span>`}</a>`).join("")}</div>
+      <div class="abas bv-tabs">${tabs.map((t) => `<a href="#/banco/${t.key === "tudo" ? "" : t.key}" class="${tab === t.key || (t.key === "tudo" && tab === "design") ? "on" : ""}">${esc(t.label)} ${t.key === "avaliar" ? bolinha(n("avaliar")) : `<span class="n">${n(t.key)}</span>`}</a>`).join("")}</div>
+      <div class="row">
       <div class="row bv-filters" ${["arquivos", "ritmo", "conhecimento"].includes(tab) ? "hidden" : ""}>
         <input id="bq" type="search" placeholder="Buscar: vermelho, tutorial, R08…" value="${esc(bv.query)}" />
         ${motor !== "design" ? `<label class="bv-check" title="Só fichas que não precisam de recorte"><input type="checkbox" id="bnocut" ${bv.noCut ? "checked" : ""}/> Sem recorte</label>` : ""}
         ${motor !== "design" ? `<label class="bv-check" title="Só as fichas do Meu estilo (as pessoais, tiradas de projetos seus)"><input type="checkbox" id="bpessoal" ${bv.soPessoal ? "checked" : ""}/> Só meu estilo</label>` : ""}
+      </div>
+        <div class="row bv-ferr">
+          ${mostrarOrdem ? `<button type="button" class="bt-m ghost" id="b-ordem" title="Ordem dos cartões">${rot("ordenar", (ORDENS_BANCO.find((o) => o[0] === bv.ordem) || ORDENS_BANCO[0])[1])}</button>` : ""}
+          ${tab === "arquivos" ? `<a class="btn bt-m ghost" href="#/banco" title="Voltar aos estilos">${rot("x", "Fechar arquivos")}</a>` : arquivosMotor.length ? `<a class="btn bt-m ghost" href="#/banco/arquivos" title="Os arquivos de texto de onde saem as fichas deste motor">${rot("nota", "Arquivos")}</a>` : ""}
+        </div>
       </div>
     </div></div>
     <div class="area-rola"><div id="bmain"></div></div>`;
@@ -7896,7 +8009,7 @@ async function renderBanco(rota) {
       <div class="bv-top"><span class="code">${code}</span>${kitBadge(r.kit)}<span class="chip">${esc(r.fmt)}</span><span class="chip">${esc(r.dur)} · ${r.cortes} cortes</span></div>
       <p class="tom bv-abre" data-ref="${code}" title="Ver referência" style="color:var(--ink)">${esc(r.desc)}</p>
       <div class="bv-refs">${r.fichas.split(/,\s*/).map((f) => BY[f] ? `<button class="ref" data-item="${f}">${esc(f)}</button>` : `<span class="ref">${esc(f)}</span>`).join("")}</div>
-      <div class="bv-acts"><button data-esp="${code}" data-on="${noMo ? 1 : 0}" class="${noMo ? "on" : ""}" title="${naMotion ? "Tirar da aba Motion (a referência continua em Vídeo › Referências)" : noMo ? "Está na aba Motion também. Clique para tirar de lá (a referência não sai daqui)" : "Mostrar também na aba Motion, como referência completa (a referência não sai daqui)"}">${naMotion ? "Tirar do Motion" : noMo ? "✓ Também em Motion" : "+ Também em Motion"}</button></div>
+      <div class="bv-acts"><button data-esp="${code}" data-on="${noMo ? 1 : 0}" class="${noMo ? "on" : ""}" title="${naMotion ? "Tirar da aba Motion (a referência continua em Vídeo › Referências)" : noMo ? "Está na aba Motion também. Clique para tirar de lá (a referência não sai daqui)" : "Mostrar também na aba Motion, como referência completa (a referência não sai daqui)"}">${naMotion ? "Tirar do Motion" : noMo ? ic("ok") + " Também em Motion" : ic("novo") + " Também em Motion"}</button></div>
     </div></article>`; };
   const novoCard = (d) => { const done = d.status === "cadastrado", img = (d.arquivos || []).find((a) => /\.(jpe?g|png|webp|gif)$/i.test(a)), vid = (d.arquivos || []).find((a) => /\.(mp4|webm|m4v)$/i.test(a));
     // já cadastrada (ex.: veio só por link): usa a prévia em vídeo da ficha criada e, sem ela, a folha de contato da referência
@@ -7906,7 +8019,7 @@ async function renderBanco(rota) {
     const clip = d.previa ? `/api/banco/${d.previa}` : vid ? `/api/banco/${vid}` : clipFicha || null;
     return `<article class="bv-card"><div class="bv-thumb" data-novo="${d.id}" title="Ver detalhes"${clipAttr(clip)}>${img ? `<img src="/api/banco/${img}" loading="lazy" alt=""/>` : clip ? `<video src="${clip}#t=0.5" muted preload="metadata" loading="lazy"></video>` : folha ? `<img src="${prevUrl(folha)}" loading="lazy" alt=""/>` : `<div class="none">sem imagem</div>`}</div>
     <div class="bv-body">
-      <div class="bv-top"><span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂</span>` : ""}</div>
+      <div class="bv-top"><span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut" title="Precisa recortar a pessoa">${ic("tesoura")}</span>` : ""}</div>
       <h3 data-novo="${d.id}" title="Ver detalhes">${esc(d.nome || "Referência sem nome (o Claude dá o nome)")}</h3><p class="tom">${esc(LABEL_NOVO[d.categoria] || d.categoria || "Sem categoria")}${d.tom ? " · " + esc(d.tom) : ""}</p>
     </div></article>`; };
   const urlRc = (r, p) => "/api/banco/" + p + "?v=" + encodeURIComponent(r.enviado || "");
@@ -7921,9 +8034,9 @@ async function renderBanco(rota) {
       <h3 data-recad="${id}" title="Avaliar">${esc(arte ? r.nome : i.name)}</h3><p class="tom">${r.primeiro ? "Confira o cartão, peça ajustes ou corrija, e aprove" : "Ficha refeita medindo a referência quadro a quadro, com prova numa filmagem real"}</p>
       <div class="bv-acts"><button data-recad="${id}" title="Ver o resultado ao lado da referência e aprovar">${rot("olho", "Avaliar")}</button></div>
     </div></article>`; };
-  const section = (title, file, cards) => `<div class="bv-head"><h2>${esc(title)}</h2><span class="file">${esc(file)}</span></div>` + (cards.length ? `<div class="bv-grid">${cards.join("")}</div>` : `<p class="empty">Nada encontrado com esse filtro.</p>`);
+  const section = (title, file, cards) => !cards.length && bv.query ? "" : `<div class="bv-head"><h2>${esc(title)}</h2><span class="file">${esc(file)}</span></div>` + (cards.length ? `<div class="bv-grid">${cards.join("")}</div>` : vazioBusca("Nada encontrado com esse filtro", "", "Tente outra palavra ou outra categoria."));
   const novosSection = () => `<div class="bv-head"><h2>Referências novas</h2><span class="file">banco-visual/novos/novos.json</span><span style="flex:1"></span><button class="primary" id="b-cad" ${pend.length ? "" : "disabled"}>Pedir o cadastro</button></div>`
-    + (novos.length ? `<div class="bv-grid">${novos.map(novoCard).join("")}</div>` : `<div class="empty">Nenhuma referência nova guardada ainda.<br/><br/><button class="primary" data-add>+ Adicionar a primeira</button></div>`);
+    + (novos.length ? `<div class="bv-grid">${novos.map(novoCard).join("")}</div>` : vazioUi("marcar", "Nenhuma referência nova guardada", "Guarde um vídeo ou uma arte para o Claude cadastrar.", `<button class="primary bt-m" data-add>Adicionar a primeira</button>`));
   const ritmoSection = () => `<div class="bv-head"><h2>Ritmo de corte</h2><span class="file">fichas/ritmo-e-broll.md</span></div>
     <div class="md" style="padding:8px 14px"><table><tr><th>Perfil</th><th>Ref</th><th>Média por plano</th><th>Quando usar</th></tr>${B.RITMO.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>
     <div class="bv-head"><h2>Fechamento / CTA</h2></div>
@@ -7933,29 +8046,58 @@ async function renderBanco(rota) {
   async function draw() {
     const main = $("#bmain"); let h = "";
     if (tab === "arquivos") {
-      const cur = arquivo || idx.arquivos[0];
-      main.innerHTML = `<div class="banco"><div class="blist">${idx.arquivos.map((f) => `<a href="#/banco/arquivo/${encodeURIComponent(f)}" class="${cur === f ? "on" : ""}">${esc(mdLabel(f))}</a>`).join("")}</div><div id="bview"><div class="empty">Carregando…</div></div></div>`;
+      if (!arquivosMotor.length) { main.innerHTML = vazioUi("nota", "Nenhum arquivo neste motor ainda", "Os arquivos aparecem quando houver fichas ou estilos salvos aqui."); return; }
+      const cur = arquivosMotor.includes(arquivo) ? arquivo : arquivosMotor[0];
+      main.innerHTML = `<div class="banco"><div class="blist">${arquivosMotor.map((f) => `<a href="#/banco/arquivo/${encodeURIComponent(f)}" class="${cur === f ? "on" : ""}">${esc(rotArq[f] || mdLabel(f))}</a>`).join("")}</div><div id="bview"><div class="empty">Carregando…</div></div></div>`;
       const txt = await fetch("/api/banco/" + cur.split("/").map(encodeURIComponent).join("/")).then((r) => r.text());
       $("#bview").innerHTML = `<div class="md">${md(txt)}</div>`;
       return;
+    }
+    // CONHECIMENTO (20/12/2026): em cada motor, o seu caderno (o Claude grava quando você pede "anota no conhecimento de …")
+    // e os textos de teoria da equipe; lista à esquerda, texto à direita, como os Arquivos
+    if (tab === "conhecimento") {
+      main.innerHTML = `<div class="empty">Carregando…</div>`;
+      let c; try { c = await api("/api/banco/conhecimento?motor=" + motor); } catch (e) { main.innerHTML = avisoUi("erro", "Não deu para abrir o conhecimento", esc(e.message)); return; }
+      const nome = { video: "vídeo", motion: "motion", design: "arte" }[motor], oque = { video: "um vídeo", motion: "um vídeo", design: "uma arte" }[motor];
+      const itens = [{ id: "seu", titulo: c.seu.titulo, texto: c.seu.texto, arq: c.seu.arquivo + " · do seu perfil" }, ...c.equipe.map((e) => ({ ...e, arq: "da equipe · " + e.id.replace(/^banco:/, "banco-visual/") }))];
+      bv.conhecimento = bv.conhecimento || {};
+      const pinta = () => {
+        const cur = itens.find((i) => i.id === bv.conhecimento[motor]) || itens[0];
+        const lin = (i) => `<a role="button" data-cn="${esc(i.id)}" class="${cur === i ? "on" : ""}">${esc(i.titulo)}${i.id === "seu" ? ` <span class="n">${c.seu.n}</span>` : ""}</a>`;
+        const corpo = cur.id === "seu" && !cur.texto.trim()
+          ? vazioUi("nota", "Nada anotado ainda", `Mande ${oque} ou uma dica na conversa do Claude e peça: <b>anota no conhecimento de ${nome}</b>. Ele grava a técnica aqui (como fazer, quando usar, de onde veio). Gosto vai para a sua skill e regra de cliente vai para a marca.`)
+          : `<div class="md">${md(cur.texto.replace(/^# .*\r?\n/, ""))}</div>`;
+        main.innerHTML = `<div class="banco"><div class="blist"><span class="blist-g">Seu</span>${lin(itens[0])}<span class="blist-g">Da equipe</span>${itens.slice(1).map(lin).join("")}</div><div id="bview"><div class="bv-head"><h2>${esc(cur.titulo)}</h2><span class="file">${esc(cur.arq)}</span></div>${corpo}</div></div>`;
+        main.querySelectorAll("[data-cn]").forEach((a) => a.onclick = (ev) => { ev.preventDefault(); bv.conhecimento[motor] = a.dataset.cn; pinta(); });
+      };
+      pinta(); return;
     }
     if (tab === "avaliar") { // lista só o que espera a avaliação: primeira versão de cadastro e ficha refeita
       const q = (r) => [r.codigo, r.nome || BY[r.codigo]?.name, r.resumo, r.tom].join(" ").toLowerCase();
       const lista = listaAval.filter((r) => !bv.query || bv.query.split(/\s+/).every((w) => q(r).includes(w)));
       main.innerHTML = lista.length ? section("Para você avaliar", "primeira versão do cadastro e fichas refeitas", lista.map(recadCard))
-        : `<div class="empty">${listaAval.length ? "Nada encontrado com esse filtro." : "Nenhuma ficha esperando a sua avaliação."}<br/><span class="mute">Quando o Claude cadastrar uma referência nova ou refizer uma ficha, ela aparece aqui.</span></div>`;
+        : (listaAval.length ? vazioBusca("Nada encontrado com esse filtro") : vazioUi("ok", "Nenhuma ficha esperando a sua avaliação", "Quando o Claude cadastrar uma referência nova ou refizer uma ficha, ela aparece aqui."));
       return;
     }
     if (motor === "design") {
-      if (tab === "conhecimento") { $("#bmain").innerHTML = artes.conhecimento(); return; }
-      const espera = pend.filter(casaBusca), cards = artes.cards(bv.query);
+      const espera = pend.filter(casaBusca), cards = artes.cards(bv.query, bv.ordem);
       const avaliar = emAval.filter((r) => r.tipo === "arte" && (!bv.query || bv.query.split(/\s+/).every((w) => [r.codigo, r.nome, r.tom].join(" ").toLowerCase().includes(w))));
       $("#bmain").innerHTML = (avaliar.length ? section("Para você avaliar", "primeira versão do cadastro", avaliar.map(recadCard)) : "") + (espera.length ? section("Aguardando cadastro", "peça em Pedir cadastro ao Claude, no topo", espera.map(novoCard)) : "") + (artes.total ? section("Estilos de arte", "modo Arte do analista", cards) : avaliar.length ? "" : artes.vazio);
       return;
     }
-    { const soltas = pend.filter((d) => !catsNoMotor.some((c) => c.key === CAT_DO_NOVO[d.categoria] && c.key !== "ritmo") && casaBusca(d)); if (soltas.length && tab !== "referencias" && tab !== "ritmo") h += section("Aguardando cadastro", "banco-visual/novos/novos.json", soltas.map(novoCard)); }
+    // Tudo numa grade só (20/12/2026): em qualquer ordem menos "Por categoria"; a categoria vira uma etiqueta no cartão
+    const plano = tab === "tudo" && bv.ordem !== "categoria";
+    if (plano) {
+      const catNome = Object.fromEntries(B.CATS.map((c) => [c.key, c.label]));
+      const cardCat = (i) => card(i).replace(`<span class="code">${i.code}</span>`, `<span class="code">${i.code}</span><span class="chip">${esc(catNome[i.cat] || "")}</span>`);
+      const recQ = recads.filter((r) => !bv.query || bv.query.split(/\s+/).every((w) => (r.codigo + " " + BY[r.codigo].name + " " + (r.resumo || "")).toLowerCase().includes(w)));
+      const fichas = ordenar(itemsNoMotor.filter((i) => B.CATS.some((c) => c.key === i.cat && !["ritmo", "novos", "referencias"].includes(c.key)) && match(i) && !primeiras.has(i.code)));
+      h += section("Fichas", (ORDENS_BANCO.find((o) => o[0] === bv.ordem) || ORDENS_BANCO[0])[1].toLowerCase(), [...recQ.map(recadCard), ...pend.filter(casaBusca).map(novoCard), ...fichas.map(cardCat)]);
+    }
+    if (!plano) { const soltas = pend.filter((d) => !catsNoMotor.some((c) => c.key === CAT_DO_NOVO[d.categoria] && c.key !== "ritmo") && casaBusca(d)); if (soltas.length && tab !== "referencias" && tab !== "ritmo") h += section("Aguardando cadastro", "banco-visual/novos/novos.json", soltas.map(novoCard)); }
     for (const c of B.CATS) {
       if (tab !== "tudo" && tab !== c.key) continue;
+      if (plano && c.key !== "referencias") continue; // na grade única só a seção de Referências continua à parte
       if (motor !== "video" && tab === "tudo" && ["referencias", "novos", "ritmo"].includes(c.key)) continue; // no Motion, "Tudo" = só os estilos
       if (tab === "tudo" && (c.motor || "video") !== motor && !utilitarios.includes(c.key)) continue; // "Tudo" mostra só as categorias do motor aberto
       if (c.key === "ritmo") { if (tab === "ritmo") h += ritmoSection(); continue; }
@@ -7968,15 +8110,15 @@ async function renderBanco(rota) {
     }
     if (tab === "desenhos" || (tab === "tudo" && motor === "motion" && desenhos.total)) {
       const filtro = tab === "tudo" && (bv.soPessoal || bv.noCut); // os filtros de ficha não valem para os desenhos
-      if (!filtro) h += desenhos.total ? section("Desenho animado", "skill Desenhista", desenhos.cards(bv.query)) : desenhos.vazio;
+      if (!filtro) h += desenhos.total ? section("Desenho animado", "skill Desenhista", desenhos.cards(bv.query, bv.ordem)) : desenhos.vazio;
     }
     // Motion: referências completas de Vídeo que o editor espelhou aqui (continuam em Vídeo › Referências)
     if (motor === "motion" && (tab === "tudo" || tab === "estilos-m")) {
       const cods = [...espelhos].filter((r) => B.REFS[r] && (!bv.query || bv.query.split(/\s+/).every((w) => (r + " " + B.REFS[r].desc + " " + B.REFS[r].fichas).toLowerCase().includes(w))));
       if (cods.length) h += section("Referências completas", "também em Vídeo › Referências", cods.map((c) => refCard(c, true)));
     }
-    if (motor === "motion" && tab === "tudo" && !itemsNoMotor.length && !pend.length && !espelhos.size && !desenhos.total) h =`<div class="empty">Ainda não há estilos de Motion.<br/><br/>Um estilo é um vídeo inteiro de referência que a Montagem pode seguir no vídeo todo. Para criar: <b>+ Referência</b>, categoria <b>Estilo completo (Motion)</b>, e depois <b>Pedir cadastro ao Claude</b> no topo.</div>`;
-    main.innerHTML = h;
+    if (motor === "motion" && tab === "tudo" && !itemsNoMotor.length && !pend.length && !espelhos.size && !desenhos.total) h =vazioUi("faisca", "Ainda não há estilos de Motion", `Um estilo é um vídeo inteiro de referência que a Montagem pode seguir no vídeo todo. Para criar: <b>+ Referência</b>, categoria <b>Estilo completo</b>, e depois <b>Pedir cadastro ao Claude</b> no topo.`);
+    main.innerHTML = h || vazioBusca("Nada encontrado com essa busca", "#bq"); // com busca, seção sem resultado some (um cartão só, não um por seção)
     pintarSel();
 
   }
@@ -7985,24 +8127,14 @@ async function renderBanco(rota) {
   const sheets = (refs) => refs.filter((r) => B.REFS[r]).map((r) => `<figure class="bv-sheet"><img src="${prevUrl(r)}" loading="lazy" alt=""/><figcaption><b>${r} · </b>${esc(B.REFS[r].desc)}</figcaption></figure>`).join("");
   const dialog = (tags, title, body, acoes = "") => {
     const m = document.createElement("div"); m.className = "modal";
-    m.innerHTML = `<div class="in bv-dlg"><div class="bv-dlg-head"><div><div class="bv-top">${tags}</div><h2>${esc(title)}</h2>${acoes}</div><button class="ghost" data-x>×</button></div><div class="bv-dlg-body">${body}</div></div>`;
+    m.innerHTML = `<div class="in bv-dlg"><div class="bv-dlg-head"><div><div class="bv-top">${tags}</div><h2>${esc(title)}</h2>${acoes}</div><button class="ghost" data-x>${ic("fechar")}</button></div><div class="bv-dlg-body">${body}</div></div>`;
     document.body.appendChild(m);
     m.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); });
     return m;
   };
   const meta = (rows) => `<dl class="bv-meta">${rows.filter((r) => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
-  // prévias do detalhe (01/12/2026): com prévia real, as duas lado a lado (resultado × referência original) e "tocar juntos";
-  // sem ela, só a da referência e o aviso "medida, ainda não testada" quando a ficha já tem medidas
   const capRef = (i) => i.refs?.length ? `Referência original · trecho de ${esc(i.refs.join(", "))}` : "Demonstração do efeito (silhueta no lugar da pessoa)";
   const linkMedidas = (code) => idx.medidas?.[code] ? `<a class="bv-med" href="/api/banco/${esc(idx.medidas[code])}" target="_blank" rel="noopener" title="Tabelas quadro a quadro da referência">Ver medidas (${esc(idx.medidas[code].replace("medidas/", ""))})</a>` : "";
-  function previasDaFicha(code, i) {
-    const ru = realUrl(code), cu = clipUrl(code);
-    if (ru) return `<div class="bv-duo"><figure class="bv-clip"><video data-duo src="${ru}" autoplay muted loop playsinline></video><figcaption>Resultado · feito numa filmagem real</figcaption></figure>`
-      + (cu ? `<figure class="bv-clip"><video data-duo src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "")
-      + `</div><div class="bv-duo-acts">${cu ? `<button type="button" data-duo-sync title="As duas prévias do começo, juntas">Tocar juntos do início</button>` : ""}${linkMedidas(code)}</div>`;
-    return (cu ? `<figure class="bv-clip"><video src="${cu}" autoplay muted loop playsinline></video><figcaption>${capRef(i)}</figcaption></figure>` : "")
-      + (idx.medidas?.[code] ? `<div class="bv-duo-acts"><span class="chip bv-st-medida">Medida · ainda não testada numa filmagem real</span>${linkMedidas(code)}</div>` : "");
-  }
   // pedido de ajuste ao Claude: mesma janela da revisão, numa sessão nova
   // sessao: a conversa que já cadastrou a ficha (a mesma que o chat mostra ao lado da avaliação)
   const pedirAoClaude = (texto, sessao) => abrirSessaoDoProjeto(null, texto, "Ajuste pedido ao Claude", { sessao }).catch((er) => { if (!avisoSemClaude(er)) toast(er.message); });
@@ -8058,11 +8190,11 @@ async function renderBanco(rota) {
         } catch (er) { toast(er.message); }
       };
     };
-    abrirAvaliacao({
+    const aval = abrirAvaliacao({
       id: r.id + "-v" + (r.versao || 1), lateral: !arte, titulo: nome, palcos, paineis, voltar: "Banco visual",
       codigo: r.codigo,
       tags: `<span class="av-status${r.status === "ajuste" ? " ajuste" : ""}">${r.status === "ajuste" ? "Ajuste pedido" : r.primeiro ? "Primeira versão · aguardando sua avaliação" : "Recadastro · aguardando aprovação"}</span><button type="button" class="av-meta" data-ir="${(r.notas || []).length ? "hist" : "ficha"}" title="${(r.notas || []).length ? "Ver o histórico de ajustes" : "Ver a ficha"}">versão ${r.versao || 1}</button><span class="av-meta">enviada ${esc(quando)}</span>`,
-      aviso: r.status === "ajuste" ? "Você pediu ajuste: o Claude refaz e reenvia uma versão nova para aprovar." : "",
+      aviso: r.status === "ajuste" ? "Você pediu ajuste: o Claude refaz e reenvia uma versão nova. A prévia atualiza sozinha aqui quando ela chegar." : "",
       acoes: [
         { id: "chat", rotulo: rot("claude", "Chat"), cls: "ghost", titulo: "Conversar com o Claude sobre esta ficha, ao lado" },
         { id: "aprovar", rotulo: r.primeiro ? "Aprovar" : "Aprovar e publicar", cls: "primary", titulo: r.primeiro ? "Confirma o cadastro" : "Publica a prévia real no card e marca a ficha como testada" },
@@ -8094,6 +8226,8 @@ async function renderBanco(rota) {
       },
       // envia as notas: guarda os quadros rabiscados, registra o pedido de ajuste e abre o Claude com tudo
       async onEnviar(ns) {
+        const refs = [r.codigo, r.novo].filter(Boolean);
+        if (await window.fichaTrabalhando?.(refs)) { toast("O Claude ainda está trabalhando nesta ficha. Seus comentários ficam guardados: envie quando ele terminar.", 6000); return false; }
         const nomeDe = (k) => `v${r.versao || 1}-nota${k + 1}`;
         const comImg = ns.map((n, k) => ({ n, k })).filter((x) => x.n.img);
         const salvos = comImg.length ? (await api(`/api/banco/recadastros/${r.id}/marcacoes`, { method: "POST", body: { imagens: comImg.map(({ n, k }) => ({ nome: nomeDe(k), dataUrl: n.img })) } })).salvos || [] : [];
@@ -8101,35 +8235,75 @@ async function renderBanco(rota) {
         const linhas = ns.map((n, k) => { const s = salvos.find((x) => x.nome === nomeDe(k)); return `${k + 1}) [${n.rotulo}${n.t != null ? " · " + mmss(n.t) : ""}${n.t2 != null ? " até " + mmss(n.t2) : ""}]${onde(n)} ${n.texto || "(ver o rabisco)"}${s ? `\n   imagem do ponto marcado: ${s.abs}` : ""}`; });
         const texto = `(${ns.length} ${ns.length === 1 ? "comentário" : "comentários"} da avaliação)\n` + linhas.join("\n");
         await api(`/api/banco/recadastros/${r.id}/ajuste`, { method: "POST", body: { texto, imagens: salvos.map((s) => s.rel) } });
-        const sessao = await window.sessaoDaFicha?.([r.codigo, r.novo].filter(Boolean));
+        const sessao = await window.sessaoDaFicha?.(refs);
+        window.marcarPedidoDaFicha?.(refs);
         pedirAoClaude(pedidoAjuste(texto + (salvos.length ? "\nAbra cada imagem indicada antes de mexer: é o quadro comentado, com o rabisco ou o ponto marcado, se houver." : "")), sessao);
-        renderBanco(rota);
+        // a avaliação volta a abrir (status "Ajuste pedido"), acompanhando até a versão nova chegar
+        setTimeout(async () => { await renderBanco(rota); abrirDoCartao(r.id); }, 0);
       },
     });
     chatDaRecad(false);
-    avisarFichaReenviada(r, rota);
+    avisarFichaReenviada(r, rota, aval);
   }
+  // ficha em janela de prévia fixa (ficha.js): palco à esquerda, abas e tópicos à direita, setas entre as fichas da lista
   function openItem(code) {
     const i = BY[code]; if (!i) return;
-    const m = dialog(`<span class="code">${i.code}</span>${kitBadge(i.kit)}<span class="chip">${esc(B.CATS.find((c) => c.key === i.cat)?.label || i.cat)}</span>${cutBadge(i.cut)}`, i.name,
-      meta([[i.cat === "efeitos" ? "Ideia" : "Tom / uso", esc(i.tom)], ["Tipo", i.tipo && esc({ "motion+locucao": "Motion e locução", "motion+takes": "Motion e takes gravados", misto: "Misto (motion, locução e takes)" }[i.tipo] || i.tipo)], ["Referências", (i.refs || []).join(", ")], ["Fonte", esc(i.src)], ["Cores", i.cores && rich(i.cores)], ["Fontes", esc(i.fontes)], ["Arquivo", `<code>${esc(B.CATS.find((c) => c.key === i.cat)?.file)}</code>`]])
-      + (i.colors ? `<div class="bv-bigsw">${i.colors.map((c) => `<div><span style="background:${esc(c)}"></span>${esc(c)}</div>`).join("")}</div>` : "")
-      + (recadDaFicha(code) ? `<div class="bv-recad-aviso"><span class="chip pendente">Aguardando sua aprovação</span><span>${recadDaFicha(code).primeiro ? "Esta é a primeira versão do cadastro." : "Esta ficha foi refeita pelo método de escaneamento."}</span><button class="primary" data-recad="${esc(recadDaFicha(code).id)}">Avaliar</button></div>` : "")
-      + previasDaFicha(code, i)
-      + (i.video ? `<figure class="bv-sheet"><video src="/api/banco/${i.video}" controls preload="metadata"></video><figcaption>Vídeo de referência do estilo (a Montagem segue este vídeo todo)</figcaption></figure>` : "")
-      + (i.bullets ? `<ul class="bv-bullets">${i.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>` : "")
-      + sheets(i.refs || []),
-      `<div class="bv-acts"><button data-editar title="Mudar o texto da ficha e o card">${rot("editar", "Editar")}</button><button data-ajuste title="Escrever o que mudar e pedir ao Claude">${rot("claude", "Pedir o ajuste ao Claude")}</button><button data-mover title="Levar a ficha para outra aba (ex.: de Vídeo para Motion)">${rot("seta", "Mover de aba")}</button><button data-copiar title="Criar uma cópia em outra aba, com código novo">${rot("copiar", "Copiar para outra aba")}</button><button data-copy1 title="Copiar o pedido só desta ficha">${rot("copiar", "Pedido")}</button>${origemDe(code) ? `<button data-origem title="A referência que gerou esta ficha (dá para desfazer o cadastro por lá)">${rot("olho", "Referência de origem")}</button>` : ""}<button data-excluir class="perigo" title="Tirar a ficha do banco (fica cópia em backups/)">${rot("lixo", "Excluir")}</button></div>`);
+    const ru = realUrl(code), cu = clipUrl(code), foto = /^(png|jpg)$/.test(clipExt(code) || "");
+    const midia = (url, leg, img) => `<figure class="fx-midia">${img ? `<img src="${url}" alt="${esc(i.name)}" />` : `<video src="${url}" muted loop playsinline></video>`}<figcaption>${leg}</figcaption></figure>`;
+    const resultado = ru && midia(ru, "Feito numa filmagem real"), referencia = cu && midia(cu, i.motor === "motion" && !i.refs?.length ? "Trecho do estilo" : capRef(i), foto);
+    const folhas = (i.refs || []).filter((r) => B.REFS[r]);
+    const vistas = [];
+    if (resultado) vistas.push({ id: "res", rotulo: "Resultado", html: resultado });
+    if (referencia) vistas.push({ id: "ref", rotulo: resultado ? "Referência" : "Prévia", html: referencia });
+    if (resultado && referencia) vistas.push({ id: "duo", rotulo: "Lado a lado", html: `<div class="fx-duo">${resultado}${referencia}</div><button type="button" class="bt-p" data-duo-sync title="As duas prévias do começo, juntas">${rot("play", "Tocar juntos do início")}</button>` });
+    if (i.video) vistas.push({ id: "estilo", rotulo: "Vídeo do estilo", html: `<figure class="fx-midia"><video src="/api/banco/${i.video}" controls preload="metadata"></video><figcaption>A Montagem segue este vídeo todo</figcaption></figure>` });
+    if (folhas.length) vistas.push({ id: "quadros", rotulo: "Quadros", html: `<div class="fx-quadros">${folhas.map((r) => `<figure class="fx-midia"><img src="${prevUrl(r)}" loading="lazy" alt="Folha de contato de ${r}" /><figcaption><b>${r}</b> · ${esc(B.REFS[r].desc)}</figcaption></figure>`).join("")}</div>` });
+    if (i.colors) vistas[vistas.length && cu ? "push" : "unshift"]({ id: "cores", rotulo: "Paleta", html: `<div class="fx-paleta">${i.colors.map((c) => `<span style="background:${esc(c)}"></span>`).join("")}</div>` });
+    if (!vistas.length) vistas.push({ id: "nada", rotulo: "", html: `<p class="empty">Esta ficha ainda não tem prévia</p>` });
+    const lista = [...new Set([...document.querySelectorAll("#bmain [data-code]")].map((d) => d.dataset.code))].filter((c) => BY[c]);
+    const onde = lista.indexOf(code), rec = recadDaFicha(code), origem = origemDe(code);
+    const medidas = idx.medidas?.[code];
+    const m = fichaJanela({
+      titulo: i.name,
+      chips: `<span class="code">${esc(i.code)}</span>${kitBadge(i.kit)}<span class="chip">${esc(B.CATS.find((c) => c.key === i.cat)?.label || i.cat)}</span>${statusBadge(code)}${cutBadge(i.cut)}`,
+      aviso: rec ? avisoUi("", "Aguardando sua aprovação", rec.primeiro ? "Primeira versão do cadastro." : "Ficha refeita pelo método de escaneamento.", `<button class="primary bt-m" data-recad="${esc(rec.id)}">Avaliar</button>`) : "",
+      vistas,
+      abas: [
+        { id: "resumo", rotulo: "Resumo" }, { id: "como", rotulo: "Como fazer" },
+        ...(medidas ? [{ id: "medidas", rotulo: "Medidas", carregar: async () => { const r = await fetch("/api/banco/" + medidas); if (!r.ok) throw 0; return `<div class="md">${md(await r.text())}</div>`; } }] : []),
+        { id: "origem", rotulo: "Origem" },
+      ],
+      pe: `<button type="button" class="${rec ? "" : "primary "}bt-m" data-ajuste title="Escrever o que mudar e pedir ao Claude">${rot("enviar", "Pedir ajuste")}</button><button type="button" class="bt-m" data-editar title="Mudar o texto da ficha e o card">${rot("editar", "Editar")}</button><button type="button" class="bt-m" data-copy1 title="Copiar o pedido só desta ficha">${rot("copiar", "Copiar pedido")}</button><button type="button" class="bt-m ico" data-menu title="Mais ações">${ic("mais")}</button>`,
+      nav: onde >= 0 && lista.length > 1 ? { i: onde, n: lista.length, ir: (p) => openItem(lista[(onde + p + lista.length) % lista.length]) } : null,
+    });
+    const preencher = (f) => {
+      const texto = f?.md?.texto || (i.bullets || []).map((b) => "- " + b).join("\n");
+      const { ref, itens } = fichaTopicos(texto);
+      const cores = [...new Set((i.colors || [i.cores, texto].join(" ").match(/#[0-9a-f]{6}\b/gi) || []).map((c) => c.toUpperCase()))].slice(0, 10);
+      const campo = (k, v) => v ? `<div class="fx-campo"><small>${k}</small>${v}</div>` : "";
+      const titulos = itens.map((t, k) => [t.titulo, k]).filter(([t]) => t);
+      m.preencher("resumo", campo(i.cat === "efeitos" ? "Ideia" : "Quando usar", esc(i.tom))
+        + campo("Tipo", i.tipo && esc({ "motion+locucao": "Motion e locução", "motion+takes": "Motion e takes gravados", misto: "Misto (motion, locução e takes)" }[i.tipo] || i.tipo))
+        + fichaCores(cores) + campo("Fontes", esc(i.fontes))
+        + campo("Neste estilo · clique para abrir", titulos.length && `<div class="fx-ir">${titulos.map(([t, k]) => `<button type="button" class="bt-p" data-ir-topico="${k}">${esc(t.replace(/`/g, ""))}</button>`).join("")}</div>`));
+      m.preencher("como", fichaTopicosHtml(itens));
+      m.preencher("origem", campo("Referência no texto", ref && md(ref.replace(/^\*\*Ref:?\*\*\s*/, "")))
+        + campo("Referências", (i.refs || []).length && `<div class="bv-refs">${i.refs.map((r) => `<span class="ref">${esc(r)}</span>`).join("")}</div>`)
+        + campo("Fonte", esc(i.src)) + campo("Arquivo", `<code>${esc(B.CATS.find((c) => c.key === i.cat)?.file)}</code>`)
+        + (origem ? `<button type="button" class="bt-m" data-origem title="A referência que gerou esta ficha (dá para desfazer o cadastro por lá)">${rot("olho", "Referência de origem")}</button>` : ""));
+    };
+    api("/api/banco/ficha/" + code).then(preencher, () => preencher(null));
     m.addEventListener("click", (e) => {
-      if (e.target.closest("[data-recad]")) { m.remove(); return openRecad(e.target.closest("[data-recad]").dataset.recad); }
-      if (e.target.closest("[data-duo-sync]")) { m.querySelectorAll("video[data-duo]").forEach((v) => { v.currentTime = 0; v.play().catch(() => {}); }); return; }
-      if (e.target.closest("[data-copiar]")) { m.remove(); loteAcao("copiar", [code]); }
-      if (e.target.closest("[data-excluir]")) { m.remove(); loteAcao("excluir", [code]); }
-      if (e.target.closest("[data-origem]")) { m.remove(); openNovo(origemDe(code).id); }
-      if (e.target.closest("[data-copy1]")) copyText(`/banco-visual Quero usar a ficha ${code} (${i.name}) neste vídeo: `, "Pedido copiado");
-      if (e.target.closest("[data-editar]")) { m.remove(); editarFicha(code); }
-      if (e.target.closest("[data-ajuste]")) { m.remove(); pedirAjusteFicha(code, i); }
-      if (e.target.closest("[data-mover]")) { m.remove(); moverFicha(code, i); }
+      const q = (x) => e.target.closest(x);
+      if (q("[data-recad]")) { m.fechar(); return openRecad(q("[data-recad]").dataset.recad); }
+      if (q("[data-origem]")) { m.fechar(); return openNovo(origem.id); }
+      if (q("[data-copy1]")) return copyText(`/banco-visual Quero usar a ficha ${code} (${i.name}) neste vídeo: `, "Pedido copiado");
+      if (q("[data-editar]")) { m.fechar(); return editarFicha(code); }
+      if (q("[data-ajuste]")) { m.fechar(); return pedirAjusteFicha(code, i); }
+      if (q("[data-menu]")) menuEm(q("[data-menu]"), [["mover", "Mover de aba", "", false, false, "seta"], ["copiar", "Copiar para outra aba", "", false, false, "copiar"], ["excluir", "Excluir", "Fica cópia em backups", false, false, "lixo"]], (v) => {
+        m.fechar();
+        if (v === "mover") moverFicha(code, i); else loteAcao(v, [code]);
+      }, undefined, (menu) => menu.querySelector('[data-v="excluir"]').classList.add("perigo"));
     });
   }
   // Editar uma ficha: o card (o que aparece aqui) e o texto completo da ficha no .md (o que o Claude lê para montar).
@@ -8138,7 +8312,7 @@ async function renderBanco(rota) {
     const c = f.card || {}, m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
     const tipos = { "": "—", "motion+locucao": "Motion e locução", "motion+takes": "Motion e takes gravados", misto: "Misto (motion, locução e takes)" };
     m.innerHTML = `<form class="in refform ef-form" style="max-width:820px">
-      <h3 style="margin-top:0">Editar a ficha <span class="code">${esc(code)}</span></h3>
+      <h3 style="margin-top:0" data-ico="editar">Editar a ficha <span class="code">${esc(code)}</span></h3>
       ${f.card ? `<p class="sub" style="margin:0">O <b>card</b> é o resumo que aparece no banco e na Montagem.</p>
       <label>Nome<input name="name" value="${esc(c.name || "")}" required /></label>
       <label>Tom / uso<input name="tom" value="${esc(c.tom || "")}" /></label>
@@ -8164,26 +8338,35 @@ async function renderBanco(rota) {
   }
   // Mover de aba: a ficha vai para outra categoria (de outro motor, se quiser); o código continua o mesmo
   function moverFicha(code, i) {
-    const NOMES = { video: "Vídeo", motion: "Motion" };
+    // Cartões por motor (opção A do editor, 20/12/2026): as abas de destino em cartões, agrupadas em Vídeo e Motion, e o caminho de/para embaixo
+    const NOMES = { video: "Vídeo", motion: "Motion" }, ICO = { video: "filme", motion: "faisca" };
     const cats = B.CATS.filter((c) => !["referencias", "novos", "ritmo"].includes(c.key) && /^fichas\//.test(c.file || "") && c.key !== i.cat);
+    const rotulo = (c) => `${NOMES[c.motor || "video"]} › ${c.label}`;
+    const hoje = rotulo(B.CATS.find((c) => c.key === i.cat) || { label: i.cat, motor: i.motor });
+    const ini = (cats.find((c) => c.key === "estilos-m") || cats[0] || {}).key;
     const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
-    m.innerHTML = `<div class="in" style="max-width:560px"><h3 style="margin-top:0">Mover a ficha <span class="code">${esc(code)}</span> de aba</h3>
-      <p class="sub" style="margin:0 0 10px">${esc(i.name)} · hoje em <b>${esc(NOMES[i.motor || "video"])} › ${esc((B.CATS.find((c) => c.key === i.cat) || {}).label || i.cat)}</b></p>
-      <label>Para<select data-para>${["video", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<optgroup label="${NOMES[mo]}">${l.map((c) => `<option value="${c.key}" ${c.key === "estilos-m" ? "selected" : ""}>${NOMES[mo]} › ${esc(c.label)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>
-      <p class="hint">O código <b>${esc(code)}</b> não muda: projetos e receitas que já usam a ficha continuam achando. O texto da ficha vai para o arquivo da aba nova e uma cópia de antes fica em <code>backups/</code>. Para virar um estilo completo de verdade, depois use <b>Pedir o ajuste ao Claude</b> para ele reescrever no formato de estilo.</p>
-      <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Mover</button></div></div>`;
-    m.addEventListener("click", async (e) => {
-      if (e.target.closest("[data-x]") || e.target === m) return m.remove();
-      const ok = e.target.closest("[data-ok]"); if (!ok) return;
-      ok.disabled = true; ok.textContent = "Movendo…";
-      try { const r = await api("/api/banco/ficha/" + code + "/mover", { method: "POST", body: { cat: m.querySelector("[data-para]").value } }); toast(`${code} agora está em ${NOMES[r.motor]}`); m.remove(); try { localStorage.setItem("editclau.banco.motor", r.motor); } catch {} bancoData = null; setTimeout(() => location.reload(), 500); }
+    m.innerHTML = `<form class="in refform cc-form" style="max-width:560px">
+      <header class="ex-cab"><span class="ex-ic">${ic("banco")}</span><div><h3>Mover a ficha <span class="code">${esc(code)}</span> de aba</h3><p>${esc(i.name)}</p></div></header>
+      ${["video", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<div class="fmt-escolha" role="radiogroup" aria-label="${NOMES[mo]}"><b>${ic(ICO[mo])} ${NOMES[mo]}</b><div class="fmt-ops">${l.map((c) => `<label class="fmt-op"><input type="radio" name="para" value="${esc(c.key)}" ${c.key === ini ? "checked" : ""} /><span><b>${esc(c.label)}</b></span></label>`).join("")}</div></div>` : ""; }).join("")}
+      <div class="cc-fim mv-rota">${ic("dir")}<span>Vai de ${esc(hoje)} para</span><b data-dest></b></div>
+      <p class="hint" style="margin:0">O código <b>${esc(code)}</b> não muda: projetos e receitas que já usam a ficha continuam achando. Uma cópia de antes fica em <code>backups/</code>. Para virar um estilo completo, depois use <b>Pedir o ajuste ao Claude</b>.</p>
+      <div class="row ex-acoes"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Mover</button></div>
+    </form>`;
+    const f = m.querySelector("form");
+    const pinta = () => { const c = cats.find((x) => x.key === f.para.value); m.querySelector("[data-dest]").textContent = c ? rotulo(c) : "—"; };
+    pinta(); f.onchange = pinta;
+    m.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); });
+    f.onsubmit = async (e) => {
+      e.preventDefault(); if (!f.para.value) return toast("Escolha a aba de destino");
+      const ok = f.querySelector("[type=submit]"); ok.disabled = true; ok.textContent = "Movendo…";
+      try { const r = await api("/api/banco/ficha/" + code + "/mover", { method: "POST", body: { cat: f.para.value } }); toast(`${code} agora está em ${NOMES[r.motor]}`); m.remove(); try { localStorage.setItem("editclau.banco.motor", r.motor); } catch {} bancoData = null; setTimeout(() => location.reload(), 500); }
       catch (er) { ok.disabled = false; ok.textContent = "Mover"; toast(er.message); }
-    });
+    };
   }
   // Pedir ajuste ao Claude: o editor escreve o que mudar e o Claude edita a ficha e o card juntos (e refaz a prévia, se precisar)
   function pedirAjusteFicha(code, i) {
     const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
-    m.innerHTML = `<div class="in" style="max-width:620px"><h3 style="margin-top:0">Pedir ajuste da ficha <span class="code">${esc(code)}</span></h3>
+    m.innerHTML = `<div class="in" style="max-width:620px"><h3 style="margin-top:0" data-ico="claude">Pedir ajuste da ficha <span class="code">${esc(code)}</span></h3>
       <p class="sub" style="margin:0 0 8px">${esc(i.name)}</p>
       <label>O que mudar<textarea data-aj rows="5" placeholder="ex.: o ritmo está rápido demais, a média é 1,5 s por plano; acrescente que a legenda fica no terço de baixo; refaça a prévia do trecho 0:20–0:25"></textarea></label>
       <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>Gerar o pedido</button></div></div>`;
@@ -8206,7 +8389,7 @@ async function renderBanco(rota) {
       + (() => { // vídeos: o inteiro (se está no banco) e os cortes das fichas; a folha de contato vem depois
         const inteiro = idx.refVideos?.[code] ? `/api/banco/previews/refs/${code}.mp4?v=${idx.refVideos[code]}` : /^novos\/.+\.(mp4|webm|m4v)$/i.test(r.arquivo || "") ? "/api/banco/" + r.arquivo : null;
         const vs = [...(inteiro ? [{ t: "Vídeo inteiro", url: inteiro, grande: true }] : []),...clipsDaRef(code).map((c) => ({ t: `Corte da ficha ${c.f}${BY[c.f] ? " · " + BY[c.f].name : ""}`, url: c.url }))];
-        return vs.length ? `<div class="bv-videos" style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px">${vs.map((v) => `<figure style="margin:0;max-width:${v.grande ? 300 : 200}px"><video src="${esc(v.url)}" controls ${v.grande ? "" : "muted loop"} playsinline preload="metadata" style="width:100%;border-radius:8px;background:#000"></video><figcaption class="hint" style="margin-top:4px">${esc(v.t)}</figcaption></figure>`).join("")}</div>` : "";
+        return vs.length ? `<div class="bv-videos" style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px">${vs.map((v) => `<figure style="margin:0;max-width:${v.grande ? 300 : 200}px"><video src="${esc(v.url)}" controls ${v.grande ? "" : "muted loop"} playsinline preload="metadata" style="width:100%;border-radius:var(--rm);background:#000"></video><figcaption class="hint" style="margin-top:4px">${esc(v.t)}</figcaption></figure>`).join("")}</div>` : "";
       })() + sheets([code]))
       .addEventListener("click", (e) => { const it = e.target.closest("[data-item]"); if (it) { e.currentTarget.remove(); openItem(it.dataset.item); } });
   }
@@ -8216,7 +8399,7 @@ async function renderBanco(rota) {
     const fmt = (s) => (s == null ? "" : `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0").replace(/.0$/, "")}`); // 0:12.5 (sem perder o décimo)
     const tela = telaDaCat(d.categoria), T = REF_TELAS[tela], arte = tela === "design"; // os campos seguem a aba da referência
     m.innerHTML = `<form class="in refform" style="max-width:640px">
-      <h3 style="margin-top:0">Editar a referência</h3>
+      <h3 style="margin-top:0" data-ico="editar">Editar a referência</h3>
       <p class="sub" style="margin:0">Ainda não foi cadastrada: o que mudar aqui o Claude usa no cadastro.</p>
       <label>O que chamou atenção<textarea name="descricao" rows="3" required>${esc(d.descricao || "")}</textarea></label>
       <label>Onde viu (link ou caminho)<input name="onde" value="${esc(d.onde || "")}" /></label>
@@ -8224,7 +8407,7 @@ async function renderBanco(rota) {
       <div class="dois"><label>Nome<input name="nome" value="${esc(d.nome || "")}" placeholder="(o Claude dá o nome)" /></label>
         <label>Categoria<select name="categoria">${Object.entries(LABEL_NOVO).map(([k, l]) => `<option value="${k}" ${(d.categoria || "outro") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
       <div class="dois"><label>Tom<input name="tom" value="${esc(d.tom || "")}" placeholder="(o Claude decide)" /></label><label>Cores<input name="cores" value="${esc(d.cores || "")}" placeholder="${T.cores}" /></label></div>
-      <div class="dois" ${arte ? "hidden" : ""}><label ${tela === "motion" ? "hidden" : ""}>Recorte da pessoa ✂<select name="recorte"><option value="" ${d.recorte == null ? "selected" : ""}>O Claude decide</option><option value="sim" ${d.recorte === true ? "selected" : ""}>Precisa recortar</option><option value="nao" ${d.recorte === false ? "selected" : ""}>Não precisa</option></select></label>
+      <div class="dois" ${arte ? "hidden" : ""}><label ${tela === "motion" ? "hidden" : ""}>Recorte da pessoa<select name="recorte"><option value="" ${d.recorte == null ? "selected" : ""}>O Claude decide</option><option value="sim" ${d.recorte === true ? "selected" : ""}>Precisa recortar</option><option value="nao" ${d.recorte === false ? "selected" : ""}>Não precisa</option></select></label>
         <div class="dois" style="gap:8px"><label>Trecho: início<input name="trechoIni" value="${esc(fmt(d.trecho?.ini))}" placeholder="ex.: 0:12" /></label><label>Fim<input name="trechoFim" value="${esc(fmt(d.trecho?.fim))}" placeholder="ex.: 0:16" /></label></div></div>
       <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">Salvar</button></div>
     </form>`;
@@ -8246,7 +8429,7 @@ async function renderBanco(rota) {
     const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
     const lista = (arr, f) => arr.length ? `<ul class="dz-lista">${arr.map(f).join("")}</ul>` : "";
     const usos = [...imp.usos.receitas.map((x) => `receita <b>${esc(x.nome)}</b> (${esc(x.codigos.join(", "))})`), ...imp.usos.projetos.map((x) => `projeto <b>${esc(x.nome)}</b> (${esc(x.codigos.join(", "))})`)];
-    m.innerHTML = `<div class="in" style="max-width:640px"><h3 style="margin-top:0">Desfazer o cadastro</h3>
+    m.innerHTML = `<div class="in" style="max-width:640px"><h3 style="margin-top:0" data-ico="desfazer">Desfazer o cadastro</h3>
       <p class="sub" style="margin:0 0 8px">${esc(imp.nome || d.nome || "")}</p>
       ${!imp.podeDesfazer ? `<p>${esc(imp.motivo)}</p><div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button></div>` : `
       <div class="dz-sec"><b>Vai sair do banco</b>
@@ -8254,7 +8437,7 @@ async function renderBanco(rota) {
         ${lista(imp.refs, (f) => `<li><span class="code">${esc(f.codigo)}</span> a referência (ficha de origem e miniatura)</li>`)}
         <p class="hint" style="margin:4px 0 0">${imp.arquivos.length} arquivo(s) de prévia. Os códigos seguintes não mudam: o apagado fica vago.</p></div>
       ${imp.mantidas.length ? `<div class="dz-sec"><b>Fica no banco</b>${lista(imp.mantidas, (x) => `<li><span class="code">${esc(x.codigo)}</span> <span class="mute">${esc(x.motivo)}</span></li>`)}</div>` : ""}
-      ${usos.length ? `<div class="dz-sec dz-aviso"><b>⚠ Está em uso</b>${lista(usos, (x) => `<li>${x}</li>`)}<p class="hint" style="margin:4px 0 0">Esses projetos e receitas continuam com o código, mas a ficha deixa de existir: o Claude não vai achar o que ela diz.</p></div>` : ""}
+      ${usos.length ? avisoUi("", "Está em uso", `${lista(usos, (x) => `<li>${x}</li>`)}Esses projetos e receitas continuam com o código, mas a ficha deixa de existir: o Claude não vai achar o que ela diz.`) : ""}
       ${imp.citadas.length ? `<div class="dz-sec"><b>Outras fichas citam</b>${lista(imp.citadas, (x) => `<li><span class="code">${esc(x.em)}</span> menciona a <span class="code">${esc(x.codigo)}</span> no texto <span class="mute">(o texto fica como está)</span></li>`)}</div>` : ""}
       ${imp.aviso.length ? `<p class="hint">${imp.aviso.map(esc).join("<br/>")}</p>` : ""}
       <div class="dz-sec"><b>O que fazer com a referência?</b>
@@ -8279,7 +8462,7 @@ async function renderBanco(rota) {
     const d = novos.find((x) => x.id === id) || (idx.novos || []).find((x) => x.id === id); if (!d) return;
     const done = d.status === "cadastrado";
     const midia = (a) => /\.(jpe?g|png|webp|gif)$/i.test(a) ? `<figure class="bv-sheet"><img src="/api/banco/${a}" alt=""/></figure>` : /\.(mp4|webm|m4v)$/i.test(a) ? `<figure class="bv-sheet"><video src="/api/banco/${a}" controls preload="metadata"></video></figure>` : `<p><a href="/api/banco/${a}" target="_blank" class="chip">${esc(a.split("/").pop())}</a></p>`;
-    const m = dialog(`<span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">✂ recorte</span>` : ""}`, d.nome || "Referência sem nome (o Claude dá o nome)",
+    const m = dialog(`<span class="code">${done && d.codigo ? esc(d.codigo) : "NOVO"}</span><span class="chip ${done ? "feito" : "pendente"}">${done ? "Cadastrado" : "Aguardando cadastro"}</span>${d.recorte ? `<span class="chip cut">${ic("tesoura")} recorte</span>` : ""}`, d.nome || "Referência sem nome (o Claude dá o nome)",
       meta([["Categoria", esc(LABEL_NOVO[d.categoria] || d.categoria || "—")], ["Tipo", esc(d.tipo)], ["Marca", esc(d.marca)], ["Tom / uso", esc(d.tom)],
         ["Onde viu", d.onde && (/^https?:\/\//i.test(d.onde) ? `<a href="${esc(d.onde)}" target="_blank" style="color:var(--c1);word-break:break-all">${esc(d.onde)}</a>` : `<code style="word-break:break-all">${esc(d.onde)}</code>`)],
         ["Cores / fontes", esc(d.cores)], ["Guardado em", fmtDate(Date.parse(d.criada))], ["Ficha", done && d.codigo ? esc(d.codigo + (d.arquivo ? " em " + d.arquivo : "")) : ""]])
@@ -8321,16 +8504,24 @@ async function renderBanco(rota) {
   }, true);
   const escLote = (e) => { if (!location.hash.startsWith("#/banco")) return document.removeEventListener("keydown", escLote); if (e.key === "Escape" && sel.size && !document.querySelector(".modal")) { sel.clear(); pintarSel(); } };
   document.addEventListener("keydown", escLote);
-  // janela de escolher a aba de destino (mover ou copiar)
-  function escolherCat(titulo, texto, botao, atual) {
+  // janela de escolher a aba de destino (mover ou copiar), no padrão de cartões por motor (20/12/2026, igual ao Mover a ficha)
+  function escolherCat(titulo, texto, botao, atual, sub, icone) {
     return new Promise((ok) => {
-      const cats = catsDeFicha(), m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
-      m.innerHTML = `<div class="in" style="max-width:560px"><h3 style="margin-top:0">${titulo}</h3>
-        <label>Para<select data-para>${["video", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<optgroup label="${NOMES_MOTOR[mo]}">${l.map((c) => `<option value="${c.key}" ${c.key === atual ? "disabled" : ""}>${NOMES_MOTOR[mo]} › ${esc(c.label)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>
-        <p class="hint">${texto}</p>
-        <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary" data-ok>${botao}</button></div></div>`;
-      const s = m.querySelector("[data-para]"); if (s.selectedOptions[0]?.disabled) s.selectedIndex = [...s.options].findIndex((o) => !o.disabled);
-      m.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === m) { m.remove(); ok(null); } if (e.target.closest("[data-ok]")) { const v = s.value; m.remove(); ok(v); } });
+      const ICO = { video: "filme", motion: "faisca" }, rot = (c) => `${NOMES_MOTOR[c.motor || "video"]} › ${c.label}`;
+      const cats = catsDeFicha().filter((c) => c.key !== atual), de = atual ? B.CATS.find((c) => c.key === atual) : null;
+      const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
+      m.innerHTML = `<form class="in refform cc-form" style="max-width:560px">
+        <header class="ex-cab"><span class="ex-ic">${ic(icone || "banco")}</span><div><h3>${titulo}</h3>${sub ? `<p>${sub}</p>` : ""}</div></header>
+        ${["video", "motion"].map((mo) => { const l = cats.filter((c) => (c.motor || "video") === mo); return l.length ? `<div class="fmt-escolha" role="radiogroup" aria-label="${NOMES_MOTOR[mo]}"><b>${ic(ICO[mo])} ${NOMES_MOTOR[mo]}</b><div class="fmt-ops">${l.map((c, k) => `<label class="fmt-op"><input type="radio" name="para" value="${esc(c.key)}" ${c === cats[0] ? "checked" : ""} /><span><b>${esc(c.label)}</b></span></label>`).join("")}</div></div>` : ""; }).join("")}
+        <div class="cc-fim mv-rota">${ic("dir")}<span>${de ? `Vai de ${esc(rot(de))} para` : "Vai para"}</span><b data-dest></b></div>
+        <p class="hint" style="margin:0">${texto}</p>
+        <div class="row ex-acoes"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">${botao}</button></div>
+      </form>`;
+      const f = m.querySelector("form");
+      const pinta = () => { const c = cats.find((x) => x.key === f.para.value); m.querySelector("[data-dest]").textContent = c ? rot(c) : "—"; };
+      pinta(); f.onchange = pinta;
+      m.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === m) { m.remove(); ok(null); } });
+      f.onsubmit = (e) => { e.preventDefault(); const v = f.para.value; if (!v) return toast("Escolha a aba de destino"); m.remove(); ok(v); };
     });
   }
   // roda a ação ficha por ficha; no fim diz o que deu e recarrega (o catálogo é um script fixo da página)
@@ -8370,17 +8561,20 @@ async function renderBanco(rota) {
     }
     if (acao === "excluir") {
       const m = document.createElement("div"); m.className = "modal"; document.body.appendChild(m);
-      m.innerHTML = `<div class="in" style="max-width:560px"><h3 style="margin-top:0">Excluir ${codes.length} ficha${codes.length > 1 ? "s" : ""}?</h3>
-        <p style="margin:0 0 8px">${codes.map((c) => `<span class="code">${esc(c)}</span> ${esc(BY[c]?.name || "")}`).join("<br/>")}</p>
+      m.innerHTML = `<div class="in refform cc-form" style="max-width:560px">
+        <header class="ex-cab"><span class="ex-ic ex-ic-perigo">${ic("lixo")}</span><div><h3>Excluir ${codes.length} ficha${codes.length > 1 ? "s" : ""}?</h3><p>Fica uma cópia em backups/</p></div></header>
+        <div class="ex-lista">${codes.map((c) => `<div><span class="code">${esc(c)}</span> ${esc(BY[c]?.name || "")}</div>`).join("")}</div>
         <p class="hint">Sai o texto da ficha no .md, o card e a prévia. Antes, uma cópia de tudo vai para <code>backups/</code> do EditClau (dá para voltar copiando de volta). A ficha também sai de todo lugar que a cita: arquivos das marcas, índice de clientes, outras fichas, receitas e a Montagem dos projetos; a referência que só tinha gerado esta ficha sai do banco. O código fica vago.</p>
-        <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button><button class="primary perigo" data-ok>Excluir</button></div></div>`;
+        <div class="row ex-acoes"><button class="ghost" data-x>Cancelar</button><button class="primary perigo" data-ok>Excluir</button></div></div>`;
       m.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === m) m.remove(); if (e.target.closest("[data-ok]")) { m.remove(); emLote(codes, "excluir"); } });
       return;
     }
     const um = codes.length === 1 ? BY[codes[0]] : null;
-    const cat = await escolherCat(acao === "copiar" ? `Copiar ${codes.length > 1 ? codes.length + " fichas" : "a ficha " + esc(codes[0])} para outra aba` : `Mover ${codes.length > 1 ? codes.length + " fichas" : "a ficha " + esc(codes[0])} de aba`,
+    const quem = codes.length > 1 ? codes.length + " fichas" : `a ficha <span class="code">${esc(codes[0])}</span>`;
+    const sub = um ? esc(um.name || "") : codes.map(esc).join(", ");
+    const cat = await escolherCat(acao === "copiar" ? `Copiar ${quem} para outra aba` : `Mover ${quem} de aba`,
       acao === "copiar" ? "Cada cópia ganha o próximo código livre da aba de destino, com o mesmo texto e a mesma prévia. A original fica onde está. Depois dá para editar a cópia." : "O código não muda: projetos e receitas que já usam a ficha continuam achando. Uma cópia de antes fica em <code>backups/</code>.",
-      acao === "copiar" ? "Copiar" : "Mover", um?.cat);
+      acao === "copiar" ? "Copiar" : "Mover", um?.cat, sub, acao === "copiar" ? "copiar" : "banco");
     if (cat) emLote(codes, acao, cat);
   }
   // ---- prévia da ficha: escolher o vídeo e o trecho que toca no card (até 8 s)
@@ -8397,11 +8591,11 @@ async function renderBanco(rota) {
     const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
     const lerT = (v) => { const p = String(v || "").trim().replace(",", ".").split(":").map(Number); return !String(v || "").trim() || p.some(isNaN) ? NaN : p.reduce((a, x) => a * 60 + x, 0); };
     const pinta = () => {
-      m.innerHTML = `<div class="in" style="max-width:760px"><h3 style="margin-top:0">Prévia da ficha <span class="code">${esc(code)}</span></h3>
+      m.innerHTML = `<div class="in" style="max-width:760px"><h3 style="margin-top:0" data-ico="play">Prévia da ficha <span class="code">${esc(code)}</span></h3>
         <p class="sub" style="margin:0 0 8px">${esc(i.name)} · o trecho escolhido toca no card ao passar o mouse (até 8 s, sem som).</p>
-        ${clipUrl(code) ? `<p class="hint" style="margin:0 0 4px">Prévia atual:</p><video src="${clipUrl(code)}" autoplay muted loop playsinline style="width:220px;border-radius:8px;background:#000"></video>` : ""}
+        ${clipUrl(code) ? `<p class="hint" style="margin:0 0 4px">Prévia atual:</p><video src="${clipUrl(code)}" autoplay muted loop playsinline style="width:220px;border-radius:var(--rm);background:#000"></video>` : ""}
         <label>Vídeo<select data-fonte>${fontes.map((x) => `<option value="${esc(x.f)}" ${x.f === atual ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}${atual && !fontes.some((x) => x.f === atual) ? `<option value="${esc(atual)}" selected>${esc(atual.split(/[\\/]/).pop())}</option>` : ""}<option value="@pc">Escolher do computador…</option></select></label>
-        ${atual ? `<video data-pv src="${esc(urlDe(atual))}" controls preload="metadata" style="width:100%;max-height:340px;background:#000;border-radius:8px;margin-top:6px"></video>
+        ${atual ? `<video data-pv src="${esc(urlDe(atual))}" controls preload="metadata" style="width:100%;max-height:340px;background:#000;border-radius:var(--rm);margin-top:6px"></video>
           <div class="pv-faixa" data-faixa title="Clique para ir a um ponto; arraste as alças verde (início) e vermelha (fim) para ajustar"><div class="pv-trilho"></div><div class="pv-sel" hidden></div><i class="pv-ag"></i><b class="pv-h ini" data-h="ini" hidden><span>Início</span></b><b class="pv-h fim" data-h="fim" hidden><span>Fim</span></b></div>
           <div class="pv-leg" data-leg>Marque o início e o fim do trecho (até 8 s).</div>
           <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="ghost" data-mi>Marcar início aqui</button><label style="margin:0">Início<input data-ini style="width:90px" placeholder="0:12" /></label>
@@ -8519,6 +8713,10 @@ async function renderBanco(rota) {
   if ($("#bq")) $("#bq").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { bv.query = e.target.value.trim().toLowerCase(); draw(); }, 120); };
   if ($("#bnocut")) $("#bnocut").onchange = (e) => { bv.noCut = e.target.checked; draw(); };
   if ($("#bpessoal")) $("#bpessoal").onchange = (e) => { bv.soPessoal = e.target.checked; draw(); };
+  if ($("#b-ordem")) $("#b-ordem").onclick = (e) => menuEm(e.currentTarget, ORDENS_BANCO.map(([v, t, d]) => [v, t, d, false, false, v === bv.ordem ? "ok" : "vazio"]), (v) => {
+    bv.ordem = v; try { localStorage.setItem("editclau.banco.ordem", v); } catch {}
+    $("#b-ordem").innerHTML = rot("ordenar", ORDENS_BANCO.find((o) => o[0] === v)[1]); draw();
+  });
   ligarMotores();
   $("#b-addref").onclick = () => addRefModal(() => { bancoData = null; renderBanco(rota); }, motor === "motion" ? "estilo" : motor === "design" ? "design" : "outro");
 
@@ -8536,13 +8734,14 @@ async function renderBanco(rota) {
   cleanup = () => { app.onclick = null; app.style.paddingBottom = ""; app.removeEventListener("pointerover", onOver); app.removeEventListener("pointerout", onOut); };
   await draw();
 }
-// linha superior do banco: Vídeo | Motion | Design (Design voltou em 08/12/2026, só com os estilos salvos do modo Arte)
+// linha superior do banco: Vídeo | Motion | Design | Meus assets | Marcas (Design voltou em 08/12/2026, só com os estilos salvos do modo Arte;
+// Marcas saiu da barra lateral e virou o último botão em 20/12/2026, tela em marcas-ui.js)
 function linhaMotores(motor, B, idx) {
   const conta = (k) => k === "design" ? artesDoBanco(idx).total : B.ITEMS.filter((i) => (i.motor || "video") === k).length + (k === "motion" ? desenhosDoBanco(idx).total : 0);
   const paraAvaliar = (k) => (idx.recadastros || []).filter((r) => aguardaAvaliacao(r) && (r.tipo === "arte" ? k === "design" : k === (B.ITEMS.find((i) => i.code === r.codigo)?.motor || (B.ITEMS.some((i) => i.code === r.codigo) ? "video" : "")))).length;
-  return [["video", "Vídeo"], ["motion", "Motion"], ["design", "Design"], ["assets", "Meus assets"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}" style="padding:12px 28px;background:none;border:none;border-bottom:3px solid ${motor === k ? "var(--marca,#5a3a2a)" : "transparent"};cursor:pointer;font-weight:${motor === k ? "700" : "500"};color:${motor === k ? "var(--marca,#5a3a2a)" : "inherit"};font-size:15px">${l} <span style="opacity:.5;font-weight:500">${k === "assets" ? "" : conta(k)}</span>${bolinha(paraAvaliar(k))}</button>`).join("");
+  return [["video", "Vídeo"], ["motion", "Motion"], ["design", "Design"], ["assets", "Meus assets"], ["marcas", "Marcas"]].map(([k, l]) => `<button class="bv-motor-btn ${motor === k ? "on" : ""}" data-motor="${k}">${l} <span class="n">${k === "assets" || k === "marcas" ? "" : conta(k)}</span>${bolinha(paraAvaliar(k))}</button>`).join("");
 }
-const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { if (btn.dataset.motor === "assets") { location.hash = "#/banco/assets"; return; } try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
+const ligarMotores = () => document.querySelectorAll(".bv-motor-btn").forEach((btn) => btn.onclick = () => { if (["assets", "marcas"].includes(btn.dataset.motor)) { location.hash = "#/banco/" + btn.dataset.motor; return; } try { localStorage.setItem("editclau.banco.motor", btn.dataset.motor); } catch {} location.hash = "#/banco"; renderBanco(""); });
 // DESENHO ANIMADO (07/12/2026): categoria do motor Motion com os ESTILOS SALVOS da skill desenhista
 // (banco-visual/skills/desenhista/estilos/<id>/: estilo.json, estilo.md, previa.mp4 que toca no card e previa.jpg de reserva).
 // Não vem do catálogo: estilo salvo na pasta aparece sozinho. O que a skill faz fica na Guia e ajuda › Como funciona.
@@ -8551,18 +8750,23 @@ const urlBanco = (r) => "/api/banco/" + r.split("/").map(encodeURIComponent).joi
 function desenhosDoBanco(idx) {
   const x = (idx.skills || []).find((s) => s.nome === "desenhista") || { titulo: "Desenhista", pedido: "EditClau Desenho:", estilos: [] };
   return estilosSalvos(x, { busca: "desenho animado desenhista", dica: "Copia o pedido de uma história nova neste estilo", copiado: "Pedido com o estilo copiado: cole na conversa do Claude",
-    vazio: `Nenhum estilo de desenho salvo ainda. Peça um desenho com <b>${esc(x.pedido)}</b> e, quando aprovar o visual, peça para salvar o estilo: ele aparece aqui.` });
+    vazio: ["Nenhum estilo de desenho salvo ainda", `Peça um desenho com <b>${esc(x.pedido)}</b> e, quando aprovar o visual, peça para salvar o estilo: ele aparece aqui.`] });
 }
 // DESIGN (08/12/2026): estilos de arte parada salvos pelo modo Arte do analista-de-referencia (AD01…) e o conhecimento de arte
 // (o da equipe, arte-conhecimento.md, e o do editor, banco-visual/skills/analista-de-referencia/conhecimento.md).
 function artesDoBanco(idx) {
-  const x = (idx.skills || []).find((s) => s.nome === "analista-de-referencia") || { nome: "analista-de-referencia", titulo: "Analista", estilos: [] }, c = x.conhecimento || {};
-  const doEditor = (c.editor || "").split(/^### /m).length - 1;
-  return { ...estilosSalvos(x, { busca: "arte design estilo", dica: "Copia a frase para colar num nó de texto do Board de Nós", copiado: "Copiado: cole num nó de texto ligado à saída do Board",
-    vazio: "Nenhum estilo de arte salvo ainda. Clique em <b>Referência</b>, anexe uma arte e diga o que chamou atenção. Depois use <b>Pedir cadastro ao Claude</b>: o Claude mede, refaz o jeito com outro conteúdo e, com o seu sim, o estilo aparece aqui." }),
-    nConhecimento: doEditor,
-    conhecimento: () => `<div class="bv-head"><h2>Seu conhecimento</h2><span class="file">do seu perfil</span></div>${c.editor ? `<div class="md">${md(c.editor)}</div>` : `<div class="empty">Ainda vazio. Mande uma arte ou uma dica na conversa do Claude e peça: <b>anota no conhecimento de arte</b>.</div>`}
-      <div class="bv-head"><h2>Conhecimento da equipe</h2><span class="file">pesquisa com fontes</span></div><div class="md">${c.equipe ? md(c.equipe.replace(/^# .*\r?\n/, "")) : "Não encontrado."}</div>` };
+  const x = (idx.skills || []).find((s) => s.nome === "analista-de-referencia") || { nome: "analista-de-referencia", titulo: "Analista", estilos: [] };
+  const base = estilosSalvos(x, { busca: "arte design estilo", dica: "Copia a frase para colar num nó de texto do Board de Nós", copiado: "Copiado: cole num nó de texto ligado à saída do Board",
+    vazio: ["Nenhum estilo de arte salvo ainda", "Clique em <b>Referência</b>, anexe uma arte e diga o que chamou atenção. Depois use <b>Pedir cadastro ao Claude</b>: o Claude mede, refaz o jeito com outro conteúdo e, com o seu sim, o estilo aparece aqui."] });
+  return base; // o conhecimento de arte saiu daqui: é a aba Conhecimento de cada motor (20/12/2026)
+}
+// estilos salvos (AD…, DS…) na ordem escolhida no banco; a data é o "criado" do estilo
+function ordemEstilos(L, ordem) {
+  const t = (e) => Date.parse(e.criado || "") || 0, cod = (e) => String(e.codigo || e.id);
+  if (ordem === "nome") return [...L].sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt", { sensitivity: "base" }));
+  if (ordem === "codigo") return [...L].sort((a, b) => cod(a).localeCompare(cod(b), "pt", { numeric: true }));
+  if (ordem === "antigos") return [...L].sort((a, b) => t(a) - t(b));
+  return [...L].sort((a, b) => t(b) - t(a));
 }
 function estilosSalvos(x, o) {
   const L = x.estilos;
@@ -8575,20 +8779,29 @@ function estilosSalvos(x, o) {
       <div class="bv-body"><div class="bv-top"><span class="code">${esc(e.codigo || e.id)}</span></div><h3 data-ds-ver="${esc(e.id)}" title="Ver ficha">${esc(e.nome)}</h3><p class="tom">${esc(e.tom || "")}</p>${paleta(e)}
       <div class="bv-acts"><button type="button" data-ds-usar="${esc(e.id)}" title="${esc(o.dica)}">${rot("copiar", "Usar")}</button></div></div></article>`;
   const usar = (e) => copyText(pedidoEstiloSkill(x, e), o.copiado);
-  const ver = async (e) => {
-    const w = document.createElement("div"); w.className = "modal"; document.body.appendChild(w);
-    const tecla = (ev) => { if (ev.key === "Escape") fechar(); }, fechar = () => { w.remove(); document.removeEventListener("keydown", tecla); };
-    document.addEventListener("keydown", tecla);
-    w.innerHTML = `<div class="in" style="max-width:860px;max-height:88vh;overflow:auto"><h3 style="margin-top:0">${esc(e.codigo || e.id)} · ${esc(e.nome)}</h3>
-      <div class="ds-grande">${previa(e, true)}</div>${paleta(e)}${e.aprovado ? `<p class="hint">Aprovado em ${esc(e.aprovado)}${e.origem ? " · projeto " + esc(e.origem) : ""}</p>` : ""}<div class="md" data-txt>${e.md ? "Carregando…" : "Este estilo não tem ficha escrita."}</div>
-      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="ghost" data-x>Fechar</button><button type="button" class="primary" data-u>${rot("copiar", "Usar")}</button></div></div>`;
-    w.onclick = (ev) => { if (ev.target === w || ev.target.closest("[data-x]")) fechar(); else if (ev.target.closest("[data-u]")) usar(e); };
-    if (e.md) { const alvo = w.querySelector("[data-txt]"); try { const r = await fetch(urlBanco(e.md)); if (!r.ok) throw 0; alvo.innerHTML = md(await r.text()); } catch { alvo.textContent = "Não consegui abrir a ficha."; } }
+  const ver = (e) => {
+    const lista = [...new Set([...document.querySelectorAll("#bmain [data-ds-ver]")].map((d) => d.dataset.dsVer))];
+    const onde = lista.indexOf(e.id);
+    const vistas = [{ id: "previa", rotulo: "Prévia", html: e.video ? `<figure class="fx-midia"><video src="${urlBanco(e.video)}?v=${e.vv}" controls muted loop playsinline${e.previa ? ` poster="${urlBanco(e.previa)}?v=${e.v}"` : ""}></video></figure>` : `<div class="fx-midia">${previa(e, true)}</div>` }];
+    const campo = (k, v) => v ? `<div class="fx-campo"><small>${k}</small>${v}</div>` : "";
+    const resumo = (itens) => campo("Quando usar", esc(e.tom || "")) + fichaCores(cores(e)) + campo("Aprovado", e.aprovado && esc(e.aprovado) + (e.origem ? " · projeto " + esc(e.origem) : ""))
+      + campo("Neste estilo · clique para abrir", itens.some((t) => t.titulo) && `<div class="fx-ir">${itens.map((t, k) => t.titulo ? `<button type="button" class="bt-p" data-ir-topico="${k}">${esc(t.titulo)}</button>` : "").join("")}</div>`);
+    const m = fichaJanela({
+      titulo: e.nome, chips: `<span class="code">${esc(e.codigo || e.id)}</span>`, vistas,
+      abas: [{ id: "resumo", rotulo: "Resumo" }, { id: "como", rotulo: "Como fazer" }],
+      pe: `<button type="button" class="primary bt-m" data-u title="${esc(o.dica)}">${rot("copiar", "Usar")}</button>`,
+      nav: onde >= 0 && lista.length > 1 ? { i: onde, n: lista.length, ir: (p) => ver(L.find((y) => y.id === lista[(onde + p + lista.length) % lista.length])) } : null,
+    });
+    const preencher = (texto) => { const { itens } = fichaTopicos(texto); m.preencher("resumo", resumo(itens)); m.preencher("como", fichaTopicosHtml(itens)); };
+    m.addEventListener("click", (ev) => { if (ev.target.closest("[data-u]")) usar(e); });
+    if (!e.md) return preencher("");
+    fetch(urlBanco(e.md)).then((r) => { if (!r.ok) throw 0; return r.text(); }).then(preencher, () => { m.preencher("resumo", resumo([])); m.preencher("como", `<p class="empty">Não consegui abrir a ficha</p>`); });
   };
   return {
     total: L.length,
-    cards: (q) => L.filter((e) => casa(e, q)).map(card),
-    vazio: `<div class="empty">${o.vazio}</div>`,
+    cards: (q, ordem) => ordemEstilos(L.filter((e) => casa(e, q)), ordem).map(card),
+    arquivos: L.filter((e) => e.md).map((e) => [e.md, (e.codigo || e.id) + " · " + e.nome]), // botão Arquivos do motor
+    vazio: vazioUi("imagem", ...o.vazio),
     clique: (ev) => {
       const b = ev.target.closest("[data-ds-usar],[data-ds-ver]"); if (!b) return false;
       const e = L.find((y) => y.id === (b.dataset.dsUsar || b.dataset.dsVer)); if (e) b.dataset.dsUsar ? usar(e) : ver(e);
@@ -8604,7 +8817,7 @@ async function copyText(txt, ok) {
 
 function copyModal(titulo, texto, prompt) {
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in"><h3 style="margin-top:0">${esc(titulo)}</h3><p class="sub">${esc(texto)}</p><pre>${esc(prompt)}</pre><div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button class="primary" data-c>Copiar mensagem</button></div></div>`;
+  m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="copiar">${esc(titulo)}</h3><p class="sub">${esc(texto)}</p><pre>${esc(prompt)}</pre><div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button class="primary" data-c>Copiar mensagem</button></div></div>`;
   document.body.appendChild(m);
   m.onclick = async (e) => {
     if (e.target.closest("[data-c]")) { try { await navigator.clipboard.writeText(prompt); toast("Mensagem copiada"); } catch { toast("Copie manualmente"); } }
@@ -8631,7 +8844,7 @@ async function mostrarPastasNovas(force) {
 }
 async function transformarModal(dir) {
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<form class="in refform"><h3 style="margin-top:0">Transformar em projeto</h3>
+  m.innerHTML = `<form class="in refform"><h3 style="margin-top:0" data-ico="novo">Transformar em projeto</h3>
     <p class="sub" style="margin:0"><b>${esc(dir.split(/[\\/]/).pop())}</b> — o EditClau só acrescenta os arquivos do projeto nesta pasta (nada do que está lá é tocado) e abre a Montagem com o material no briefing.</p>
     <div class="hint" id="tr-mat" style="margin:0">Lendo o material…</div>
     ${trilhoEscolhaHtml()}
@@ -8696,7 +8909,7 @@ async function aplicarEtapa(p, v, depois) {
 function mudarEtapa(p, depois) {
   const linhas = linhasEtapa(p);
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0">Mudar etapa · ${esc(p.name)}</h3>
+  m.innerHTML = `<div class="in et-janela"><h3 style="margin-top:0" data-ico="marcar">Mudar etapa · ${esc(p.name)}</h3>
     <p class="sub">Só muda o estado mostrado: não faz o trabalho nem avisa o Claude. A mudança fica marcada como manual. <b>Pausado</b> é para continuar outro dia; <b>Entregue</b> é o vídeo pronto, mesmo que feito fora do EditClau.</p>
     ${linhas.map(([t, ops, atual]) => `<div class="etapa-l"><b>${t}</b><div class="et-tags">${ops.map(([v, l]) => etapaTag(v.split(":")[1], `data-v="${v}"`, l, v === atual)).join("")}</div></div>`).join("")}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Fechar</button></div></div>`;
@@ -8760,7 +8973,7 @@ function menuEm(btn, itens, onPick, pos, montar) {
   m.innerHTML = itens.map(([v, t, d, off, sm, ico, o]) => {
     if (o?.sep) return `<div class="cl-h cl-sec">${esc(t)}</div>`;
     const cls = [sm || o?.seta ? "tem-sub" : "", ico ? "com-ico" : "", o?.destaque ? "destaque" : ""].filter(Boolean).join(" ");
-    const txt = `<b>${esc(t)}</b>${d ? `<span>${esc(d)}</span>` : ""}`;
+    const txt = `<b>${esc(t)}${o?.tecla ? ` <kbd>${esc(o.tecla)}</kbd>` : ""}</b>${d ? `<span>${esc(d)}</span>` : ""}`;
     const bt = `<button data-v="${esc(v)}" ${off ? "disabled" : ""}${cls ? ` class="${cls}"` : ""}${sm || o?.seta ? ` aria-haspopup="menu"` : ""}>${ico ? `<i class="cl-ic">${ic(ico)}</i><div class="cl-tx">${txt}</div>` : txt}</button>`;
     return o?.destaque ? `<div class="cl-dest">${bt}${o.mini ? `<button class="cl-mini" data-v="${esc(o.mini[0])}" title="${esc(o.mini[3] || "")}">${o.mini[2] ? ic(o.mini[2]) : ""}<span>${esc(o.mini[1])}</span></button>` : ""}</div>` : bt;
   }).join("");
@@ -8806,6 +9019,105 @@ function menuEm(btn, itens, onPick, pos, montar) {
   m._fechar = fechar;
   return m;
 }
+
+// ---------------- Janelas no padrão (pedido do editor, 20/12/2026): toda janela (.modal) ganha o cabeçalho com ícone (.ex-cab),
+// o rodapé de botões (.ex-acoes) e a lista suspensa vira um campo que abre o menu com marcação (o mesmo da Etapa e da Marca).
+// O <select> continua no formulário (escondido): o código que lê .value e ouve "change" segue igual.
+// Ícone do cabeçalho: data-ico no <h3>; um ícone já dentro do título sobe para o quadradinho. data-nativo no <select> mantém o nativo.
+function selectEmMenu(sel) {
+  if (sel.dataset.menu || sel.multiple || sel.size > 1 || sel.dataset.nativo != null) return;
+  sel.dataset.menu = "1"; sel.classList.add("sel-escondido"); sel.tabIndex = -1;
+  const bt = document.createElement("button"); bt.type = "button"; bt.className = "sel-bt"; if (sel.title) bt.title = sel.title;
+  sel.after(bt);
+  let ultimo = null;
+  const pinta = () => {
+    const o = sel.selectedOptions[0], txt = o ? o.textContent.trim() : "—", chave = txt + "|" + sel.hidden + "|" + sel.disabled;
+    bt.hidden = sel.hidden; bt.disabled = sel.disabled;
+    if (chave === ultimo) return; ultimo = chave;
+    bt.innerHTML = `<span>${esc(txt)}</span>${ic("baixo")}`;
+  };
+  pinta();
+  sel.addEventListener("change", pinta);
+  new MutationObserver(pinta).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+  const t = setInterval(() => { if (!sel.isConnected) return clearInterval(t); pinta(); }, 400); // valor trocado por código, sem "change"
+  bt.onclick = () => {
+    const itens = [];
+    const op = (o) => itens.push([o.value, o.textContent.trim(), "", o.disabled]);
+    for (const c of sel.children) {
+      if (c.tagName === "OPTGROUP") { itens.push(["", c.label, "", false, null, null, { sep: true }]); [...c.children].forEach(op); }
+      else if (c.tagName === "OPTION") op(c);
+    }
+    menuEm(bt, itens, (v) => {
+      if (sel.value === v) return;
+      sel.value = v; sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true })); pinta();
+    }, undefined, (mn) => {
+      mn.classList.add("cl-menu-esc", "sem-ico"); if (!sel.closest(".modal")) mn.classList.add("cl-menu-peq"); mn.style.minWidth = bt.offsetWidth + "px";
+      mn.querySelectorAll("[data-v]").forEach((b) => { const on = b.dataset.v === sel.value; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+    });
+  };
+}
+function padronizarJanela(m) {
+  const caixa = m.querySelector(":scope > .in"); if (!caixa) return;
+  const h = caixa.querySelector(":scope > h3:first-child");
+  if (h && !h.closest(".ex-cab")) {
+    const cab = document.createElement("header"); cab.className = "ex-cab";
+    const quad = document.createElement("span"); quad.className = "ex-ic" + (h.dataset.perigo != null ? " ex-ic-perigo" : "");
+    const svg0 = h.firstElementChild?.matches?.("svg, .ic") && !h.firstChild.textContent?.trim() ? h.firstElementChild : null;
+    if (svg0) { quad.appendChild(svg0); h.normalize(); h.firstChild && (h.firstChild.textContent = h.firstChild.textContent.replace(/^\s+/, "")); }
+    else quad.innerHTML = ic(h.dataset.ico || (caixa.getAttribute("role") === "alertdialog" ? "aviso" : "info"));
+    const txt = document.createElement("div");
+    h.before(cab); cab.append(quad, txt); txt.appendChild(h); h.style.marginTop = "";
+    const sub = cab.nextElementSibling; // subtítulo curto logo abaixo do título sobe para o cabeçalho
+    if (sub?.matches("p.sub") && sub.textContent.trim().length <= 140 && !sub.querySelector("button, input, select")) { sub.removeAttribute("style"); txt.appendChild(sub); }
+  }
+  const bts = [...caixa.querySelectorAll(":scope > .row, :scope > form > .row, :scope > div > .row")].filter((r) => r.querySelector("button") && /flex-end/.test(r.getAttribute("style") || "")).pop();
+  if (bts) bts.classList.add("ex-acoes");
+  caixa.querySelectorAll("select").forEach(selectEmMenu);
+}
+// Linha das abas (.abas) que desliza de lado até a aba escolhida (pedido do editor, 20/12/2026): uma só linha, movida por --ab-x/--ab-w/--ab-y.
+// Sem isto a linha era o fundo da aba marcada e "descia de cima" ao trocar.
+(function linhaDasAbas() {
+  const fila = new Set(); let ag = 0;
+  const ESCOLHIDA = ":scope > :is(button, a, label).on, :scope > :is(button, a, label):has(> input:checked)";
+  const mede = (ab) => {
+    const on = ab.querySelector(ESCOLHIDA);
+    if (!on || !ab.offsetWidth || !on.offsetWidth) { ab.classList.remove("ab-liga"); return; }
+    ab.style.setProperty("--ab-x", on.offsetLeft + "px"); ab.style.setProperty("--ab-w", on.offsetWidth + "px"); ab.style.setProperty("--ab-y", on.offsetTop + on.offsetHeight + "px");
+    if (!ab.classList.contains("ab-liga")) { ab.classList.add("ab-liga"); requestAnimationFrame(() => requestAnimationFrame(() => ab.classList.add("ab-anim"))); } // a primeira posição aparece sem deslizar
+  };
+  const agenda = (ab) => { fila.add(ab); if (!ag) ag = requestAnimationFrame(() => { ag = 0; fila.forEach((x) => x.isConnected && mede(x)); fila.clear(); }); };
+  const ro = new ResizeObserver((es) => es.forEach((e) => agenda(e.target)));
+  const vigia = (ab) => { if (ab._linha) return; ab._linha = true; ro.observe(ab); agenda(ab); };
+  document.querySelectorAll(".abas").forEach(vigia);
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === "attributes") { const ab = m.target.closest?.(".abas"); if (ab) { vigia(ab); agenda(ab); } }
+      else m.addedNodes.forEach((n) => { if (n.nodeType !== 1) return; if (n.matches?.(".abas")) vigia(n); n.querySelectorAll?.(".abas").forEach(vigia); const ab = n.closest?.(".abas"); if (ab) agenda(ab); });
+    }
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
+})();
+// Fora das janelas também (pedido do editor, 20/12/2026): zoom e velocidade da prévia, rodadas, ordenar, config dos nós do Board…
+// toda lista suspensa que surgir na tela vira o campo com menu. Só data-nativo (ou multiple/size) mantém o nativo.
+(function vigiarListas() {
+  let ag = 0;
+  const varre = () => { ag = 0; document.querySelectorAll("select:not([data-menu])").forEach((x) => { try { selectEmMenu(x); } catch (e) { console.warn("selectEmMenu", e); } }); };
+  const agenda = () => { if (!ag) ag = requestAnimationFrame(varre); };
+  new MutationObserver(agenda).observe(document.body, { childList: true, subtree: true });
+  agenda();
+})();
+(function vigiarJanelas() {
+  const vigiar = (m) => {
+    if (m._padrao) return; m._padrao = true;
+    let agendado = 0;
+    const roda = () => { agendado = 0; try { padronizarJanela(m); } catch (e) { console.warn("padronizarJanela", e); } };
+    roda();
+    const ob = new MutationObserver(() => { if (!m.isConnected) return ob.disconnect(); if (!agendado) agendado = requestAnimationFrame(roda); });
+    ob.observe(m, { childList: true, subtree: true });
+  };
+  new MutationObserver((ms) => { for (const r of ms) for (const n of r.addedNodes) if (n.nodeType === 1 && n.classList.contains("modal")) vigiar(n); })
+    .observe(document.body, { childList: true });
+  document.querySelectorAll("body > .modal").forEach(vigiar);
+})();
 
 // lembra a última subpasta escolhida em cada pasta de projetos (para o próximo projeto cair no mesmo lugar)
 const ultimaSubpasta = (raiz) => { try { const g = JSON.parse(localStorage.getItem("ult-subpasta") || "{}")[raiz.path]; return raiz.subs.includes(g) ? g : ""; } catch { return ""; } };
@@ -8951,6 +9263,24 @@ document.addEventListener("click", async (e) => {
 // tudo ("a animação" + "marcada em ●vermelho" + "vá para a posição marcada em ●azul"). As cores são as do Rabiscar; os atalhos
 // com ● usam a cor escolhida nas bolinhas (começa na cor da caneta). "marcado/marcada" concorda com o elemento antes do cursor.
 // Vale na Revisão e na avaliação do Banco visual (avaliacao.js); devolve a função que troca a cor das bolinhas.
+// botão direito numa caixa de nota: corretor (na janela própria) em cima e os atalhos embaixo. Revisão e avaliação do Banco visual.
+function menuAtalhosNota(e, ta, cor) {
+  menuTextoCom(e, (p) => {
+    if (!ta.isConnected) return;
+    const cx = document.createElement("div"); cx.className = "nf-atalhos ctx-menu ctx-textos";
+    let fechar = () => {};
+    const corr = blocoCorretor(p, () => fechar());
+    const box = corr ? document.createElement("div") : cx;
+    if (corr) {
+      box.className = "nf-atalhos"; cx.append(corr, box);
+      // a frase entra depois da palavra errada (que está selecionada), sem tomar o lugar dela
+      box.addEventListener("click", (ev) => { if (ev.target.closest("[data-at]") && ta.value.slice(ta.selectionStart, ta.selectionEnd) === p.errada) ta.setSelectionRange(ta.selectionEnd, ta.selectionEnd); }, true);
+    }
+    montarAtalhosNota(box, ta, cor);
+    fechar = Teclas.flutuar(e.clientX + 2, e.clientY + 2, cx);
+    cx.addEventListener("click", (ev) => { if (ev.target.closest("[data-at-editar]")) fechar(); });
+  });
+}
 function montarAtalhosNota(box, ta, corInicial) {
   const CORES = [["#ff2d2d", "vermelho"], ["#ffd400", "amarelo"], ["#22d3ee", "azul"]];
   const par = (t, r, c) => ({ t, r: r || t, cor: c || "" }); // cor: "" sem cor, "atual" = a das bolinhas, ou a cor fixa
@@ -8968,7 +9298,7 @@ function montarAtalhosNota(box, ta, corInicial) {
     box.innerHTML = `<div class="nf-at-g">${EL.map(botao).join("")}</div>`
       + `<div class="nf-at-g"><span class="nf-at-cores" title="Cor da marcação (as do Rabiscar)">${CORES.map(([c, n]) => `<button type="button" class="nf-at-cor${c === cor ? " on" : ""}" data-at-cor="${c}" title="${n}" style="background:${c}"></button>`).join("")}</span>`
       + `<button type="button" class="nf-at nf-at-m" data-at="marcado em {cor}">marcado em ${dot()}</button></div>`
-      + `<div class="nf-at-g">${AC.map(botao).join("")}<button type="button" class="nf-at nf-at-editar" data-at-editar title="Editar e criar atalhos de texto">✎ editar atalhos</button></div>`;
+      + `<div class="nf-at-g">${AC.map(botao).join("")}<button type="button" class="nf-at nf-at-editar" data-at-editar title="Editar e criar atalhos de texto">${ic("editar")} editar atalhos</button></div>`;
   };
   const usar = (d) => { EL = (d ? d.elementos : EL_PADRAO).map(normAtalho); AC = (d ? d.acoes : AC_PADRAO).map(normAtalho); desenhar(); };
   desenhar();
@@ -9081,10 +9411,10 @@ function editarAtalhosNota(atual, CORES, aplicar) {
     <input data-r maxlength="60" placeholder="Nome do botão" value="${esc(x.r)}" />
     <input data-t maxlength="400" placeholder="O que entra na nota" value="${esc(textoSimples(x.t))}" />
     <span class="at-cores">${OPCOES.map(([c, n]) => `<button type="button" class="at-cor${c === x.cor ? " on" : ""}" data-cor="${c}" title="${n}" aria-label="${n}">${bola(c)}</button>`).join("")}</span>
-    <button type="button" class="at-tira" data-tira title="Excluir este atalho" aria-label="Excluir">×</button></div>`;
+    <button type="button" class="at-tira" data-tira title="Excluir este atalho" aria-label="Excluir">${ic("fechar")}</button></div>`;
   m.innerHTML = `<form class="in at-modal">
     <div><h3>Atalhos de texto da nota</h3><p class="sub">Clique num atalho na revisão e o texto entra na nota.</p></div>
-    <div class="at-abas">${GRUPOS.map(([k, n, ex], i) => `<button type="button" class="at-aba${i ? "" : " on"}" data-aba="${k}"><b>${n}</b><small>${ex}</small></button>`).join("")}</div>
+    <div class="seg larga at-abas">${GRUPOS.map(([k, n, ex], i) => `<button type="button" class="at-aba${i ? "" : " on"}" data-aba="${k}"><b>${n}</b><small>${ex}</small></button>`).join("")}</div>
     <div class="at-previa"></div>
     <div class="at-cab"><span></span><span>Nome do botão</span><span>Texto que entra na nota</span><span>Cor</span><span></span></div>
     <div class="at-corpo">${GRUPOS.map(([k], i) => `<div class="at-lista" data-grupo="${k}"${i ? " hidden" : ""}>${atual[k].map(linha).join("")}</div>`).join("")}</div>
@@ -9240,7 +9570,7 @@ async function importarModal(tipo, caminhoInicial, board = false) {
     <header class="ex-cab"><span class="ex-ic">${ic(T[4])}</span><div><h3>${T[0]}</h3><p>${T[1]}</p></div></header>
     ${campoCaminho({ tipo, rotulo: T[5], vazio: T[2], dica: T[6], input: 'name="src"' })}
     ${simples ? "" : `<div class="cc-seta">${ic("baixo")}</div>
-    ${tipo === "zip" ? `<div class="cc-seg" role="radiogroup" aria-label="Onde extrair"><label><input type="radio" name="modoDest" value="pasta" checked />${ic("pasta")}<span>Numa pasta minha</span></label><label><input type="radio" name="modoDest" value="lado" />${ic("arquivar")}<span>Ao lado do .zip</span></label></div>` : ""}
+    ${tipo === "zip" ? `<div class="seg larga cc-seg" role="radiogroup" aria-label="Onde extrair"><label><input type="radio" name="modoDest" value="pasta" checked />${ic("pasta")}<span>Numa pasta minha</span></label><label><input type="radio" name="modoDest" value="lado" />${ic("arquivar")}<span>Ao lado do .zip</span></label></div>` : ""}
     ${campoCaminho({ rotulo: tipo === "zip" ? "Extrair em" : "Salvar em", titulo: "Escolher a pasta onde salvar", input: 'name="pasta"' })}
     <label class="cc-campo">Nome${tipo === "video" ? " do projeto" : " da pasta"}<input name="nome" placeholder="(o nome do arquivo, se deixar vazio)" /></label>
     <div class="cc-fim" hidden>${ic("pasta")}<span>Vai ficar em</span><b id="im-onde"></b></div>`}
@@ -9609,7 +9939,7 @@ async function painelSkills(el) {
     ["montar", "3. Montar", "O vídeo ganha forma.", [["Editor", "Corte, áudio, texto e qualidade", "papel", "editor-base"], ["HyperFrames", "Monta e renderiza o vídeo", "plugin", "hyperframes"], ["FFmpeg", "Cortes, conversões e áudio", "prog", "", "Corta, converte e mede vídeo e áudio. Roda neste PC."]]],
     ["imagem", "4. Imagem e movimento", "Animação, arte e efeitos na filmagem.", [["Motion designer", "Animação, curvas e transições", "papel", "motion"], ["Colorista", "Cor de takes, vídeos e imagens, só com pedido", "papel", "colorista"], ["Cor", "Mede e trata a cor pelo EffectCraft (o Lumetri dele)", "ferr", "cor.js"], ["Designer", "Capas, telas e artes", "papel", "designer"], ["Oficina", "Lê PSD e AI por dentro e entrega PSD com camadas", "ferr", "oficina.js"], ["Desenhista", "Desenho animado de história, em traço ou em 3D de papel", "skill", "desenhista"], ["Recorte", "Separa a pessoa do fundo", "ferr", "recorte.js"], ["Rastreio", "Prende elementos ao movimento", "ferr", "rastreio.js"], ["Rosto", "Segue o rosto", "ferr", "rosto.js"], ["Estabilizar", "Tira o tremido da filmagem", "ferr", "estabilizar.js"], ["Câmera lenta", "Câmera lenta suave", "ferr", "camera-lenta.js"], ["Câmera 3D", "Arte presa à cena", "ferr", "camera3d.js"], ["Efeitos", "Partículas, luz e 3D para o motion", "ferr", "efeito.js"]]],
     ["som", "5. Som", "Voz, trilha e ritmo.", [["Sonorizador", "Voz, trilha, efeitos e níveis", "papel", "sonorizador"], ["Mapa do vídeo", "Fala, cortes, batida e efeitos no tempo", "ferr", "mapa.js"], ["Batidas", "Mede o ritmo da trilha", "ferr", "batidas.js"], ["Separar voz", "Tira música e ruído da fala", "ferr", "separar-voz.js"]]],
-    ["conferir", "6. Conferir", "Antes de entregar.", [["Quadros antes e depois", "Mostra o que a nota mudou", "ferr", "quadros.js"], ["Qualidade", "Mede texto, margens, contraste e áudio", "ferr", "qualidade.js"], ["Gravação limpa", "Nada por cima da filmagem sem querer", "ferr", "limpeza.js"]]],
+    ["conferir", "6. Conferir", "Antes de entregar.", [["Quadros antes e depois", "Mostra o que a nota mudou; em animação, confere o trecho inteiro", "ferr", "quadros.js"], ["Qualidade", "Mede texto, margens, contraste e áudio", "ferr", "qualidade.js"], ["Gravação limpa", "Nada por cima da filmagem sem querer", "ferr", "limpeza.js"]]],
     ["entregar", "7. Entregar", "O vídeo pronto.", [["Prévia", "O MP4 para revisar e aprovar", "ferr", "previa.js"], ["Exportar", "MP4 final e faixas para qualquer programa de edição", "ferr", "exportar.js"]]]];
   const itens = [];
   const busca = (t) => (t || "").toLowerCase();
@@ -9650,7 +9980,7 @@ async function painelSkills(el) {
         <div class="bv-acts">${e.md ? `<a href="${url(e.md)}" target="_blank"><button type="button">${rot("olho", "Ficha")}</button></a>` : ""}<button type="button" data-usar="${k}" title="Copia o pedido neste estilo">${rot("copiar", "Usar")}</button></div></div></article>`).join("")}</div>` : "";
     const ped = x.pedido ? `<div class="row" style="gap:8px;margin:0 0 10px"><button type="button" class="primary" data-ped>${rot("copiar", "Copiar pedido")}</button><span class="hint">${esc(x.pedido)}</span></div>` : "";
     const w = document.createElement("div"); w.className = "modal"; document.body.appendChild(w);
-    w.innerHTML = `<div class="in" style="max-width:900px;max-height:86vh;overflow:auto"><h3 style="margin-top:0">${esc(x.titulo || x.nome)}</h3>${x.pasta ? `<p class="file" style="margin:0 0 8px">${esc(x.pasta)}</p>` : ""}
+    w.innerHTML = `<div class="in" style="max-width:900px;max-height:86vh;overflow:auto"><h3 style="margin-top:0" data-ico="info">${esc(x.titulo || x.nome)}</h3>${x.pasta ? `<p class="file" style="margin:0 0 8px">${esc(x.pasta)}</p>` : ""}
       ${x.resumo ? `<p class="sub" style="margin:0 0 10px">${esc(x.resumo)}</p>` : ""}${ped}<div class="md">${md(x.texto || "")}</div>${est}
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" data-x>Fechar</button></div></div>`;
     w.addEventListener("click", (e2) => {
@@ -9671,9 +10001,9 @@ function configModal(done) {
   // lembrada neste navegador (localStorage cfg-aba).
   const ABAS_CFG = [["geral", "Geral", "Aparência e editor", "config"], ["atualizar", "Atualizações", "Programa, ferramentas e GitHub", "atualizar"], ["perfil", "Perfil", "Perfil e outro PC: exportar, instalador e importar", "pessoa"], ["mods", "Mods do chat", "Faixa acima do chat", "chat"], ["manutencao", "Manutenção", "Cache e desinstalar", "chave"]];
   m.innerHTML = `<div class="in refform cfg-modal">
-    <div class="cfg-topo"><h3 style="margin:0">Configuração</h3><button type="button" class="ghost ico" data-x title="Fechar (Esc)">✕</button></div>
+    <div class="cfg-topo"><h3 style="margin:0">Configuração</h3><button type="button" class="ghost ico" data-x title="Fechar (Esc)">${ic("fechar")}</button></div>
     <div class="cfg-corpo">
-    <nav class="cfg-abas" role="tablist">${ABAS_CFG.map(([id, t, s, icone]) => `<button type="button" role="tab" data-aba-btn="${id}" title="${s}" aria-label="${t}">${ic(icone)}<b>${t}</b></button>`).join("")}</nav>
+    <nav class="abas cfg-abas" role="tablist">${ABAS_CFG.map(([id, t, s, icone]) => `<button type="button" role="tab" data-aba-btn="${id}" title="${s}" aria-label="${t}">${ic(icone)}<b>${t}</b></button>`).join("")}</nav>
     <div class="cfg-conteudo">
     <section data-aba="geral">
     <div class="box cfg-box"><h3>Aparência</h3>
@@ -9857,14 +10187,14 @@ Não vai para a Lixeira.`)) return;
     }
     const local = r.local?.sha ? `Versão daqui: <b>${esc(dataGh(r.local.data))}</b>.` : "Versão daqui: ainda não atualizada pelo GitHub.";
     let corpo = "";
-    if (r.estado === "erro") corpo = `<p class="cfg-alerta">✖ A atualização parou: ${esc(r.erro)}. Nada mudou no programa daqui.</p>`;
+    if (r.estado === "erro") corpo = avisoUi("erro", "A atualização parou", `${esc(r.erro)}. Nada mudou no programa daqui.`);
     else if (r.estado === "pronto") {
       const f = r.resultado?.ferramentas;
-      corpo = `<p class="hint" style="margin:0 0 6px">✔ Pronto. ${r.resultado?.regras && r.resultado.regras !== "igual" ? "As regras do Claude também foram atualizadas. " : ""}${f?.feitas?.length ? "Baixadas: " + esc(f.feitas.join(", ")) + "." : ""}</p>
-        ${f?.falhas?.length ? `<p class="cfg-alerta">Não deu para baixar: ${f.falhas.map(esc).join("; ")}. Tente de novo mais tarde, ou use <i>Resolver com o Claude</i> na tela de boas-vindas.</p>` : ""}`;
+      corpo = `<p class="hint" style="margin:0 0 6px">${ic("ok")} Pronto. ${r.resultado?.regras && r.resultado.regras !== "igual" ? "As regras do Claude também foram atualizadas. " : ""}${f?.feitas?.length ? "Baixadas: " + esc(f.feitas.join(", ")) + "." : ""}</p>
+        ${f?.falhas?.length ? avisoUi("erro", "Não deu para baixar: " + f.falhas.map(esc).join("; "), "Tente de novo mais tarde, ou use <i>Resolver com o Claude</i> na tela de boas-vindas.") : ""}`;
     }
-    else if (r.estado === "confirmar") corpo = `<p class="cfg-alerta">⚠ Conflito: ${(r.resultado?.conflitos || []).length} arquivo(s) mudaram aqui e também no GitHub: ${(r.resultado?.conflitos || []).slice(0, 8).map(esc).join(", ")}${(r.resultado?.conflitos || []).length > 8 ? "…" : ""}. Para juntar as duas versões sem perder nada, rode <b>/atualizar-editclau</b> no Claude. <i>Atualizar mesmo assim</i> usa a versão do GitHub nesses arquivos (os daqui ficam numa cópia de segurança).</p>`;
-    if (r.erroVerif) corpo += `<p class="cfg-alerta">Não deu para conferir o GitHub: ${esc(r.erroVerif)}.</p>`;
+    else if (r.estado === "confirmar") corpo = avisoUi("", `Conflito em ${(r.resultado?.conflitos || []).length} arquivo(s)`, `Mudaram aqui e também no GitHub: ${(r.resultado?.conflitos || []).slice(0, 8).map(esc).join(", ")}${(r.resultado?.conflitos || []).length > 8 ? "…" : ""}. Para juntar as duas versões sem perder nada, rode <b>/atualizar-editclau</b> no Claude. <i>Atualizar mesmo assim</i> usa a versão do GitHub nesses arquivos (os daqui ficam numa cópia de segurança).`);
+    if (r.erroVerif) corpo += avisoUi("erro", "Não deu para conferir o GitHub", esc(r.erroVerif));
     const novo = !r.erroVerif && !r.atual;
     const faltam = (r.ferramentas || []).filter((f) => !f.tem), mbFaltam = faltam.reduce((s, f) => s + f.mb, 0);
     m.querySelector('[data-aba-btn="atualizar"]')?.classList.toggle("tem", novo || faltam.length > 0); // bolinha: tem versão nova ou ferramenta faltando
@@ -9873,7 +10203,7 @@ Não vai para a Lixeira.`)) return;
       <p class="hint" data-ult-perfil style="margin:0 0 6px"></p>
       ${novo && (r.novidades || []).length ? `<details class="sw-det" open><summary>O que muda (${r.novidades.length})</summary><ul>${r.novidades.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
       ${(r.ferramentas || []).length ? `<p class="hint" style="margin:4px 0 6px">Ferramentas: ${faltam.length ? `faltam <b>${faltam.length}</b> (~${mbFaltam} MB), baixadas junto ao atualizar.` : "todas neste PC."}</p>
-        <details class="sw-det"><summary>Ver ferramentas</summary><ul>${r.ferramentas.map((f) => `<li>${f.tem ? "✔" : "✖"} <b>${esc(f.nome)}</b> (~${f.mb} MB): ${esc(f.para || "")}</li>`).join("")}</ul></details>` : ""}
+        <details class="sw-det"><summary>Ver ferramentas</summary><ul>${r.ferramentas.map((f) => `<li>${ic(f.tem ? "ok" : "x")} <b>${esc(f.nome)}</b> (~${f.mb} MB): ${esc(f.para || "")}</li>`).join("")}</ul></details>` : ""}
       <div data-hist></div>
       ${corpo}
       <div data-gh-linha style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
@@ -9890,9 +10220,9 @@ Não vai para a Lixeira.`)) return;
   const htmlPublicar = (p, r) => {
     if (!p || !r.repo) return "";
     const res = p.estado === "rodando" ? `<div class="gh-barra" style="margin-top:6px"><i style="width:60%"></i></div><p class="hint" style="margin:6px 0 0">Publicando (conferindo nomes, marcas e e-mails; no primeiro envio deste PC abre o login do GitHub no navegador)…</p>`
-      : p.estado === "pronto" ? `<p class="hint" style="margin:6px 0 0">✔ ${esc((p.saida.match(/✔ Enviado[^\n]*|Nada novo para enviar\.[^\n]*/) || ["Publicado."])[0].replace(/^✔\s*/, ""))}</p>`
-      : p.estado === "reiniciando" ? `<p class="hint" style="margin:6px 0 0">✔ Publicado. Vieram também mudanças do outro PC: reiniciando o EditClau…</p>`
-      : p.estado === "erro" ? `<p class="cfg-alerta" style="white-space:pre-wrap">✖ ${esc(p.erro || "falhou")}</p>` : "";
+      : p.estado === "pronto" ? `<p class="hint" style="margin:6px 0 0">${ic("ok")} ${esc((p.saida.match(/✔ Enviado[^\n]*|Nada novo para enviar\.[^\n]*/) || ["Publicado."])[0].replace(/^✔\s*/, ""))}</p>`
+      : p.estado === "reiniciando" ? `<p class="hint" style="margin:6px 0 0">${ic("ok")} Publicado. Vieram também mudanças do outro PC: reiniciando o EditClau…</p>`
+      : p.estado === "erro" ? avisoUi("erro", "Não deu certo", `<span style="white-space:pre-wrap">${esc(p.erro || "falhou")}</span>`) : "";
     if (!p.ligado) return `<h4 class="cfg-h" style="margin-top:12px">Publicar deste PC</h4>
       <p class="hint" style="margin:0 0 6px">Para mexer no EditClau aqui e mandar para o GitHub, ligue esta pasta ao GitHub uma vez (precisa de uma atualização feita antes${r.local?.sha ? ": ok" : ": clique em Atualizar"}).</p>
       <button type="button" class="btn ghost" data-gh-ligar ${r.local?.sha && p.estado !== "rodando" ? "" : "disabled"}>Ligar ao GitHub</button>${res}`;
@@ -9944,22 +10274,53 @@ Não vai para a Lixeira.`)) return;
   const planoHTML = (r) => {
     const antigo = r.programaIgnorado ? `<p class="hint" style="margin:8px 0">O programa e as regras da equipe que estão neste arquivo (exportado por uma versão anterior) são ignorados: vêm pelo GitHub, em <i>Atualizações</i>.</p>` : "";
     const p = r.perfil; if (!p) return antigo;
-    const item = (titulo, l) => l.length ? `<details style="margin:4px 0"><summary><b>${l.length}</b> ${titulo}</summary><p class="hint" style="margin:4px 0 0;max-height:140px;overflow:auto">${l.map((x) => esc(x)).join("<br>")}</p></details>` : "";
-    const rc = p.receitas;
-    const nada = ![p.novos, p.atualizam, p.somam, rc.novas, rc.atualizadas].some((l) => l.length);
-    return `<h4 class="cfg-h">O que muda neste PC</h4>
-      ${nada ? `<p class="hint">Nada: este PC já tem tudo o que o arquivo traz (ou tem coisa mais nova).</p>` : ""}
-      ${item("arquivo(s) novo(s)", p.novos)}${item("com versão mais nova no arquivo (trocam)", p.atualizam)}${item("de lições: as dos dois se somam", p.somam)}
-      ${item("receita(s) nova(s)", rc.novas)}${item("receita(s) atualizada(s)", rc.atualizadas)}
-      ${item("mais novo(s) aqui (continuam como estão)", [...p.ficam, ...rc.ficam.map((n) => "receita " + n)])}${antigo}`;
+    const rc = p.receitas, pi = p.porItem || {};
+    const arqs = (titulo, l) => l.length ? `<div class="pi-grupo"><b>${l.length}</b> ${titulo}<ul>${l.slice(0, 80).map((x) => `<li>${esc(x)}</li>`).join("")}${l.length > 80 ? `<li class="hint">e mais ${l.length - 80}…</li>` : ""}</ul></div>` : "";
+    // um cartão por item: a linha toda liga e desliga; o que muda aparece em etiquetas e os arquivos ficam atrás de "Ver arquivos"
+    let tot = 0, qtd = 0;
+    const linhas = ITENS_DO_PERFIL.map(([k, t, desc]) => {
+      const x = k === "receitas" ? { novos: rc.novas, atualizam: rc.atualizadas, somam: [], ficam: rc.ficam.map((n) => "receita " + n) } : (pi[k] || { novos: [], atualizam: [], somam: [], ficam: [] });
+      const muda = x.novos.length + x.atualizam.length + x.somam.length;
+      const chips = muda ? [x.novos.length && `<span class="pi-chip novo">${x.novos.length} novo${x.novos.length > 1 ? "s" : ""}</span>`, x.atualizam.length && `<span class="pi-chip troca">${x.atualizam.length} ${x.atualizam.length > 1 ? "trocam" : "troca"}</span>`, x.somam.length && `<span class="pi-chip soma">${x.somam.length} ${x.somam.length > 1 ? "somam" : "soma"}</span>`].filter(Boolean).join("")
+        : `<span class="pi-chip nada">${x.ficam.length ? "já está atualizado aqui" : "nada a mudar"}</span>`;
+      const det = arqs("arquivo(s) novo(s)", x.novos) + arqs("trocam por uma versão mais nova", x.atualizam) + arqs("lições dos dois lados que se somam", x.somam) + arqs("mais novo(s) aqui (continuam como estão)", x.ficam);
+      tot += muda; if (muda) qtd++;
+      return `<label class="pb${muda ? "" : " off"}"><input type="checkbox" class="pb-in" data-aplicar-item="${k}" ${muda ? "checked" : "disabled"} />
+          <span class="pb-topo"><i class="pb-ico">${ICONE_ITEM[k] || "•"}</i><i class="pb-ok" aria-hidden="true"></i></span>
+          <b>${t}</b><span class="pi-chips">${chips}</span>
+          ${det ? `<button type="button" class="pi-ver" aria-expanded="false">Ver arquivos</button><span class="pi-det" hidden>${det}</span>` : ""}</label>`;
+    }).join("");
+    if (!tot) return `<p class="hint" style="margin:10px 0">Nada para trazer: este PC já está igual ou mais novo que o arquivo.</p>${antigo}`;
+    return `<div class="pr-rec"><div class="pr-txt"><b>Trazer tudo o que é novo ou mais recente</b><small>${tot} arquivo${tot > 1 ? "s" : ""} em ${qtd} ${qtd > 1 ? "itens" : "item"} · nada é trocado por algo mais antigo e o que for trocado ganha cópia de segurança</small></div>
+        <div class="pr-bot"><button type="button" class="primary" id="pi-tudo">Aplicar tudo</button><button type="button" id="pi-pers" aria-expanded="false">Personalizar</button></div></div>
+      <div id="pi-area" hidden><div class="pi-cab"><span class="hint">Toque nos blocos para ligar ou desligar</span><span class="pi-atalhos"><button type="button" class="link" data-pi-todos="1">Tudo</button><button type="button" class="link" data-pi-todos="0">Nada</button></span></div>
+      <div class="pb-grade">${linhas}</div></div>${antigo}`;
   };
+  // Aplicar tudo aplica direto; Personalizar abre os blocos e o botão Aplicar conta quantos itens vão
+  const contarItens = () => {
+    const b = $("#cfg-aplicar", m); if (!b) return;
+    const todas = [...m.querySelectorAll("[data-aplicar-item]:not(:disabled)")], n = todas.filter((c) => c.checked).length;
+    b.textContent = todas.length ? (n ? `Aplicar ${n} de ${todas.length} ${todas.length > 1 ? "itens" : "item"}` : "Escolha o que aplicar") : "Aplicar perfil";
+    b.disabled = !!todas.length && !n;
+  };
+  m.addEventListener("change", (e) => { if (e.target.matches("[data-aplicar-item]")) contarItens(); });
+  m.addEventListener("click", (e) => {
+    const ver = e.target.closest(".pi-ver");
+    if (ver) { e.preventDefault(); const det = ver.nextElementSibling, abre = det.hidden; det.hidden = !abre; ver.closest(".pb").classList.toggle("aberto", abre); ver.setAttribute("aria-expanded", String(abre)); ver.textContent = abre ? "Esconder arquivos" : "Ver arquivos"; return; }
+    if (e.target.closest(".pi-det")) { e.preventDefault(); return; }
+    const t = e.target.closest("[data-pi-todos]");
+    if (t) { m.querySelectorAll("[data-aplicar-item]:not(:disabled)").forEach((c) => { c.checked = t.dataset.piTodos === "1"; }); contarItens(); return; }
+    if (e.target.closest("#pi-pers")) { const ar = $("#pi-area", m), bt = $("#pi-pers", m), abre = ar.hidden; ar.hidden = !abre; bt.setAttribute("aria-expanded", String(abre)); bt.textContent = abre ? "Recolher" : "Personalizar"; $("#cfg-linha-aplicar", m).hidden = !abre; return; }
+    if (e.target.closest("#pi-tudo")) { m.querySelectorAll("[data-aplicar-item]:not(:disabled)").forEach((c) => { c.checked = true; }); contarItens(); $("#cfg-aplicar", m).click(); }
+  });
   const previa = (r) => {
     $("#cfg-prev", m).innerHTML = `<p class="hint" style="margin:10px 0 6px"><span class="chip aplicada">${"Perfil de " + esc(r.editorArquivo || "um editor")}</span> de <b>${esc(r.origem?.computador || "outro computador")}</b>${r.origem?.usuario ? " (" + esc(r.origem.usuario) + ")" : ""}, exportado em ${esc(fmtDate(Date.parse(r.exportadoEm)))}.</p>
-      ${r.outroEditor ? `<p class="cfg-alerta">⚠ Este perfil é de <b>${esc(r.editorArquivo)}</b>, e este PC é de <b>${esc(r.editorAqui)}</b>. Nada dele será aplicado aqui.</p>`
+      ${r.outroEditor ? avisoUi("", `Este perfil é de ${esc(r.editorArquivo)}`, `Este PC é de <b>${esc(r.editorAqui)}</b>. Nada dele será aplicado aqui.`)
       : `${!r.editorAqui && r.editorArquivo ? `<p class="hint" style="margin:8px 0">Este PC passa a ser de <b>${esc(r.editorArquivo)}</b>.</p>` : ""}`}
       ${planoHTML(r)}
       <div id="cfg-andamento"></div>
-      ${r.outroEditor ? "" : `<div class="row" style="justify-content:flex-end"><button class="primary" id="cfg-aplicar">Aplicar perfil</button></div>`}`;
+      ${r.outroEditor ? "" : `<div class="row" id="cfg-linha-aplicar" style="justify-content:flex-end" ${r.perfil ? "hidden" : ""}><button class="primary" id="cfg-aplicar">Aplicar perfil</button></div>`}`;
+    contarItens();
   };
   m.addEventListener("change", async (e) => {
     if (e.target.id !== "cfg-arq" || !e.target.files[0]) return;
@@ -10009,14 +10370,28 @@ Não vai para a Lixeira.`)) return;
     if (vp) { api("/api/abrir-explorer", { method: "POST", body: { dir: vp.dataset.verpasta.replace(/[\\/][^\\/]+$/, "") } }).catch((er) => toast(er.message)); return; }
 
     if (e.target.id === "cfg-aplicar" && dados) {
+      const caixasItens = [...m.querySelectorAll("[data-aplicar-item]:not(:disabled)")];
+      if (caixasItens.length && !caixasItens.some((c) => c.checked)) { toast("Marque pelo menos um item para aplicar"); return; }
       try {
         e.target.disabled = true; e.target.textContent = "Aplicando…";
         job.hidden = true;
         const barra = barraImport($("#cfg-andamento", m), "Enviando o perfil…");
-        const r = await enviarImport(dados, { aplicar: true }, barra, "Enviando o perfil…", "Aplicando o perfil…"); mudou = true;
+        const itens = [...m.querySelectorAll("[data-aplicar-item]")].filter((c) => c.checked).map((c) => c.dataset.aplicarItem);
+        const r = await enviarImport(dados, { aplicar: true, itens }, barra, "Enviando o perfil…", "Aplicando o perfil…"); mudou = true;
         const p = r.perfil || { novos: [], atualizam: [], somam: [], ficam: [] };
-        $("#cfg-prev", m).innerHTML = `<p class="cfg-ok">✔ Perfil aplicado: ${p.novos.length} novo(s), ${p.atualizam.length} atualizado(s), ${p.somam.length} somado(s), ${p.ficam.length} mantido(s) daqui.</p>
-          ${r.backupPerfil ? `<p class="hint">O que foi trocado está guardado em <code>${esc(r.backupPerfil)}</code>. Sessões do Claude já abertas só leem as regras novas quando começam de novo.</p>` : ""}`;
+        const rc = p.receitas || { novas: [], atualizadas: [] }, pi = p.porItem || {};
+        const nov = p.novos.length + rc.novas.length, atu = p.atualizam.length + rc.atualizadas.length, som = p.somam.length, fic = p.ficam.length + (rc.ficam || []).length;
+        const linhas = ITENS_DO_PERFIL.map(([k, t]) => {
+          const x = k === "receitas" ? { novos: rc.novas, atualizam: rc.atualizadas, somam: [] } : (pi[k] || { novos: [], atualizam: [], somam: [] });
+          const ch = [x.novos.length && `<span class="pi-chip novo">${x.novos.length} novo${x.novos.length > 1 ? "s" : ""}</span>`, x.atualizam.length && `<span class="pi-chip troca">${x.atualizam.length} atualizado${x.atualizam.length > 1 ? "s" : ""}</span>`, x.somam.length && `<span class="pi-chip soma">${x.somam.length} somado${x.somam.length > 1 ? "s" : ""}</span>`].filter(Boolean).join("");
+          return ch ? `<div class="rs-linha"><i class="pb-ico">${ICONE_ITEM[k] || "•"}</i><span>${t}</span><span class="pi-chips">${ch}</span></div>` : "";
+        }).join("");
+        const agora = new Date(), hh = agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), dd = agora.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+        const cx = (n, rot, cls) => `<div class="rs-num ${cls}"><b>${n}</b><span>${rot}</span></div>`;
+        $("#cfg-prev", m).innerHTML = `<div class="rs"><div class="rs-cab"><i class="rs-ok" aria-hidden="true"></i><div><b>Perfil aplicado</b><small>${dd} · ${hh} · ${nov + atu + som} arquivo${nov + atu + som === 1 ? "" : "s"} trazido${nov + atu + som === 1 ? "" : "s"}</small></div></div>
+          <div class="rs-nums">${cx(nov, "novos", "novo")}${cx(atu, "atualizados", "troca")}${cx(som, "somados", "soma")}${cx(fic, fic === 1 ? "já estava melhor aqui" : "já estavam melhores aqui", "")}</div>
+          ${linhas ? `<div class="rs-lista">${linhas}</div>` : ""}
+          <div class="rs-pe"><span>${r.backupPerfil ? "O que foi trocado tem cópia de segurança." : "Nada foi trocado, então não há cópia."} Sessões do Claude já abertas só leem as regras novas quando começam de novo.</span>${r.backupPerfil ? `<button type="button" data-verpasta="${esc(r.backupPerfil)}\\x">Abrir cópia</button>` : ""}</div></div>`;
       } catch (er) { const a = $("#cfg-andamento", m); if (a) a.innerHTML = ""; job.hidden = false; job.textContent = "Erro: " + er.message; e.target.disabled = false; e.target.textContent = "Aplicar perfil"; }
     }
   });
@@ -10039,7 +10414,7 @@ function ligarOcultos(btn, lados, done) {
     const draw = async () => {
       const lista = await buscar();
       if (!lista.length) return fechar();
-      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0">Projetos ocultos (${lista.length})</h3>
+      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0" data-ico="olhooff">Projetos ocultos (${lista.length})</h3>
         <p class="sub" style="margin:0">Tirados da lista, sem mexer no disco. <b>Mostrar</b> traz de volta.</p>
         <div class="pst-list">${lista.map((o) => `<div class="pst"><div><b>${esc(o.nome)}</b><span>${esc(o.dir)}</span></div>
           <span class="chip ${o.existe ? "" : "pendente"}">${o.existe ? (o.lado === "design" ? "Board de Nós" : "Vídeo") : "pasta não existe mais"}</span>
@@ -10075,7 +10450,7 @@ function ligarLixeira(btn, lado, done) {
     const draw = async () => {
       const lista = await buscar();
       if (!lista.length) return fechar();
-      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0">Lixeira (${lista.length})</h3>
+      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0" data-ico="lixo">Lixeira (${lista.length})</h3>
         <p class="sub" style="margin:0">Nada foi apagado do disco. <b>Restaurar</b> devolve a pasta ao lugar de origem.</p>
         <div class="pst-list">${lista.map((l) => `<div class="pst"><div><b>${esc(l.titulo)}</b><span>${l.rascunho ? "Rascunho de board descartado" : esc(l.origem)}${l.em ? " · " + fmtDate(Date.parse(l.em)) : ""}</span></div>
           <span class="chip">${l.lado === "design" ? "Board de Nós" : "Vídeo"}</span>
@@ -10090,11 +10465,11 @@ function ligarLixeira(btn, lado, done) {
       const vao = lista.filter((l) => l.apagavel), ficam = lista.filter((l) => !l.apagavel), total = vao.reduce((s, l) => s + l.tamanho, 0);
       aApagar = vao.map((l) => l.dir);
       if (!vao.length) { toast("Nada para apagar: o que está na lixeira veio de pasta protegida, restaure"); return draw(); }
-      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0">Apagar de vez ${vao.length === 1 ? "1 projeto" : vao.length + " projetos"}?</h3>
+      m.innerHTML = `<div class="in refform"><h3 style="margin-top:0" data-ico="lixo" data-perigo="">Apagar de vez ${vao.length === 1 ? "1 projeto" : vao.length + " projetos"}?</h3>
         <p style="margin:0"><b>Não tem volta.</b> As pastas são apagadas do disco (${fmtBytes(total)}), com tudo o que está dentro: gravações, renders, entregas e outros arquivos que você tenha guardado nelas. Elas não vão para a Lixeira do Windows.</p>
         <div class="pst-list">${vao.map((l) => `<div class="pst"><div><b>${esc(l.titulo)}</b><span>${l.rascunho ? "Rascunho de board descartado" : esc(l.origem)}</span></div><span class="chip">${fmtBytes(l.tamanho)}</span></div>`).join("")}</div>
         ${ficam.length ? `<p class="sub" style="margin:0">Ficam na lixeira, por serem de uma pasta protegida: ${ficam.map((l) => esc(l.titulo)).join(", ")}.</p>` : ""}
-        <label class="check" style="display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-ciente style="width:auto;margin:0;flex:none" /> Entendo que não dá para recuperar</label>
+        <label class="check" style="display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-ciente /> Entendo que não dá para recuperar</label>
         <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="ghost" data-voltar>Voltar</button><button type="button" class="primary perigo-btn" data-apagar disabled>Apagar de vez</button></div></div>`;
     };
     m.addEventListener("change", (e) => { if (e.target.matches("[data-ciente]")) $("[data-apagar]", m).disabled = !e.target.checked; });
@@ -10132,11 +10507,11 @@ async function pastasModal(done) {
     let pastas = [], ocultos = [], lixo = [];
     try { [pastas, ocultos, lixo] = await Promise.all([api("/api/pastas"), api("/api/ocultos"), api("/api/lixeira")]); } catch (e) { toast(e.message); }
     m.innerHTML = `<div class="in refform">
-      <h3 style="margin-top:0">Pastas de projetos</h3>
+      <h3 style="margin-top:0" data-ico="pasta">Pastas de projetos</h3>
       <p class="sub" style="margin:0">O EditClau procura projetos HyperFrames dentro destas pastas (e das subpastas delas).</p>
       <div class="pst-list">${pastas.map((p) => `<div class="pst"><div><b>${esc(p.label)}</b><span>${esc(p.path)}</span></div>
         <span class="chip ${p.existe ? "" : "pendente"}">${p.existe ? p.projetos + " projeto(s)" : "pasta não encontrada"}</span>
-        <button class="ghost" data-del="${p.i}" title="Tirar da lista (não apaga nada do disco)" ${pastas.length < 2 ? "disabled" : ""}>×</button></div>`).join("")}</div>
+        <button class="ghost" data-del="${p.i}" title="Tirar da lista (não apaga nada do disco)" ${pastas.length < 2 ? "disabled" : ""}>${ic("fechar")}</button></div>`).join("")}</div>
       <div class="job" hidden></div>
       <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="ghost" data-x>Fechar</button><button class="primary" id="pst-add">${rot("novo", "Adicionar pasta")}</button></div>
       ${ocultos.length ? `<h3 style="margin:8px 0 0">Projetos ocultos (${ocultos.length})</h3>
@@ -10171,7 +10546,7 @@ async function pastasModal(done) {
 
 // exemplos do campo "O que chamou atenção" (mesmas categorias do banco visual)
 const REF_EX = {
-  estilo: { nome: "Estilo completo (Motion)", itens: ["o estilo de animação do vídeo todo", "o jeito que textos e ícones entram e saem", "as cenas de motion entre as falas", "o ritmo e as transições entre as cenas", "as cores e as formas do motion", "a mistura de motion com a pessoa falando", "a locução com motion o tempo todo"] },
+  estilo: { nome: "Estilo completo", itens: ["o estilo de animação do vídeo todo", "o jeito que textos e ícones entram e saem", "as cenas de motion entre as falas", "o ritmo e as transições entre as cenas", "as cores e as formas do motion", "a mistura de motion com a pessoa falando", "a locução com motion o tempo todo"] },
   design: { nome: "Design (arte)", itens: ["o estilo inteiro da arte", "o layout do post", "a tipografia do título", "as cores e o fundo", "a luz e a sombra da pessoa recortada", "a textura e a colagem", "os elementos e ícones", "o carrossel inteiro"] },
   legenda: { nome: "Legenda / texto", itens: ["a legenda palavra por palavra", "a palavra-chave em destaque na legenda", "o texto grande que entra animado", "a fonte e a cor do título", "o texto que treme ou pulsa no ritmo da fala"] },
   layout: { nome: "Layout / cena", itens: ["o card de vidro", "a pessoa com o texto grande atrás dela", "a tela dividida", "o mockup de celular", "o nome da pessoa (lower third)"] },
@@ -10203,13 +10578,20 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
   const tela = opt ? "video" : telaDaCat(catPadrao), T = REF_TELAS[tela], arte = tela === "design", umaCat = !opt && T.cats.length === 1;
   const cats = opt ? Object.keys(LABEL_NOVO).filter((k) => k !== "design") : T.cats; // guardar pela revisão: o vídeo do editor serve a Vídeo e a Motion
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<form class="in refform" data-tela="${tela}">
-    <h3 style="margin-top:0">${opt ? "Guardar no banco visual" : T.titulo}</h3>
-    <p class="sub" style="margin:0">${opt ? "O seu vídeo já vem preenchido: diga o que guardar. O Claude lê o projeto (movimento, tempos, fontes, cores, ritmo e som) e cadastra o jeito, nunca os textos, logos ou imagens. Nome, tom, cores e recorte em branco ela decide." : T.sub}</p>
-    <label>${T.onde}<input name="onde" placeholder="${T.ondeEx}" /></label>
-    <label class="chk vq" hidden><input type="checkbox" name="analisar" checked /> Analisar com o vidIQ no cadastro: o Claude recebe a descrição cena a cena, com os tempos (≈ 10 créditos do vidIQ por vídeo curto)</label>
-    <label>${T.anexo}<input type="file" name="arquivos" multiple accept="${T.aceita}" /></label>
-    <div class="ref-artes" hidden></div>
+  // 20/12/2026 (opção A do editor): duas colunas, janela larga, detalhes sempre à vista, sem rolar para chegar nos campos
+  m.innerHTML = `<form class="in refform ref-2c ref-passos" data-tela="${tela}" data-passo="1" novalidate>
+    <header class="ex-cab"><span class="ex-ic">${ic("banco")}</span><div>
+      <h3>${opt ? "Guardar no banco visual" : T.titulo}</h3>
+      <p class="sub">${opt ? "O seu vídeo já vem preenchido: diga o que guardar. O Claude lê o projeto (movimento, tempos, fontes, cores, ritmo e som) e cadastra o jeito, nunca os textos, logos ou imagens." : T.sub}</p>
+    </div></header>
+    <div class="abas larga ref-nav" role="tablist" aria-label="Passos do cadastro"><button type="button" role="tab" class="on" data-pn="1">1 · Material<i class="ref-ok">${ic("ok")}</i></button><button type="button" role="tab" data-pn="2">2 · O que guardar<i class="ref-ok">${ic("ok")}</i></button><button type="button" role="tab" data-pn="3">3 · Detalhes</button></div>
+    <div class="ref-corpo">
+      <section class="ref-col" data-p="1">
+        <div class="ref-tit"><i>1</i>Material</div>
+        <label>${T.onde}<input name="onde" placeholder="${T.ondeEx}" /></label>
+        <label class="chk vq" hidden><input type="checkbox" name="analisar" checked /> Analisar com o vidIQ no cadastro: o Claude recebe a descrição cena a cena, com os tempos (≈ 10 créditos do vidIQ por vídeo curto)</label>
+        <label class="ref-solta">${T.anexo}<input type="file" name="arquivos" multiple accept="${T.aceita}" /></label>
+        <div class="ref-artes" hidden></div>
     <div class="ref-mini" hidden>
       <select class="rm-sel" hidden></select>
       <video class="rm-vid" controls muted playsinline preload="metadata"></video>
@@ -10217,43 +10599,57 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
       <div class="rm-ctl">
         <button type="button" class="ghost" data-rm="ini" title="Tecla I">Marcar início (I)</button>
         <button type="button" class="ghost" data-rm="fim" title="Tecla O">Marcar fim (O)</button>
-        <button type="button" class="ghost" data-rm="tocar">▶ Tocar trecho</button>
+        <button type="button" class="ghost" data-rm="tocar">${ic("play")} Tocar trecho</button>
         <button type="button" class="ghost" data-rm="limpar">Limpar</button>
         <span class="rm-info">Marque o trecho do estilo</span>
       </div>
     </div>
-    ${umaCat ? `<div class="${arte ? "dois" : ""}">${campoTipo(T)}${arte ? `<label>Marca (opcional)<input name="marca" placeholder="se o estilo é de um cliente" /></label>` : ""}</div>` : ""}
-    <label>O que chamou atenção<textarea name="descricao" required placeholder="${T.dica}"></textarea></label>
-    <div class="ref-ex"><span class="ref-ex-t">Não sabe como descrever? ${umaCat ? "Clique num exemplo:" : "Escolha uma categoria e clique num exemplo:"}</span>
-      <div class="ref-ex-cat" ${umaCat ? "hidden" : ""}>${cats.filter((k) => REF_EX[k]).map((k) => `<button type="button" class="ghost mini" data-excat="${k}">${REF_EX[k].nome}</button>`).join("")}</div>
-      <div class="ref-ex-lista" hidden></div></div>
-    ${opt ? `<div class="dois">
-      <label>Marca (opcional)<input name="marca" placeholder="preencha se o estilo é de um cliente" value="${esc(opt.marca || "")}" /></label>
-      <label>Prévia no banco<select name="previa"><option value="video">Usar o meu vídeo</option><option value="neutra">Prova neutra (sem marca nem conteúdo do vídeo)</option></select></label>
-    </div>` : ""}
-    <details class="ref-det"${opt ? " open" : ""}><summary>Detalhes (opcional)</summary>
-      <div class="ref-det-in">
+        ${umaCat ? `<div class="${arte ? "dois" : ""}">${campoTipo(T)}${arte ? `<label>Marca (opcional)<input name="marca" placeholder="se o estilo é de um cliente" /></label>` : ""}</div>` : ""}
+      </section>
+      <section class="ref-col" data-p="2">
+        <div class="ref-tit"><i>2</i>O que guardar</div>
+        <label>O que chamou atenção<textarea name="descricao" required placeholder="${T.dica}"></textarea></label>
+        <div class="ref-ex"><span class="ref-ex-t">Não sabe como descrever? ${umaCat ? "Clique num exemplo:" : "Escolha uma categoria e clique num exemplo:"}</span>
+          <div class="ref-ex-cat" ${umaCat ? "hidden" : ""}>${cats.filter((k) => REF_EX[k]).map((k) => `<button type="button" class="ghost mini" data-excat="${k}">${REF_EX[k].nome}</button>`).join("")}</div>
+          <div class="ref-ex-lista" hidden></div></div>
+        ${opt ? `<div class="dois">
+          <label>Marca (opcional)<input name="marca" placeholder="preencha se o estilo é de um cliente" value="${esc(opt.marca || "")}" /></label>
+          <label>Prévia no banco<select name="previa"><option value="video">Usar o meu vídeo</option><option value="neutra">Prova neutra (sem marca nem conteúdo do vídeo)</option></select></label>
+        </div>` : ""}
+      </section>
+    </div>
+    <section class="ref-det2" data-p="3">
+      <div class="ref-tit"><i>3</i>Detalhes <small>opcional: em branco o Claude decide</small></div>
+      <div class="ref-det2-g">
         <label>Nome<input name="nome" placeholder="(o Claude dá o nome)" /></label>
-        <div class="dois">
-          <label ${umaCat ? "hidden" : ""}>Categoria<select name="categoria">${cats.map((k) => `<option value="${k}" ${k === catPadrao ? "selected" : ""}>${LABEL_NOVO[k]}</option>`).join("")}</select></label>
-          <label>Tom<input name="tom" placeholder="${T.tom}" /></label>${umaCat ? `<label>Cores<input name="cores" placeholder="${T.cores}" /></label>` : ""}
-        </div>
-        <div class="dois" ${umaCat ? "hidden" : ""}>
-          ${umaCat ? "" : `<label>Cores<input name="cores" placeholder="${T.cores}" /></label>`}
-          <label>Recorte da pessoa ✂<select name="recorte"><option value="">O Claude decide</option><option value="sim">Sim, precisa recortar</option><option value="nao">Não precisa</option></select></label>
-        </div>
-        <div class="dois" ${arte ? "hidden" : ""}>
-          <label>${T.trecho || "Trecho do estilo"}: início<input name="trechoIni" placeholder="ex.: 0:12" /></label>
-          <label>Fim<input name="trechoFim" placeholder="ex.: 0:16" /></label>
-        </div>
-        <span class="hint" style="margin:-4px 0 0" ${arte ? "hidden" : ""}>Com um vídeo (anexado ou caminho no computador) e o trecho, a prévia em vídeo já fica pronta no card.</span>
+        <label ${umaCat ? "hidden" : ""}>Categoria<select name="categoria">${cats.map((k) => `<option value="${k}" ${k === catPadrao ? "selected" : ""}>${LABEL_NOVO[k]}</option>`).join("")}</select></label>
+        <label>Tom<input name="tom" placeholder="${T.tom}" /></label>
+        <label>Cores<input name="cores" placeholder="${T.cores}" /></label>
+        <label ${umaCat ? "hidden" : ""}>Recorte da pessoa<select name="recorte"><option value="">O Claude decide</option><option value="sim">Sim, precisa recortar</option><option value="nao">Não precisa</option></select></label>
+        <label ${arte ? "hidden" : ""} title="${T.trecho || "Trecho do estilo"}">Trecho: início<input name="trechoIni" placeholder="ex.: 0:12" /></label>
+        <label ${arte ? "hidden" : ""}>Fim<input name="trechoFim" placeholder="ex.: 0:16" /></label>
       </div>
-    </details>
+      <span class="hint" ${arte ? "hidden" : ""}>Com um vídeo (anexado ou caminho no computador) e o trecho, a prévia em vídeo já fica pronta no card.</span>
+    </section>
     <div class="job" hidden></div>
-    <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ghost" data-x>Cancelar</button><button class="primary" type="submit">${opt ? rot("claude", "Guardar e pedir ao Claude") : "Guardar referência"}</button></div>
+    <div class="row ex-acoes"><button type="button" class="ghost" data-x>Cancelar</button><button type="button" class="ghost" data-nav="-1" hidden>Voltar</button><button type="button" class="primary" data-nav="1">Próximo</button><button class="primary" type="submit" hidden>${opt ? rot("enviar", "Guardar e pedir ao Claude") : "Guardar referência"}</button></div>
   </form>`;
   document.body.appendChild(m);
   const form = $("form", m);
+  // três passos, um assunto por vez (opção B do editor, 20/12/2026); os campos são os mesmos, só aparecem por passo
+  const passoDe = () => +form.dataset.passo || 1;
+  const nav = () => {
+    const n = passoDe(), fonte = form.onde.value.trim() || form.arquivos.files.length || !$(".ref-artes", form).hidden;
+    form.querySelectorAll("[data-pn]").forEach((b) => { const k = +b.dataset.pn; b.classList.toggle("on", k === n); b.setAttribute("aria-selected", k === n); b.classList.toggle("feito", k !== n && (k === 1 ? !!fonte : k === 2 ? !!form.descricao.value.trim() : false)); });
+    $("[data-nav='-1']", form).hidden = n === 1; $("[data-nav='1']", form).hidden = n === 3; $("button[type=submit]", form).hidden = n !== 3;
+  };
+  const irPasso = (n, foco = true) => {
+    form.dataset.passo = Math.max(1, Math.min(3, n)); nav();
+    if (foco) setTimeout(() => ({ 1: form.onde, 2: form.descricao, 3: form.nome })[passoDe()]?.focus(), 0);
+  };
+  form.addEventListener("click", (ev) => { const a = ev.target.closest("[data-pn]"), b = ev.target.closest("[data-nav]"); if (a) irPasso(+a.dataset.pn); else if (b) irPasso(passoDe() + +b.dataset.nav); });
+  form.addEventListener("input", nav); form.addEventListener("change", nav);
+  form.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.tagName === "INPUT" && !/^(file|checkbox)$/.test(ev.target.type) && passoDe() < 3) { ev.preventDefault(); irPasso(passoDe() + 1); } });
   if (opt) { form.onde.value = opt.onde; form.nome.value = opt.nome; form.descricao.focus(); }
   else form.onde.focus();
   // exemplos clicáveis para "O que chamou atenção", por categoria do banco visual
@@ -10328,7 +10724,7 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
   let artes = [];
   const fila = $(".ref-artes", form), pintarArtes = () => {
     fila.hidden = !artes.length;
-    fila.innerHTML = artes.map((a, i) => `<div class="ref-arte">${a.url ? `<img src="${a.url}" alt="Imagem ${i + 1}"/>` : `<span class="pdf">${esc(a.f.name.split(".").pop().toUpperCase())}</span>`}<b>${i + 1}</b><span class="ref-arte-bt">${i ? `<button type="button" data-ant="${i}" title="Mover para antes" aria-label="Mover a imagem ${i + 1} para antes">‹</button>` : ""}<button type="button" data-tira="${i}" title="Tirar" aria-label="Tirar a imagem ${i + 1}">×</button></span></div>`).join("");
+    fila.innerHTML = artes.map((a, i) => `<div class="ref-arte">${a.url ? `<img src="${a.url}" alt="Imagem ${i + 1}"/>` : `<span class="pdf">${esc(a.f.name.split(".").pop().toUpperCase())}</span>`}<b>${i + 1}</b><span class="ref-arte-bt">${i ? `<button type="button" data-ant="${i}" title="Mover para antes" aria-label="Mover a imagem ${i + 1} para antes">‹</button>` : ""}<button type="button" data-tira="${i}" title="Tirar" aria-label="Tirar a imagem ${i + 1}">${ic("fechar")}</button></span></div>`).join("");
   };
   const somarArtes = (arqs) => {
     const ok = arqs.filter((f) => /\.(jpe?g|png|webp|gif|pdf|psd|psb|ai|eps)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, "pt", { numeric: true }));
@@ -10403,7 +10799,7 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
   const teclas = (e) => {
     if (!document.body.contains(m)) { document.removeEventListener("keydown", teclas); if (urlAtual) URL.revokeObjectURL(urlAtual); return; }
     // só cede a tecla onde se digita: o foco no vídeo (depois de usar os controles dele) ou no campo do arquivo não bloqueia
-    if (mini.hidden || e.ctrlKey || e.metaKey || e.altKey || editando(e.target)) return;
+    if (mini.hidden || form.dataset.passo !== "1" || e.ctrlKey || e.metaKey || e.altKey || editando(e.target)) return;
     const k = e.key.toLowerCase();
     if (k === "i" || k === "o") { e.preventDefault(); if (!e.repeat) marcar(k === "i" ? "ini" : "fim"); }
     // no botão o espaço aperta o botão e no vídeo em foco o próprio player já alterna: tratar aqui anularia os dois
@@ -10415,7 +10811,8 @@ function addRefModal(done, catPadrao = "outro", opt = null) {
     e.preventDefault();
     const btn = $("button[type=submit]", form), job = $(".job", form);
     // obrigatório: uma fonte (link, caminho ou arquivo) — sem ela não há o que analisar
-    if (!form.onde.value.trim() && !form.arquivos.files.length && !artes.length) { job.hidden = false; job.textContent = T.falta; form.onde.focus(); return; }
+    if (!form.onde.value.trim() && !form.arquivos.files.length && !artes.length) { irPasso(1); job.hidden = false; job.textContent = T.falta; return; }
+    if (!form.descricao.value.trim()) { irPasso(2); job.hidden = false; job.textContent = "Diga o que chamou atenção, em uma frase."; return; }
     btn.disabled = enviando = true; job.hidden = false;
     try {
       const arquivos = [];
@@ -10540,7 +10937,7 @@ function iconeLayout(id) {
     dir: '<path d="M3 8h8M3 16h8"/>' + capa(14, 5, 7, 6) + capa(14, 13, 7, 6),
     sem: '<path d="M4 7h16M4 12h16M4 17h11"/>',
   }[id] || "";
-  return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${desenho}</svg>`;
+  return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">${desenho}</svg>`;
 }
 
 // ---------------------------------------------------------------- cards das listagens: tamanho e disposição (11/12/2026)
@@ -10554,7 +10951,7 @@ function vistaCards(aba, alvo, depoisDe) {
   const chave = "editclau.cards." + aba, padrao = { grade: { home: 280, video: 215, design: 220 }[aba], lista: aba === "video" ? 84 : 150, layG: "capa", layL: "esq" };
   let v = { ...padrao }; try { v = { ...padrao, ...JSON.parse(localStorage.getItem(chave) || "{}") }; } catch {}
   const caixa = document.createElement("div"); caixa.className = "cards-ctl";
-  caixa.innerHTML = `<input type="range" step="4" aria-label="Tamanho dos cards" title="Tamanho dos cards" /><button type="button" class="ghost ico cards-padrao" title="Voltar à visualização padrão: grade, disposição e tamanhos" aria-label="Voltar à visualização padrão"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button><button type="button" class="ghost" title="Disposição dos cards"></button>`;
+  caixa.innerHTML = `<input type="range" step="4" aria-label="Tamanho dos cards" title="Tamanho dos cards" /><button type="button" class="ghost ico cards-padrao" title="Voltar à visualização padrão: grade, disposição e tamanhos" aria-label="Voltar à visualização padrão"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button><button type="button" class="ghost" title="Disposição dos cards"></button>`;
   depoisDe.after(caixa);
   const barra = caixa.firstChild, botao = caixa.lastChild, voltar = $(".cards-padrao", caixa);
   let modo = "grade";
@@ -10662,7 +11059,7 @@ async function avisarVersaoNova() {
 }
 
 
-// Topo parado (11/12/2026, pedido do editor): em Início, Vídeo, Board de Nós, Banco visual, Banco de áudio, Marcas e Ajuda
+// Topo parado (11/12/2026, pedido do editor): em Início, Vídeo, Board de Nós, Banco visual (com Marcas), Banco de áudio e Ajuda
 // o título, as abas e a barra ficam no .topo-fixo, parado; só a .area-rola embaixo rola (CSS no app.css). --topo-h guarda
 // a altura do topo (usada na árvore de pastas dos Meus assets).
 (() => {

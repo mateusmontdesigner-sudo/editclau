@@ -26,10 +26,14 @@ const marcaNorm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(
 async function renderMarcas(mid) {
   if (mid && mid.startsWith("pasta/")) return renderMarcaProposta(mid.slice(6));
   if (mid) return renderMarcaKit(mid);
+  // Marcas é o último botão do Banco visual (20/12/2026): mesmo topo do Meus assets; a linha de botões entra quando o banco carrega
   app.innerHTML = `
-    <div class="topo-fixo"><div class="hero"><h1>Marcas</h1><span class="sub">Kits de identidade (de empresa, canal, projeto ou um estilo seu): logos, ícones, cores, fontes e encerramentos</span></div>
-    <div class="toolbar"><input id="m-q" type="search" placeholder="Buscar marca…" /><span class="hint" id="m-count" style="margin:0"></span><span style="flex:1"></span>
-      <button class="primary" id="m-nova">${rot("mais1", "Nova marca")}</button></div></div>
+    <div class="topo-fixo"><div class="row" style="justify-content:space-between;margin-bottom:10px;align-items:flex-start">
+      <div><h1>Banco visual</h1><div class="bv-counts"><span id="m-count"></span><span>Kits de identidade (de empresa, canal, projeto ou um estilo seu): logos, ícones, cores, fontes e encerramentos</span></div></div>
+      <div class="row"><button class="primary" id="m-nova">${rot("novo", "Nova marca")}</button></div>
+    </div>
+    <div class="seg bv-motor" id="m-motores"><button class="bv-motor-btn on" data-motor="marcas">Marcas <span class="n"></span></button></div>
+    <div class="bv-bar"><div class="row bv-filters"><input id="m-q" type="search" placeholder="Buscar marca…" /></div></div></div>
     <div class="area-rola"><div id="m-lista"><div class="empty">Carregando as marcas…</div></div></div>`;
   let dados = null, busca = "", vivo = true, ultimo = null;
   // seleção de várias marcas (05/12/2026): caixinha no card; o que fazer com elas fica no botão direito (sem barra embaixo)
@@ -43,6 +47,8 @@ async function renderMarcas(mid) {
   const onKey = (e) => { if (e.key === "Escape" && sel.size && !document.querySelector(".modal")) { sel.clear(); pintaSel(); } };
   const sair = () => { vivo = false; document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", sair); };
   document.addEventListener("keydown", onKey); window.addEventListener("hashchange", sair); cleanup = sair;
+  // linha Vídeo | Motion | Design | Meus assets | Marcas, com as contagens do banco (não segura a lista das marcas)
+  Promise.all([api("/api/banco"), loadCatalogo()]).then(([idx, B]) => { const el = $("#m-motores"); if (!vivo || !el) return; el.innerHTML = linhaMotores("marcas", B, idx); ligarMotores(); }).catch(() => {});
   const excluir = async (l) => {
     if (!l.length || !await confirmar(`Excluir ${l.length === 1 ? "a marca" : l.length + " marcas"}?
 
@@ -57,12 +63,12 @@ Só os kits somem: os arquivos originais e os encerramentos continuam no computa
   };
   const pinta = () => {
     const todas = dados?.marcas || [], l = todas.filter((m) => !busca || marcaNorm(m.nome).includes(marcaNorm(busca)));
-    $("#m-count").textContent = todas.length ? `${l.length} de ${todas.length}` : "";
-    if (dados?.erro) { $("#m-lista").innerHTML = `<div class="empty">Não consegui abrir as marcas: ${esc(dados.erro)}</div>`; return; }
-    if (!todas.length) { $("#m-lista").innerHTML = `<div class="empty">Nenhuma marca ainda.<br/>Crie a primeira em <b>Nova marca</b> e escolha os arquivos do kit: logos, ícones, cores e fontes.</div>`; return; }
-    if (!l.length) { $("#m-lista").innerHTML = `<div class="empty">Nenhuma marca com esse nome.</div>`; return; }
+    $("#m-count").innerHTML = busca && todas.length ? `<b>${l.length}</b> de ${todas.length} marcas` : `<b>${todas.length}</b> marca${todas.length === 1 ? "" : "s"}`;
+    if (dados?.erro) { $("#m-lista").innerHTML = avisoUi("erro", "Não consegui abrir as marcas", esc(dados.erro)); return; }
+    if (!todas.length) { $("#m-lista").innerHTML = vazioUi("marca", "Nenhuma marca ainda", "Crie a primeira e escolha os arquivos do kit: logos, ícones, cores e fontes.", `<button class="primary bt-m" onclick="document.getElementById('m-nova').click()">Nova marca</button>`); return; }
+    if (!l.length) { $("#m-lista").innerHTML = vazioBusca("Nenhuma marca com esse nome", "#m-q"); return; }
     semMarca();
-    $("#m-lista").innerHTML = `<div class="mk-grade">${l.map((m) => `<a class="mk-card" href="#/marcas/${m.id}" data-id="${m.id}"><span class="lote-chk" role="checkbox" title="Selecionar (Shift: intervalo)"></span>
+    $("#m-lista").innerHTML = `<div class="mk-grade">${l.map((m) => `<a class="mk-card" href="#/banco/marcas/${m.id}" data-id="${m.id}"><span class="lote-chk" role="checkbox" title="Selecionar (Shift: intervalo)"></span>
       <div class="mk-capa">${m.capa ? `<img src="${esc(m.capa)}" alt="" loading="lazy" />` : `<span class="mk-mono">${esc((m.nome.match(/[A-Za-zÀ-ú0-9]/) || ["?"])[0].toUpperCase())}</span>`}</div>
       <div class="mk-info"><b>${esc(m.nome)}</b>
         <div class="mk-pontos">${m.cores.length ? m.cores.map((c) => `<i style="background:${esc(c)}"></i>`).join("") : `<span class="mute">sem cores</span>`}</div>
@@ -92,7 +98,7 @@ Só os kits somem: os arquivos originais e os encerramentos continuam no computa
         sel.has(id) ? ["limpar", "Desmarcar"] : ["selecionar", "Selecionar"], ["excluir", "Excluir"]];
     const ponto = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY - 6 }) };
     menuEm(ponto, menuIcones(itens), async (v) => {
-      if (v === "abrir") location.hash = "#/marcas/" + id;
+      if (v === "abrir") location.hash = "#/banco/marcas/" + id;
       else if (v === "selecionar") { sel.add(id); ultimo = id; pintaSel(); }
       else if (v === "limpar") { sel.clear(); pintaSel(); }
       else if (v === "todas") { document.querySelectorAll("#m-lista .mk-card").forEach((x) => sel.add(x.dataset.id)); pintaSel(); }
@@ -127,19 +133,19 @@ function marcaNovaEscolha() {
   const md = document.createElement("div"); md.className = "modal";
   md.innerHTML = `<div class="in refform mk-nova"><h3 style="margin:0">Nova marca</h3>
     <button class="mk-op" data-op="pasta"><span class="mk-op-ic">${ic("pasta")}</span><span><b>Montar a partir de uma pasta</b><span class="mute">Aponte a pasta onde estão os arquivos da marca (pode ter de tudo misturado). O EditClau separa logos, ícones, cores, fontes e encerramentos; você confere antes de salvar.</span></span></button>
-    <button class="mk-op" data-op="vazia"><span class="mk-op-ic">${ic("mais1")}</span><span><b>Criar vazia</b><span class="mute">Dá o nome e escolhe cada arquivo do kit à mão.</span></span></button>
+    <button class="mk-op" data-op="vazia"><span class="mk-op-ic">${ic("novo")}</span><span><b>Criar vazia</b><span class="mute">Dá o nome e escolhe cada arquivo do kit à mão.</span></span></button>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancelar</button></div></div>`;
   document.body.appendChild(md);
   md.onclick = async (e) => {
     if (e.target === md || e.target.closest("[data-x]")) return md.remove();
     const op = e.target.closest("[data-op]")?.dataset.op; if (!op) return;
     md.remove();
-    if (op === "vazia") return marcaPedir("Nova marca", [{ k: "nome", rot: "Nome do kit", ph: "ex.: Marca A, Marca B" }], "O nome também liga a marca aos encerramentos que já existem com esse nome de marca.", async (v) => { const m = await api("/api/marcas", { method: "POST", body: { nome: v.nome } }); location.hash = "#/marcas/" + m.id; });
+    if (op === "vazia") return marcaPedir("Nova marca", [{ k: "nome", rot: "Nome do kit", ph: "ex.: Marca A, Marca B" }], "O nome também liga a marca aos encerramentos que já existem com esse nome de marca.", async (v) => { const m = await api("/api/marcas", { method: "POST", body: { nome: v.nome } }); location.hash = "#/banco/marcas/" + m.id; });
     const raiz = await escolherCaminho("pasta", "Escolher a pasta da marca (pode ser a pasta mãe do marketing)"); if (!raiz) return;
     const esp = document.createElement("div"); esp.className = "modal";
     esp.innerHTML = `<div class="in refform"><h3 style="margin:0">Procurando os arquivos da marca…</h3><p class="hint" style="margin:0;word-break:break-all">${esc(raiz)}</p><p class="mute" style="margin:0">Pasta grande pode levar até meio minuto.</p></div>`;
     document.body.appendChild(esp);
-    try { const p = await api("/api/marcas/varrer", { method: "POST", body: { caminho: raiz } }); location.hash = "#/marcas/pasta/" + p.id; }
+    try { const p = await api("/api/marcas/varrer", { method: "POST", body: { caminho: raiz } }); location.hash = "#/banco/marcas/pasta/" + p.id; }
     catch (er) { toast("Não consegui ler a pasta: " + er.message); }
     finally { esp.remove(); }
   };
@@ -153,12 +159,12 @@ async function renderMarcaProposta(pid) {
   let P = null, capaI = null, vivo = true, timer = 0, abertos = new Set(["logos", "icones", "encerramentos", "outros", "duvida"]);
   cleanup = () => { vivo = false; clearTimeout(timer); document.querySelectorAll(".mp-fontes-css").forEach((s) => s.remove()); };
   const B = "/api/marcas/proposta/" + pid;
-  try { P = await api(B); } catch (er) { app.innerHTML = `<div class="empty">${esc(er.message)}<br/><a href="#/marcas">Voltar às marcas</a></div>`; return; }
+  try { P = await api(B); } catch (er) { app.innerHTML = avisoUi("erro", "Não deu para abrir a proposta", esc(er.message), `<a class="btn bt-p" href="#/banco/marcas">Voltar às marcas</a>`); return; }
   if (!vivo) return;
   const estado = () => ({ nome: $("#mp-nome")?.value.trim() || P.nome, itens: P.itens.map((x) => ({ i: x.i, secao: x.secao, marcado: x.marcado, nome: x.nome })), fontes: P.fontes, cores: P.cores, capa: capaI });
   const conta = (s) => P.itens.filter((x) => x.secao === s && x.marcado).length;
   const tile = (x) => `<div class="mk-tile mp-tile ${x.marcado ? "sel" : ""}" data-it="${x.i}" title="${esc(x.rel)}\n${esc(x.motivo || "")}">
-      <span class="mp-ck">${x.marcado ? "✓" : ""}</span>${capaI === x.i ? '<span class="mk-capa-selo">Capa</span>' : ""}
+      <span class="mp-ck">${x.marcado ? ic("ok") : ""}</span>${capaI === x.i ? '<span class="mk-capa-selo">Capa</span>' : ""}
       <div class="mk-img">${x.video ? `<video src="${esc(x.video)}#t=1" muted preload="metadata"></video>` : x.url ? `<img src="${esc(x.url)}" alt="" loading="lazy" />` : x.previa ? `<img src="${esc(x.previa)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('sem-previa');this.remove()" /><span class="mk-ext mk-ext-selo">${esc(x.ext)}</span>` : `<span class="mk-ext">${esc(x.ext || "?")}</span>`}</div>
       <div class="mk-tn"><b>${esc(x.nome)}</b><span class="mute">${esc(x.ext.toUpperCase())} · ${marcaTam(x.tamanho)}</span></div>
       <button class="ghost ico mk-mais" data-mpmais="${x.i}" title="Mover, renomear, ver">${ic("mais")}</button></div>`;
@@ -167,19 +173,19 @@ async function renderMarcaProposta(pid) {
     const aberto = abertos.has(k);
     return `<section class="mk-sec mp-sec" data-mpsec="${k}"><div class="mk-sec-h"><h2><button class="ghost mini mp-abre" data-abre="${k}">${aberto ? "▾" : "▸"}</button>${tit} <span class="mute">${conta(k)} de ${l.length}</span></h2><span class="mute mk-sub">${sub}</span><span style="flex:1"></span>
       ${l.length ? `<button class="ghost mini" data-todos="${k}">Marcar todos</button><button class="ghost mini" data-nenhum="${k}">Nenhum</button>` : ""}</div>
-      ${aberto ? (l.length ? `<div class="mk-tiles">${l.map(tile).join("")}</div>` : `<div class="mk-vazio">Nenhum logo encontrado pelo nome. Veja "Em dúvida" ou peça ao Claude.</div>`) : ""}</section>`;
+      ${aberto ? (l.length ? `<div class="mk-tiles">${l.map(tile).join("")}</div>` : vazioUi("marca", "Nenhum logo encontrado pelo nome", "Veja <b>Em dúvida</b> ou peça ao Claude.", "", "mini")) : ""}</section>`;
   };
   const statusFonte = (f) => f.caminho ? (f.instalada ? "arquivo na pasta · instalada no Windows" : "arquivo na pasta · não está instalada no Windows (o kit usa o arquivo)") : f.instalada ? "instalada no Windows" : "sem arquivo: ao salvar, é baixada do Google Fonts se for gratuita";
-  const secCores = () => `<section class="mk-sec"><div class="mk-sec-h"><h2>Cores <span class="mute">${P.cores.filter((c) => c.marcado).length} de ${P.cores.length}</span></h2><span class="mute mk-sub">Tiradas dos logos e das paletas; clique para marcar ou desmarcar (cinzas vêm desmarcados)</span><span style="flex:1"></span><button class="ghost mini" data-mpcor>${rot("mais1", "Adicionar cor")}</button></div>
+  const secCores = () => `<section class="mk-sec"><div class="mk-sec-h"><h2>Cores <span class="mute">${P.cores.filter((c) => c.marcado).length} de ${P.cores.length}</span></h2><span class="mute mk-sub">Tiradas dos logos e das paletas; clique para marcar ou desmarcar (cinzas vêm desmarcados)</span><span style="flex:1"></span><button class="ghost mini" data-mpcor>${rot("novo", "Adicionar cor")}</button></div>
     <div class="mk-sug">${P.cores.length ? P.cores.map((c, k) => `<button class="mk-sw grande ${c.marcado ? "sel" : ""}" style="background:${esc(c.hex)}" data-cor="${k}" title="${esc(c.hex.toUpperCase())}${c.nome ? " · " + esc(c.nome) : ""}${c.origem ? "\n" + esc(c.origem) : ""}"></button>`).join("") : `<span class="mute">Nenhuma cor tirada: adicione à mão ou peça ao Claude (ele lê o manual da marca).</span>`}</div></section>`;
-  const secFontes = () => `<section class="mk-sec"><div class="mk-sec-h"><h2>Fontes <span class="mute">${P.fontes.filter((f) => f.marcado).length} de ${P.fontes.length}</span></h2><span class="mute mk-sub">Nome lido de dentro do arquivo da fonte</span><span style="flex:1"></span><button class="ghost mini" data-mpfonte>${rot("mais1", "Adicionar pelo nome")}</button></div>
-    <div class="mk-fontes">${P.fontes.length ? P.fontes.map((f, k) => `<div class="mk-fonte mp-fonte ${f.marcado ? "sel" : ""}" data-fonte="${k}"><span class="mp-ck">${f.marcado ? "✓" : ""}</span><div class="mk-amostra" style="font-family:'mpf-${f.i}', '${esc(f.familia)}', sans-serif">Aa Bb 123</div>
-        <div class="mk-fn"><b>${esc(f.familia)}${f.peso ? " · " + esc(f.peso) : ""}</b><span class="mute">${esc(statusFonte(f))}${f.uso ? " · " + esc(f.uso) : ""}</span></div></div>`).join("") : `<div class="mk-vazio" style="grid-column:1/-1"><span>Nenhum arquivo de fonte na pasta. Se souber o nome (está no manual), use <b>Adicionar pelo nome</b> ou peça ao Claude.</span></div>`}</div></section>`;
+  const secFontes = () => `<section class="mk-sec"><div class="mk-sec-h"><h2>Fontes <span class="mute">${P.fontes.filter((f) => f.marcado).length} de ${P.fontes.length}</span></h2><span class="mute mk-sub">Nome lido de dentro do arquivo da fonte</span><span style="flex:1"></span><button class="ghost mini" data-mpfonte>${rot("novo", "Adicionar pelo nome")}</button></div>
+    <div class="mk-fontes">${P.fontes.length ? P.fontes.map((f, k) => `<div class="mk-fonte mp-fonte ${f.marcado ? "sel" : ""}" data-fonte="${k}"><span class="mp-ck">${f.marcado ? ic("ok") : ""}</span><div class="mk-amostra" style="font-family:'mpf-${f.i}', '${esc(f.familia)}', sans-serif">Aa Bb 123</div>
+        <div class="mk-fn"><b>${esc(f.familia)}${f.peso ? " · " + esc(f.peso) : ""}</b><span class="mute">${esc(statusFonte(f))}${f.uso ? " · " + esc(f.uso) : ""}</span></div></div>`).join("") : vazioUi("texto", "Nenhum arquivo de fonte na pasta", "Se souber o nome (está no manual), use <b>Adicionar pelo nome</b> ou peça ao Claude.", "", "mini")}</div></section>`;
   const pedido = () => {
     const pd = P.pedido; if (!pd) return "";
-    if (pd.status === "aguardando") return `<div class="mg-tipoaviso mp-aviso"><b>O ${nomeMotor()} está classificando a pasta…</b> Esta tela atualiza sozinha quando ele terminar. <button class="ghost mini" data-cancelar>Cancelar o pedido</button></div>`;
-    if (pd.status === "pronta") return `<div class="mg-tipoaviso mp-aviso ok"><b>O ${nomeMotor()} terminou.</b>${balaoIA(pd.resumo, { titulo: "marca" })}</div>`;
-    if (pd.status === "erro") return `<div class="mg-tipoaviso mp-aviso"><b>O ${nomeMotor()} não conseguiu terminar.</b>${balaoIA(pd.resumo, { erro: true })}</div>`;
+    if (pd.status === "aguardando") return avisoUi("info", `O ${nomeMotor()} está classificando a pasta…`, "Esta tela atualiza sozinha quando ele terminar.", `<button class="bt-p" data-cancelar>Cancelar o pedido</button>`);
+    if (pd.status === "pronta") return avisoUi("ok", `O ${nomeMotor()} terminou`, balaoIA(pd.resumo, { titulo: "marca" }));
+    if (pd.status === "erro") return avisoUi("erro", `O ${nomeMotor()} não conseguiu terminar`, balaoIA(pd.resumo, { erro: true }));
     return "";
   };
   const pinta = () => {
@@ -190,11 +196,11 @@ async function renderMarcaProposta(pid) {
     const ig = P.ignorados || {}, fora = [ig.videos && `${ig.videos} vídeo${ig.videos > 1 ? "s" : ""}`, ig.audios && `${ig.audios} áudio${ig.audios > 1 ? "s" : ""}`, ig.planilhas && `${ig.planilhas} planilha${ig.planilhas > 1 ? "s" : ""}`, ig.documentos && `${ig.documentos} documento${ig.documentos > 1 ? "s" : ""}`, ig.quadros && `${ig.quadros} quadros de animação`, ig.compactados && `${ig.compactados} compactado${ig.compactados > 1 ? "s" : ""}`, ig.outros && `${ig.outros} outro${ig.outros > 1 ? "s" : ""}`].filter(Boolean).join(", ");
     const n = P.itens.filter((x) => x.marcado && x.secao !== "duvida" && x.secao !== "ignorado").length + P.cores.filter((c) => c.marcado).length + P.fontes.filter((f) => f.marcado).length;
     const aguardando = P.pedido?.status === "aguardando";
-    app.innerHTML = `<div class="topo-fixo"><div class="hero mk-hero"><a class="ghost btn mini" href="#/marcas">${ic("voltar") || "←"} Marcas</a><h1>Nova marca pela pasta</h1></div></div>
+    app.innerHTML = `<div class="topo-fixo"><div class="hero mk-hero"><a class="ghost btn mini" href="#/banco/marcas">${ic("voltar") || "←"} Marcas</a><h1>Nova marca pela pasta</h1></div></div>
       <div class="area-rola"><div class="mp-topo"><label class="mp-nome">Nome da marca<input id="mp-nome" value="${esc(P.nome)}" /></label>
         <div class="mp-resumo mute"><span style="word-break:break-all">${esc(P.raiz)}</span><span>${P.total} arquivo${P.total === 1 ? "" : "s"} vistos${fora ? ` · fora da proposta: ${fora}` : ""}${P.cortado ? " · <b>pasta grande: a busca parou no limite</b>" : ""}${P.sobra ? ` · ${P.sobra} imagens a mais não couberam na lista` : ""}</span></div>
         <span style="flex:1"></span>
-        <button class="ghost" data-claude ${aguardando ? "disabled" : ""} title="O ${nomeMotor()} olha as imagens em dúvida, confere as classificadas e lê o manual da marca (cores e fontes)">${rot("claude", "Pedir ao " + nomeMotor())}</button>
+        <button class="ghost" data-claude ${aguardando ? "disabled" : ""} title="O ${nomeMotor()} olha as imagens em dúvida, confere as classificadas e lê o manual da marca (cores e fontes)">${rot("enviar", "Pedir ao " + nomeMotor())}</button>
         <button class="primary" data-salvar ${aguardando ? "disabled" : ""}>${rot("ok", `Salvar marca (${n})`)}</button></div>
       ${pedido()}
       <p class="hint mp-dica">Clique num item para marcar ou desmarcar. Só o que estiver marcado entra no kit; os arquivos continuam onde estão. Use o <b>⋯</b> para mudar de seção ou renomear.</p>
@@ -241,7 +247,7 @@ async function renderMarcaProposta(pid) {
           ${r.fontes.length ? `<div class="mp-rel">${r.fontes.map((f) => `<div><b>${esc(f.familia)}${f.peso ? " · " + esc(f.peso) : ""}</b><span class="mute">${esc(f.como)}</span></div>`).join("")}</div>` : ""}
           <div class="row" style="justify-content:flex-end"><button class="primary" data-ir>Abrir o kit</button></div></div>`;
         document.body.appendChild(md);
-        md.onclick = (ev) => { if (ev.target.closest("[data-ir]") || ev.target === md) { md.remove(); location.hash = "#/marcas/" + r.marca; } };
+        md.onclick = (ev) => { if (ev.target.closest("[data-ir]") || ev.target === md) { md.remove(); location.hash = "#/banco/marcas/" + r.marca; } };
       }
     } catch (er) { toast(er.message); }
   };
@@ -249,8 +255,8 @@ async function renderMarcaProposta(pid) {
 
 async function renderMarcaKit(mid) {
   app.innerHTML = `<div class="empty">Carregando o kit…</div>`;
-  let kit = null, vivo = true; cleanup = () => { vivo = false; clearTimeout(timerEnc); document.querySelectorAll(".mk-fontes-css").forEach((s) => s.remove()); };
-  try { kit = await api("/api/marcas/" + mid); } catch (er) { app.innerHTML = `<div class="empty">Marca não encontrada. <a href="#/marcas">Voltar às marcas</a></div>`; return; }
+  let kit = null, vivo = true, timerEnc = 0; cleanup = () => { vivo = false; clearTimeout(timerEnc); document.querySelectorAll(".mk-fontes-css").forEach((s) => s.remove()); };
+  try { kit = await api("/api/marcas/" + mid); } catch (er) { app.innerHTML = avisoUi("erro", "Marca não encontrada", "Ela pode ter sido apagada ou renomeada.", `<a class="btn bt-p" href="#/banco/marcas">Voltar às marcas</a>`); return; }
   if (!vivo) return;
   const B = "/api/marcas/" + mid;
   const set = (k) => { kit = k; pinta(); };
@@ -261,37 +267,36 @@ async function renderMarcaKit(mid) {
   const secaoArq = (k) => {
     const [tit, sub] = MARCA_SECOES[k], itens = kit.itens.filter((i) => i.secao === k);
     return `<section class="mk-sec" data-sec="${k}"><div class="mk-sec-h"><h2>${tit} <span class="mute">${itens.length}</span></h2><span class="mute mk-sub">${sub}</span><span style="flex:1"></span>
-      <button class="ghost" data-add="${k}">${rot("mais1", "Adicionar…")}</button></div>
-      <div class="mk-drop" data-drop="${k}">${itens.length ? `<div class="mk-tiles">${itens.map(tile).join("")}</div>` : `<div class="mk-vazio">${ic("imagem")}<span>Arraste arquivos para cá ou clique em <b>Adicionar…</b></span></div>`}</div></section>`;
+      <button class="ghost" data-add="${k}">${rot("novo", "Adicionar…")}</button></div>
+      <div class="mk-drop" data-drop="${k}">${itens.length ? `<div class="mk-tiles">${itens.map(tile).join("")}</div>` : vazioUi("imagem", "Nenhum arquivo ainda", "Arraste para cá ou clique em <b>Adicionar…</b>", "", "mini")}</div></section>`;
   };
   const secaoCores = () => `<section class="mk-sec" data-sec="cores"><div class="mk-sec-h"><h2>Cores <span class="mute">${kit.cores.length}</span></h2><span class="mute mk-sub">Paleta da marca (também aparece no Board de Nós)</span><span style="flex:1"></span>
-      <button class="ghost" data-extrair title="Sugere as cores de um logo ou imagem do kit">${rot("gota", "Tirar de um logo")}</button><button class="ghost" data-addcor>${rot("mais1", "Adicionar cor")}</button></div>
+      <button class="ghost" data-extrair title="Sugere as cores de um logo ou imagem do kit">${rot("gota", "Tirar de um logo")}</button><button class="ghost" data-addcor>${rot("novo", "Adicionar cor")}</button></div>
     <div class="mk-cores">${kit.cores.length ? kit.cores.map((c) => `<div class="mk-cor" data-cor="${c.id}"><button class="mk-sw" style="background:${esc(c.hex)}" data-copiar="${esc(c.hex)}" title="Copiar ${esc(c.hex)}"></button>
         <div class="mk-cn"><b>${esc(c.nome || c.hex.toUpperCase())}</b><span class="mute">${esc(c.hex.toUpperCase())}${c.uso ? " · " + esc(c.uso) : ""}</span></div>
-        <button class="ghost ico" data-editcor="${c.id}" title="Editar">${ic("editar")}</button></div>`).join("") : `<div class="mk-vazio">${ic("gota")}<span>Nenhuma cor ainda. Adicione à mão ou tire do logo.</span></div>`}</div></section>`;
+        <button class="ghost ico" data-editcor="${c.id}" title="Editar">${ic("editar")}</button></div>`).join("") : vazioUi("gota", "Nenhuma cor ainda", "Adicione à mão ou tire do logo.", "", "mini")}</div></section>`;
   const secaoFontes = () => `<section class="mk-sec" data-sec="fontes"><div class="mk-sec-h"><h2>Fontes <span class="mute">${kit.fontes.length}</span></h2><span class="mute mk-sub">Nome, peso e uso; com o arquivo (.ttf, .otf) a prévia sai na fonte de verdade</span><span style="flex:1"></span>
-      <button class="ghost" data-addfonte>${rot("mais1", "Adicionar fonte")}</button></div>
+      <button class="ghost" data-addfonte>${rot("novo", "Adicionar fonte")}</button></div>
     <div class="mk-fontes">${kit.fontes.length ? kit.fontes.map((f) => `<div class="mk-fonte" data-fonte="${f.id}"><div class="mk-amostra" style="font-family:'mkf-${f.id}', '${esc(f.familia)}', sans-serif">Aa Bb Cc 123</div>
-        <div class="mk-fn"><b>${esc(f.familia)}</b><span class="mute">${[f.peso, f.uso].filter(Boolean).map(esc).join(" · ") || "sem peso/uso"}${f.caminho ? (f.existe ? " · arquivo ✓" : " · arquivo não encontrado") : " · sem arquivo"}</span></div>
-        <button class="ghost ico" data-editfonte="${f.id}" title="Editar">${ic("editar")}</button></div>`).join("") : `<div class="mk-vazio">${ic("texto")}<span>Nenhuma fonte ainda.</span></div>`}</div></section>`;
+        <div class="mk-fn"><b>${esc(f.familia)}</b><span class="mute">${[f.peso, f.uso].filter(Boolean).map(esc).join(" · ") || "sem peso/uso"}${f.caminho ? (f.existe ? " · arquivo " + ic("ok") : " · arquivo não encontrado") : " · sem arquivo"}</span></div>
+        <button class="ghost ico" data-editfonte="${f.id}" title="Editar">${ic("editar")}</button></div>`).join("") : vazioUi("texto", "Nenhuma fonte ainda", "", "", "mini")}</div></section>`;
   // encerramentos da marca (01/12/2026: a antiga tela do banco de encerramentos veio para cá): cartão que toca seguindo o mouse,
   // clique abre o visualizador (versões, nome, tirar); a etapa Fechamento da Montagem escolhe destes mesmos
   const secaoEnc = () => `<section class="mk-sec" data-sec="enc"><div class="mk-sec-h"><h2>Encerramentos <span class="mute">${kit.encerramentos.length}</span></h2><span class="mute mk-sub">Passe o mouse para ver · a Montagem escolhe destes na etapa Fechamento</span><span style="flex:1"></span>
-      <button class="ghost" data-addenc>${rot("mais1", "Adicionar…")}</button></div>
-    ${(kit.encFaltando || []).map((f) => `<div class="mg-tipoaviso"><b>${esc(f.nome)}</b> não foi encontrado. Último caminho: <code style="word-break:break-all">${esc(f.caminho)}</code> <button class="ghost mini" data-vinc="${esc(f.caminho)}">Vincular…</button> <button class="ghost mini" data-tirar="${esc(f.caminho)}">Tirar da lista</button></div>`).join("")}
-    <div class="mk-drop" data-drop="enc">${kit.encerramentos.length ? `<div class="mg-enc-grade">${kit.encerramentos.map(encCardHtml).join("")}</div>` : `<div class="mk-vazio">${ic("midia")}<span>Nenhum encerramento desta marca. Clique em <b>Adicionar…</b> e escolha os vídeos.</span></div>`}</div></section>`;
+      <button class="ghost" data-addenc>${rot("novo", "Adicionar…")}</button></div>
+    ${(kit.encFaltando || []).map((f) => avisoUi("", `${esc(f.nome)} não foi encontrado`, `O arquivo mudou de pasta ou de nome. Último caminho: <code style="word-break:break-all">${esc(f.caminho)}</code>`, `<button class="bt-p" data-vinc="${esc(f.caminho)}">Vincular…</button><button class="ghost bt-p" data-tirar="${esc(f.caminho)}">Tirar da lista</button>`)).join("")}
+    <div class="mk-drop" data-drop="enc">${kit.encerramentos.length ? `<div class="mg-enc-grade">${kit.encerramentos.map(encCardHtml).join("")}</div>` : vazioUi("midia", "Nenhum encerramento desta marca", "Clique em <b>Adicionar…</b> e escolha os vídeos.", "", "mini")}</div></section>`;
   const pinta = () => {
     // fontes com arquivo: @font-face só para esta tela
     document.querySelectorAll(".mk-fontes-css").forEach((s) => s.remove());
     const css = kit.fontes.filter((f) => f.url).map((f) => `@font-face{font-family:'mkf-${f.id}';src:url('${f.url}')}`).join("");
     if (css) { const s = document.createElement("style"); s.className = "mk-fontes-css"; s.textContent = css; document.head.appendChild(s); }
-    app.innerHTML = `<div class="topo-fixo"><div class="hero mk-hero"><a class="ghost btn mini" href="#/marcas">${ic("voltar") || "←"} Marcas</a><h1>${esc(kit.nome)}</h1><span style="flex:1"></span>
+    app.innerHTML = `<div class="topo-fixo"><div class="hero mk-hero"><a class="ghost btn mini" href="#/banco/marcas">${ic("voltar") || "←"} Marcas</a><h1>${esc(kit.nome)}</h1><span style="flex:1"></span>
         <button class="ghost" data-ren>${rot("editar", "Renomear")}</button><button class="ghost" data-del>${rot("lixo", "Excluir marca")}</button></div></div>
       <div class="area-rola">${secaoArq("logos")}${secaoArq("icones")}${secaoCores()}${secaoFontes()}${secaoEnc()}${secaoArq("outros")}</div>`;
     const se = app.querySelector('[data-sec="enc"]'); if (se) encLigarScrub(se);
     clearTimeout(timerEnc); if (kit.encPreparando) timerEnc = setTimeout(async () => { if (vivo) try { set(await api(B)); } catch {} }, 3000); // prévias ainda sendo feitas
   };
-  let timerEnc = 0;
   pinta();
 
   // ----- adicionar por seletor (aponta para o original) ou por arrastar (copia)
@@ -416,7 +421,7 @@ async function renderMarcaKit(mid) {
           if (cards[0]) cards[0].scrollIntoView({ block: "center", behavior: "smooth" }); cards.forEach((el) => { el.classList.add("mk-enc-novo"); setTimeout(() => el.classList.remove("mk-enc-novo"), 2600); });
           return; }
       if (t.closest("[data-ren]")) return marcaPedir("Renomear a marca", [{ k: "nome", rot: "Nome", valor: kit.nome }], "Os encerramentos desta marca acompanham o novo nome.", async (v) => set(await api(B, { method: "PATCH", body: { nome: v.nome } })));
-      if (t.closest("[data-del]")) { if (await confirmar(`Excluir a marca "${kit.nome}"? Só o kit some: os arquivos originais e os encerramentos continuam no computador (cópias guardadas de arquivos arrastados são apagadas).`)) { await api(B, { method: "DELETE" }); toast("Marca excluída"); location.hash = "#/marcas"; } return; }
+      if (t.closest("[data-del]")) { if (await confirmar(`Excluir a marca "${kit.nome}"? Só o kit some: os arquivos originais e os encerramentos continuam no computador (cópias guardadas de arquivos arrastados são apagadas).`)) { await api(B, { method: "DELETE" }); toast("Marca excluída"); location.hash = "#/banco/marcas"; } return; }
     } catch (er) { toast(er.message); }
   };
 }
