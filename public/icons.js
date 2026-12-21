@@ -133,8 +133,8 @@ const ic = (n, cls = "") => `<svg class="ic ic-${n} ${cls}" viewBox="0 0 24 24" 
 const SIMB = { "✔": "ok", "✓": "ok", "✅": "ok", "✖": "x", "✕": "x", "❌": "x", "⚠": "aviso", "ℹ": "info", "⏳": "relogio", "★": "estrelacheia", "✂": "tesoura", "❓": "ajuda", "🔎": "busca", "✎": "editar" };
 const simb = (html) => String(html).replace(/(✔|✓|✅|✖|✕|❌|⚠|ℹ|⏳|★|✂|❓|🔎|✎)\uFE0F?/gu, (m, c) => ic(SIMB[c], "simb"));
 // Peças de aviso e de tela vazia (19/12/2026, opção B "cartão com ícone", a mesma família das notificações do canto). Regra: regras/interface.md
-// tom: "" atenção (laranja), "erro", "ok" ou "info". titulo = o que houve; texto = o que fazer. Os dois são HTML: passe esc() no que vier de fora.
-const avisoUi = (tom, titulo, texto = "", acoes = "") => `<div class="cfg-alerta ${tom}" role="${tom === "erro" ? "alert" : "status"}"><span class="al-ic">${ic({ erro: "x", ok: "ok", info: "info" }[tom] || "aviso")}</span><div class="al-tx">${titulo ? `<b>${titulo}</b>` : ""}${texto ? `<div>${texto}</div>` : ""}</div>${acoes ? `<div class="al-bt">${acoes}</div>` : ""}</div>`;
+// tom: "" atenção (laranja), "erro", "ok", "info" ou "claude" (Claude trabalhando: roxo, pulsando). titulo = o que houve; texto = o que fazer. Os dois são HTML: passe esc() no que vier de fora.
+const avisoUi = (tom, titulo, texto = "", acoes = "") => `<div class="cfg-alerta ${tom}" role="${tom === "erro" ? "alert" : "status"}"><span class="al-ic">${ic({ erro: "x", ok: "ok", info: "info", claude: "relogio" }[tom] || "aviso")}</span><div class="al-tx">${titulo ? `<b>${titulo}</b>` : ""}${texto ? `<div>${texto}</div>` : ""}</div>${acoes ? `<div class="al-bt">${acoes}</div>` : ""}</div>`;
 // cls: "mini" (deitada, dentro de um bloco) ou "solto" (sem cartão: painel estreito, player, chat)
 const vazioUi = (icone, titulo, texto = "", acoes = "", cls = "") => `<div class="empty vz ${cls}"><span class="vz-ic">${ic(icone)}</span><div class="vz-tx"><b>${titulo}</b>${texto ? `<p>${texto}</p>` : ""}</div>${acoes ? `<div class="vz-bt">${acoes}</div>` : ""}</div>`;
 // busca sem resultado: o botão limpa o campo e os filtros da própria tela (seletores em "alvos")

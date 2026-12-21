@@ -4548,6 +4548,9 @@ body.fit .review.dock-on .dk-gut.parado { pointer-events: none; }
    O HTML sai de avisoUi(), vazioUi() e vazioBusca() (icons.js). Tela nova não cria estilo de aviso próprio. ---------- */
 .cfg-alerta { --al: var(--warn); --al-t: var(--warn-t); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--rg); background: var(--panel); border: 1px solid var(--line); color: var(--ink); font-size: 13px; line-height: 1.45; text-align: left; }
 .cfg-alerta.info { --al: var(--c1); --al-t: var(--c1-t); } .cfg-alerta.ok { --al: var(--ok); --al-t: var(--ok-t); } .cfg-alerta.erro { --al: var(--err); --al-t: var(--err-t); }
+/* Claude trabalhando: mesmo aviso, na cor do Claude, com a auréola de "Claude editando" */
+.cfg-alerta.claude { --al: var(--roxo); --al-t: var(--roxo-t); margin: 12px 0 0; border-color: color-mix(in srgb, var(--roxo) 55%, transparent); animation: claude-pulsa 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .cfg-alerta.claude { animation: none; } }
 :is(.modal, .box, .cfg-box) .cfg-alerta { background: var(--panel2); }
 .al-ic { flex: none; align-self: flex-start; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--rm); color: var(--al-t); background: color-mix(in srgb, var(--al) 17%, transparent); }
 .al-ic .ic { width: var(--ic-g); height: var(--ic-g); }
