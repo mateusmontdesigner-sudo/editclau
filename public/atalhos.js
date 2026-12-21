@@ -19,6 +19,7 @@
     ["rab", "Rabiscar", "notas", "rabisco"],
     ["ant", "Marcador anterior", "notas", "esq"],
     ["prox", "Próximo marcador", "notas", "dir"],
+    ["apagar", "Apagar a nota selecionada", "notas", "lixo"],
     ["undo", "Desfazer", "notas", "desfazer"],
     ["redo", "Refazer", "notas", "refazer"],
     ["ent", "Marcar entrada", "trecho", "colchIni"],
@@ -44,7 +45,7 @@
     ["fxsolo", "Solo da faixa", "faixa", "audio"],
   ];
   // combinação = "C" (Ctrl) e "S" (Shift), barra, e a tecla: "CS|Z", "|Espaço"
-  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", guias: "|G", chat: "|C", atalhos: "|A", undo: "C|Z", ent: "|I", sai: "|O", tlcaber: "|Z", tlmais: "|=", tlmenos: "|-", fxolho: "|V", fxant: "|↑", fxprox: "|↓", fxsolo: "S|S", fxtodos: "S|V" };
+  const COMUM = { play: "|Espaço", l1: "|←", r1: "|→", l2: "S|←", r2: "S|→", ini: "|Home", fim: "|End", marcar: "C|Enter", rab: "|D", guias: "|G", chat: "|C", atalhos: "|A", undo: "C|Z", apagar: "|Del", ent: "|I", sai: "|O", tlcaber: "|Z", tlmais: "|=", tlmenos: "|-", fxolho: "|V", fxant: "|↑", fxprox: "|↓", fxsolo: "S|S", fxtodos: "S|V" };
   const CONJUNTOS = {
     editclau: { nome: "EditClau", mapa: { ...COMUM, nova: "|N", redo: "C|Y", full: "|F", foco: "|H", fxmudo: "|M" } },
     premiere: { nome: "Estilo Premiere", mapa: { ...COMUM, rev: "|J", stop: "|K", fwd: "|L", nova: "|M", ant: "CS|M", prox: "S|M", redo: "CS|Z", full: "C|'", foco: "|'", fxmudo: "C|M" } },
@@ -72,7 +73,7 @@
   const acao = (e) => {
     const c = combo(e);
     if (!c) return "";
-    return dono(c) || (c === "CS|Z" || c === "C|Y" ? "redo" : ""); // os dois jeitos usuais de refazer, se livres
+    return dono(c) || (c === "CS|Z" || c === "C|Y" ? "redo" : c === "|⌫" && mapa.apagar === "|Del" ? "apagar" : ""); // Backspace também apaga, se livre // os dois jeitos usuais de refazer, se livres
   };
   const nomeCombo = (c) => { if (!c) return ""; const i = c.indexOf("|"), m = c.slice(0, i); return (m.includes("C") ? "Ctrl + " : "") + (m.includes("S") ? "Shift + " : "") + c.slice(i + 1); };
   const nome = (id) => nomeCombo(mapa[id]);
@@ -224,9 +225,9 @@
   }
   const info = (id) => { const a = ACOES.find((x) => x[0] === id); return a && { nome: a[1], icone: a[3], cor: GRUPOS[a[2]][1] }; };
 
-  // ---------------- dica discreta do app inteiro (20/12/2026): aparece depois de 2 s com o mouse parado e troca a do navegador.
+  // ---------------- dica discreta do app inteiro (20/12/2026): aparece depois de 1 s com o mouse parado (era 2 s até 21/12/2026) e troca a do navegador.
   // Mostra o texto do title e, em destaque, a tecla (data-tecla="id id" ou a que estiver entre parênteses no texto)
-  const PARADO = 2000;
+  const PARADO = 1000;
   let balao = null, alvo = null, espera = 0;
   const separar = (el, texto) => {
     const todas = new Set(ACOES.map(([id]) => nome(id)).filter(Boolean)), fixas = (el.dataset.tecla || "").split(" ").map(nome).filter(Boolean), teclas = [...fixas];

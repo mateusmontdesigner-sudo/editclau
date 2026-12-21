@@ -54,6 +54,9 @@
 .ed-nt.arrastando { z-index: 5; }
 .ed-nt.copiando { background: #fff; }
 .ed-haste { position: absolute; bottom: 0; width: 2px; margin-left: -1px; background: var(--nc); pointer-events: none; z-index: 2; }
+/* notas próximas sobem de andar nos estilos de marcador pequeno (21/12/2026, opção B do editor): --n é o andar, --nt-andar a altura dele (edicao.js) */
+:is([data-nt="c"], [data-nt="d"], [data-nt="r"], [data-nt="l"], [data-nt="g"], [data-nt="p"]) .ed-nt { margin-bottom: calc(var(--n, 0) * var(--nt-andar, 12px)); }
+:is([data-nt="c"], [data-nt="d"], [data-nt="r"], [data-nt="l"], [data-nt="g"], [data-nt="p"]) .ed-haste { height: calc(var(--n, 0) * var(--nt-andar, 12px) + 4px); width: 1.5px; margin-left: -.75px; opacity: .55; }
 /* A e B: número dentro do marcador; feito ganha um selo de check no canto */
 :is([data-nt="a"], [data-nt="b"]) .ed-nt { color: var(--nc-ink); font-size: 10px; font-weight: 800; line-height: 1; white-space: nowrap; }
 :is([data-nt="a"], [data-nt="b"]) .nt-ok { position: absolute; right: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 1px var(--panel); }

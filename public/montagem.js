@@ -323,7 +323,7 @@ async function renderMontagem(rotaId) {
     <div class="mg-head">
       <button class="ghost ico mg-volta" onclick="location.hash='#/videos'" title="Voltar para Projetos">${ic("voltar")}</button>
       <div style="min-width:0;flex:1"><h1>Montagem · ${esc(projeto.name)}</h1><p class="sub" style="margin:0" title="Monte a direção visual em etapas; no fim o Claude recebe tudo num pedido só.">${esc(projeto.rel)}</p></div>
-      <div class="row"><span class="hint" id="mg-salvo" style="margin:0"></span><button class="ghost" onclick="menuRecentes(this,'${rotaId}')" title="Trocar de projeto: os últimos que você abriu">${ic("lista")} Recentes ▾</button><button class="ghost ico" id="mg-hist" title="Histórico: recuperar uma versão anterior desta montagem">${ic("historico")}</button><button class="ghost ico" id="mg-limpar" title="Recomeçar a montagem do zero">${ic("reabrir")}</button>
+      <div class="row"><span class="hint" id="mg-salvo" style="margin:0"></span><span class="bt-dv" role="group" aria-label="Claude"><button type="button" class="bt-m ghost" id="mg-claude" title="Abre a conversa deste projeto no chat do EditClau">${rot("claude", "Claude")}</button><button type="button" class="bt-m ghost ico" id="mg-claude-seta" aria-haspopup="menu" aria-label="Escolher onde abrir o Claude" title="Escolher onde abrir: chat do EditClau ou app do Claude">${ic("baixo")}</button></span><button class="ghost" onclick="menuRecentes(this,'${rotaId}')" title="Trocar de projeto: os últimos que você abriu">${ic("lista")} Recentes ▾</button><button class="ghost ico" id="mg-hist" title="Histórico: recuperar uma versão anterior desta montagem">${ic("historico")}</button><button class="ghost ico" id="mg-limpar" title="Recomeçar a montagem do zero">${ic("reabrir")}</button>
         <button id="mg-revtop" data-revisar ${temPrevia() ? "" : "hidden"}>${rot("olho", "Revisar")}</button></div>
     </div>
     <div class="mg-wrap mg-rola">
@@ -332,6 +332,11 @@ async function renderMontagem(rotaId) {
       <aside class="mg-sum" id="mg-sum"></aside>
     </div>`;
   mgAjustarRola(); new ResizeObserver(mgAjustarRola).observe($(".mg-head", app));
+  // Claude na Montagem (21/12/2026): o botão abre a conversa do projeto no chat; a seta deixa escolher o app
+  $("#mg-claude", app).onclick = () => irParaSessao(rotaId, "chat");
+  $("#mg-claude-seta", app).onclick = (e) => menuEm(e.currentTarget, [
+    ["chat", "No chat do EditClau", "Abre a conversa do projeto ao lado", false, null, "claude"],
+    ["app", "No app do Claude", "Abre a mesma sessão no app", false, null, "abrir"]], (v) => irParaSessao(rotaId, v));
 
   const status = (k) => {
     if (k === "briefing") return m.briefing.duracaoAuto || ["objetivo", "publico", "tom", "duracao", "material", "roteiro", "roteiroArquivo", "obs"].some((c) => (m.briefing[c] || "").trim()) ? "ok" : "";

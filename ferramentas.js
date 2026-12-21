@@ -116,6 +116,102 @@ async function instalarPip(item, ctx, avisa) {
   return destino;
 }
 
+// ---------- nome e ícone da janela (21/12/2026, pedido do editor): o electron.exe baixado é o do Electron puro, e o Windows
+// (Gerenciador de Tarefas, mixer de volume, barra de tarefas) mostrava "Electron" com o ícone dele. O rcedit (oficial do
+// Electron, item "marcajanela") grava no executável o ícone public/editclau.ico e o nome EditClau. O original fica ao lado
+// como electron-original.exe. A janela aberta não impede: um .exe em uso não se sobrescreve, mas se renomeia.
+const MARCA = "EditClau";
+const _marca = new Map();
+// a marca está no fim do executável (recursos): lê só os últimos 4 MB, uma vez por versão do arquivo
+function janelaMarcada(ferr) {
+  const exe = path.join(ferr, "janela", "electron.exe");
+  let st; try { st = fs.statSync(exe); } catch { return true; } // sem a janela, não há o que marcar
+  const k = st.size + ":" + st.mtimeMs, c = _marca.get(exe); if (c && c.k === k) return c.ok;
+  let ok = false;
+  try {
+    const n = Math.min(st.size, 4 * 2 ** 20), b = Buffer.alloc(n), fd = fs.openSync(exe, "r");
+    try { fs.readSync(fd, b, 0, n, st.size - n); } finally { fs.closeSync(fd); }
+    const i = b.indexOf(Buffer.from("FileDescription", "utf16le"));
+    ok = i >= 0 && b.subarray(i, i + 200).indexOf(Buffer.from(MARCA, "utf16le")) >= 0;
+  } catch {}
+  _marca.set(exe, { k, ok });
+  return ok;
+}
+async function marcarJanela(ferr, rcedit, avisa) {
+  const J = path.join(ferr, "janela"), exe = path.join(J, "electron.exe"), novo = path.join(J, "electron-novo.exe");
+  if (!fs.existsSync(exe)) return;
+  if (janelaMarcada(ferr)) return void janelaSemArgumento(ferr);
+  avisa && avisa("Janela do EditClau: nome e ícone", 1);
+  fs.copyFileSync(exe, novo);
+  const args = [novo, "--set-icon", path.join(__dirname, "public", "editclau.ico"),
+    ...["FileDescription", "ProductName", "CompanyName", "InternalName"].flatMap((k) => ["--set-version-string", k, MARCA]),
+    "--set-version-string", "OriginalFilename", MARCA + ".exe"];
+  try {
+    await new Promise((ok, no) => {
+      const p = spawn(rcedit, args, { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+      let err = ""; p.stderr.on("data", (d) => (err += d));
+      p.on("error", no); p.on("close", (c) => (c === 0 ? ok() : no(new Error("rcedit: " + (err.trim() || "código " + c)))));
+    });
+  } catch (e) { fs.rmSync(novo, { force: true }); throw e; }
+  const orig = path.join(J, "electron-original.exe");
+  try { fs.rmSync(orig, { force: true }); } catch {} // em uso (janela aberta por ele): fica, e o original novo ganha outro nome
+  const guarda = fs.existsSync(orig) ? path.join(J, `electron-original-${Date.now()}.exe`) : orig;
+  fs.renameSync(exe, guarda);
+  try { fs.renameSync(novo, exe); } catch (e) { fs.renameSync(guarda, exe); throw e; }
+  _marca.delete(exe);
+  janelaSemArgumento(ferr);
+}
+
+// ---------- electron.exe aberto sem a pasta (21/12/2026): a cada notificação o Electron regrava no menu Iniciar um atalho com
+// o nome do executável apontando para o electron.exe SEM argumento (não há opção para desligar isso). Com o executável marcado
+// "EditClau", esse atalho é o próprio EditClau.lnk, e abrir por ele dava a tela padrão do Electron. Aqui o Electron ganha um
+// app próprio (resources/app) que carrega o janela/main.js do EditClau: sem argumento ele abre o EditClau. Com a pasta no
+// argumento (EditClau.vbs, server.js) dá no mesmo: com resources/app o Electron sempre roda esse app.
+// O "name" é o do janela/package.json: ele define a pasta de dados da janela (posição, localStorage).
+function janelaSemArgumentoTexto() {
+  const pasta = path.join(__dirname, "janela");
+  return {
+    "package.json": JSON.stringify({ name: "editclau-janela", version: "1.0.0", private: true, main: "index.js" }, null, 1) + "\n",
+    "index.js": `// EditClau: gerado pelo ferramentas.js (janelaSemArgumento). Abre a janela do EditClau mesmo quando o electron.exe
+// é aberto sem a pasta (atalho que o próprio Electron regrava no menu Iniciar). Refeito pelo servidor ao ligar.
+const fs = require("fs"), path = require("path");
+const gravada = ${JSON.stringify(pasta)};
+const temMain = (p) => { try { return fs.statSync(path.join(p, "main.js")).isFile(); } catch { return false; } };
+const doArg = process.argv.slice(1).find((a) => !a.startsWith("-") && path.basename(a).toLowerCase() === "janela" && temMain(a));
+const pasta = doArg || (temMain(gravada) ? gravada : null);
+if (pasta) require(path.join(pasta, "main.js"));
+else {
+  const { app, dialog } = require("electron");
+  app.whenReady().then(() => { dialog.showErrorBox("EditClau", "Não achei a pasta do EditClau. Abra pelo atalho EditClau da área de trabalho."); app.quit(); });
+}
+`,
+  };
+}
+// true quando o resources/app já está lá e aponta para este EditClau (ou quando não há janela instalada)
+function janelaAbreSemArgumento(ferr) {
+  const J = path.join(ferr, "janela"); if (!fs.existsSync(path.join(J, "electron.exe"))) return true;
+  const D = path.join(J, "resources", "app");
+  try { return Object.entries(janelaSemArgumentoTexto()).every(([n, t]) => fs.readFileSync(path.join(D, n), "utf8") === t); } catch { return false; }
+}
+function janelaSemArgumento(ferr) {
+  if (janelaAbreSemArgumento(ferr)) return false;
+  const D = path.join(ferr, "janela", "resources", "app"); fs.mkdirSync(D, { recursive: true });
+  for (const [n, t] of Object.entries(janelaSemArgumentoTexto())) fs.writeFileSync(path.join(D, n), t);
+  return true;
+}
+
+// ---------- HyperFrames barrado pelo antivírus (21/12/2026): um antivírus pode acusar o render (falso positivo) e apagar o
+// bin/hyperframes.mjs do cache do npx no meio do trabalho; o npx então falha em 1 s ou o render sai sem vídeo. Aqui só se
+// confere e se avisa: nada reinstala sozinho nem tenta escapar do antivírus (quem reinstala é o Claude, a pedido do editor).
+const AVISO_HF = "O antivírus barrou o HyperFrames e apagou o programa dele. Peça ao Claude para reinstalar o HyperFrames.";
+function hyperframesBarrado() {
+  // a pasta que o npx usa para "npx hyperframes" (sem versão, como o EditClau chama): o nome é o sha512 do pedido, 16 letras
+  // (libnpmexec). Outras pastas (versões fixas, testes, as renomeadas à mão) não contam: quebradas, ficariam acusando para sempre
+  const pasta = crypto.createHash("sha512").update("hyperframes").digest("hex").slice(0, 16);
+  const hf = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "npm-cache", "_npx", pasta, "node_modules", "hyperframes");
+  return fs.existsSync(path.join(hf, "package.json")) && !fs.existsSync(path.join(hf, "bin", "hyperframes.mjs"));
+}
+
 // item: um de ferramentas.json; ctx: { ferr, home, repo ("dono/nome"), python, tmp, onProgresso(texto, fração 0–1) }
 async function instalar(item, ctx) {
   if (item.formato === "pip") return instalarPip(item, ctx, (t, f) => ctx.onProgresso && ctx.onProgresso(t, f));
@@ -137,6 +233,17 @@ async function instalar(item, ctx) {
       fs.mkdirSync(path.dirname(snap), { recursive: true }); mover(snapTmp, snap);
       fs.writeFileSync(path.join(base, "refs", "main"), rev);
       return snap;
+    }
+    // formato "exe" (21/12/2026): um programa avulso, sem descompactar (o rcedit); "aplicar" diz o que fazer com ele depois
+    if (item.formato === "exe") {
+      const destino = path.join(ctx.ferr, item.destino), final = path.join(destino, path.basename(new URL(item.url).pathname));
+      if (!(fs.existsSync(final) && item.sha256 && (await sha256(final)) === item.sha256)) {
+        const arq = await baixar(item.url, path.join(tmp, path.basename(final)), item.nome);
+        if (item.sha256 && (await sha256(arq)) !== item.sha256) throw new Error("o arquivo baixado não confere (download incompleto ou trocado)");
+        fs.mkdirSync(destino, { recursive: true }); fs.copyFileSync(arq, final);
+      }
+      if (item.aplicar === "marca-janela") await marcarJanela(ctx.ferr, final, avisa);
+      return destino;
     }
     let url = item.url;
     if (item.githubUltimo) {
@@ -168,7 +275,7 @@ async function instalar(item, ctx) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-module.exports = { lerManifesto, instalar, hubHF, placaNvidia, temPip, rodarProg };
+module.exports = { lerManifesto, instalar, hubHF, placaNvidia, temPip, rodarProg, janelaMarcada, janelaAbreSemArgumento, janelaSemArgumento, hyperframesBarrado, AVISO_HF };
 
 if (require.main === module) {
   const [id, dest] = process.argv.slice(2), it = lerManifesto(__dirname).find((i) => i.id === id);

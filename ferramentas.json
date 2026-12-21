@@ -150,6 +150,18 @@
       "kit": true
     },
     {
+      "id": "marcajanela",
+      "nome": "Nome e ícone da janela",
+      "para": "a janela aparecer no Windows como EditClau, com o ícone dele, e não como Electron",
+      "mb": 2,
+      "url": "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe",
+      "sha256": "3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a",
+      "formato": "exe",
+      "destino": "rcedit",
+      "aplicar": "marca-janela",
+      "kit": true
+    },
+    {
       "id": "chrome",
       "nome": "Chrome do HyperFrames",
       "para": "o motor dos vídeos (render e quadros)",

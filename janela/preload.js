@@ -1,5 +1,5 @@
 // EditClau - Criado por Mateus Silva, 2026
-// o que a página do EditClau enxerga da janela própria: só o arraste de arquivo para outros programas
+// o que a página do EditClau enxerga da janela própria: arraste de arquivo, menu de texto, pastas e notificações do Windows
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("editclauJanela", {
   arrastar: (arq) => ipcRenderer.send("arrastar", arq),
@@ -10,4 +10,8 @@ contextBridge.exposeInMainWorld("editclauJanela", {
   editar: (cmd, v) => ipcRenderer.send("editar", cmd, v),
   // pasta ou arquivo a mostrar no Explorador: quem abre é a janela, para ele vir na frente
   abrirPasta: (p, selecionar) => ipcRenderer.send("abrir-pasta", p, !!selecionar),
+  // notificação do Windows (public/notificacoes.js): o clique volta com o id do aviso; o tique mantém os avisos com a janela escondida
+  notificar: (n) => ipcRenderer.send("notificar", n),
+  aoClicarNotificacao: (fn) => ipcRenderer.on("notificacao-clique", (e, id) => fn(id)),
+  aoTique: (fn) => ipcRenderer.on("tique", () => fn()),
 });

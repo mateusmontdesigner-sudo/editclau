@@ -159,6 +159,12 @@ function definirCor(id, cor) {
 }
 const pathOf = (id) => Buffer.from(id, "base64url").toString("utf8");
 const quadrosEmCurso = new Map(); // rota "quadro": instantes sendo fotografados agora (um pedido espera o outro em vez de repetir)
+// rota "quadro" (21/12/2026): um snapshot congelado (antivírus segurando o HyperFrames) nunca terminava, e o pedido da tela ficava
+// aberto para sempre, ocupando uma das 6 conexões do navegador. Agora desiste em QUADRO_LIMITE_MS e, por QUADRO_PAUSA_MS,
+// responde na hora sem abrir outro HyperFrames (cada tentativa congelada ficava presa no PC até reiniciar)
+const QUADRO_LIMITE_MS = 120000, QUADRO_PAUSA_MS = 10 * 60000;
+let quadroTravouEm = 0;
+const AVISO_QUADRO_TRAVOU = "O HyperFrames não respondeu ao tirar o quadro (provavelmente o antivírus travou o programa). A nota fica salva sem a miniatura; o EditClau tenta de novo em alguns minutos.";
 
 const { pastaEntrega, SUBPASTA, SUBPASTA_BOARD, SUBPASTA_VIDEO, casaDoProjeto } = require("./faixas-core"); // mesma regra de pasta de entrega do exportar.js
 // arquivo pedido por caminho relativo ao projeto: no layout em subpasta, as gravações ("../x.mp4") ficam na pasta de cima
@@ -1419,6 +1425,9 @@ const FERR_TEM = {
   vectorcraft: () => fs.existsSync(path.join(FERR, "vectorcraft", "vectorcraft-cli.exe")) || (!!process.env.VECTORCRAFT_CLI && fs.existsSync(process.env.VECTORCRAFT_CLI)),
   chrome: () => !!chromeHyperframes(),
   janela: () => fs.existsSync(path.join(FERR, "janela", "electron.exe")), // janela propria (10/12/2026): o Electron que abre o EditClau
+  // nome e ícone do EditClau gravados no electron.exe pelo rcedit (21/12/2026; falta de novo quando a janela é baixada outra vez)
+  // e o resources/app que faz o electron.exe aberto sem a pasta abrir o EditClau (21/12/2026, ver janelaSemArgumento)
+  marcajanela: () => fs.existsSync(path.join(FERR, "rcedit", "rcedit-x64.exe")) && require("./ferramentas").janelaMarcada(FERR) && require("./ferramentas").janelaAbreSemArgumento(FERR),
   // separador de voz (01/12/2026): só em PC com placa NVIDIA (no processador é lento demais); falta também quando a
   // "versao" do item no ferramentas.json subiu (é assim que ele se atualiza em todos os PCs pelo GitHub)
   // recebe o item do manifesto que está sendo conferido (no Atualizar, o NOVO, que veio do GitHub)
@@ -1638,7 +1647,9 @@ function fontesFerramentas() {
     const d = path.join(FERR, it.destino), ok = !!FERR_TEM[it.id] && FERR_TEM[it.id](it) && fs.existsSync(d);
     L[it.id] = { nome: it.nome, para: it.para ? it.para[0].toUpperCase() + it.para.slice(1) : "", origem: ok ? d : null, destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\" + it.destino,
       motivo: it.nome + " não está instalado neste PC (Configuração → Baixar o que falta)", padrao: !!it.kit, zipKit: "ferr-" + it.destino,
-      itens: () => itensDaPasta(d, "", /\.(parcial|zip)$/i) };
+      // o electron.exe original guardado pela troca de nome e ícone (marcarJanela) fica fora do kit: o do kit já vai com a marca
+      // o resources/app (janelaSemArgumento) também: leva o caminho deste PC e o servidor do outro PC refaz ao ligar
+      itens: () => itensDaPasta(d, "", /\.(parcial|zip)$|^electron-(original|novo)[\w-]*\.exe$|^resources\/app\//i) };
   }
   return L;
 }
@@ -2632,6 +2643,8 @@ function audioDaPrevia(dir, videos, pedir) {
 
 function trocarPrevia(dir) {
   const pasta = path.join(dir, "renders", "editclau");
+  // sem o vídeo novo, a prévia de antes fica (21/12/2026: antes ela era apagada e a troca falhava em seguida)
+  if (!fs.existsSync(path.join(dir, PREVIA_TMP))) throw new Error("o vídeo novo não foi gravado; a prévia anterior foi mantida");
   for (const f of fs.readdirSync(pasta)) {
     const full = path.join(pasta, f);
     if (f !== path.basename(PREVIA_TMP) && VIDEO_EXT.includes(path.extname(f).toLowerCase())) fs.rmSync(full, { force: true });
@@ -2648,6 +2661,14 @@ function trocarPrevia(dir) {
 
 // ---------------------------------------------------------------- jobs (render / studio)
 const jobs = {}; // id -> {kind, state, log, started, fim}
+// Eventos para a página (21/12/2026, notificações do Windows): GET /api/eventos fica aberto (text/event-stream) e recebe o fim
+// de cada render, exportação e MP4 final na hora; public/notificacoes.js transforma em notificação. Erro aqui nunca para o job.
+const ouvintesEventos = new Set();
+function emitirEvento(ev) {
+  const linha = "data: " + JSON.stringify(ev) + "\n\n";
+  for (const r of ouvintesEventos) try { r.write(linha); } catch { ouvintesEventos.delete(r); }
+}
+setInterval(() => { for (const r of ouvintesEventos) try { r.write(": ok\n\n"); } catch { ouvintesEventos.delete(r); } }, 25000).unref();
 // Chrome em paralelo no render: 1 por 2 núcleos, até 8 (o "auto" do HyperFrames parava em 5 num Ryzen de 16 threads:
 // 37 s → 30 s num vídeo de 27 s). Com pouca memória fica o automático, que já entra no modo econômico.
 const WORKERS = os.totalmem() > 12 * 2 ** 30 ? String(Math.max(1, Math.min(8, Math.floor(os.cpus().length / 2)))) : null;
@@ -2689,10 +2710,20 @@ function runJob(id, kind, cwd, args, onDone) {
       if (fechou) return; fechou = true; jobsAtivos = Math.max(0, jobsAtivos - 1);
       job.state = job.cancelado ? "cancelado" : code === 0 ? "ok" : "erro"; job.code = code; job.fim = Date.now();
       if (job.itens && code !== 0) for (const it of job.itens) if (it.estado === "rodando") it.estado = "erro";
-      logErro("JOB_FIM", `${kind} ${job.dir} código=${code} em ${Math.round((job.fim - job.started) / 1000)} s`);
-      registrarTempo(job);
-      avisarExtensoes("fim", id, kind, job.dir, job.state, Math.round((job.fim - job.started) / 1000));
-      try { if (onDone) onDone(code, job); } finally { proximoDaFila(); }
+      // o onDone vem ANTES do log e do aviso (21/12/2026): é ele que confere o resultado (ex.: render "ok" sem o vídeo vira
+      // erro), e a notificação dizia "Prévia pronta" de um render que o antivírus tinha interrompido
+      try {
+        try { if (onDone) onDone(code, job); } catch (e) { job.state = "erro"; job.log += "\n" + e.message; }
+        // antivírus apagou o HyperFrames no meio: a última linha do log (a que a tela mostra) diz o que houve e o que fazer
+        if (job.state === "erro" && ["render", "exportar", "mp4", "preparar"].includes(kind)) {
+          const fer = require("./ferramentas");
+          if (fer.hyperframesBarrado()) { job.motivo = "antivirus"; job.log = (job.log + "\n" + fer.AVISO_HF).slice(-6000); }
+        }
+        logErro("JOB_FIM", `${kind} ${job.dir} código=${code}${job.motivo ? " (" + job.motivo + ")" : ""} em ${Math.round((job.fim - job.started) / 1000)} s`);
+        registrarTempo(job);
+        avisarExtensoes("fim", id, kind, job.dir, job.state, Math.round((job.fim - job.started) / 1000));
+        emitirEvento({ tipo: "job", id, kind, estado: job.state, motivo: job.motivo || "", seg: Math.round((job.fim - job.started) / 1000), nome: path.basename(job.dir || "") });
+      } finally { proximoDaFila(); }
     };
     p.on("close", fim);
     p.on("error", (e) => { job.log += " | " + e.message; fim(1); });
@@ -4137,6 +4168,12 @@ const server = http.createServer(async (req, res) => {
     // + Novo projeto: raiz + subpasta (grupo) + nome; cria o esqueleto e devolve o id para abrir a Montagem
     // tela Projetos: em quais projetos o Claude está trabalhando agora (uma leitura das sessões para todos os cards)
     // vigia global (faixa "em andamento" e avisos): de quem é a vez em cada projeto de Vídeo + se há sessão do Claude nele agora
+    if (seg[0] === "api" && seg[1] === "eventos" && !seg[2] && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache", Connection: "keep-alive" });
+      res.write("retry: 5000\n\n"); ouvintesEventos.add(res);
+      req.on("close", () => ouvintesEventos.delete(res));
+      return;
+    }
     if (seg[0] === "api" && seg[1] === "vez" && req.method === "GET") {
       const extras = [], base = { sessoes: claudeSessions(true), chats: desktopChats() }, out = []; // sessões lidas uma vez só por pedido
       try { for (const d of scanDesign(false)) { if (d.rascunho) continue; let ativo = null; try { const r = claudeAtivo(d.dir, base); if (r.ativo) ativo = r.titulo || ""; } catch {} extras.push({ id: d.id, nome: d.name, cor: d.cor, marca: d.marca, vez: d.vez, ativo, lado: "design" }); } } catch {}
@@ -4383,11 +4420,23 @@ const server = http.createServer(async (req, res) => {
         if (!mudouDepois) return streamFile(req, res, alvo);
         const chaveQ = alvo;
         if (quadrosEmCurso.has(chaveQ)) { await quadrosEmCurso.get(chaveQ); if (fs.existsSync(alvo)) return streamFile(req, res, alvo); }
+        if (Date.now() - quadroTravouEm < QUADRO_PAUSA_MS) return send(res, 503, { erro: AVISO_QUADRO_TRAVOU, travou: true });
         fs.rmSync(alvo, { force: true });
         let fimQ; quadrosEmCurso.set(chaveQ, new Promise((ok) => (fimQ = ok)));
-        const r = await new Promise((ok) => { const p = spawn("cmd.exe", ["/d", "/s", "/c", "npx", "hyperframes", "snapshot", ".", "--at", String(+tq.toFixed(3)), "--no-end", "--keep", "-o", out], { cwd: workDir(dir), windowsHide: true }); let log = ""; p.stdout.on("data", (d) => (log += d)); p.stderr.on("data", (d) => (log += d)); p.on("close", (c) => ok({ c, log })); p.on("error", (e) => ok({ c: 1, log: e.message })); });
+        const r = await new Promise((ok) => {
+          const p = spawn("cmd.exe", ["/d", "/s", "/c", "npx", "hyperframes", "snapshot", ".", "--at", String(+tq.toFixed(3)), "--no-end", "--keep", "-o", out], { cwd: workDir(dir), windowsHide: true });
+          let log = "", feito = false; const fim = (v) => { if (feito) return; feito = true; clearTimeout(limite); ok(v); };
+          // passou do limite: encerra a árvore (cmd → npx → node → Chrome) como o cancelarJob; se o antivírus segura o processo, ao menos a resposta sai
+          const limite = setTimeout(() => {
+            quadroTravouEm = Date.now(); logErro("QUADRO_TRAVOU", `${dir} t=${tq}`);
+            try { spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(p.pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" }).on("error", () => {}); } catch {}
+            fim({ c: 1, log, travou: true });
+          }, QUADRO_LIMITE_MS);
+          p.stdout.on("data", (d) => (log += d)); p.stderr.on("data", (d) => (log += d)); p.on("close", (c) => fim({ c, log })); p.on("error", (e) => fim({ c: 1, log: e.message }));
+        });
         quadrosEmCurso.delete(chaveQ); fimQ();
-        if (!fs.existsSync(alvo)) { const achou = fs.readdirSync(out).filter((x) => x.endsWith(".png")).map((x) => path.join(out, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]; if (!achou || r.c !== 0) return send(res, 500, { erro: "não consegui o quadro: " + r.log.trim().split(/\r?\n/).pop() }); return streamFile(req, res, achou); }
+        if (r.travou) return send(res, 503, { erro: AVISO_QUADRO_TRAVOU, travou: true });
+        if (!fs.existsSync(alvo)) { const achou = fs.readdirSync(out).filter((x) => x.endsWith(".png")).map((x) => path.join(out, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]; if (!achou || r.c !== 0) { const fer = require("./ferramentas"); return send(res, 500, { erro: fer.hyperframesBarrado() ? fer.AVISO_HF : "não consegui o quadro: " + r.log.trim().split(/\r?\n/).pop() }); } return streamFile(req, res, achou); }
         return streamFile(req, res, alvo);
       }
       if (action === "render" && req.method === "POST") {
@@ -4399,6 +4448,9 @@ const server = http.createServer(async (req, res) => {
         const args = ["npx", "hyperframes", "render", ".", "--quality", "draft", ...argsWorkers(wd), "-o", outAbs];
         runJob(seg[2], "render", wd, args, (code, job) => {
           if (code !== 0) return fs.rmSync(outAbs, { force: true });
+          // código 0 sem vídeo (21/12/2026): o render interrompido (ex.: antivírus) saía "pronto" e a prévia antiga era apagada
+          let tam = 0; try { tam = fs.statSync(outAbs).size; } catch {}
+          if (!tam) { fs.rmSync(outAbs, { force: true }); job.state = "erro"; job.log += "\nO render terminou sem gravar o vídeo; a prévia anterior foi mantida."; return; }
           try { trocarPrevia(dir); } catch (e) { job.state = "erro"; job.log += "\nNão consegui substituir a prévia: " + e.message; }
         });
         return send(res, 200, { ok: true, out: PREVIA });
@@ -6654,6 +6706,8 @@ server.once("listening", () => {
   setTimeout(() => prepararLeves().catch(() => {}), 120000); // cópias leves dos vídeos pesados do banco, para a exportação sair na hora
   try { const m = instalarSkillsFerramentas(); if (m.length) console.log("EditClau: skills da equipe instaladas/atualizadas: " + m.join(", ")); } catch (e) { console.log("EditClau: não instalei as skills da equipe: " + e.message); }
   limparModeloAntigo();
+  // a janela própria aberta sem a pasta (atalho que o Electron regrava no menu Iniciar) abre o EditClau, e não a tela do Electron
+  if (PORT == 4000) try { if (require("./ferramentas").janelaSemArgumento(FERR)) console.log("EditClau: janela preparada para abrir sem a pasta"); } catch (e) { console.log("EditClau: não preparei a janela para abrir sem a pasta: " + e.message); }
   try { completarSkillPessoal(CONFIG.editor?.skill); } catch (e) { console.log("EditClau: não completei a skill pessoal: " + e.message); }
   chavePainel(); // existe antes de o painel pedir
   if (premiereNestePC()) try { const r = instalarPainelPremiere(); if (r.mudou) console.log("EditClau: painel do Premiere instalado/atualizado em " + r.pasta + " (reabra o Premiere)"); } catch (e) { console.log("EditClau: não instalei o painel do Premiere: " + e.message); }

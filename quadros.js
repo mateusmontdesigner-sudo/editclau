@@ -50,6 +50,8 @@ function snapshot(ats, nome) {
   const achados = Object.fromEntries(ats.map((s) => [s, path.join(tmp, `at-${s}s.png`)]).filter(([, f]) => fs.existsSync(f)));
   if (r.status === 0 && Object.keys(achados).length === ats.length) return achados;
   console.log(`(Não consegui os quadros direto do código${r.status !== 0 ? ": " + String(r.stderr || r.stdout || "").trim().split(/\r?\n/).pop() : ""}; uso a prévia renderizada.)`);
+  // antivírus apagou o HyperFrames (21/12/2026): dizer de uma vez, para o Claude avisar o editor em vez de tentar de novo
+  try { const fer = require("./ferramentas"); if (fer.hyperframesBarrado()) console.log("AVISO: " + fer.AVISO_HF); } catch {}
   return null;
 }
 

@@ -200,7 +200,10 @@ function checkHF() {
   if (rapido) { naoMedido.push("contraste e texto vazando: pulado (--rapido)"); return; }
   const r = spawnSync("cmd.exe", ["/d", "/s", "/c", "npx", "hyperframes", "check", ".", "--json"], { cwd: dir, windowsHide: true, encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000 });
   let j = null; try { const s = String(r.stdout || ""); j = JSON.parse(s.slice(s.indexOf("{"))); } catch {}
-  if (!j) { naoMedido.push("contraste e texto vazando: o hyperframes check não respondeu" + (r.error ? ` (${r.error.message})` : "")); return; }
+  if (!j) {
+    let barrado = false; try { const fer = require("./ferramentas"); barrado = fer.hyperframesBarrado() && fer.AVISO_HF; } catch {} // 21/12/2026
+    naoMedido.push("contraste e texto vazando: " + (barrado || "o hyperframes check não respondeu" + (r.error ? ` (${r.error.message})` : ""))); return;
+  }
   for (const f of j.contrast?.findings || []) add(f.severity === "error" ? "erro" : "aviso", "contraste", `${f.text ? `"${String(f.text).slice(0, 50)}" ` : ""}${f.message || "contraste abaixo do WCAG"}${f.selector ? ` (${f.selector})` : ""}`, f.time);
   for (const f of j.layout?.findings || []) if (f.severity !== "info") add(f.severity === "error" ? "erro" : "aviso", "texto vazando", `${f.selector || "elemento"}: ${f.message || f.code}`, f.time);
   const info = (j.layout?.findings || []).filter((f) => f.severity === "info").length;

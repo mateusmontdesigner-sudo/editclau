@@ -2309,6 +2309,7 @@ body.lat-fechada .lat-ic { flex: none; width: 44px; }
 .sl-i:hover, .sl-i:focus { opacity: 1; outline: none; }
 .sl-i::after { content: attr(data-tip); position: absolute; left: -8px; bottom: calc(100% + 8px); width: 260px; padding: 8px 10px; border-radius: var(--rm); background: #0b0f17; color: #e8edf5; border: 1px solid #33415c; box-shadow: 0 6px 20px rgba(0,0,0,.45); font: 400 12px/1.4 system-ui, sans-serif; text-align: left; white-space: normal; opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity .12s, transform .12s; pointer-events: none; z-index: 50; }
 .sl-i:hover::after, .sl-i:focus::after { opacity: 1; visibility: visible; transform: none; }
+.sl-i:hover::after { transition: opacity .12s 1s, transform .12s 1s; } /* ícone de ajuda: com o mouse, aparece depois de 1 s como as outras dicas (21/12/2026) */
 
 /* Cortes de silêncio: caixas por etapa */
 
@@ -2350,10 +2351,12 @@ body.lat-fechada .lat-ic { flex: none; width: 44px; }
 
 /* botão × (cancelar) no canto dos trabalhos em andamento (janela flutuante e cards) */
 .tb { position: relative; }
-.tb:has(.tb-cancelar) .tb-p { margin-right: 24px; }
-.tb-cancelar, .card-prog .cp-x { position: absolute; top: 5px; right: 6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; font: inherit; font-size: 16px; line-height: 1; border-radius: 50%; border: 0; background: transparent; color: var(--mute); cursor: pointer; }
+.tb:has(.tb-cancelar, .tb-fechar) .tb-p { margin-right: 24px; }
+/* trabalho já terminado (pronto ou erro): o mesmo × no canto, que só fecha o aviso (21/12/2026) */
+.tb-cancelar, .tb-fechar, .card-prog .cp-x { position: absolute; top: 5px; right: 6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; font: inherit; font-size: 16px; line-height: 1; border-radius: 50%; border: 0; background: transparent; color: var(--mute); cursor: pointer; }
 .card-prog { position: relative; }
 .card-prog .cp-x { top: -3px; right: 0; width: 18px; height: 18px; font-size: 14px; }
+.tb-fechar:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
 .tb-cancelar:hover, .card-prog .cp-x:hover { background: color-mix(in srgb, var(--err) 22%, transparent); color: var(--err-t); }
 .tb-cancelar:disabled, .card-prog .cp-x:disabled { opacity: var(--desl); cursor: default; }
 .tb-cancelar[hidden], .card-prog .cp-x[hidden] { display: none; }
@@ -3166,10 +3169,35 @@ canvas.fundo { display: none; position: absolute; inset: -14%; width: 128%; heig
 /* por transform: continua correndo mesmo com a página ocupada */
 .cfg-prog-trilho i.indef { width: 35%; animation: tb-vai 1.3s ease-in-out infinite; }
 
-/* aviso de versão nova ao abrir */
-.aviso-versao { position: fixed; right: 18px; bottom: 18px; z-index: 66; width: min(360px, calc(100vw - 36px)); display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--rm); background: var(--pop); border: 1px solid var(--c1); box-shadow: var(--shadow); font-size: 13.5px; }
-.aviso-versao p, .aviso-versao ul { margin: 0; color: var(--mute); } .aviso-versao ul { padding-left: 18px; max-height: 110px; overflow: auto; }
-.aviso-versao div { display: flex; justify-content: flex-end; gap: 8px; }
+/* aviso de versão nova (21/12/2026, opção 2 do editor): cartão que atualiza ali mesmo — aviso, andamento, conflito, erro e resultado */
+.aviso-versao { position: fixed; right: 18px; bottom: 18px; z-index: 66; width: min(380px, calc(100vw - 36px)); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--rg); background: var(--cam-menu); backdrop-filter: var(--fosco-menu); -webkit-backdrop-filter: var(--fosco-menu); border: 1px solid color-mix(in srgb, var(--c1) 45%, var(--line)); box-shadow: var(--sombra-2, var(--shadow)); font-size: 13.5px; animation: vn-entra .22s ease-out; }
+.aviso-versao.vn-ok { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.aviso-versao.vn-erro { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
+.aviso-versao.vn-atencao { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.vn-cab { display: flex; align-items: center; gap: 12px; }
+.vn-ic { flex: none; width: 36px; height: 36px; border-radius: var(--rm); display: grid; place-items: center; color: var(--c1); background: color-mix(in srgb, var(--c1) 18%, transparent); }
+.vn-ic svg { width: var(--ic-g); height: var(--ic-g); }
+.vn-ic.vn-ok { color: var(--ok-t, var(--ok)); background: color-mix(in srgb, var(--ok) 20%, transparent); }
+.vn-ic.vn-erro { color: var(--err-t, var(--err)); background: color-mix(in srgb, var(--err) 20%, transparent); }
+.vn-ic.vn-atencao { color: var(--warn-t, var(--warn)); background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.vn-ic.gira svg { animation: vn-gira 1.2s linear infinite; }
+.vn-tit { flex: 1; min-width: 0; }
+.vn-tit b { display: block; font-size: 14px; }
+.vn-tit small { display: block; color: var(--mute); font-size: 12px; overflow-wrap: anywhere; }
+.vn-lista { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow: auto; }
+.vn-lista li { position: relative; padding-left: 16px; line-height: 1.4; }
+.vn-lista li::before { content: ""; position: absolute; left: 3px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--c1); }
+.vn-mais { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: transparent; color: var(--mute); font-size: 12px; cursor: pointer; }
+.vn-mais:hover { color: var(--ink); }
+.vn-mais svg { width: var(--ic-p); height: var(--ic-p); }
+.vn-msg { margin: 0; color: var(--mute); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.vn-msg code { font-size: 11.5px; }
+.vn-bt { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.vn-nums { margin: 0; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+.vn-nums .rs-num b { font-size: 20px; }
+@keyframes vn-entra { from { transform: translateY(14px); } }
+@keyframes vn-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .aviso-versao, .vn-ic.gira svg { animation: none; } }
 #lat-config.tem-versao { position: relative; }
 #lat-config.tem-versao::after { content: ""; position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); }
 /* Configuração → Skills (05/12/2026): três grupos de cartões, sem expandir ao passar o mouse */
@@ -4762,3 +4790,16 @@ i.pt-num.escrita.feito::after { top: -6px; right: -8px; }
 .review.tl-min .com-edicao [data-nt="p"] .ed-nt.com::after { left: 1px; top: 100%; background: linear-gradient(transparent, var(--nc) 8px); }
 .review.tl-min .com-edicao [data-nt="p"] .ed-nt.feito::after { opacity: .3; }
 .review.tl-min .com-edicao [data-nt="p"] .ed-nt.sel::after { opacity: 1; width: 2px; margin-left: -1px; }
+/* Botão dividido (21/12/2026): ação principal + seta que escolhe o destino. Dois .bt-m .ghost juntos; a seta é .ico. */
+.bt-dv { display: inline-flex; align-items: stretch; gap: 1px; flex: none; }
+:root:root .bt-dv > button:first-child { border-top-right-radius: var(--rs); border-bottom-right-radius: var(--rs); }
+:root:root .bt-dv > button:last-child { border-top-left-radius: var(--rs); border-bottom-left-radius: var(--rs); }
+/* Botão dividido no Board de Nós (21/12/2026): o mesmo da Montagem, nas pílulas flutuantes do topo */
+:root:root .d-dv > .d-pill { height: 40px; }
+:root:root .d-dv > .d-pill:first-child { padding: 0 14px; border-radius: 999px var(--rs) var(--rs) 999px; }
+:root:root .d-dv > .d-pill:last-child { width: 34px; padding: 0; justify-content: center; border-radius: var(--rs) 999px 999px var(--rs); }
+/* chat aberto: só a cor do ícone e do texto muda, sem o contorno azul que a pílula antiga tinha (ficava só em volta de metade do botão dividido) */
+body.chat-aberto .d-dv #b-chat-proj { color: var(--c1); box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+/* Aguardando retorno (21/12/2026): ícone de material voltando de outro programa no lugar da bolinha */
+.vez-ext { display: inline-grid; place-items: center; flex: none; }
+.vez-ext svg { width: var(--ic-p); height: var(--ic-p); }

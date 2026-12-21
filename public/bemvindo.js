@@ -134,17 +134,19 @@ ${itens.length ? "\nFalta:\n" + itens.join("\n") + "\n" : ""}${falhas.length ? "
 O assistente confere sozinho e fica verde quando cada item estiver pronto. No fim, me diga numa linha o que ficou pronto e o que não deu.`;
 }
 
-// janela do pedido (como as da Montagem): mostra o texto, copia e abre uma sessão nova do Claude na pasta do EditClau
-async function bvPedirClaude(prompt) {
+// janela do pedido (como as da Montagem): mostra o texto, copia e abre uma sessão nova do Claude na pasta do EditClau.
+// opts (21/12/2026, usado também no conflito da atualização): titulo, ico e nota (frase que segue o "pedido enviado")
+async function bvPedirClaude(prompt, opts = {}) {
+  const nota = opts.nota ?? "Se o Windows pedir permissão durante a instalação, clique em <b>Sim</b>.";
   let copiou = false; try { await navigator.clipboard.writeText(prompt); copiou = true; } catch {}
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="claude">Resolver com o Claude</h3>
+  m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="${opts.ico || "claude"}">${esc(opts.titulo || "Resolver com o Claude")}</h3>
     <p class="sub" data-st>Abrindo o Claude com o pedido…</p><pre>${esc(prompt)}</pre>
     <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Fechar</button><button data-de-novo>${rot("claude", "Abrir no Claude")}</button><button class="primary" data-c>${rot("copiar", copiou ? "Copiar de novo" : "Copiar mensagem")}</button></div></div>`;
   document.body.appendChild(m);
   const st = m.querySelector("[data-st]");
   const abrir = async () => {
-    try { const rr = await api("/api/instalacao/claude", { method: "POST", body: { prompt } }); if (rr && (rr.chatPedido || rr.motor === "chat")) { st.innerHTML = "<b>Pedido enviado no chat do EditClau.</b> Se o Windows pedir permissão durante a instalação, clique em <b>Sim</b>."; return; } st.innerHTML = "<b>Sessão nova aberta no Claude com o pedido escrito.</b> Confira e envie lá (Enter). Se o Windows pedir permissão durante a instalação, clique em <b>Sim</b>. Se o app não veio para a frente, use <b>Abrir no Claude</b>."; }
+    try { const rr = await api("/api/instalacao/claude", { method: "POST", body: { prompt } }); if (rr && (rr.chatPedido || rr.motor === "chat")) { st.innerHTML = "<b>Pedido enviado no chat do EditClau.</b> " + nota; return; } st.innerHTML = "<b>Sessão nova aberta no Claude com o pedido escrito.</b> Confira e envie lá (Enter). " + nota + " Se o app não veio para a frente, use <b>Abrir no Claude</b>."; }
     catch (e) { st.innerHTML = e?.dados?.semApp ? `O app do Claude não foi encontrado. Instale em <a href="https://claude.ai/download" target="_blank" rel="noopener">claude.ai/download</a>, entre na conta e clique em <b>Abrir no Claude</b>.` : `Não abri o Claude (${esc(e.message)}). ${copiou ? "A mensagem está copiada: cole (Ctrl+V) numa sessão nova do Claude." : "Copie a mensagem e cole numa sessão nova do Claude."}`; }
   };
   m.onclick = async (e) => {

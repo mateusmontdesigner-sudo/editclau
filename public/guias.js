@@ -222,9 +222,10 @@ function criar({ player, video, botao, aviso }) {
   function abrirMenu() {
     if (!medidas()) return aviso("Renderize uma prévia primeiro");
     const el = menu = document.createElement("div"); el.className = "ctx-menu gu-menu"; sub = "";
-    // de preferência ao lado do vídeo, para ele ficar à vista enquanto se escolhe; sem espaço, junto do botão
+    // à direita do vídeo quando cabe (ele fica à vista enquanto se escolhe); sem espaço, colado no botão, com a borda direita alinhada a ele
+    // (nunca do outro lado do vídeo: 21/12/2026, o menu aparecia longe do botão quando o vídeo ocupava a largura toda)
     const posicionar = () => { const r = botao().getBoundingClientRect(), v = player.getBoundingClientRect(), W = el.offsetWidth, H = el.offsetHeight;
-      const x = v.right + 10 + W <= innerWidth - 8 ? v.right + 10 : v.left - 10 - W >= 8 ? v.left - 10 - W : Math.min(r.left, innerWidth - W - 8);
+      const x = v.right + 10 + W <= innerWidth - 8 ? v.right + 10 : Math.min(r.right - W, innerWidth - W - 8);
       el.style.left = Math.max(8, x) + "px"; const t0 = (document.getElementById("barra-janela")?.offsetHeight || 0) + 8; // não fica embaixo da barra da janela
       el.style.top = Math.max(t0, Math.min(r.top - H - 8 >= t0 ? r.top - H - 8 : r.bottom - H, innerHeight - H - 8)) + "px"; };
     // o submenu abre ao lado da linha; sem espaço à direita, vai para a esquerda

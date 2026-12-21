@@ -935,7 +935,7 @@
         const o = lerAv(); // relê: outra aba pode ter passado por aqui durante a espera
         const novos = r.epoca !== o.epoca ? r.avisos : r.avisos.filter((x) => x.n > o.seq);
         let nao = o.nao;
-        for (const av of novos) { nao = nao.filter((x) => !mesmaConv(x, av)); if (!naTela(av)) nao.push(av); }
+        for (const av of novos) { nao = nao.filter((x) => !mesmaConv(x, av)); if (!naTela(av)) nao.push(av); if (r.epoca === o.epoca) notificarAviso(av); } // época nova (servidor religado): são avisos velhos
         if (novos.length || r.seq !== o.seq || r.epoca !== o.epoca) gravaAv({ seq: r.seq, epoca: r.epoca, nao: nao.slice(-40) });
         const ult = novos[novos.length - 1];
         if (ult) tocar(ult.tipo);
@@ -945,6 +945,20 @@
     limpaVistos(); pintaAvisos();
   }
   setInterval(sondaAvisos, 2500);
+  window.Notificar?.tique(() => { if (document.hidden) sondaAvisos(); }); // janela escondida: o tique mantém a sonda (notificações do Windows)
+  // aviso do chat também como notificação do Windows (notificacoes.js, 21/12/2026); o clique abre a conversa, como o ícone do chat
+  function notificarAviso(av) {
+    if (!window.Notificar || (naTela(av) && document.hasFocus())) return;
+    const m = typeof nomeMotor === "function" ? nomeMotor() : "Claude";
+    const TIT = { pronto: `O ${m} terminou`, pergunta: `O ${m} espera você`, erro: `Erro no chat do ${m}` };
+    window.Notificar.aviso({ tipo: av.tipo === "erro" ? "erro" : av.tipo === "pergunta" ? "voce" : "ok", grupo: "claude",
+      titulo: TIT[av.tipo] || TIT.pronto, sobre: av.projeto || "", corpo: av.projeto && av.titulo !== av.projeto ? av.titulo || "" : "",
+      clique: () => {
+        gravaAv({ ...lerAv(), nao: lerAv().nao.filter((x) => !mesmaConv(x, av)) }); pintaAvisos();
+        if (av.sessao) return window.abrirSessaoNoChat(av.sessao, av.pid);
+        alternar(true);
+      } });
+  }
   document.addEventListener("pointerdown", () => { try { if (audio?.state === "suspended") audio.resume(); } catch {} }, true);
   // com aviso pendente de outra conversa, o ícone leva direto a ela (a mais recente)
   function cliqueIcone() {

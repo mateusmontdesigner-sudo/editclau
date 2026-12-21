@@ -230,7 +230,9 @@ function contarAviso(el, ms) {
   liga();
 }
 // o clique no cartão (ou no botão principal) é de quem chama, em el.onclick; "Depois" e o X só fecham
-function cartaoAviso({ tom = "ok", icone = "ok", sobre = "", cor = "", titulo, detalhe = "", acao = "", ms = 9000 }) {
+// so/grupo (21/12/2026): fora da frente, o mesmo aviso sai também como notificação do Windows (notificacoes.js), e o clique nela
+// faz o que o clique no cartão faria; grupo ("render" ou "claude") é o tipo que o editor pode desligar; so: false só no cartão
+function cartaoAviso({ tom = "ok", icone = "ok", sobre = "", cor = "", titulo, detalhe = "", acao = "", ms = 9000, grupo = "", so = true }) {
   const el = document.createElement("div"); el.className = "ed-toast " + tom;
   el.innerHTML = `<span class="et-ic">${ic(icone)}</span><div class="et-tx">`
     + (sobre ? `<span class="et-sobre">${cor ? `<i style="background:${esc(cor)}"></i>` : ""}<span>${esc(sobre)}</span></span>` : "")
@@ -241,6 +243,7 @@ function cartaoAviso({ tom = "ok", icone = "ok", sobre = "", cor = "", titulo, d
   const box = caixaAvisos(); box.appendChild(el);
   const todos = box.querySelectorAll(".ed-toast"); if (todos.length > 5) todos[0].remove();
   contarAviso(el, ms);
+  if (so) window.Notificar?.aviso({ tipo: tom === "erro" ? "erro" : tom === "vez" ? "voce" : tom === "nota" ? "nota" : "ok", grupo, titulo, corpo: detalhe, sobre, clique: () => el.onclick?.() });
   return el;
 }
 // aviso com um botão de ação (ex.: "Desfazer"), some sozinho depois de alguns segundos
@@ -313,6 +316,8 @@ function arrastavelFixo(box, grip, key) {
   const grip = document.createElement("div"); grip.className = "tb-grip"; grip.title = "Arraste para mover a janela (duplo clique volta ao lugar)"; grip.textContent = "⠿"; box.appendChild(grip);
   const inner = document.createElement("div"); inner.className = "tb-in"; box.appendChild(inner);
   arrastavelFixo(box, grip, "trabalhos-pos");
+  // aviso de trabalho terminado fechado no × do canto (21/12/2026): não volta até o servidor parar de listá-lo
+  const fechados = new Set(), chaveTb = (j) => j.id + ":" + j.kind + ":" + (j.fim || j.started || "");
   const tick = async () => {
     if (document.hidden) return;
     let lista;
@@ -320,21 +325,29 @@ function arrastavelFixo(box, grip, key) {
     if (!Array.isArray(lista)) return;
     progressoNosCards(lista);
     lista = lista.filter((j) => !(j.kind === "mp4" && location.hash.split("?")[0] === "#/p/" + j.id)); // na revisão dele o andamento já está no botão (a janelinha cobria o ✕)
+    lista = lista.filter((j) => j.state === "rodando" || !fechados.has(chaveTb(j)));
     if (!lista.length) { box.hidden = true; return; }
     box.hidden = false;
+    // o erro fica só no texto e na cor: o ✖ no título parecia o botão de fechar (21/12/2026)
     inner.innerHTML = lista.map((j) => {
       const exp = j.kind === "exportar" || j.kind === "preparar", prep = j.kind === "preparar", acabou = j.state !== "rodando";
-      const txt = j.kind === "mp4" ? (acabou ? (j.state === "ok" ? "MP4 final pronto ✔" : j.state === "cancelado" ? "Exportação cancelada" : "Erro na exportação ✖") : "Exportando o MP4 final")
-        : prep ? (acabou ? (j.state === "ok" ? "Timeline pronta ✔" : j.state === "cancelado" ? "Preparo cancelado" : "Erro no preparo ✖") : "Preparando timeline")
-        : acabou ? (j.state === "ok" ? (exp ? "Faixas exportadas ✔" : "Prévia pronta ✔") : j.state === "cancelado" ? (exp ? "Exportação cancelada" : "Render cancelado") : exp ? "Erro na exportação ✖" : "Erro no render ✖")
+      const txt = j.kind === "mp4" ? (acabou ? (j.state === "ok" ? "MP4 final pronto ✔" : j.state === "cancelado" ? "Exportação cancelada" : "Erro na exportação") : "Exportando o MP4 final")
+        : prep ? (acabou ? (j.state === "ok" ? "Timeline pronta ✔" : j.state === "cancelado" ? "Preparo cancelado" : "Erro no preparo") : "Preparando timeline")
+        : acabou ? (j.state === "ok" ? (exp ? "Faixas exportadas ✔" : "Prévia pronta ✔") : j.state === "cancelado" ? (exp ? "Exportação cancelada" : "Render cancelado") : exp ? "Erro na exportação" : "Erro no render")
         : exp ? "Exportando faixas" : "Renderizando prévia" + (j.etapa ? ` · ${j.etapa}` : "");
       const pct = j.pct == null ? null : Math.max(2, Math.min(100, Math.round(j.pct)));
       const itens = exp && j.itens?.length ? `<ul class="tb-itens">${j.itens.map(itemHTML).join("")}</ul>` : "";
       const legenda = j.erro ? `${esc(j.nome)} · ${esc(j.erro)}` : esc(j.nome);
-      return `<a class="tb ${acabou ? j.state : "rodando"} ${itens ? "exp" : ""}" href="#/p/${j.id}" title="${j.erro ? esc(j.erro) : esc(j.nome) + " — abrir o projeto"}"><span class="tb-t"><b>${simb(esc(txt))}</b><small>${legenda}</small></span><span class="tb-p">${pct == null ? "…" : pct + "%"}</span>${acabou ? "" : `<button type="button" class="tb-cancelar" data-cancelar="${j.id}" title="Cancelar ${exp || j.kind === "mp4" ? "a exportação" : "o render"}" aria-label="Cancelar">${ic("fechar")}</button>`}<span class="tb-trilho"><i class="${pct == null && !acabou ? "indef" : ""}" style="width:${acabou ? 100 : pct == null ? 35 : pct}%"></i></span>${itens}</a>`;
+      return `<a class="tb ${acabou ? j.state : "rodando"} ${itens ? "exp" : ""}" href="#/p/${j.id}" title="${j.erro ? esc(j.erro) : esc(j.nome) + " — abrir o projeto"}"><span class="tb-t"><b>${simb(esc(txt))}</b><small>${legenda}</small></span><span class="tb-p">${acabou ? "" : pct == null ? "…" : pct + "%"}</span>${acabou ? `<button type="button" class="tb-fechar" data-fechar-tb="${esc(chaveTb(j))}" title="Fechar este aviso" aria-label="Fechar aviso">${ic("fechar")}</button>` : `<button type="button" class="tb-cancelar" data-cancelar="${j.id}" title="Cancelar ${exp || j.kind === "mp4" ? "a exportação" : "o render"}" aria-label="Cancelar">${ic("fechar")}</button>`}<span class="tb-trilho"><i class="${pct == null && !acabou ? "indef" : ""}" style="width:${acabou ? 100 : pct == null ? 35 : pct}%"></i></span>${itens}</a>`;
     }).join("");
   };
   tick(); setInterval(tick, 1500);
+  // × de um trabalho terminado: só fecha o aviso (captura antes do link por baixo abrir o projeto)
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fechar-tb]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); fechados.add(b.dataset.fecharTb); b.closest(".tb")?.remove();
+    if (!inner.querySelector(".tb")) box.hidden = true;
+  }, true);
   // botão Cancelar (janela de trabalhos e cards): captura antes do link/card por baixo abrir o projeto
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-cancelar]"); if (!b) return;
@@ -560,7 +573,7 @@ const ETAPA_VIS = {
 const etapaIco = (k) => { const [i, c] = ETAPA_VIS[k] || ETAPA_VIS.manter; return `<span class="et-ico" style="--et:${c}">${ic(i)}</span>`; };
 const etapaTag = (k, attr, rotulo, on, off) => `<button type="button" class="et-tag ${on ? "on" : ""}" style="--et:${(ETAPA_VIS[k] || ETAPA_VIS.manter)[1]}" aria-pressed="${!!on}" ${attr} ${off ? "disabled" : ""}>${etapaIco(k)}<b>${rotulo}</b><span class="et-ck">${ic("ok")}</span></button>`;
 // estados parados do card (pausado, entregue, arte pronta) ganham ícone e cor próprios no lugar da bolinha
-const vezMarca = (v) => { const m = v?.motivo || "", k = /^Pausado/.test(m) ? "pausado" : /^(Exportado|Entregue)/.test(m) ? "entregue" : /^Arte pronta/.test(m) ? "pronto" : ""; return k ? { cls: " vez-et vez-" + k, ico: etapaIco(k), texto: m.replace(" ✓", "").replace("Exportado", "Entregue") } : { cls: "", ico: '<i class="vez-ic"></i>', texto: m }; };
+const vezMarca = (v) => { const m = v?.motivo || "", k = /^Pausado/.test(m) ? "pausado" : /^(Exportado|Entregue)/.test(m) ? "entregue" : /^Arte pronta/.test(m) ? "pronto" : ""; return k ? { cls: " vez-et vez-" + k, ico: etapaIco(k), texto: m.replace(" ✓", "").replace("Exportado", "Entregue") } : { cls: "", ico: v?.quem === "externo" ? `<i class="vez-ext">${ic("importar")}</i>` : '<i class="vez-ic"></i>', texto: v?.quem === "externo" ? "Esperando o material voltar de outro programa de edição (Premiere, CapCut, DaVinci ou outro)" : m }; };
 const VEZ_ROT = { voce: "Sua vez", claude: "Claude trabalhando", app: "EditClau trabalhando", externo: "Esperando outro programa", nenhum: "Sem pendência" };
 const FILTROS = [
   { key: "vez", label: "De quem é a vez", of: (p) => p.vez?.quem || "nenhum", opts: [["voce", "Sua vez"], ["claude", "Claude trabalhando"], ["app", "EditClau trabalhando"], ["externo", "Esperando outro programa"], ["nenhum", "Sem pendência"]] },
@@ -768,10 +781,12 @@ function criarCardsVideo() {
   // faixa de "de quem é a vez" entre a capa e os dados: o editor vê de relance o que precisa dele e o que o Claude está fazendo
   const vezSelo = (p) => {
     const v = p.vez; if (!v || (v.quem === "nenhum" && !v.motivo)) return "";
-    const rot = { voce: "Sua vez", claude: "Claude", app: "EditClau", externo: "Aguardando", nenhum: "" }[v.quem] || "";
+    const rot = { voce: "Sua vez", claude: "Claude", app: "EditClau", externo: "Aguardando retorno", nenhum: "" }[v.quem] || "";
     const desde = v.desde && v.quem !== "nenhum" ? ` · desde ${fmtDate(v.desde)}` : "";
     const mk = vezMarca(v);
-    return `<div class="vez vez-${v.quem}${mk.cls}" title="${esc(VEZ_ROT[v.quem] || "")}${esc(desde)}">${mk.ico}${rot ? `<b>${rot}</b>` : ""}<span>${esc(mk.texto)}</span></div>`;
+    // "Aguardando" (21/12/2026): só o rótulo curto no card; a frase do motivo vai no title, ao passar o mouse
+    const curto = v.quem === "externo" && !mk.cls && mk.texto;
+    return `<div class="vez vez-${v.quem}${mk.cls}" title="${esc(curto ? mk.texto : VEZ_ROT[v.quem] || "")}${esc(desde)}">${mk.ico}${rot ? `<b>${rot}</b>` : ""}${curto ? "" : `<span>${esc(mk.texto)}</span>`}</div>`;
   };
   // tipo de vídeo (07/12/2026): Motion ou gravação, vindo do servidor (p.trilho)
   const tipoTrilho = (p) => (p.trilho ? (p.trilho === "animacao" ? "Motion" : "Gravação") : "");
@@ -1597,24 +1612,48 @@ async function renderReview(id, params = new URLSearchParams()) {
   // grava o REVISAO.json. Nunca falha em silêncio: avisa por toast e, no conflito (o Claude gravou uma nota enquanto
   // você mexia, HTTP 409), mescla — parte da versão do disco (preserva o que o Claude marcou/respondeu) e traz de
   // volta as rodadas/notas novas que você criou e ainda não tinham sido gravadas — e tenta salvar de novo.
-  const gravarRevisao = async () => { const r = await api(`/api/projects/${id}/review`, { method: "PUT", body: rev }); if (r?.atualizado) rev.atualizado = r.atualizado; };
-  const save = async () => {
+  // base = as rodadas como estão gravadas no disco (última leitura ou última gravação aceita): é com ela que a junção
+  // descobre o que o editor mudou aqui (21/12/2026: antes a junção só guardava notas novas, e nota apagada ou movida
+  // voltava quando o Claude gravava no meio, ou quando duas gravações se cruzavam)
+  let baseRev = JSON.stringify(rev.rodadas || []);
+  const gravarRevisao = async () => { const enviado = JSON.stringify(rev.rodadas || []); const r = await api(`/api/projects/${id}/review`, { method: "PUT", body: rev }); if (r?.atualizado) rev.atualizado = r.atualizado; baseRev = enviado; };
+  // junção em 3 pontas, campo por campo: o que mudou aqui (contra a base) vale; o resto fica como o Claude gravou
+  const juntarRevisao = (atual) => {
+    const base = JSON.parse(baseRev), J = (v) => JSON.stringify(v ?? null), porId = (l) => new Map((l || []).map((x) => [x.id, x]));
+    const campos = (aqui, antes, disco, pular) => { for (const k of new Set([...Object.keys(aqui), ...Object.keys(antes || {})])) if (k !== pular && J(aqui[k]) !== J(antes?.[k])) { if (k in aqui) disco[k] = aqui[k]; else delete disco[k]; } };
+    const bR = porId(base), dR = porId(atual.rodadas);
+    for (const rl of rev.rodadas || []) {
+      const rb = bR.get(rl.id), rd = dR.get(rl.id);
+      if (!rd) { if (!rb) atual.rodadas.push(rl); continue; } // rodada nova sua (a que sumiu do disco fica fora)
+      campos(rl, rb, rd, "notas");
+      const bN = porId(rb?.notas), lN = porId(rl.notas); rd.notas = rd.notas || [];
+      rd.notas = rd.notas.filter((n) => lN.has(n.id) || !bN.has(n.id)); // apagada aqui sai; nova do Claude fica
+      const dN = porId(rd.notas);
+      for (const n of rl.notas || []) { const d = dN.get(n.id); if (d) campos(n, bN.get(n.id), d); else if (!bN.has(n.id)) rd.notas.push(n); }
+    }
+    return atual;
+  };
+  let gravando = 0, fila = Promise.resolve(), naFila = null;
+  // uma gravação por vez: a que pede enquanto outra está no ar espera a vez e leva o estado mais novo
+  const save = () => {
+    if (naFila) return naFila;
+    gravando++;
+    const p = fila.then(() => { naFila = null; return salvarAgora(); }).finally(() => { gravando--; });
+    naFila = p; fila = p.catch(() => {}); return p;
+  };
+  const salvarAgora = async () => {
     rev.fps = fps;
     try { await gravarRevisao(); return true; }
     catch (e) {
       const atual = e.status === 409 && e.dados?.atual;
       if (!atual) { toast("Não salvei: o servidor respondeu com erro ou está fora do ar. Sua última ação não foi gravada."); return false; }
       atual.rodadas = atual.rodadas || [];
-      for (const rl of rev.rodadas || []) {
-        const rd = atual.rodadas.find((x) => x.id === rl.id);
-        if (!rd) { atual.rodadas.push(rl); continue; } // rodada nova sua
-        for (const n of rl.notas || []) if (!(rd.notas || []).some((o) => o.id === n.id)) (rd.notas = rd.notas || []).push(n); // nota nova sua
-      }
+      juntarRevisao(atual);
       const cur = rodada?.id;
       rev = atual; rev.rodadas = rev.rodadas || [];
       rodada = rev.rodadas.find((r) => r.id === cur) || rev.rodadas[rev.rodadas.length - 1] || null;
       renderSelectors(); renderNotes(); renderAprovacao();
-      try { await gravarRevisao(); toast("Revisão mesclada com o que o Claude gravou ✓"); return true; }
+      try { await gravarRevisao(); toast("Revisão juntada com o que o Claude gravou ✓"); return true; }
       catch { toast("Não salvei: a revisão mudou de novo. Recarreguei o que está gravado; confira e refaça se faltar algo."); return false; }
     }
   };
@@ -2965,7 +3004,9 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (preQuadroOcupado) return preQuadro(); // já tem um adiantado sendo tirado: depois vale o instante em que a agulha estiver
     preQuadroOcupado = true;
     const u = urlQuadro(+(frameNow() / fps).toFixed(3));
-    naFilaQuadro(() => fetch(u).then((r) => r.blob())).catch(() => {}).finally(() => { preQuadroOcupado = false; });
+    // sem limite, um snapshot congelado (antivírus) prendia a fila de quadros e uma das 6 conexões até recarregar (21/12/2026);
+    // o servidor desiste em 120 s, e a tela em 130 s caso a resposta nem chegue
+    naFilaQuadro(() => { const ac = new AbortController(), lim = setTimeout(() => ac.abort(), 130000); return fetch(u, { signal: ac.signal }).then((r) => r.blob()).finally(() => clearTimeout(lim)); }).catch(() => {}).finally(() => { preQuadroOcupado = false; });
   }, 900); };
   async function completarNotaVivo(nota, tracos) {
     try {
@@ -3194,12 +3235,24 @@ async function renderReview(id, params = new URLSearchParams()) {
     };
   });
   // mover (ou, com Alt, duplicar) uma nota para outro frame: timeline antiga e régua da timeline nova
+  // apagar a nota: sai da lista e da régua na hora; a gravação vai em seguida (botão da lixeira e tecla Delete)
+  function apagarNota(n) {
+    if (!n || !rodada?.notas.includes(n)) return;
+    if (rodada.status !== "aberta") return toast("Esta rodada já foi finalizada: as notas não podem ser apagadas");
+    if (n.status === "feito") return toast("Nota já feita pelo Claude: não dá para apagar");
+    marcar("apagar nota"); rodada.notas = rodada.notas.filter((x) => x !== n);
+    if (selNote === n.id) selNote = null;
+    renderNotes(); mostrarNota();
+    toastAcao(`Nota de ${n.tc} apagada`, Teclas.dica("undo", "Desfazer"), desfazer);
+    save();
+  }
   async function moverNotaPara(n, alvo, copia, juntas = []) {
       selNote = n.id;
       if (!copia && rodada?.status !== "aberta") { toast("Esta rodada já foi finalizada: as notas não mudam de lugar (Alt + arrastar duplica)"); renderNotes(); return; }
       if (copia) { if (alvo === n.frame) { renderNotes(); return; } for (const x of [...juntas, n]) await duplicarNota(x, alvo); return; }
       if (alvo === n.frame) { renderNotes(); return; }
       marcar("mover nota"); for (const x of [n, ...juntas]) { x.frame = alvo; x.tc = tcOf(alvo, fps); x.segundos = +(alvo / fps).toFixed(3); }
+      renderNotes(); mostrarNota(); save(); // o lugar novo aparece e é gravado já; a miniatura do quadro novo vem a seguir
       // miniatura nova depois que o vídeo chega no frame
       await new Promise((ok) => { if (!video || !video.seeking) return ok(); video.addEventListener("seeked", ok, { once: true }); setTimeout(ok, 1500); });
       let quadro = null; // comentários na tela: o quadro limpo do frame novo serve para todos eles
@@ -3343,7 +3396,7 @@ async function renderReview(id, params = new URLSearchParams()) {
     const n = rodada.notas.find((x) => x.id === (b.dataset.edit || b.dataset.st || b.dataset.del || b.dataset.dup));
     if (!n) return;
     if (b.dataset.dup) { const f = frameNow(); return duplicarNota(n, f === n.frame ? n.frame + fps : f); }
-    if (b.dataset.del) { marcar("apagar nota"); rodada.notas = rodada.notas.filter((x) => x !== n); await save(); renderNotes(); toastAcao(`Nota de ${n.tc} apagada`, Teclas.dica("undo", "Desfazer"), desfazer); }
+    if (b.dataset.del) return apagarNota(n);
     if (b.dataset.st) { marcar(n.status === "feito" ? "reabrir nota" : "marcar feito"); n.status = n.status === "feito" ? "pendente" : "feito"; await save(); renderNotes(); }
     if (b.dataset.edit) {
       const el = b.closest(".note").querySelector(".txt");
@@ -4024,6 +4077,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     video?.pause(); seekFrame(alvo);
   }
   const FAZER = {
+    apagar: () => { const n = rodada?.notas.find((x) => x.id === selNote); if (n) apagarNota(n); else toast("Selecione uma nota (clique no marcador ou no cartão) para apagar"); },
     play: () => { $("#b-play").click(); voltarVel(); },
     rev: tocarTras,
     stop: () => { if (video && !video.paused) $("#b-play").click(); voltarVel(); },
@@ -4243,8 +4297,8 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
 
   // avisos no canto: enquanto o Claude edita (ele grava o REVISAO.json a cada nota), cada nota aplicada vira um toast,
   // para dar para acompanhar o processo pela própria tela do EditClau
-  function edToast(titulo, sub, forte, tipo, acao) {
-    return cartaoAviso({ tom: tipo || (forte ? "ok" : "info"), titulo, detalhe: sub, acao, ms: forte ? 9000 : 7000 });
+  function edToast(titulo, sub, forte, tipo, acao, grupo = "claude") {
+    return cartaoAviso({ tom: tipo || (forte ? "ok" : "info"), titulo, detalhe: sub, acao, ms: forte ? 9000 : 7000, grupo });
   }
   function notaToast(n) {
     const el = edToast(`Nota ${tcOf(n.frame, fps)} aplicada`, (n.resposta || n.texto || "").slice(0, 160), false, "nota");
@@ -4252,7 +4306,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
   }
   // o Claude terminou o MP4 final e gravou exportacao.mp4: avisa e deixa abrir a pasta
   function exportadoToast(exp) {
-    const el = edToast("Exportação concluída", exp.manual ? "Marcada à mão como entregue" : (exp.arquivo || "MP4 final pronto"), true, "", exp.manual ? "" : "Abrir a pasta");
+    const el = edToast("Exportação concluída", exp.manual ? "Marcada à mão como entregue" : (exp.arquivo || "MP4 final pronto"), true, "", exp.manual ? "" : "Abrir a pasta", "render");
     if (exp.manual) return;
     el.style.cursor = "pointer";
     el.onclick = () => api(`/api/projects/${id}/abrir-entrega`, { method: "POST", body: { editor: "final" } }).then(() => toast("Abrindo a pasta da entrega…")).catch((err) => toast("Erro: " + err.message));
@@ -4267,14 +4321,15 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     atualizarPrevia(true);
     carregarAudio();
     // só baixa a revisão inteira (com as miniaturas) quando ela mudou desde a última vez
+    if (gravando) return; // gravação sua no ar: a revisão do disco ainda não tem a última ação
     const fresh = await api(`/api/projects/${id}/review?atualizado=${encodeURIComponent(rev.atualizado || "")}`).catch(() => null);
-    if (!fresh || fresh.mesmo || fresh.atualizado === rev.atualizado) return;
+    if (!fresh || fresh.mesmo || fresh.atualizado === rev.atualizado || gravando) return;
     if (document.activeElement && document.activeElement.isContentEditable) return;
     // estado das notas antes da troca, para avisar o que o Claude acabou de aplicar
     const antes = new Map((rodada?.notas || []).map((n) => [n.id, n.status])), rodAntes = rodada?.id, statusAntes = rodada?.status;
     const exportadoAntes = expDe(rev).mp4?.em || null;
     pilhaDesfazer.length = 0; pilhaRefazer.length = 0; botoesDesfazer();
-    const cur = rodada?.id; rev = fresh; rev.rodadas = rev.rodadas || [];
+    const cur = rodada?.id; rev = fresh; rev.rodadas = rev.rodadas || []; baseRev = JSON.stringify(rev.rodadas);
     rodada = rev.rodadas.find((r) => r.id === cur) || rev.rodadas[rev.rodadas.length - 1] || null;
     renderSelectors(); renderNotes(); renderAprovacao();
     if (rodada?.id === rodAntes) {
@@ -4791,7 +4846,7 @@ const cardDesign = (p) => {
     : `<span class="chip pendente">sem arte</span>`;
   // mesmo esquema dos cards de Vídeo: cor no topo, etiqueta da etapa na capa e selo de quem tem a vez
   let vz = p.vez; if (vz?.conferir && !temNovidade(p)) vz = { quem: "nenhum", motivo: "Arte pronta ✓" }; // já viu o que chegou: não cobra de novo
-  const mkD = vezMarca(vz), vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}${mkD.cls}" title="${esc(VEZ_ROT[vz.quem] || "")}">${mkD.ico}${{ voce: "<b>Sua vez</b>", claude: "<b>Claude</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando</b>", nenhum: "" }[vz.quem] || ""}<span>${esc(mkD.texto)}</span></div>` : "";
+  const mkD = vezMarca(vz), vezSeloD = vz && (vz.quem !== "nenhum" || vz.motivo) ? `<div class="vez vez-${vz.quem}${mkD.cls}" title="${esc(vz.quem === "externo" && !mkD.cls && mkD.texto ? mkD.texto : VEZ_ROT[vz.quem] || "")}">${mkD.ico}${{ voce: "<b>Sua vez</b>", claude: "<b>Claude</b>", app: "<b>EditClau</b>", externo: "<b>Aguardando retorno</b>", nenhum: "" }[vz.quem] || ""}${vz.quem === "externo" && !mkD.cls ? "" : `<span>${esc(mkD.texto)}</span>`}</div>` : "";
   const comp = [p.slots ? `${p.slots} slide(s)` : "", p.saidas > 1 ? `${p.saidas} saídas` : "", p.grupo?.startsWith("Avulsos") ? "avulso" : ""];
   return `<article class="d-card${cardSemPrevia(p.id) ? " sem-previa" : ""}${p.cor ? " tem-cor" : ""} vez-${vz?.quem || "nenhum"}${vz?.quem === "claude" ? " claude-on" : ""}"${p.cor ? ` style="--pc:${esc(p.cor)}"` : ""} data-id="${p.id}" data-vezq="${vz?.quem || ""}" title="${esc(p.dir)}">
     ${olhoCard(p.id)}${balaoNova(p)}
@@ -5330,7 +5385,7 @@ async function renderDesignProjeto(id) {
         <button class="d-pill d-pill-ico" id="b-exportar" title="Exportar o projeto em .zip">${ic("exportar")}</button>
         <button class="d-pill d-pill-ico" id="b-folder" title="Abrir pasta no Explorer">${ic("pasta")}</button>
         <button class="d-pill d-pill-ico" id="b-reset" title="Centralizar">${ic("centralizar")}</button>
-        <button class="d-pill d-pill-ico" id="b-chat-proj" title="Chat do Claude deste projeto (Ctrl+J)" onclick="document.getElementById('lat-chat')?.click(); this.blur()">${ic("claude")}</button>
+        <span class="bt-dv d-dv" role="group" aria-label="Claude"><button class="d-pill" id="b-chat-proj" title="Abre a conversa deste projeto no chat do EditClau (Ctrl+J abre e fecha o chat)">${rot("claude", "Claude")}</button><button class="d-pill d-pill-ico" id="b-chat-seta" aria-haspopup="menu" aria-label="Escolher onde abrir o Claude" title="Escolher onde abrir: chat do EditClau ou app do Claude">${ic("baixo")}</button></span>
       </div>
 
       <div class="d-side" id="d-side">
@@ -7285,6 +7340,20 @@ async function renderDesignProjeto(id) {
   const salvarAtalho = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); gravarAgora(false); } };
   ouvir(document, "keydown", salvarAtalho);
   $("#b-folder").onclick = () => api(`/api/design/projects/${id}/folder`, { method: "POST" });
+  // Claude no Board (21/12/2026): igual ao da Montagem; o clique abre a conversa do projeto no chat, a seta deixa escolher o app
+  // o board não é um projeto de vídeo (sem /api/projects/<id>/sessions): o chat retoma sozinho a última conversa dele; o app abre essa mesma sessão
+  const claudeDoBoard = async (onde) => {
+    if (onde === "chat") { if (document.body.classList.contains("chat-aberto")) document.querySelector("#chat-painel textarea")?.focus(); else document.getElementById("lat-chat")?.click(); return; }
+    try {
+      const u = await api("/api/chat/ultima?id=" + encodeURIComponent(id)).catch(() => ({}));
+      if (!u?.id) return toast("Ainda não há conversa deste board: converse no chat primeiro e depois abra no app");
+      await api(`/api/chat/sessao/${u.id}/abrir-app`, { method: "POST", body: {} }); toast("Abrindo a sessão no app do Claude…");
+    } catch (e) { if (!avisoSemClaude(e)) toast("Não consegui abrir no app do Claude."); }
+  };
+  $("#b-chat-proj").onclick = (e) => { e.currentTarget.blur(); claudeDoBoard("chat"); };
+  $("#b-chat-seta").onclick = (e) => menuEm(e.currentTarget, [
+    ["chat", "No chat do EditClau", "Abre a conversa do board ao lado", false, null, "claude"],
+    ["app", "No app do Claude", "Abre a mesma sessão no app", false, null, "abrir"]], (v) => claudeDoBoard(v));
   $("#b-exportar").onclick = () => exportarProjetoModal({ lado: "design", id, nome: p.name });
   // Centralizar: enquadra todos os nós na tela e devolve a barra lateral à posição de origem.
   $("#b-reset").onclick = () => {
@@ -10193,7 +10262,7 @@ Não vai para a Lixeira.`)) return;
       corpo = `<p class="hint" style="margin:0 0 6px">${ic("ok")} Pronto. ${r.resultado?.regras && r.resultado.regras !== "igual" ? "As regras do Claude também foram atualizadas. " : ""}${f?.feitas?.length ? "Baixadas: " + esc(f.feitas.join(", ")) + "." : ""}</p>
         ${f?.falhas?.length ? avisoUi("erro", "Não deu para baixar: " + f.falhas.map(esc).join("; "), "Tente de novo mais tarde, ou use <i>Resolver com o Claude</i> na tela de boas-vindas.") : ""}`;
     }
-    else if (r.estado === "confirmar") corpo = avisoUi("", `Conflito em ${(r.resultado?.conflitos || []).length} arquivo(s)`, `Mudaram aqui e também no GitHub: ${(r.resultado?.conflitos || []).slice(0, 8).map(esc).join(", ")}${(r.resultado?.conflitos || []).length > 8 ? "…" : ""}. Para juntar as duas versões sem perder nada, rode <b>/atualizar-editclau</b> no Claude. <i>Atualizar mesmo assim</i> usa a versão do GitHub nesses arquivos (os daqui ficam numa cópia de segurança).`);
+    else if (r.estado === "confirmar") { gh.__conflitos = r.resultado?.conflitos || []; corpo = avisoUi("", `Conflito em ${gh.__conflitos.length} arquivo(s)`, `Mudaram aqui e também no GitHub: ${gh.__conflitos.slice(0, 8).map(esc).join(", ")}${gh.__conflitos.length > 8 ? "…" : ""}. Para juntar as duas versões sem perder nada, use <b>Juntar com o Claude</b>.`) + avisoPorCima(); }
     if (r.erroVerif) corpo += avisoUi("erro", "Não deu para conferir o GitHub", esc(r.erroVerif));
     const novo = !r.erroVerif && !r.atual;
     const faltam = (r.ferramentas || []).filter((f) => !f.tem), mbFaltam = faltam.reduce((s, f) => s + f.mb, 0);
@@ -10207,7 +10276,7 @@ Não vai para a Lixeira.`)) return;
       <div data-hist></div>
       ${corpo}
       <div data-gh-linha style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-        ${r.estado === "confirmar" ? `<button type="button" class="btn primary" data-gh-ir="1">${ic("importar")}<span>Atualizar mesmo assim</span></button>`
+        ${r.estado === "confirmar" ? `<button type="button" class="btn primary" data-gh-juntar>${rot("claude", "Juntar com o Claude")}</button><button type="button" class="btn ghost perigo-btn" data-gh-porcima>Gravar por cima…</button>`
           : novo ? `<button type="button" class="btn primary" data-gh-ir>${ic("importar")}<span>Atualizar agora${faltam.length ? ` (+ ${faltam.length} ferramenta${faltam.length > 1 ? "s" : ""})` : ""}</span></button>`
           : faltam.length ? `<button type="button" class="btn primary" data-gh-ferr>${ic("importar")}<span>Baixar o que falta (~${mbFaltam} MB)</span></button>` : ""}
         <button type="button" class="btn ghost" data-gh-conferir title="Confere de novo no GitHub">Conferir de novo</button></div>
@@ -10250,6 +10319,11 @@ Não vai para a Lixeira.`)) return;
       try { await api("/api/config/github", { method: "POST", body: corpo }); b.disabled = true; b.insertAdjacentHTML("afterend", `<span class="hint" style="margin-left:8px">${corpo.ligar ? "Ligando…" : "Publicando…"}</span>`); acompanharPub(); }
       catch (er) { toast("Erro: " + er.message); }
       return;
+    }
+    if (b.hasAttribute("data-gh-juntar")) return juntarComClaude();
+    if (b.hasAttribute("data-gh-porcima")) {
+      if (!(await confirmarPorCima(gh.__conflitos || []))) return;
+      b.setAttribute("data-gh-ir", "1");
     }
     if (b.hasAttribute("data-gh-ir") || b.hasAttribute("data-gh-ferr")) {
       try { await api("/api/config/github", { method: "POST", body: b.hasAttribute("data-gh-ferr") ? { soFerramentas: true } : { confirmar: b.dataset.ghIr === "1" } }); mudou = true; pintarGh({ estado: "rodando", etapa: "Começando", pct: 1 }); }
@@ -11029,33 +11103,139 @@ verificarPrimeiraVez(); // PC novo: assistente Bem-vindo; instalado sem editor: 
 
 // Ao abrir o EditClau (05/12/2026): confere o GitHub uma vez e só avisa; quem decide atualizar é a pessoa.
 // Uma vez por janela aberta (sessionStorage); sem internet ou já na versão mais nova, não aparece nada.
+// Conflito na atualização (21/12/2026, opção A com a confirmação da B, escolha do editor): o caminho principal é juntar
+// as duas versões com o Claude (/atualizar-editclau, pela janela de pedido do bemvindo.js); gravar por cima vira um botão
+// pequeno em vermelho e pede a janela de perigo, que diz o que sai. Antes o botão principal era o "Atualizar mesmo assim" e
+// o trabalho deste PC ainda não publicado saía do programa sem a pessoa perceber (aconteceu neste dia).
+const PEDIDO_JUNTAR = "/atualizar-editclau Juntar a versão nova do GitHub com o que mudou neste PC, arquivo por arquivo, sem perder nada dos dois lados.";
+function juntarComClaude() {
+  bvPedirClaude(PEDIDO_JUNTAR, { titulo: "Juntar com o Claude", nota: "O Claude junta as duas versões e religa o EditClau no fim." });
+}
+const avisoPorCima = () => avisoUi("erro", "Gravar por cima tira o trabalho daqui", "O que você mudou nesses arquivos e ainda não publicou sai do programa e fica só na cópia de segurança.");
+function confirmarPorCima(conflitos = []) {
+  return new Promise((fim) => {
+    const m = document.createElement("div"); m.className = "modal";
+    const n = conflitos.length, qual = n === 1 ? "1 arquivo" : n + " arquivos";
+    m.innerHTML = `<div class="in refform"><h3 style="margin-top:0" data-ico="aviso" data-perigo="">Gravar por cima ${qual}?</h3>
+      <p style="margin:0">O que mudou <b>neste PC</b> nesses arquivos e ainda não foi publicado sai do programa. Fica só numa cópia de segurança em <code>backups/</code>, e voltar com ele depois é trabalho à mão. Para não perder nada, use <b>Juntar com o Claude</b>.</p>
+      ${n ? `<div class="pst-list">${conflitos.map((x) => `<div class="pst"><div><b>${esc(x)}</b><span>mudou aqui e no GitHub</span></div></div>`).join("")}</div>` : ""}
+      <label class="check" style="display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-ciente /> Entendo que o trabalho daqui nesses arquivos sai do programa</label>
+      <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="ghost" data-voltar>Voltar</button><button type="button" data-juntar>${rot("claude", "Juntar com o Claude")}</button><button type="button" class="primary perigo-btn" data-porcima disabled>Gravar por cima</button></div></div>`;
+    document.body.appendChild(m);
+    const sai = (v) => { m.remove(); fim(v); };
+    m.addEventListener("change", (e) => { if (e.target.matches("[data-ciente]")) m.querySelector("[data-porcima]").disabled = !e.target.checked; });
+    m.addEventListener("click", (e) => {
+      if (e.target === m || e.target.closest("[data-voltar]")) return sai(false);
+      if (e.target.closest("[data-juntar]")) { sai(false); return juntarComClaude(); }
+      const b = e.target.closest("[data-porcima]"); if (b && !b.disabled) sai(true);
+    });
+  });
+}
+
 async function avisarVersaoNova() {
   if (window.top !== window || location.hash.startsWith("#/bem-vindo")) return;
   try { if (sessionStorage.getItem("gh-conferido")) return; sessionStorage.setItem("gh-conferido", "1"); } catch {}
   let r; try { r = await api("/api/config/github?forcar=1"); } catch { return; }
   if (!r || r.atual || r.erroVerif || r.semRepo || !r.repo || (r.estado && r.estado !== "parado")) return;
   const botao = $("#lat-config"); botao?.classList.add("tem-versao");
-  const el = document.createElement("div"); el.className = "aviso-versao"; el.setAttribute("role", "status");
-  const novidades = (r.novidades || []).slice(0, 4);
-  el.innerHTML = `<b>Há uma versão nova do EditClau</b>
-    <p>Este PC está desatualizado.${r.mensagem && !novidades.length ? " O que veio: " + esc(r.mensagem) + "." : ""}</p>
-    ${novidades.length ? `<ul>${novidades.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-    <div><button type="button" class="btn ghost" data-a="depois">Depois</button><button type="button" class="btn primary" data-a="ir">Atualizar agora</button></div>`;
+  // Cartão que atualiza ali mesmo (21/12/2026, opção 2 do editor): aviso → andamento → resultado com números.
+  // Conflito de arquivo, erro e reinício também aparecem nele; o mesmo caminho da Configuração (POST + ?estado=1).
+  const el = document.createElement("div"); el.className = "aviso-versao"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
   document.body.appendChild(el);
+  const novidades = r.novidades || [], faltam = (r.ferramentas || []).filter((f) => !f.tem), mbFaltam = faltam.reduce((s, f) => s + f.mb, 0);
+  let abertas = false;
+  const tela = (tom, icone, titulo, sub, chip, corpo) => {
+    el.className = "aviso-versao" + (tom ? " vn-" + tom : "");
+    el.innerHTML = `<div class="vn-cab"><span class="vn-ic${tom ? " vn-" + tom : ""}">${ic(icone)}</span><div class="vn-tit"><b>${titulo}</b><small>${sub}</small></div>${chip || ""}</div>${corpo || ""}`;
+  };
+  const botoes = (...b) => `<div class="vn-bt">${b.join("")}</div>`;
+  const bt = (a, texto, principal) => `<button type="button" class="bt-m ${principal ? "primary" : "ghost"}" data-a="${a}">${texto}</button>`;
+  const abrirConfig = () => { try { localStorage.setItem("cfg-aba", "atualizar"); } catch {} configModal(() => { route(); mostrarUltimaAtualizacao(); }); };
+  const aviso = () => {
+    const lista = abertas ? novidades : novidades.slice(0, 3), mais = novidades.length - 3;
+    tela("", "atualizar", "Versão nova do EditClau", "Este PC está desatualizado",
+      novidades.length ? `<span class="pi-chip soma">${novidades.length} ${novidades.length > 1 ? "novidades" : "novidade"}</span>` : "",
+      (novidades.length ? `<ul class="vn-lista">${lista.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>${mais > 0 ? `<button type="button" class="vn-mais" data-a="mais">${abertas ? "Ver menos" : `Ver as outras ${mais}`}${ic(abertas ? "cima" : "baixo")}</button>` : ""}`
+        : r.mensagem ? `<p class="vn-msg">O que veio: ${esc(r.mensagem)}</p>` : "")
+      + (faltam.length ? `<p class="vn-msg">Também baixa ${faltam.length} ferramenta${faltam.length > 1 ? "s" : ""} que faltam${faltam.length > 1 ? "m" : ""} neste PC (~${mbFaltam} MB).</p>` : "")
+      + botoes(bt("depois", "Depois"), bt("ir", rot("importar", "Atualizar agora"), true)));
+  };
+  const andar = (pct, etapa) => {
+    pct = Math.max(1, Math.min(100, Math.round(pct || 0)));
+    if (!el.querySelector(".gh-barra")) {
+      tela("", "atualizar", "Atualizando o EditClau…", "Começando", `<span class="pi-chip soma" data-pct></span>`,
+        `<div class="gh-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><p class="vn-msg">Se o programa mudar, o EditClau reinicia sozinho no fim.</p>`);
+      el.querySelector(".vn-ic").classList.add("gira");
+    }
+    el.querySelector("small").textContent = etapa || "Atualizando…";
+    el.querySelector("[data-pct]").textContent = pct + "%";
+    el.querySelector(".gh-barra").setAttribute("aria-valuenow", pct);
+    el.querySelector(".gh-barra i").style.width = pct + "%";
+  };
+  const reiniciando = () => {
+    tela("", "atualizar", "Reiniciando o EditClau…", "Volta em alguns segundos", "", `<div class="cfg-prog-trilho"><i class="indef"></i></div>`);
+    el.querySelector(".vn-ic").classList.add("gira");
+  };
+  const pronto = (res) => {
+    botao?.classList.remove("tem-versao");
+    const f = res?.ferramentas, nums = [[(res?.arquivos || []).length, "arquivos trocados", "novo"], [novidades.length, novidades.length === 1 ? "novidade" : "novidades", "soma"],
+      [(res?.mantidos || []).length, "mantidos daqui", ""], [(f?.feitas || []).length, "ferramentas baixadas", "soma"]].filter((n, i) => i === 0 || n[0] > 0);
+    tela("ok", "ok", "EditClau atualizado", "Recarregue a página para usar a versão nova", `<span class="pi-chip novo">pronto</span>`,
+      `<div class="rs-nums vn-nums">${nums.map(([n, t, c]) => `<div class="rs-num ${c}"><b>${n}</b><span>${t}</span></div>`).join("")}</div>`
+      + (f?.falhas?.length ? avisoUi("erro", "Não deu para baixar: " + f.falhas.map(esc).join("; "), "Tente de novo em Configuração, Atualizações.") : "")
+      + (res?.backup ? `<p class="vn-msg">Cópia do que foi trocado: <code>${esc(res.backup)}</code></p>` : "")
+      + botoes(bt("ver", "Ver novidades"), bt("recarregar", rot("atualizar", "Recarregar a página"), true)));
+  };
+  let conflitos = [];
+  const conflito = (res) => {
+    const c = conflitos = res?.conflitos || [];
+    tela("atencao", "aviso", `Conflito em ${c.length} arquivo${c.length === 1 ? "" : "s"}`, "Mudaram aqui e também no GitHub", "",
+      `<p class="vn-msg">${c.slice(0, 4).map((x) => `<code>${esc(x)}</code>`).join(", ")}${c.length > 4 ? ` e mais ${c.length - 4}` : ""}.</p>` + avisoPorCima()
+      + botoes(`<button type="button" class="bt-p ghost perigo-btn" data-a="porcima" style="margin-right:auto">Gravar por cima…</button>`, bt("depois", "Depois"), bt("juntar", rot("claude", "Juntar com o Claude"), true)));
+  };
+  const erro = (msg, nota = "Nada mudou no programa daqui.") => tela("erro", "x", "A atualização parou", esc(msg || "Não deu certo"), "",
+    `<p class="vn-msg">${esc(nota)}</p>` + botoes(bt("depois", "Fechar"), bt("ir", rot("atualizar", "Tentar de novo"), true)));
+  const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // o servidor reinicia sozinho quando o programa muda: espera ele voltar e mostra o resultado (a página só recarrega quando a pessoa quiser)
+  const esperarVolta = async (res) => {
+    reiniciando(); await espera(1500);
+    for (let i = 0; i < 60 && el.isConnected; i++) {
+      try { const x = await fetch("/api/banco", { cache: "no-store" }); if (x.ok) return pronto(res); } catch {}
+      await espera(500);
+    }
+    if (el.isConnected) erro("O EditClau não voltou sozinho", "Religue pelo atalho \"EditClau (servidor)\" ou pelo Parar EditClau.vbs e depois o atalho.");
+  };
+  const acompanhar = async () => {
+    let ultimo = null, falhas = 0, parados = 0;
+    while (el.isConnected) {
+      await espera(700);
+      let n; try { n = await api("/api/config/github?estado=1"); falhas = 0; } catch { if (++falhas >= 2) return esperarVolta(ultimo?.resultado); continue; }
+      if (n.estado === "rodando") { ultimo = n; parados = 0; andar(n.pct, n.etapa); }
+      else if (n.estado === "reiniciando") return esperarVolta(n.resultado);
+      else if (n.estado === "pronto") return pronto(n.resultado);
+      else if (n.estado === "confirmar") return conflito(n.resultado);
+      else if (n.estado === "erro") return erro(n.erro);
+      else if (ultimo) return esperarVolta(ultimo.resultado); // voltou "parado": o servidor já reiniciou no meio
+      else if (++parados > 6) return erro("A atualização não começou");
+    }
+  };
+  const iniciar = async (confirmar) => {
+    andar(1, "Começando");
+    try { await api("/api/config/github", { method: "POST", body: { confirmar } }); } catch (er) { return erro(er.message, "Nada mudou no programa daqui."); }
+    acompanhar();
+  };
   el.onclick = (e) => {
     const b = e.target.closest("[data-a]"); if (!b) return;
-    el.remove();
-    if (b.dataset.a !== "ir") return;
-    botao?.classList.remove("tem-versao");
-    try { localStorage.setItem("cfg-aba", "atualizar"); } catch {}
-    configModal(() => { route(); mostrarUltimaAtualizacao(); });
-    // começa pelo mesmo botão da Configuração (conflito e render rodando já têm trava lá)
-    const ini = Date.now(), vigia = setInterval(() => {
-      const ir = document.querySelector('#cfg-gh [data-gh-ir]:not([data-gh-ir="1"])');
-      if (ir) ir.click();
-      if (ir || Date.now() - ini > 30000 || !document.querySelector("#cfg-gh")) clearInterval(vigia);
-    }, 300);
+    const a = b.dataset.a;
+    if (a === "depois") return el.remove();
+    if (a === "mais") { abertas = !abertas; return aviso(); }
+    if (a === "ir") return iniciar(false);
+    if (a === "juntar") { el.remove(); return juntarComClaude(); }
+    if (a === "porcima") return confirmarPorCima(conflitos).then((sim) => sim && iniciar(true));
+    if (a === "ver") { el.remove(); return abrirConfig(); }
+    if (a === "recarregar") return location.reload();
   };
+  aviso();
 }
 
 

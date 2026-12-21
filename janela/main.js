@@ -1,7 +1,7 @@
 // EditClau - Criado por Mateus Silva, 2026
 // Janela própria do EditClau (10/12/2026): as mesmas telas do navegador (o servidor continua o mesmo), mais o arraste de
 // arquivos para o Premiere, o CapCut etc. (só dos Meus assets). Aberta pelo "EditClau (janela).vbs".
-const { app, BrowserWindow, ipcMain, nativeImage, shell, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, nativeImage, shell, screen, Notification } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
@@ -23,7 +23,9 @@ function posicao() {
   return { width: 1400, height: 900 };
 }
 
-const APPID = "EditClau.Janela";
+// 21/12/2026: era "EditClau.Janela"; o Windows guardou para esse ID o ícone do Electron (de um Electron.lnk que o próprio
+// Electron criou) e seguia mostrando o atom no menu Iniciar e nas notificações. ID novo = nada em cache, ícone lido do atalho.
+const APPID = "EditClau.App";
 app.setAppUserModelId(APPID);
 let janela;
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -101,6 +103,49 @@ app.whenReady().then(() => {
     if (/\.(png|jpe?g)$/i.test(arq)) { const m = nativeImage.createFromPath(arq); if (!m.isEmpty()) icone = m; }
     e.sender.startDrag({ file: path.resolve(arq), icon: icone.resize({ width: 72 }) });
   });
+
+  // Notificações do Windows (21/12/2026): a página (public/notificacoes.js) decide o que avisar; aqui só se mostra o cartão do
+  // Windows e, no clique, a janela vem para a frente e a página faz a ação do aviso. As notificações ficam guardadas até
+  // fechar ou clicar (sem a referência, o Windows perde o clique).
+  // Nome e ícone da notificação (21/12/2026): o Windows tira do atalho do menu Iniciar que tem o mesmo AppUserModelID.
+  // O "EditClau" que o EditClau.vbs cria recebe o ID aqui (só o ID; alvo e ícone ficam os do .vbs). Sem nenhum atalho com
+  // o ID, o próprio Electron cria um "Electron.lnk" no menu Iniciar ao mostrar a primeira notificação: a notificação sai
+  // como "Electron" e, quando os dois atalhos têm o ID, o menu Iniciar lista o EditClau como "Electron" (a busca por
+  // "EditClau" não acha nada). Por isso o Electron.lnk que aponta para o electron.exe da janela é apagado.
+  // Com o executável marcado "EditClau" (marcarJanela), o atalho que o Electron regrava a cada notificação é o próprio
+  // EditClau.lnk, apontando para o electron.exe SEM a pasta (21/12/2026; não há como desligar). Quem segura isso é o
+  // resources/app (janelaSemArgumento no ferramentas.js): sem argumento, o electron.exe abre este main.js.
+  const PROGRAMAS = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs");
+  let atalhoPronto = false;
+  function prepararAtalho() {
+    if (atalhoPronto) return true;
+    try {
+      const lnk = path.join(PROGRAMAS, "EditClau.lnk"); if (!fs.existsSync(lnk)) return false;
+      if (shell.readShortcutLink(lnk).appUserModelId !== APPID) shell.writeShortcutLink(lnk, "update", { appUserModelId: APPID });
+      const el = path.join(PROGRAMAS, "Electron.lnk");
+      if (fs.existsSync(el) && path.resolve(shell.readShortcutLink(el).target || "").toLowerCase() === path.resolve(process.execPath).toLowerCase()) fs.unlinkSync(el);
+      return (atalhoPronto = true);
+    } catch { return false; }
+  }
+  prepararAtalho(); setTimeout(prepararAtalho, 15000); // no primeiro uso, o .vbs cria o atalho logo depois de abrir a janela
+  const vivas = new Set();
+  const frente = () => { if (janela.isMinimized()) janela.restore(); janela.show(); janela.setAlwaysOnTop(true); janela.focus(); janela.setAlwaysOnTop(false); };
+  ipcMain.on("notificar", (e, n) => {
+    if (!doEditClau(e.senderFrame.url) || !n || typeof n.titulo !== "string" || !Notification.isSupported()) return;
+    if (!prepararAtalho()) return; // sem o atalho EditClau com o ID, o Electron criaria o "Electron.lnk"
+    const t = (s, max) => (typeof s === "string" ? s.slice(0, max) : "");
+    const nota = new Notification({ title: t(n.titulo, 120), body: t(n.corpo, 300), icon: path.join(EDITCLAU, "public", "app-512.png"), silent: !!n.silencioso });
+    const solta = () => vivas.delete(nota);
+    nota.on("click", () => { solta(); frente(); if (typeof n.id === "string") wc.send("notificacao-clique", n.id); });
+    nota.on("close", solta); nota.on("failed", solta);
+    vivas.add(nota); if (vivas.size > 20) vivas.delete(vivas.values().next().value);
+    nota.show();
+    if (!janela.isFocused()) janela.flashFrame(true); // o ícone da barra de tarefas pisca até a janela voltar
+  });
+  janela.on("focus", () => janela.flashFrame(false));
+  // com a janela minimizada ou atrás de outro programa a página fica "escondida" e o navegador segura os relógios dela;
+  // o tique a cada 8 s faz o vigia (andamento.js) e os avisos do chat seguirem consultando
+  setInterval(() => { if (!janela.isDestroyed() && (!janela.isFocused() || janela.isMinimized())) wc.send("tique"); }, 8000);
 
   const inicial = rotaDe(process.argv);
   janela.loadURL(ENDERECO + (inicial ? "/" + inicial : ""));

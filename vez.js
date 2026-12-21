@@ -56,7 +56,7 @@ module.exports = function criar({ readJson }) {
       const pasta = path.join(dir, "Decupagem", "Para o " + prog), s = st(pasta);
       if (!s) continue;
       let voltou = false; try { voltou = fs.readdirSync(path.join(dir, "assets", "material")).some((f) => /\.(mp4|mov|m4v|webm)$/i.test(f) && (st(path.join(dir, "assets", "material", f))?.mtimeMs || 0) > s.mtimeMs); } catch {}
-      if (!voltou && mg?.status !== "montada") return { quem: "externo", motivo: `Esperando o material voltar do ${prog}`, desde: s.mtimeMs };
+      if (!voltou && mg?.status !== "montada") return { quem: "externo", motivo: "Esperando o material voltar de outro programa de edição (Premiere, CapCut, DaVinci ou outro)", desde: s.mtimeMs };
     }
     if (mg) {
       if (mg.status === "montada") return { quem: "voce", motivo: "Montagem pronta: revise", desde: t(mg.atualizado) };

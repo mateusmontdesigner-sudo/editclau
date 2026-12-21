@@ -20,8 +20,8 @@ const AJ_SECOES = [
   { id: "telas", titulo: "As telas", html: ajCards([
     ["casa", "Início", "Tudo junto: projetos recentes e os botões de criar."],
     ["filme", "Vídeo", "Os projetos de vídeo e animação."],
-    ["saidaN", "Board de Nós", "Posts, carrosséis, capas e IA num quadro."],
-    ["montagem", "Montagem", "Define o vídeo antes do Claude começar."],
+    ["saidaN", "Board de Nós", "Posts, carrosséis, capas e IA num quadro. O botão <i>Claude</i> no topo abre a conversa do board no chat; a setinha deixa abrir no app."],
+    ["montagem", "Montagem", "Define o vídeo antes do Claude começar. O botão <i>Claude</i> no topo abre a conversa do projeto no chat do EditClau; a setinha ao lado deixa abrir no app do Claude."],
     ["marcar", "Revisão", "Vídeo por quadro, timeline e notas."],
     ["banco", "Banco visual", "Estilos de vídeo, motion, desenho e arte, seus assets e as marcas."],
     ["audio", "Áudio", "Músicas, efeitos e estilos sonoros."],
@@ -166,7 +166,7 @@ const AJ_SECOES = [
     ajMais("Desinstalar ou levar para outro PC", `<p><i>Configuração → Manutenção</i> desinstala (projetos e entregas ficam). Programa e regras vêm pelo GitHub; <i>Meu perfil</i> leva só o que é seu, e <i>Importar</i> junta com o que já existe: a prévia mostra cada item (estilo e lições, banco visual, marcas, receitas, extensões) com uma caixa, e <i>Aplicar tudo</i> traz de uma vez tudo o que é novo ou mais recente; em <i>Personalizar</i> cada item é um bloco que liga e desliga, e <i>Ver arquivos</i> mostra o que muda. Depois de aplicar, um painel mostra quantos arquivos entraram (novos, atualizados, somados), o que entrou em cada item e o botão <i>Abrir cópia</i> da cópia de segurança.</p>`) },
   { id: "config", titulo: "A Configuração", html: ajCards([
     ["config", "Geral", "Tema e nome do editor."],
-    ["atualizar", "Atualizações", "Avisa quando há versão nova no GitHub e mostra o histórico; quem decide atualizar é você. Se aparecer \"limite de consultas\", espere a hora indicada e use Conferir de novo."],
+    ["atualizar", "Atualizações", "Avisa quando há versão nova no GitHub e mostra o histórico; quem decide atualizar é você. O cartão que aparece ao abrir lista as novidades e atualiza ali mesmo: <i>Atualizar agora</i> mostra o andamento, e no fim os números e o botão <i>Recarregar a página</i>, para você recarregar quando terminar o que está fazendo. <i>Depois</i> fecha o cartão e deixa a bolinha azul na Configuração. Se aparecer \"limite de consultas\", espere a hora indicada e use Conferir de novo."],
     ["pessoa", "Perfil", "Leva o que é seu (gosto, bancos, marcas) para outro PC e gera o instalador."],
     ["chat", "Mods do chat", "Faixa acima do chat com contexto e limites de uso (só no Claude Code)."],
     ["chave", "Manutenção", "Ver se o PC aguenta, limpar arquivos temporários e desinstalar."],
