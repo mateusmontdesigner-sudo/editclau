@@ -2,7 +2,7 @@
 // Diário de bordo, a parte do servidor (22/12/2026): registra sozinho o pedido, os arquivos que mudam, as notas concluídas e
 // como a IA parou (respondeu, limite de uso, erro, interrompida). Não depende de a IA colaborar: no limite ela para sem aviso.
 "use strict";
-const fs = require("fs"), path = require("path"), D = require("./diario");
+const fs = require("fs"), path = require("path"), D = require("./diario"), M = require("./manual");
 const DIA = 24 * 3600000;
 const cortar = (t, n) => { t = String(t || "").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 // aviso de limite do Claude: mensagem curta dele mesmo, não um texto que fala de limite
@@ -13,13 +13,13 @@ module.exports = function criar({ appDir, sessionsFor, claudeProjects, listar, l
   const tenta = (f) => { try { return f(); } catch (e) { logErro?.("DIARIO", e.message); return null; } };
   const barra = (p) => p.split(path.sep).join("/");
   // o que vai junto do pedido, para a IA saber que o diário existe
-  const recado = (dir) => { const p = D.projetoDe(dir); return p ? `\n\n(Diário de bordo: leia ${D.RESUMO} em "${barra(p)}" antes de começar e registre cada passo concluído com node "${barra(appDir)}/diario.js" "${barra(p)}" passo "…"; no fim, o que faltar vai em proximo "…". Regra: regras/diario.md.)` : ""; };
+  const recado = (dir) => { const p = D.projetoDe(dir); return p ? `\n\n(Diário de bordo: leia ${D.RESUMO} em "${barra(p)}" antes de começar e registre cada passo concluído com node "${barra(appDir)}/diario.js" "${barra(p)}" passo "…"; no fim, o que faltar vai em proximo "…". Regra: regras/diario.md.${M.TESTES ? ` Versão de testes: siga "${barra(M.ARQ)}" e as regras e scripts da pasta dele, não os da pasta oficial.` : ""})` : ""; };
 
   function pedido(dir, texto, { motor = "claude", via, sessao = null } = {}) {
     return tenta(() => {
       const p = D.projetoDe(dir); if (!p || !String(texto || "").trim()) return null;
       const e = D.registrar(p, { tipo: "pedido", motor, via, texto: cortar(texto, 4000), ...(sessao ? { sessao } : {}) });
-      abertos.set(p, { em: Date.parse(e.em), sessao, via }); return p;
+      abertos.set(p, { em: Date.parse(e.em), sessao, via }); tenta(() => M.apontar(p)); return p; // o AGENTS.md do projeto leva qualquer IA ao manual
     });
   }
   // estado: vez (respondeu e espera o editor), limite, erro, interrompido
@@ -69,6 +69,7 @@ module.exports = function criar({ appDir, sessionsFor, claudeProjects, listar, l
   }
   // pedidos abertos pelo app ou por outra IA na linha de comando, e os que já estavam abertos antes de o servidor ligar
   function descobrir() {
+    tenta(M.garantir); // regra ou skill mudou: o manual acompanha em até 1 min
     for (const dir of listar()) {
       if (abertos.has(dir)) continue;
       let m = 0; try { m = fs.statSync(path.join(dir, D.DIARIO)).mtimeMs; } catch { continue; }

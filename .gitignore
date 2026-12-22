@@ -37,3 +37,5 @@ EditClau-servidor.exe
 EditClau-servidor.falhou
 # regras, skills e banco próprios da versão de testes
 perfil-testes/
+# manual gerado em cada PC (tem a parte pessoal do editor)
+/MANUAL.md

@@ -59,7 +59,7 @@ function anotar(dir, e) {
 
 // ------------------------------------------------------------ o que mudou no projeto (sem depender da IA)
 const FORA = new Set(["node_modules", "renders", "entrega", "previa", "backups", "snaps", "revisao-midia", "out"]);
-const MEUS = new Set([DIARIO.toLowerCase(), RESUMO.toLowerCase(), "revisao.json", "montagem.json", "board.json"]); // estes três entram pelo estado(), não como arquivo mudado
+const MEUS = new Set(["agents.md", "claude.md", DIARIO.toLowerCase(), RESUMO.toLowerCase(), "revisao.json", "montagem.json", "board.json"]); // estes três entram pelo estado(), não como arquivo mudado
 function foto(dir) {
   const f = {};
   const andar = (d, rel, n) => {
@@ -155,7 +155,7 @@ function texto(dir, s = situacao(dir)) {
     else if (s.pedido) L.push("## O que falta", "", "A IA anterior não deixou o próximo passo. Compare o pedido com o que já foi feito.", "");
   }
   if (s.decisoes.length) L.push("## Decisões que valem", "", ...s.decisoes.map((x) => `- ${x.texto} (${quando(x.em)})`), "");
-  L.push("## Para continuar", "", `1. Leia \`${app}/regras/diario.md\` e o arquivo de \`${app}/regras/\` da tarefa.`, `2. Avise que assumiu: \`node "${app}/diario.js" "${dir.split(path.sep).join("/")}" abrir "o que vou fazer" --motor <sua IA>\``, "3. Registre cada passo concluído e, no fim, o que falta. Não refaça o que está em \"já foi feito\".", "");
+  L.push("## Para continuar", "", `1. Leia o manual, \`${app}/MANUAL.md\`, e o arquivo de \`${app}/regras/\` que ele indica para a tarefa (o diário é o \`regras/diario.md\`).`, `2. Avise que assumiu: \`node "${app}/diario.js" "${dir.split(path.sep).join("/")}" abrir "o que vou fazer" --motor <sua IA>\` (o nome em minúsculas: ${Object.keys(NOMES).join(", ")}; outra IA, o nome dela). Use o mesmo \`--motor\` em todas as anotações.`, "3. Registre cada passo concluído e, no fim, o que falta. Não refaça o que está em \"já foi feito\".", "");
   return L.join("\n");
 }
 function publicar(dir) {
@@ -184,6 +184,7 @@ if (require.main === module) {
   const m = motor.toLowerCase();
   if (acao === "abrir") {
     conferir(dir);
+    try { require("./manual").apontar(dir); } catch (e) { console.error("aviso: não atualizei o manual: " + e.message); }
     const o = ocupado(dir, m);
     if (o && !forcar) sair(`${nomeMotor(o.motor)} está trabalhando neste projeto (último sinal em ${quando(o.ultimo)}). Pare e pergunte ao editor. Só com o sim dele: repita com --forcar.`, 3);
     const s = situacao(dir); // o pedido desta IA já veio pelo EditClau: o "abrir" vira o plano dela

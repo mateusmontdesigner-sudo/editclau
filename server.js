@@ -846,7 +846,7 @@ const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch
 // mesmo botão, sem gerar kit. Vão os arquivos da pasta do EditClau como estão (sem trocar caminhos), menos os
 // que são de cada máquina. Ao importar, os arquivos que mudam são guardados em backups/app-<data>/ e o
 // servidor se reinicia sozinho (node abre uma cópia nova de si: nada de cmd/wscript/PowerShell, ver antivírus).
-const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "cores-projetos.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json", "editclau-servidor.exe", "editclau-servidor.falhou"]);
+const LOCAIS = new Set(["editclau.config.json", "manual.md", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "cores-projetos.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json", "editclau-servidor.exe", "editclau-servidor.falhou"]);
 // os únicos arquivos com "." que são do programa (os mesmos que o GitHub leva); qualquer outro oculto é do PC
 const OCULTOS_DO_PROGRAMA = new Set([".claude/CLAUDE.md", ".gitattributes", ".gitignore"]);
 const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|pessoal|perfil-testes)\/|(^|\/)node_modules\//i.test(rel) && !/(^|\/)\./.test(rel);
@@ -6732,6 +6732,7 @@ server.once("listening", () => {
   if (PORT == 4000) try { if (require("./ferramentas").janelaSemArgumento(FERR)) console.log("EditClau: janela preparada para abrir sem a pasta"); } catch (e) { console.log("EditClau: não preparei a janela para abrir sem a pasta: " + e.message); }
   try { completarSkillPessoal(CONFIG.editor?.skill); } catch (e) { console.log("EditClau: não completei a skill pessoal: " + e.message); }
   chavePainel(); // existe antes de o painel pedir
+  try { require("./manual").garantir(); } catch (e) { console.log("EditClau: não gerei o MANUAL.md: " + e.message); }
   diario(); // retoma o acompanhamento dos trabalhos abertos
   if (premiereNestePC()) try { const r = instalarPainelPremiere(); if (r.mudou) console.log("EditClau: painel do Premiere instalado/atualizado em " + r.pasta + " (reabra o Premiere)"); } catch (e) { console.log("EditClau: não instalei o painel do Premiere: " + e.message); }
   // "localhost" resolve primeiro para ::1; sem ouvir ali, cada conexão esperava ~0,2 s antes de cair no 127.0.0.1
