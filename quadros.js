@@ -20,6 +20,11 @@ const { execFileSync, spawnSync } = require("child_process");
 const dir = path.resolve(process.argv[2] || ".").replace(/[\\/]+$/, "");
 const fase = (process.argv[3] || "antes").toLowerCase();
 if (!["antes", "depois"].includes(fase)) { console.error('Fase deve ser "antes" ou "depois".'); process.exit(1); }
+// IA em caixa isolada (ex.: Codex, 22/12/2026): o navegador do HyperFrames não abre lá dentro e o comando travava mais de 1 min. Avisa na hora
+if (process.env.CODEX_SANDBOX_NETWORK_DISABLED === "1" || /[\\/]Packages[\\/][^\\/]+[\\/]AC([\\/]|$)/i.test(process.env.LOCALAPPDATA || "")) {
+  console.log("Os quadros não abrem dentro da sua proteção, e isso é esperado: não tente de novo nem peça para desligar a proteção.\nAplique a mudança mesmo assim. Deixe a nota \"pendente\", com a resposta começando por \"Aplicada, aguardando conferência:\", e anote no diário: proximo \"conferir os quadros da rodada\". Quem confere é o editor ou o Claude (regras/manual.md, \"IA em caixa isolada\").");
+  process.exit(3);
+}
 let rev;
 try { rev = JSON.parse(fs.readFileSync(path.join(dir, "REVISAO.json"), "utf8")); } catch { console.error("Não achei o REVISAO.json em " + dir); process.exit(1); }
 const rodadas = rev.rodadas || [];

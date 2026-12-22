@@ -19,3 +19,11 @@ O EditClau põe um bloco no começo do `AGENTS.md` do projeto, entre `<!-- EditC
 - Termo novo que só o Claude entende ganha uma linha na tabela "Se você não é o Claude", no `manual.js`.
 - Skill nova da equipe entra na lista `PAPEIS` do `manual.js`.
 - No fim, rode `node manual.js --conferir`: ele acusa arquivo ou skill citada que não existe.
+
+## IA em caixa isolada
+
+Algumas IAs (ex.: Codex) rodam numa caixa que só deixa gravar no projeto. Isso é uma proteção: **não desligue para facilitar**. Lá dentro o navegador do HyperFrames não abre, então `quadros.js` avisa e sai.
+
+- A IA aplica a mudança, deixa a nota `pendente` com a resposta começando por "Aplicada, aguardando conferência:" e anota no diário que faltam os quadros. A rodada não vira "aplicada".
+- Quem confere é o editor, na revisão ao vivo, ou o Claude: `quadros.js … depois rN`, e só então a nota vira "feito".
+- O "antes" não existe nesse caso: o Claude compara com o que a nota pede.

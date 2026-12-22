@@ -160,7 +160,7 @@ function texto(dir, s = situacao(dir)) {
 }
 function publicar(dir) {
   const f = path.join(dir, RESUMO), t = texto(dir); let a = null; try { a = fs.readFileSync(f, "utf8"); } catch {}
-  if (a !== t) { const tmp = path.join(dir, OCULTA, "resumo.tmp"); fs.mkdirSync(path.dirname(tmp), { recursive: true }); fs.writeFileSync(tmp, t, "utf8"); fs.renameSync(tmp, f); }
+  if (a !== "\uFEFF" + t) { const tmp = path.join(dir, OCULTA, "resumo.tmp"); fs.mkdirSync(path.dirname(tmp), { recursive: true }); fs.writeFileSync(tmp, "\uFEFF" + t, "utf8"); fs.renameSync(tmp, f); } // a marca no começo faz o PowerShell acertar os acentos
   return t;
 }
 // outra IA com trabalho aberto e sinal recente neste projeto
@@ -190,7 +190,14 @@ if (require.main === module) {
     const s = situacao(dir); // o pedido desta IA já veio pelo EditClau: o "abrir" vira o plano dela
     if (s.estado === "andamento" && s.motor === m) registrar(dir, { tipo: "proximo", motor: m, texto: cortar(txt, 1000) });
     else registrar(dir, { tipo: "pedido", motor: m, via: "ia", texto: cortar(txt, 4000) });
+    const app = __dirname.split(path.sep).join("/");
+    // a IA lia "em andamento com <ela mesma>" como se fosse outra (22/12/2026): dizer com todas as letras
+    console.log(`✔ Trabalho assumido por você (${nomeMotor(m)}). Nenhuma outra IA está neste projeto: pode trabalhar. "Em andamento com ${nomeMotor(m)}", abaixo, é você.\nAgora leia ${app}/MANUAL.md e o arquivo de ${app}/regras/ da tarefa (notas de revisão: revisao.md).\n`);
     console.log(texto(dir)); process.exit(0);
+  }
+  if (acao === "fim") { // pedido de revisão só termina com cada nota respondida no REVISAO.json (o Codex encerrou sem responder, 22/12/2026)
+    const s = situacao(dir), mudas = /rodada|nota|revis/i.test(s.pedidos.map((p) => p.texto).join(" ")) ? s.pendentes.filter((n) => !String(n.resposta || "").trim()) : [];
+    if (mudas.length) sair(`ainda não terminou: ${mudas.length} nota(s) da rodada ${s.rodada.id} sem resposta no REVISAO.json (${mudas.map((n) => n.id).join(", ")}).\nRode: node "${__dirname.split(path.sep).join("/")}/quadros.js" "${dir.split(path.sep).join("/")}" depois ${s.rodada.id}\nDepois grave em cada nota a "resposta" (uma frase) e o "status": "feito" só se você viu a mudança no quadro; se os quadros não abrirem para você, "pendente" com a resposta começando por "Aplicada, aguardando conferência:". Então repita o fim.`, 4);
   }
   registrar(dir, { tipo: acao, motor: m, texto: cortar(txt, 1000), ...(acao === "fim" ? { estado: "ok" } : {}) });
   console.log("✔ anotado no diário: " + acao);

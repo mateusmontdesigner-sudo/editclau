@@ -19,8 +19,10 @@ const SO_CLAUDE = new Set(["publicar-editclau", "atualizar-editclau"]); // manut
 const PAPEIS = ["editor-base", "banco-visual", "diretor", "motion", "designer", "sonorizador", "colorista", "desenhista", "analista-de-referencia", "assistir-video"];
 const VIDEO = ["hyperframes", "hyperframes-cli", "hyperframes-registry", "media-use"]; // do próprio HyperFrames: ficam na pasta comum das IAs
 
-function gravar(f, t) { // só grava se mudou, e troca de uma vez
-  if (ler(f) === t) return false;
+function gravar(f, t, marca) { // só grava se mudou, e troca de uma vez
+  if (marca) t = "\uFEFF" + t; // com a marca no começo, o PowerShell do Windows acerta os acentos
+  let a = null; try { a = fs.readFileSync(f, "utf8"); } catch {}
+  if (a === t) return false;
   const tmp = f + ".tmp-editclau"; fs.writeFileSync(tmp, t, "utf8"); fs.renameSync(tmp, f); return true;
 }
 function descricao(md) {
@@ -61,6 +63,7 @@ function texto() {
     "| Trocar para Opus, Sonnet ou Haiku; `set_session_model`; ToolSearch | Ignore. Use o seu melhor modelo |",
     "| Ferramenta que começa com `mcp__`, conector ou gerador de IA ligado no Claude | Se você não tem essa ligação, não improvise: entregue os prompts prontos ao editor e diga o que faltou |",
     "| Navegador interno, prévia do app do Claude | Use os scripts de quadro (`quadros.js`) e abra as imagens |",
+    "| `quadros.js` avisa que não abre na sua proteção | Aplique a mudança, deixe a nota `pendente` com a resposta começando por \"Aplicada, aguardando conferência:\" e siga. Não peça para desligar a proteção |",
     "| Você não consegue abrir imagens | Diga isso ao editor antes de começar. Não marque nota visual como feita sem ver o quadro |",
     "| Botões de pergunta | Pergunte por escrito, na conversa, e espere |", "",
     "**Limites que valem para você:**", "",
@@ -72,18 +75,30 @@ function texto() {
   L.push("---", "", ...(regras.length ? [regras.join("\n\n")] : ["## EditClau: regras da equipe", "", `As regras deste PC não foram encontradas em \`${claude}/CLAUDE.md\`. Avise o editor e use os arquivos de \`${app}/regras/\`.`]), "");
   return L.join("\n");
 }
-const garantir = () => { gravar(ARQ, texto()); return barra(ARQ); };
+const garantir = () => { gravar(ARQ, texto(), true); return barra(ARQ); };
 
 // ------------------------------------------------------------ o bloco nos projetos
 const INI = "<!-- EditClau: inicio (gerado; não edite este bloco) -->", FIM = "<!-- EditClau: fim -->";
-const bloco = () => [INI, "# Projeto do EditClau", "", "Este vídeo ou arte é revisado no EditClau. **Antes de mexer em qualquer arquivo**, leia nesta ordem:", "", "1. `ONDE-PAROU.md`, nesta pasta, se existir: o que já foi feito e o que falta.", `2. \`${barra(ARQ)}\`: o manual (regras da equipe, gosto do editor e índice das skills).`, "", "O manual vence o texto abaixo deste bloco quando os dois discordarem. Em especial: **não renderize o vídeo** ao terminar (nada de `npm run render`); só quando o editor pedir.", ...(TESTES ? ["", `Este projeto é da **versão de testes**: use as regras e os scripts de \`${barra(APP)}\`, mesmo que as regras gerais do PC apontem para outra pasta do EditClau.`] : []), FIM].join("\n");
-function porBloco(f) {
-  const t = ler(f), nl = t.includes("\r\n") ? "\r\n" : "\n", b = bloco().split("\n").join(nl), i = t.indexOf(INI), j = t.indexOf(FIM, i);
+function bloco(dir) {
+  const app = barra(APP), d = barra(dir), sk = skills(), arq = (n) => sk.find((s) => s.nome === n)?.arquivo, ed = sk.find((s) => s.grupo === "editor")?.arquivo;
+  const cmd = (a) => `node "${app}/diario.js" "${d}" ${a} --motor <sua IA>`;
+  return [INI, "# Projeto do EditClau", "", "Este vídeo ou arte é revisado no EditClau. Responda em português do Brasil. **Antes de mexer em qualquer arquivo**, faça nesta ordem:", "",
+    "1. Leia `ONDE-PAROU.md`, nesta pasta, se existir: o que já foi feito e o que falta.",
+    "2. Assuma o trabalho (se avisar que outra IA está aqui, pare e pergunte ao editor):", "", "   ```", "   " + cmd('abrir "o que vou fazer"'), "   ```", "",
+    `3. Leia o manual, \`${barra(ARQ)}\`, e o arquivo de \`${app}/regras/\` que ele indica para a tarefa. São longos: se a leitura vier cortada, leia em partes.`,
+    "4. Leia as skills (guias em texto, com o critério de edição):", ...[arq("editor-base"), arq("banco-visual"), ed].filter(Boolean).map((f) => `   - \`${f}\``), "",
+    "A cada passo concluído, e no fim (o que faltar vai em `proximo`):", "", "```", cmd('passo "o que ficou pronto"'), cmd('fim "resumo"'), "```", "",
+    "- No PowerShell, leia os textos com `Get-Content -Encoding UTF8`, senão os acentos quebram. Para gravar, use a sua ferramenta de edição ou o Node, nunca `Set-Content`: ele troca o formato do arquivo inteiro. Mude só as linhas necessárias.",
+    "- O manual vence o texto abaixo deste bloco quando os dois discordarem. **Não renderize o vídeo** ao terminar (nada de `npm run render`); só quando o editor pedir.",
+    ...(TESTES ? [`- Este projeto é da **versão de testes**: use as regras e os scripts de \`${app}\`, mesmo que as regras gerais do PC apontem para outra pasta do EditClau.`] : []), FIM].join("\n");
+}
+function porBloco(f, dir) {
+  const t = ler(f), nl = t.includes("\r\n") ? "\r\n" : "\n", b = bloco(dir).split("\n").join(nl), i = t.indexOf(INI), j = t.indexOf(FIM, i);
   if (i >= 0 && j < 0) return false; // bloco quebrado à mão: não arrisca apagar o que vem depois
   return gravar(f, i >= 0 ? t.slice(0, i) + b + t.slice(j + FIM.length) : b + (t ? nl + nl + t : nl));
 }
 // AGENTS.md é o que as outras IAs leem; no modo testes o CLAUDE.md do projeto também ganha o bloco (o Claude lê as regras gerais do PC, que são da oficial)
-function apontar(dir) { garantir(); porBloco(path.join(dir, "AGENTS.md")); if (TESTES) porBloco(path.join(dir, "CLAUDE.md")); }
+function apontar(dir) { garantir(); porBloco(path.join(dir, "AGENTS.md"), dir); if (TESTES) porBloco(path.join(dir, "CLAUDE.md"), dir); }
 
 // ------------------------------------------------------------ conferência
 function conferir() {
