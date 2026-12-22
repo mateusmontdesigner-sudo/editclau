@@ -1155,6 +1155,12 @@ function subSessoes(menu, id) {
   menu.querySelectorAll("button[data-v]").forEach((b) => { if (!b.closest(".cl-dest")) b.addEventListener("mouseenter", () => { if (sub) { sub.remove(); sub = null; } }); });
 }
 
+// linhas do log de um render para mostrar na tela, sem as mensagens técnicas de progresso do HyperFrames (@hf-progress {…}); rodando, elas viram só a porcentagem (22/12/2026)
+function linhasDoJob(log) { return (log || "").trim().split(/\r?\n/).filter((l) => l && !/@hf-progress/.test(l)); }
+function andamentoDoJob(log) {
+  const m = [...(log || "").matchAll(/@hf-progress\s.*?"pct"\s*:\s*(\d+(?:\.\d+)?)/g)].pop();
+  return m ? Math.min(100, Math.round(+m[1])) + "%" : (linhasDoJob(log).pop() || "").slice(0, 120);
+}
 async function startRender(id, jobEl, btn, done) {
   try { await api(`/api/projects/${id}/render`, { method: "POST" }); }
   catch (e) { toast(e.message); return; }
@@ -1162,8 +1168,8 @@ async function startRender(id, jobEl, btn, done) {
   const t = setInterval(async () => {
     if (document.hidden) return;
     const j = await api(`/api/projects/${id}/job`).catch(() => null); if (!j) return;
-    const lines = (j.log || "").trim().split(/\r?\n/).filter(Boolean);
-    jobEl.innerHTML = j.state === "cancelado" ? "Render cancelado" : simb(j.state === "rodando" ? "Renderizando… " : j.state === "ok" ? "Prévia pronta ✔ " : "Erro no render ✖ ") + esc((lines.slice(-1)[0] || "").slice(0, 120));
+    const lines = linhasDoJob(j.log);
+    jobEl.innerHTML = j.state === "cancelado" ? "Render cancelado" : simb(j.state === "rodando" ? "Renderizando… " : j.state === "ok" ? "Prévia pronta ✔ " : "Erro no render ✖ ") + esc(j.state === "rodando" ? andamentoDoJob(j.log) : (lines.slice(-1)[0] || "").slice(0, 120));
     if (j.state !== "rodando") { clearInterval(t); btn.disabled = false; if (j.state === "ok") { toast("Prévia renderizada"); done && done(); } }
   }, 2000);
   const prev = cleanup; cleanup = () => { clearInterval(t); prev(); };
@@ -3789,9 +3795,9 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     if (j) { jobRodando = j.state === "rodando" ? j.kind || "render" : null; travarBotoes(); renderAprovacao(); }
     if (!j || j.state === "nenhum" || j.kind === "mp4") return; // o MP4 final mostra o andamento no próprio botão
     const jl = $("#jobline"); if (!jl) return;
-    const lines = (j.log || "").trim().split(/\r?\n/).filter(Boolean);
+    const lines = linhasDoJob(j.log);
     const exp = j.kind === "exportar";
-    if (j.state === "rodando") { jl.hidden = false; jl.textContent = (exp ? "Exportando faixas… " : "Renderizando prévia nova… ") + (lines.slice(-1)[0] || "").slice(0, 120); jobVisto = j.started; }
+    if (j.state === "rodando") { jl.hidden = false; jl.textContent = (exp ? "Exportando faixas… " : "Renderizando prévia nova… ") + andamentoDoJob(j.log); jobVisto = j.started; }
     else if (jobVisto === j.started) {
       jl.innerHTML = j.state === "ok" ? simb(exp ? "Faixas exportadas ✔ (pasta aberta no Explorador)" : "Prévia nova pronta ✔") : simb(exp ? "Erro na exportação ✖ " : "Erro no render ✖ ") + esc((lines.slice(-1)[0] || "").slice(0, 120));
       if (exp && j.state === "ok") toast("Faixas exportadas ✔");
