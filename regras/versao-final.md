@@ -19,3 +19,12 @@ Ler ao receber "EditClau: exportar o MP4 final do projeto …" (mensagens antiga
 **Projeto com cor do colorista (07/12/2026; automático desde 17/12/2026):** com `COR.json` na pasta, o render final não sai dos puros sem cor. O `exportar-mp4.js` confere a cópia em resolução cheia de cada take em `assets/cor/`, aproveita as que valem, refaz só as que ficaram velhas (receita, LUT ou take mudou) e troca `previa` → `cor` durante o render. Não gere nem troque à mão.
 
 **Decupagem (09/11/2026):** cena sem silêncios cortados tem o puro em `assets/cenas/` (não em `cortes`): troque `previa` → `cenas` nesse caso. Se `decupagem.upscale` no `MONTAGEM.json` tiver o arquivo com `ok: true`, o render final usa o arquivo de upscale (`arq`, em `Decupagem/Upscale/`) no lugar do puro.
+
+**Sem o HyperFrames: render de reserva pela janela (22/12/2026).** Só quando o `npx hyperframes` estiver barrado (antivírus acusando o `hyperframes.mjs`, render que cai em 1 s ou sai sem vídeo, `hyperframesBarrado()` verdadeiro) e o editor precisar do MP4: avise numa linha que vai pelo caminho de reserva e rode
+
+```bash
+node "<EditClau>/render-janela.js" "<pasta do projeto>"            # grava na pasta de entrega, como o exportar-mp4.js
+node "<EditClau>/render-janela.js" "<pasta>" --conferir 3.5,60,163  # antes, se quiser: só PNGs desses tempos
+```
+
+A janela do EditClau (o `electron.exe` das ferramentas) desenha quadro a quadro com o runtime de `vendor/hyperframes` (o mesmo da revisão ao vivo) e o ffmpeg codifica; não abre o programa do HyperFrames nem mexe no HTML. Os vídeos que o navegador não toca viram cópias (dos puros; com cor, das de `assets/cor/`) num cache em `%LOCALAPPDATA%\EditClau\render-janela`. A primeira vez leva uns 3 min de cópias; depois, ~2,5 s por segundo de vídeo com 3 partes. Confira e registre como no passo 3 (diga na resposta que saiu pela janela e que o editor ficou sem a barra). Imagem igual ao render do HyperFrames (SSIM 0,998 num projeto de aula). Não faz a régua de volume do exportar-mp4.js (o som é mixado direto, sem o defeito que ela corrige). Projeto com cor e sem as cópias de `assets/cor/`: ele para e pede `node exportar-mp4.js "<pasta>" --so-cor` antes. Se o antivírus acusar a janela também, pare e avise: não há outra saída escondida.

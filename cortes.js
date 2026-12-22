@@ -100,7 +100,9 @@ async function gerarPrevia(arq, saida, { onProgresso, manterCor = false } = {}) 
 }
 
 // Cópia leve de material com transparência (ProRes 4444, CineForm, Animation…, que o navegador não toca): WebM VP9 com alfa,
-// 30 fps, até 1280 px no lado maior, keyframe a cada 1 s (sem isso o VP9 em tempo real falha ao pular para um ponto). O
+// 30 fps, até 1280 px no lado maior, keyframe a cada 1 s (sem isso o VP9 em tempo real falha ao pular para um ponto) e
+// -deadline good: no realtime o alfa sai com quadros-chave desencontrados da imagem onde a transparência muda de repente, e pular
+// para ali dá "video decode error" no navegador (o vídeo trava no último quadro; 22/12/2026). O
 // format=gbrap vem antes de tudo: é ele que leva o alfa de 10/12 bits (no CineForm, de 256 a 3760) para 0–255.
 async function gerarPreviaAlfa(arq, saida, { onProgresso } = {}) {
   const s = await sondar(arq), dur = await duracao(arq);
@@ -109,7 +111,7 @@ async function gerarPreviaAlfa(arq, saida, { onProgresso } = {}) {
   const vf = "format=gbrap,scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))':out_color_matrix=bt709:out_range=tv,format=yuva420p";
   fs.mkdirSync(path.dirname(saida), { recursive: true });
   const args = ["-y", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", ...dec, "-i", arq, "-map", "0:v:0", "-vf", vf, "-r", "30", "-fps_mode", "cfr",
-    "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-b:v", "2500k", "-g", "30",
+    "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-deadline", "good", "-cpu-used", "5", "-row-mt", "1", "-b:v", "2500k", "-g", "30",
     "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
     ...(s.temAudio ? ["-map", "0:a:0", "-c:a", "libopus", "-b:a", "128k", "-ac", "2"] : ["-an"]), "-f", "webm", saida];
   await new Promise((ok, falha) => {

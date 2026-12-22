@@ -52,7 +52,7 @@ function receita(file, modo, s) {
   if (temAlfa(s.v)) {
     const dec = { vp9: ["-c:v", "libvpx-vp9"], vp8: ["-c:v", "libvpx"] }[s.v.codec_name] || [];
     return { ext: ".webm", fila: "pesada", args: [...dec, "-i", file, "-map", "0:v:0", "-vf", "format=gbrap," + CABE + ":out_color_matrix=bt709:out_range=tv,format=yuva420p",
-      "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-b:v", "2500k", "-g", "30",
+      "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-deadline", "good", "-cpu-used", "5", "-row-mt", "1", "-b:v", "2500k", "-g", "30",
       "-colorspace", "bt709", "-color_range", "tv", ...audio(["-c:a", "libopus", "-b:a", "128k", "-ac", "2"])] };
   }
   // H.264 comum só muda de caixa (segundos, sem perder qualidade); o resto vira H.264 leve

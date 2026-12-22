@@ -3082,6 +3082,7 @@ async function trocarCopiasPorOriginais(dir) {
   return { trocados, bytes, atualizado: board.atualizado };
 }
 
+const MIDIA_PEDACO = 3 * 1024 * 1024; // maior resposta de um pedido com Range de vídeo/áudio (ver streamFile)
 function streamFile(req, res, file) {
   // pedido de mentira do /api/onda: devolve o caminho do arquivo em vez de mandá-lo
   if (req.__arquivo) { try { return req.__arquivo(fs.statSync(file).isFile() ? file : null); } catch { return req.__arquivo(null); } }
@@ -3103,6 +3104,11 @@ function streamFile(req, res, file) {
     let start = m[1] ? parseInt(m[1], 10) : 0, end = m[2] ? parseInt(m[2], 10) : st.size - 1;
     if (start >= st.size) { res.writeHead(416, { "Content-Range": `bytes */${st.size}` }); return res.end(); }
     end = Math.min(end, st.size - 1);
+    // vídeo e áudio em pedaços (22/12/2026): o navegador abre só 6 conexões com o servidor, e cada <video>/<audio> pedindo
+    // "bytes=X-" segurava uma aberta enquanto bufferizava. Na Prévia rápida (5 clipes da apresentadora + fundo + títulos + voz
+    // + trilha…) elas acabavam, e a mídia seguinte, o recarregar e os pedidos da tela esperavam na fila: a apresentadora sumia,
+    // o som não tocava. Com o pedaço, a conexão volta para a fila a cada MIDIA_PEDACO e o navegador pede o resto quando precisar.
+    if (/^(video|audio)\//.test(type) && end - start + 1 > MIDIA_PEDACO) end = start + MIDIA_PEDACO - 1;
     res.writeHead(206, { "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${st.size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
     enviar({ start, end });
   } else {

@@ -146,7 +146,7 @@ async function previa(f) {
   const base = [...dec, "-t", "12", "-i", f, "-an"], vf = "scale='min(480,iw)':-2";
   const k = chave(f);
   return s.alfa
-    ? gerar(path.join(CACHE, k + ".webm"), (tmp) => ff([...base, "-vf", vf, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "700k", tmp]))
+    ? gerar(path.join(CACHE, k + ".webm"), (tmp) => ff([...base, "-vf", vf, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "good", "-cpu-used", "5", "-b:v", "700k", tmp]))
     : gerar(path.join(CACHE, k + ".mp4"), (tmp) => ff([...base, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp]));
 }
 
@@ -160,7 +160,7 @@ async function ver(f) {
   const base = [...dec, "-i", f], k = chave(f);
   const tam = (n) => ["-vf", `scale='min(${n},iw)':'min(${n},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`];
   return s.alfa
-    ? gerar(path.join(CACHE, k + ".ver.webm"), (tmp) => ff([...base, ...tam(1280), "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "realtime", "-cpu-used", "6", "-b:v", "4M", "-c:a", "libopus", tmp], 900000))
+    ? gerar(path.join(CACHE, k + ".ver.webm"), (tmp) => ff([...base, ...tam(1280), "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "good", "-cpu-used", "5", "-b:v", "4M", "-c:a", "libopus", tmp], 900000))
     : gerar(path.join(CACHE, k + ".ver.mp4"), (tmp) => ff([...base, ...tam(1920), "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp], 900000));
 }
 

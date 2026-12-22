@@ -68,14 +68,14 @@ function criarTocadorVivo(id, info) {
       if (ocultas.size || havia) marcarOcultas();
     }, el, videoWidth: info.w, videoHeight: info.h, readyState: 0, seeking: false, preload: "auto", playsInline: true, src: "",
     get currentTime() { return +el.currentTime || 0; },
-    set currentTime(t) { acabou = false; if (!pronto) pendente = t; vp.seeking = true; disp("seeking"); try { el.currentTime = t; } catch {} requestAnimationFrame(() => requestAnimationFrame(() => { vp.seeking = false; disp("seeked"); })); },
+    set currentTime(t) { acabou = false; if (!pronto) pendente = t; vp.seeking = true; disp("seeking"); try { el.currentTime = t; } catch {} vp.__reviver?.(); requestAnimationFrame(() => requestAnimationFrame(() => { vp.seeking = false; disp("seeked"); })); },
     get duration() { return +el.duration || info.dur || 0; },
     get paused() { return parado; },
     // trecho tocando no lugar (aba Vídeo inteiro): a revisão esconde/mostra o tocador e olha se ele chegou ao fim
     get hidden() { return el.hidden; },
     set hidden(h) { el.hidden = !!h; },
     get ended() { return acabou; },
-    play() { if (!parado) return Promise.resolve(); parado = false; acabou = false; try { el.play(); } catch {} disp("play"); return Promise.resolve(); },
+    play() { if (!parado) return Promise.resolve(); parado = false; acabou = false; vp.__reviver?.(); try { el.play(); } catch {} disp("play"); return Promise.resolve(); },
     pause() { if (parado) return; parado = true; try { el.pause(); } catch {} disp("pause"); },
     get playbackRate() { return taxa; },
     set playbackRate(r) { taxa = r; el.setAttribute("playback-rate", String(r)); disp("ratechange"); },
@@ -96,6 +96,28 @@ function criarTocadorVivo(id, info) {
     remove() { try { el.pause(); } catch {} olheiro?.disconnect(); clearTimeout(marcarEm); el.remove(); },
   };
   el.addEventListener("ready", () => { if (ocultas.size) setTimeout(marcarOcultas, 50); });
+  // vídeo que deu erro de decodificação (ex.: WebM com alfa gerado no modo realtime, que falha ao pular para dentro de uma
+  // transição) morre e fica com o último quadro parado na tela até recarregar a página. Aqui ele recarrega sozinho e a
+  // composição volta ao mesmo instante; no máximo 3 vezes a cada 30 s por elemento, para um arquivo estragado não virar laço.
+  // Desistiu num ponto estragado: o elemento fica em `mortos` e volta no próximo pulo ou play (em outro ponto o arquivo toca).
+  const tentativas = new WeakMap(), mortos = new Set();
+  function reviver() {
+    for (const m of mortos) if (m.isConnected) { tentativas.delete(m); m.addEventListener("loadedmetadata", () => { try { el.currentTime = +el.currentTime || 0; } catch {} }, { once: true }); try { m.load(); } catch {} }
+    mortos.clear();
+  }
+  vp.__reviver = reviver;
+  el.addEventListener("ready", () => {
+    let doc = null; try { doc = el.shadowRoot?.querySelector("iframe")?.contentDocument; } catch {}
+    if (!doc || doc.__ecReviver) return; doc.__ecReviver = true;
+    doc.addEventListener("error", (e) => {
+      const m = e.target; if (!/^(VIDEO|AUDIO)$/.test(m?.tagName || "") || !m.error) return;
+      const agora = Date.now(), lista = (tentativas.get(m) || []).filter((x) => agora - x < 30000);
+      if (lista.length >= 3) { mortos.add(m); return; } lista.push(agora); tentativas.set(m, lista);
+      console.warn("tocador ao vivo: refazendo", m.id || m.currentSrc, "-", m.error.message || m.error.code);
+      m.addEventListener("loadedmetadata", () => { try { el.currentTime = +el.currentTime || 0; } catch {} }, { once: true });
+      try { m.load(); } catch {}
+    }, true); // erro de mídia não sobe: só a captura pega
+  });
   el.addEventListener("ready", () => { vp.readyState = 4; if (pendente != null) { const p = pendente; pendente = null; try { el.currentTime = p; } catch {} } if (!pronto) { pronto = true; disp("loadedmetadata"); disp("canplay"); } else disp("durationchange"); }); // recarregado: a duração pode ter mudado (ex.: encerramento novo)
   el.addEventListener("durationchange", () => disp("durationchange"));
   el.addEventListener("timeupdate", () => disp("timeupdate"));
