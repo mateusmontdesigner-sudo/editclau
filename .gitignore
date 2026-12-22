@@ -35,3 +35,5 @@ editclau-versao.json
 # o programinha que cada PC compila para ter nome na Inicialização (nome-inicio.vbs)
 EditClau-servidor.exe
 EditClau-servidor.falhou
+# regras, skills e banco próprios da versão de testes
+perfil-testes/

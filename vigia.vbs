@@ -25,9 +25,23 @@ Function Rodando()
   On Error Resume Next
   Set h = CreateObject("MSXML2.ServerXMLHTTP.6.0")
   h.setTimeouts 500, 500, 500, 1000
-  h.Open "GET", "http://localhost:4000/api/banco", False
+  h.Open "GET", "http://localhost:" & Porta() & "/api/banco", False
   h.Send
   Rodando = (Err.Number = 0 And h.Status = 200)
+  Err.Clear
+End Function
+
+' porta do editclau.config.json (a versao de testes usa outra); sem ela, 4000
+Function Porta()
+  Dim f, re, m
+  Porta = "4000"
+  On Error Resume Next
+  Set f = fso.OpenTextFile(pasta & "\editclau.config.json", 1)
+  Set re = New RegExp
+  re.Pattern = """port""\s*:\s*(\d+)"
+  Set m = re.Execute(f.ReadAll)
+  f.Close
+  If m.Count > 0 Then Porta = m(0).SubMatches(0)
   Err.Clear
 End Function
 

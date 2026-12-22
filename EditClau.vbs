@@ -43,6 +43,10 @@ Sub AbrirApp()
   ' janela propria (10/12/2026): onde ela foi baixada (ferramentas\janela), e ela que abre, no lugar do navegador.
   ' Se o Windows ou o antivirus barrarem, segue como antes.
   Dim exe
+  If Porta() <> "4000" Then ' versao de testes: a janela propria e do oficial
+    sh.Run "http://localhost:" & Porta(), 1, False
+    Exit Sub
+  End If
   exe = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\EditClau\ferramentas\janela\electron.exe"
   If fso.FileExists(exe) Then
     sh.Environment("PROCESS").Remove("ELECTRON_RUN_AS_NODE")
@@ -74,7 +78,7 @@ Sub AbrirApp()
       Exit Sub
     End If
   End If
-  sh.Run "http://localhost:4000", 1, False
+  sh.Run "http://localhost:" & Porta(), 1, False
 End Sub
 
 ' com a janela propria: o "EditClau" do menu Iniciar passa a ser o nosso, e sai o do app do Chrome/Edge
@@ -99,13 +103,27 @@ Sub AtalhoDoMenu()
   End If
 End Sub
 
+' porta do editclau.config.json (a versao de testes usa outra); sem ela, 4000
+Function Porta()
+  Dim f, re, m
+  Porta = "4000"
+  On Error Resume Next
+  Set f = fso.OpenTextFile(pasta & "\editclau.config.json", 1)
+  Set re = New RegExp
+  re.Pattern = """port""\s*:\s*(\d+)"
+  Set m = re.Execute(f.ReadAll)
+  f.Close
+  If m.Count > 0 Then Porta = m(0).SubMatches(0)
+  Err.Clear
+End Function
+
 Function VigiaRodando()
   Dim wmi, p
   On Error Resume Next
   Set wmi = GetObject("winmgmts:\\.\root\cimv2")
   For Each p In wmi.ExecQuery("SELECT CommandLine FROM Win32_Process WHERE Name = 'wscript.exe'")
     If Not IsNull(p.CommandLine) Then
-      If InStr(1, LCase(p.CommandLine), "vigia.vbs", 0) > 0 Then VigiaRodando = True
+      If InStr(1, LCase(p.CommandLine), LCase(pasta & "\vigia.vbs"), 0) > 0 Then VigiaRodando = True
     End If
   Next
   Err.Clear
@@ -116,7 +134,7 @@ Function Rodando()
   On Error Resume Next
   Set h = CreateObject("MSXML2.ServerXMLHTTP.6.0")
   h.setTimeouts 500, 500, 500, 1000
-  h.Open "GET", "http://localhost:4000/api/banco", False
+  h.Open "GET", "http://localhost:" & Porta() & "/api/banco", False
   h.Send
   Rodando = (Err.Number = 0 And h.Status = 200)
   Err.Clear

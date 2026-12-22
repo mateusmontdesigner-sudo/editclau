@@ -515,11 +515,11 @@ module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, no
   // ---------- arquivar e excluir conversas (como no app do Claude) ----------
   // O app marca "arquivada" no local_<id>.json da sessão (isArchived). Conversas que o app não conhece (abertas só pelo chat)
   // não têm esse arquivo; e o app pode regravar o dele: por isso o chat guarda também a própria lista, fora do programa (perfil do editor).
-  const arqProprio = path.join(os.homedir(), ".claude", "editclau-chat-arquivadas.json");
+  const arqProprio = path.join(process.env.EDITCLAU_PERFIL || os.homedir(), ".claude", "editclau-chat-arquivadas.json");
   const lerProprias = () => { try { return new Set(JSON.parse(fs.readFileSync(arqProprio, "utf8")).ids || []); } catch { return new Set(); } };
   const gravarProprias = (set) => { try { fs.writeFileSync(arqProprio, JSON.stringify({ ids: [...set] }), "utf8"); } catch (e) { logErro?.("chat: lista de arquivadas", e); } };
   // "vista": quando o editor abriu cada conversa aqui (perfil do editor, fora do programa). Serve para o sinal de "terminou e ainda não foi aberta".
-  const arqVistas = path.join(os.homedir(), ".claude", "editclau-chat-vistas.json");
+  const arqVistas = path.join(process.env.EDITCLAU_PERFIL || os.homedir(), ".claude", "editclau-chat-vistas.json");
   let vistas = null, vistasTm = null;
   const carregaVistas = () => { if (!vistas) { try { vistas = JSON.parse(fs.readFileSync(arqVistas, "utf8")) || {}; } catch { vistas = {}; } } return vistas; };
   const salvaVistas = () => { if (vistasTm) return; vistasTm = setTimeout(() => { vistasTm = null; try { const v = carregaVistas(), ks = Object.keys(v); if (ks.length > 3000) for (const k of ks.sort((a, b) => v[a] - v[b]).slice(0, ks.length - 2000)) delete v[k]; fs.writeFileSync(arqVistas, JSON.stringify(v), "utf8"); } catch {} }, 2000); vistasTm.unref?.(); };

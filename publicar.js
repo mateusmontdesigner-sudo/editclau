@@ -19,6 +19,9 @@
 const fs = require("fs"), path = require("path"), os = require("os"), { spawnSync } = require("child_process");
 const APP = __dirname, HOME = os.homedir();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(APP, "editclau.config.json"), "utf8"));
+// Cada versão envia só para o ramo dela (22/12/2026): a de testes ("testes": true na configuração) para "testes", o oficial para "main"
+const TESTES = CONFIG.testes === true, RAMO = TESTES ? "testes" : "main", REMOTO = "origin/" + RAMO;
+const PERFIL = TESTES ? path.join(APP, "perfil-testes") : HOME; // onde estão o CLAUDE.md e as skills desta versão
 const args = process.argv.slice(2), teste = args.includes("--teste"), ligar = args.includes("--ligar");
 const msg = args.filter((a) => !a.startsWith("--")).join(" ").trim();
 // Git portátil do EditClau (PC da empresa) quando o git não está no PATH
@@ -41,10 +44,10 @@ try {
     // pareceria "mudança daqui" e um envio desfaria o trabalho do outro PC
     let base = null; try { const v = JSON.parse(fs.readFileSync(path.join(APP, "editclau-versao.json"), "utf8")); if (v.repo === repo) base = v.sha; } catch {}
     if (!base) sair("não sei de que versão do GitHub esta pasta é. Faça antes Configuração → Atualizar aplicativo (ele grava a versão) e rode o --ligar de novo.");
-    git("init", "-q", "-b", "main");
+    git("init", "-q", "-b", RAMO);
     git("remote", "add", "origin", `https://${repo.split("/")[0]}@github.com/${repo}.git`); // o dono no link escolhe a conta certa no login
     git("config", "user.name", "EditClau"); git("config", "user.email", "editclau@users.noreply.github.com"); // nada pessoal no histórico público
-    git("fetch", "-q", "origin", "main");
+    git("fetch", "-q", "origin", RAMO);
     git("reset", "-q", "--mixed", base); // só o índice do git: os arquivos desta pasta ficam como estão
     restaurarOcultos();
     const dif = git("status", "--porcelain").split("\n").filter(Boolean);
@@ -52,39 +55,42 @@ try {
     process.exit(0);
   }
   if (!fs.existsSync(path.join(APP, ".git"))) sair("esta pasta ainda não está ligada ao GitHub. Rode antes: node publicar.js --ligar dono/nome");
+  // trava: a pasta tem que estar no ramo da versão dela (testes nunca vai para o oficial, nem o contrário)
+  const ramoAqui = git("rev-parse", "--abbrev-ref", "HEAD").trim();
+  if (ramoAqui !== RAMO) sair(`esta é a versão ${TESTES ? "de testes" : "oficial"} e só envia para o ramo "${RAMO}", mas a pasta está no ramo "${ramoAqui}". Nada foi enviado.`);
   // versão mais nova no GitHub (outro PC publicou)?
-  git("fetch", "-q", "origin", "main");
+  git("fetch", "-q", "origin", RAMO);
   restaurarOcultos(); // antes da conferência: faltando aqui, eles pareceriam "apagados por este PC"
-  if (+git("rev-list", "--count", "HEAD..origin/main").trim()) {
+  if (+git("rev-list", "--count", "HEAD.." + REMOTO).trim()) {
     const velhos = [], ambos = [];
-    for (const rel of git("diff", "--name-only", "HEAD", "origin/main").split("\n").filter(Boolean)) {
-      const f = path.join(APP, rel), aqui = fs.existsSync(f) ? fs.readFileSync(f) : null, la = blob("origin/main", rel), antes = blob("HEAD", rel);
+    for (const rel of git("diff", "--name-only", "HEAD", REMOTO).split("\n").filter(Boolean)) {
+      const f = path.join(APP, rel), aqui = fs.existsSync(f) ? fs.readFileSync(f) : null, la = blob(REMOTO, rel), antes = blob("HEAD", rel);
       const igual = (a, b) => (a == null ? b == null : b != null && a.equals(b));
       if (igual(aqui, la)) continue;                                   // este PC já tem a versão nova
       if (igual(aqui, antes)) velhos.push([rel, f, la]);              // só o outro PC mexeu: dá para trazer
       else ambos.push(rel);                                            // os dois mexeram: conflito
     }
-    if (ambos.length) sair(`o GitHub tem mudanças de outro PC nos mesmos arquivos que você mexeu aqui:\n  ${ambos.join("\n  ")}\nNada foi enviado nem trocado. Peça ao Claude para juntar as duas versões desses arquivos (a do outro PC: git show origin/main:<arquivo>) e publique de novo.`);
+    if (ambos.length) sair(`o GitHub tem mudanças de outro PC nos mesmos arquivos que você mexeu aqui:\n  ${ambos.join("\n  ")}\nNada foi enviado nem trocado. Peça ao Claude para juntar as duas versões desses arquivos (a do outro PC: git show ${REMOTO}:<arquivo>) e publique de novo.`);
     // arquivos que só o outro PC mudou: traz a versão dele (este PC não tinha mexido neles)
     for (const [, f, la] of velhos) { if (la == null) fs.rmSync(f, { force: true }); else { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, la); } }
     if (velhos.length) console.log(`↓ Trazidos do GitHub (mudanças de outro PC): ${velhos.length} arquivo(s): ${velhos.slice(0, 6).map((v) => v[0]).join(", ")}${velhos.length > 6 ? "…" : ""}. Reinicie o servidor do EditClau depois do envio.`);
-    git("reset", "-q", "--mixed", "origin/main"); // o envio sai por cima da versão do outro PC
+    git("reset", "-q", "--mixed", REMOTO); // o envio sai por cima da versão do outro PC
   }
   restaurarOcultos();
 } catch (e) { sair(e.message); }
 const barra = (p) => p.split(path.sep).join("/");
 const appB = barra(APP), homeB = barra(HOME);
-const portatil = (t) => [[appB, "{{EDITCLAU}}"], [appB.split("/").join("\\"), "{{EDITCLAU}}"], [homeB, "{{HOME/}}"], [homeB.split("/").join("\\"), "{{HOME-WIN}}"]].reduce((s, [de, para]) => s.split(de).join(para), t);
+const portatil = (t) => [...(TESTES ? [[barra(PERFIL), "{{HOME/}}"], ["localhost:" + (CONFIG.port || 4000), "localhost:4000"]] : []), [appB, "{{EDITCLAU}}"], [appB.split("/").join("\\"), "{{EDITCLAU}}"], [homeB, "{{HOME/}}"], [homeB.split("/").join("\\"), "{{HOME-WIN}}"]].reduce((s, [de, para]) => s.split(de).join(para), t);
 const escreve = (rel, txt) => { const f = path.join(APP, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, txt, "utf8"); };
 
 // 1. regras gerais
-const md = fs.readFileSync(path.join(HOME, ".claude", "CLAUDE.md"), "utf8").replace(/\r\n/g, "\n");
+const md = fs.readFileSync(path.join(PERFIL, ".claude", "CLAUDE.md"), "utf8").replace(/\r\n/g, "\n");
 const equipe = md.split(/\n(?=## )/).filter((p) => /^## EditClau:/i.test(p)).map((p) => p.replace(/\s+$/, ""));
 if (!equipe.length) { console.error("✖ O CLAUDE.md deste PC não tem seções \"## EditClau: …\"."); process.exit(1); }
 escreve("modelos/claude-equipe.md", portatil(equipe.join("\n\n") + "\n"));
 
 // 2. banco visual vazio
-const banco = CONFIG.banco || path.join(HOME, ".claude", "skills", "banco-visual"), dest = path.join(APP, "modelos", "banco-visual");
+const banco = CONFIG.banco || path.join(PERFIL, ".claude", "skills", "banco-visual"), dest = path.join(APP, "modelos", "banco-visual");
 // o SKILL.md do modelo é escrito à mão (o daqui descreve as fichas deste editor); vêm daqui só o guia de cadastro e os scripts
 if (!fs.existsSync(path.join(dest, "SKILL.md"))) { console.error("✖ Falta modelos/banco-visual/SKILL.md (modelo do banco vazio)."); process.exit(1); }
 fs.rmSync(path.join(dest, "scripts"), { recursive: true, force: true });
@@ -196,7 +202,7 @@ if (teste) { git("reset", "-q"); process.exit(0); }
 if (!mudou.length) { console.log("Nada novo para enviar."); process.exit(0); }
 if (!msg) { git("reset", "-q"); console.error("✖ Falta a mensagem: node publicar.js \"o que mudou\""); process.exit(1); }
 git("commit", "-q", "-m", msg);
-git("push", "-q", "origin", "HEAD");
+git("push", "-q", "origin", "HEAD:refs/heads/" + RAMO);
 const sha = git("rev-parse", "HEAD").trim(), data = git("log", "-1", "--format=%cI").trim();
 const repo = (git("remote", "get-url", "origin").match(/github\.com[/:]([^/]+\/[^/.]+)/) || [])[1] || CONFIG.repositorio || "";
 fs.writeFileSync(path.join(APP, "editclau-versao.json"), JSON.stringify({ repo, sha, data, mensagem: msg.split("\n")[0], em: new Date().toISOString() }, null, 2));

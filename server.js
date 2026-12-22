@@ -30,6 +30,10 @@ process.on("SIGTERM", () => { logErro("SIGTERM", "recebido"); });
 process.on("SIGINT", () => { logErro("SIGINT", "recebido"); });
 logErro("STARTED", "pid=" + process.pid + " node=" + process.version + " plat=" + process.platform);
 const PORT = CONFIG.port || 4000;
+// Versão de testes (22/12/2026): "testes": true no editclau.config.json. Roda ao lado do oficial, noutra pasta e porta, com perfil
+// próprio (perfil-testes/: regras, skills, banco) e sem mexer em atalhos, painel do Premiere ou janela. Ver regras/versao-testes.md.
+const TESTES = CONFIG.testes === true, RAMO = TESTES ? "testes" : "main";
+if (TESTES) process.env.EDITCLAU_PERFIL = path.join(__dirname, "perfil-testes"); // o chat.js e os scripts filhos leem daqui
 const REVIEW_FILE = "REVISAO.json";
 // EditClau Design: projetos de arte (carrosséis, capas, posts). Pasta com BOARD.json = node-based editor.
 // Raízes separadas das de vídeo (CONFIG.rootsDesign); detecção pela presença do BOARD.json.
@@ -645,7 +649,7 @@ async function navegar(dir, tipo) {
 // ---------------------------------------------------------------- exportar / importar a configuração (levar para outro PC)
 // Caminhos dentro da pasta do usuário viram "~/…" no arquivo e voltam para a pasta do usuário do outro PC.
 // O mesmo arquivo serve para a instalação nova: o Prompt B do kit lê e aplica (ver INSTALAR.md).
-const HOME = os.homedir();
+const HOME = TESTES ? path.join(__dirname, "perfil-testes") : os.homedir();
 // ferramentas portáteis (15/11/2026): o instalador põe Node, FFmpeg, Git e Python sem instalar nada (sem administrador,
 // nos PCs da empresa com antivírus) em %LOCALAPPDATA%\EditClau\ferramentas. O servidor as põe na frente do PATH dele,
 // para o npx, o ffmpeg e o Claude aberto por aqui acharem (só leitura de pasta; nada é executado).
@@ -845,7 +849,7 @@ const dataDe = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch
 const LOCAIS = new Set(["editclau.config.json", "banco-audio.json", "banco-encerramentos.json", "banco-marcas.json", "cores-projetos.json", "receitas.json", "editclau.log", "editclau-erros.log", "editclau-vigia.log", "atualizacoes.json", "atualizacoes-locais.json","package-lock.json", "editclau-versao.json", "meus-assets.json", "editclau-servidor.exe", "editclau-servidor.falhou"]);
 // os únicos arquivos com "." que são do programa (os mesmos que o GitHub leva); qualquer outro oculto é do PC
 const OCULTOS_DO_PROGRAMA = new Set([".claude/CLAUDE.md", ".gitattributes", ".gitignore"]);
-const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|pessoal)\/|(^|\/)node_modules\//i.test(rel) && !/(^|\/)\./.test(rel);
+const ehDoPrograma = (rel) => OCULTOS_DO_PROGRAMA.has(rel) || !LOCAIS.has(rel.toLowerCase()) && !/\.bak-/i.test(rel) && !/^(backups|pessoal|perfil-testes)\/|(^|\/)node_modules\//i.test(rel) && !/(^|\/)\./.test(rel);
 const arquivosDoPrograma = () => listarArquivos(APP).filter(ehDoPrograma);
 // trava de segurança: código que abre PowerShell & cia. derruba o servidor nos PCs com antivírus corporativo
 const PROIBIDO = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`](?:powershell|pwsh|rundll32|mshta|cscript|regsvr32|reg|certutil|bitsadmin)(?:\.exe)?["'`]/i;
@@ -918,7 +922,7 @@ async function verificarAtualizacao(forcar) {
   // GitHub já disse "limite de consultas": não insiste até a hora liberada (cada tentativa nova só atrasa o desbloqueio)
   if (atu.bloqueioAte && Date.now() < atu.bloqueioAte) throw new Error(`o GitHub limitou as consultas deste PC; libera por volta de ${new Date(atu.bloqueioAte).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
   const v = versaoLocal(); let r;
-  try { r = await github.verificar(repo, v?.repo === repo ? v.sha : null); }
+  try { r = await github.verificar(repo, v?.repo === repo ? v.sha : null, RAMO); }
   catch (e) { if (e.limite) atu.bloqueioAte = e.reset || Date.now() + 60 * 60000; throw e; }
   atu.bloqueioAte = 0;
   // acabou de publicar daqui: o GitHub ainda responde a versão anterior por alguns minutos (cache); a daqui é a mais nova
@@ -1334,7 +1338,7 @@ function desativarMod() {
 // atalhos e deixa CONFIG.instalacao.pendente. Na abertura, a tela Bem-vindo (public/bemvindo.js) faz o resto com o
 // editor clicando em Próximo: perfil, conferência, pastas e opcionais. Tudo aqui é só Node (antivírus); a única
 // chamada externa é "cmd.exe /c npx hyperframes" e ffmpeg/ffprobe, que já são liberados.
-const PASTA_STARTUP = path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
+const PASTA_STARTUP = TESTES ? path.join(HOME, "Inicializacao") : path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
 const ATALHO_STARTUP = path.join(PASTA_STARTUP, "EditClau (servidor).lnk");
 const atalhosDesktop = () => [path.join(HOME, "Desktop"), path.join(HOME, "OneDrive", "Desktop"), path.join(HOME, "OneDrive", "Área de Trabalho")].map((d) => path.join(d, "EditClau.lnk"));
 // ferramentas da edição (15/11/2026): Git Bash (scripts do banco visual e o Bash do Claude), Python com yt-dlp,
@@ -1365,7 +1369,7 @@ function pacotesPython(py) {
   return { "yt-dlp": tem("yt_dlp"), "faster-whisper": tem("faster_whisper"), numpy: tem("numpy") };
 }
 function modeloWhisper() {
-  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(HOME, ".cache", "huggingface"), "hub");
+  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(os.homedir(), ".cache", "huggingface"), "hub");
   const snap = path.join(hub, "models--Systran--faster-whisper-medium", "snapshots");
   try { return fs.readdirSync(snap).some((s) => fs.existsSync(path.join(snap, s, "model.bin"))); } catch { return false; }
 }
@@ -1374,7 +1378,7 @@ function chromeHyperframes() {
     for (const e of l) if (e.isFile() && /^chrome(-headless-shell)?\.exe$/i.test(e.name)) return path.join(d, e.name);
     if (n > 0) for (const e of l) if (e.isDirectory()) { const r = achar(path.join(d, e.name), n - 1); if (r) return r; }
     return null; };
-  return achar(path.join(HOME, ".cache", "hyperframes", "chrome"), 4);
+  return achar(path.join(os.homedir(), ".cache", "hyperframes", "chrome"), 4);
 }
 let hfChecagem = { estado: "nao" };
 function checarHyperframes() {
@@ -1463,6 +1467,7 @@ function atualizarPathFerramentas() {
 }
 // o small sai sozinho uma única vez por PC, só depois de o medium estar inteiro (quem baixar o small depois, fica com ele)
 function limparModeloAntigo() {
+  if (TESTES) return; // ferramentas e modelos são compartilhados com o oficial
   try {
     const m = require("./modelos");
     if (m.limparFfplay(HOME, FERR)) console.log("EditClau: ffplay (sem uso) removido");
@@ -1602,7 +1607,7 @@ function itensDaPasta(dir, prefixo = "", pular = null) {
 function fontesFerramentas() {
   const py = acharPython(), bash = acharGitBash();
   let ff = noPath("ffmpeg.exe"); try { if (ff) ff = fs.realpathSync(ff); } catch {}
-  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(HOME, ".cache", "huggingface"), "hub");
+  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(os.homedir(), ".cache", "huggingface"), "hub");
   const L = {};
   L.node = { nome: "Node.js", para: "Servidor do EditClau, HyperFrames e scripts", origem: path.dirname(process.execPath), destino: "%LOCALAPPDATA%\\EditClau\\ferramentas\\node",
     itens: () => itensDaPasta(path.dirname(process.execPath)) };
@@ -1624,7 +1629,7 @@ function fontesFerramentas() {
         const f = path.join(SYS32, dll); if (!mapa.has(dll) && fs.existsSync(f)) { const st = fs.statSync(f); mapa.set(dll, { nome: dll, abs: f, tamanho: st.size, mtime: st.mtimeMs }); } }
       return [...mapa.values()];
     } };
-  const chrome = path.join(HOME, ".cache", "hyperframes", "chrome");
+  const chrome = path.join(os.homedir(), ".cache", "hyperframes", "chrome");
   L.chrome = { nome: "Chrome do HyperFrames", para: "Renderizar e tirar quadros (senão baixa ~150 MB na primeira vez)", origem: chromeHyperframes() ? chrome : null, destino: "%USERPROFILE%\\.cache\\hyperframes\\chrome", motivo: "o HyperFrames ainda não baixou o Chrome neste PC",
     itens: () => itensDaPasta(chrome) };
   const mod = path.join(hub, "models--Systran--faster-whisper-medium");
@@ -1744,7 +1749,7 @@ function npxHyperframes() {
 }
 function planoDesinstalar() {
   const ed = editorAtual(), prot = pastasProtegidas();
-  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(HOME, ".cache", "huggingface"), "hub");
+  const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(os.homedir(), ".cache", "huggingface"), "hub");
   const existe = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
   const g = (id, nome, detalhe, alvos, extra = {}) => {
     alvos = alvos.filter(existe);
@@ -1760,7 +1765,7 @@ function planoDesinstalar() {
     g("atalhos", "Atalhos", "EditClau na Área de Trabalho e “EditClau (servidor)” na Inicialização do Windows.", [ATALHO_STARTUP, ...atalhosDesktop()], { padrao: true }),
     g("claude", "EditClau no Claude", "As regras do EditClau no CLAUDE.md, a faixa de consumo (mod), a skill assistir-video e os ajustes do EditClau no settings.json do Claude.", [MOD_DEST, pastaSkill("assistir-video")], { padrao: true, regras: temEquipe }),
     g("premiere", "Painel do Premiere", "O painel EditClau nas extensões da Adobe.", [pastaPainelPremiere()], { padrao: true }),
-    g("caches", "Caches de vídeo e transcrição", "O Chrome do HyperFrames, o HyperFrames guardado pelo npx e o modelo de transcrição.", [path.join(HOME, ".cache", "hyperframes", "chrome"), ...npxHyperframes(), ...["medium", "small", "base"].map((t) => path.join(hub, "models--Systran--faster-whisper-" + t))], { padrao: true, aviso: "Se você usa o HyperFrames fora do EditClau, ele baixa de novo na próxima vez." }),
+    g("caches", "Caches de vídeo e transcrição", "O Chrome do HyperFrames, o HyperFrames guardado pelo npx e o modelo de transcrição.", [path.join(os.homedir(), ".cache", "hyperframes", "chrome"), ...npxHyperframes(), ...["medium", "small", "base"].map((t) => path.join(hub, "models--Systran--faster-whisper-" + t))], { padrao: true, aviso: "Se você usa o HyperFrames fora do EditClau, ele baixa de novo na próxima vez." }),
     g("plugin", "Plugin HyperFrames no Claude", "As skills de vídeo do HyperFrames ligadas no Claude.", [], { padrao: false, ligado: !!s.enabledPlugins?.["hyperframes@hyperframes"], aviso: "Só marque se não usa as skills de vídeo fora do EditClau." }),
     g("pessoal", "Banco visual e seu perfil de editor", `O banco visual, as marcas e a skill pessoal${ed.skill ? ` (${ed.skill})` : ""}, com o seu gosto e as lições das revisões.`, [pastaBanco(), ...(ed.skill ? [pastaSkill(ed.skill)] : [])], { padrao: false, aviso: "Some deste PC o que o Claude aprendeu com você. Deixe marcado “Salvar meu perfil antes”." }),
   ];
@@ -2805,12 +2810,14 @@ const pastaPainelPremiere = () => path.join(process.env.APPDATA || path.join(os.
 // Premiere em qualquer disco (15/11/2026): Arquivos de Programas do sistema e "<letra>:\Program Files\Adobe" ou "<letra>:\Adobe"
 // nos outros discos (instalação fora do C:). Só fs.
 function premiereNestePC() {
+  if (TESTES) return false; // o painel do Premiere é o do oficial
   const tem = (dir) => { try { return fs.readdirSync(dir).some((n) => /^Adobe Premiere Pro/i.test(n)); } catch { return false; } };
   const bases = [process.env.ProgramFiles, process.env["ProgramW6432"], process.env["ProgramFiles(x86)"]].filter(Boolean).map((p) => path.join(p, "Adobe"));
   for (const l of "CDEFGHIJ") for (const p of ["Program Files\\Adobe", "Arquivos de Programas\\Adobe", "Adobe"]) bases.push(l + ":\\" + p);
   return [...new Set(bases)].some(tem);
 }
 function instalarPainelPremiere(forcar = false) {
+  if (TESTES) throw new Error("a versão de testes não mexe no painel do Premiere");
   const de = path.join(APP, "premiere", PREMIERE_ID), para = pastaPainelPremiere();
   if (!fs.existsSync(de)) return { instalado: false, mudou: false, pasta: para };
   const igual = !forcar && listarArquivos(de).every((rel) => { try { return fs.readFileSync(path.join(de, rel)).equals(fs.readFileSync(path.join(para, rel))); } catch { return false; } });
@@ -4110,6 +4117,7 @@ const server = http.createServer(async (req, res) => {
     // Origin só nas requisições que gravam; o painel do Premiere (/api/premiere) é a exceção (file://)
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !origemLocal(req.headers.origin) && !(seg[0] === "api" && seg[1] === "premiere"))
       return send(res, 403, { erro: "origem não autorizada" });
+    if (TESTES && (u.pathname === "/" || u.pathname === "/index.html")) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }); return res.end(fs.readFileSync(path.join(APP, "public", "index.html"), "utf8").replace(/<title>[^<]*<\/title>/, "<title>EditClau Testes</title>")); }
     if (u.pathname === "/" || u.pathname === "/index.html") return streamFile(req, res, path.join(APP, "public", "index.html"));
     // EditClau como aplicativo (15/11/2026): manifesto e service worker na raiz (o service worker vale para o que está abaixo dele)
     if (u.pathname === "/manifest.webmanifest") return streamFile(req, res, path.join(APP, "public", "manifest.webmanifest"));
@@ -4693,6 +4701,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     // atalho duplicado do aplicativo: o cliente chama depois do "appinstalled" (?simular=1 só lista)
+    if (TESTES && seg[0] === "api" && ((seg[1] === "aplicativo" && seg[2] === "atalhos") || (seg[1] === "config" && seg[2] === "desinstalar")) && req.method === "POST") return send(res, 403, { erro: "a versão de testes não mexe em atalhos nem desinstala: isso é do EditClau oficial" });
     if (seg[0] === "api" && seg[1] === "aplicativo" && seg[2] === "atalhos" && req.method === "POST") return send(res, 200, limparAtalhoDuplicado(u.searchParams.get("simular") === "1"));
     // desinstalar (15/11/2026): GET mostra o que sai; POST apaga (exige a palavra de confirmação; simular: true só lista)
     if (seg[0] === "api" && seg[1] === "config" && seg[2] === "desinstalar") {
