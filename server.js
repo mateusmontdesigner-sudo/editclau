@@ -1163,7 +1163,7 @@ function acompanharExtracao(id) {
   };
 }
 const zipJobs = new Map(); // pasta do projeto -> { estado: "rodando"|"ok"|"erro", feito, total, arquivo, saida, tamanho, erro }
-const ZIP_SEMPRE_FORA = new Set(["node_modules", ".git", ".lixeira-editclau", ".miniaturas", ".montagem-historico"]);
+const ZIP_SEMPRE_FORA = new Set([".editclau-diario", "node_modules", ".git", ".lixeira-editclau", ".miniaturas", ".montagem-historico"]);
 // modo "leve" (padrão): sem o que o EditClau refaz (cópias leves, renders antigos, entregas); "completo": tudo, menos node_modules e .git.
 // brutos=false deixa de fora a pasta Bruto/. Projeto de design leva sempre o board, as referências e as artes geradas.
 // de que parte do projeto é o arquivo (a tela de exportar mostra o peso de cada uma)
@@ -2879,7 +2879,7 @@ let _chat;
 // lista de conversas do chat (20/12/2026, pedido do editor): só as do EditClau, ou seja, abertas na pasta do programa,
 // no banco visual ou dentro de um projeto de vídeo ou de board (pastas monitoradas e avulsos). Conversa de outra pasta fica de fora.
 const conversaDoEditClau = (dir) => { if (!dir) return false; try { return dentro(dir, APP) || dentro(dir, pastaBanco()) || dentroDasRaizes(dir) || dentroDasRaizesDesign(dir) || (CONFIG.ocultos || []).some((o) => dentro(dir, o)); } catch { return false; } };
-const chat = () => (_chat = _chat || require("./chat")({ doEditClau: conversaDoEditClau, casaDoProjeto: (d) => (ehProjetoDesign(d) ? d : casaDoProjeto(d)), nomeProjeto: projetoDaPasta, alvoDaPasta: alvoDoChat, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro, refrescaChats: () => { chatsMemo = null; }, chatsDoApp: () => desktopChats(),
+const chat = () => (_chat = _chat || require("./chat")({ doEditClau: conversaDoEditClau, casaDoProjeto: (d) => (ehProjetoDesign(d) ? d : casaDoProjeto(d)), nomeProjeto: projetoDaPasta, alvoDaPasta: alvoDoChat, sessionsFor, claudeProjects: CLAUDE_PROJECTS, appDir: APP, logErro, diario, refrescaChats: () => { chatsMemo = null; }, chatsDoApp: () => desktopChats(),
   // todas as conversas do Claude neste PC (qualquer pasta), com o título e o "arquivada" do app
   // histórico do chat (17/12/2026): as mesmas sessões que o app lista, ou seja, as da conta em uso nele (a do registro mexido por
   // último), na pasta que o app mostra. Sessão de outra conta e id antigo de uma sessão do app ficam de fora; o que o app não conhece vai como "só aqui".
@@ -3537,7 +3537,11 @@ function openUrl(url) {
 const ARQ_DESTINO = path.join(HOME, ".claude", "editclau-pedidos.json");
 const destinoPedidos = () => { try { return JSON.parse(fs.readFileSync(ARQ_DESTINO, "utf8")).destino === "chat" ? "chat" : "app"; } catch { return "app"; } };
 const pedidosChat = new Map(); // token -> { dir, prompt, session, em }
+// diário de bordo do projeto (22/12/2026): ver diario.js e regras/diario.md
+let _diario = null;
+const diario = () => (_diario = _diario || require("./diario-vigia")({ appDir: APP, sessionsFor, claudeProjects: CLAUDE_PROJECTS, logErro, listar: () => [...scanProjects(false), ...scanDesign(false)].map((p) => p.dir).filter(Boolean) }));
 function abrirAgente(dir, prompt, o = {}) {
+  const dirPedido = dir;
   if (!ehProjetoDesign(dir)) dir = casaDoProjeto(dir); // board (17/12/2026): abre na pasta do BOARD.json, porque saidaEm e as referências do pedido são relativos a ela
   const motor = "claude";
   if (!o.forcarApp && destinoPedidos() === "chat" && chat().existe()) { // forcarApp: o editor pediu "no app" de propósito
@@ -3547,10 +3551,11 @@ function abrirAgente(dir, prompt, o = {}) {
     pedidoPend = { token, em: agora };
     return { ok: true, motor: "chat", url: null };
   }
-  let url;
+  let url; const recado = prompt && !o.session ? diario().recado(dirPedido) : "";
   if (o.session) { const c = desktopChats().get(o.session); url = c ? `claude://claude.ai/epitaxy/${c.local}` : `claude://resume?session=${o.session}`; }
-  else url = `claude://code/new?folder=${encodeURIComponent(dir)}` + (prompt ? `&q=${encodeURIComponent(String(prompt).slice(0, 4000))}` : "");
+  else url = `claude://code/new?folder=${encodeURIComponent(dir)}` + (prompt ? `&q=${encodeURIComponent(String(prompt).slice(0, 4000 - recado.length) + recado)}` : "");
   if (!openUrl(url)) return { ok: false, motor, erro: SEM_APP_CLAUDE, semApp: true };
+  if (prompt && !o.session) diario().pedido(dirPedido, prompt, { via: "app" });
   return { ok: true, motor, url };
 }
 // resposta 409 padrão quando o Claude não abriu (a tela oferece copiar o pedido)
@@ -4404,6 +4409,8 @@ const server = http.createServer(async (req, res) => {
       }
       // sessões do Claude para reabrir
       if (action === "sessions") return send(res, 200, sessionsFor(dir));
+      // onde parou (diário de bordo): o mesmo resumo do ONDE-PAROU.md, em dados
+      if (action === "diario" && req.method === "GET") { const D = require("./diario"); return send(res, 200, { ...D.situacao(dir), texto: D.texto(dir) }); }
       if (action === "claude-ativo") return send(res, 200, claudeAtivo(dir));
       if (action === "claude" && req.method === "POST") {
         // abre o agente: no Claude, a sessão pedida (chat do app ou claude://resume) ou uma nova na pasta do projeto;
@@ -6725,6 +6732,7 @@ server.once("listening", () => {
   if (PORT == 4000) try { if (require("./ferramentas").janelaSemArgumento(FERR)) console.log("EditClau: janela preparada para abrir sem a pasta"); } catch (e) { console.log("EditClau: não preparei a janela para abrir sem a pasta: " + e.message); }
   try { completarSkillPessoal(CONFIG.editor?.skill); } catch (e) { console.log("EditClau: não completei a skill pessoal: " + e.message); }
   chavePainel(); // existe antes de o painel pedir
+  diario(); // retoma o acompanhamento dos trabalhos abertos
   if (premiereNestePC()) try { const r = instalarPainelPremiere(); if (r.mudou) console.log("EditClau: painel do Premiere instalado/atualizado em " + r.pasta + " (reabra o Premiere)"); } catch (e) { console.log("EditClau: não instalei o painel do Premiere: " + e.message); }
   // "localhost" resolve primeiro para ::1; sem ouvir ali, cada conexão esperava ~0,2 s antes de cair no 127.0.0.1
   const v6 = http.createServer((req, res) => server.emit("request", req, res));

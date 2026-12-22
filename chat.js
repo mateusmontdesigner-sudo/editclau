@@ -176,7 +176,7 @@ function sondarComandos(cwd) {
   });
 }
 
-module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, nomeProjeto = () => null, alvoDaPasta = () => null, sessionsFor, claudeProjects, appDir, logErro, refrescaChats, chatsDoApp, todasSessoes }) {
+module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, nomeProjeto = () => null, alvoDaPasta = () => null, sessionsFor, claudeProjects, appDir, logErro, diario, refrescaChats, chatsDoApp, todasSessoes }) {
   const convs = new Map(); // id -> conversa
 
   // avisos para o ícone do chat (16/12/2026): terminou, deu erro ou espera uma autorização. A tela pergunta por eles em qualquer
@@ -231,7 +231,7 @@ module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, no
     const exe = acharClaude();
     if (!exe) throw new Error("O Claude Code não foi encontrado neste computador.");
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-      "--permission-prompt-tool", "stdio", "--permission-mode", c.modo, "--model", c.modelo, "--append-system-prompt", NO_CHAT];
+      "--permission-prompt-tool", "stdio", "--permission-mode", c.modo, "--model", c.modelo, "--append-system-prompt", NO_CHAT + (diario?.().recado(c.dir || c.cwd) || "")];
     if (appDir) args.push("--add-dir", appDir);
     if (c.sessao) args.push("--resume", c.sessao);
     const env = { ...process.env }; delete env.CLAUDECODE;
@@ -252,6 +252,7 @@ module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, no
     p.on("close", () => {
       if (c.proc !== p) return;
       c.proc = null; c.pend.clear(); c.parcial = "";
+      if (c.estado !== "parado") anotarFim(c, c.fechando ? "interrompido" : "erro", c.fechando ? "" : "o Claude fechou antes de terminar");
       if (c.estado !== "parado" && !c.fechando) push(c, { k: "erro", texto: "O Claude fechou antes de terminar" + (c.erroTxt ? ": " + cortar(c.erroTxt.trim().split("\n").pop(), 200) : "") + ". Mande a mensagem de novo para continuar a conversa." });
       c.estado = "parado";
     });
@@ -321,6 +322,7 @@ module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, no
         { const mu = j.modelUsage || {}, k = mu[c.modeloReal] ? c.modeloReal : Object.keys(mu).find((x) => c.modeloReal && x.startsWith(c.modeloReal)); if (mu[k]?.contextWindow > 0) c.janelaReal = mu[k].contextWindow; } // a janela que o próprio Claude informa
         c.estado = c.pend.size ? "aguardando" : "parado"; c.parcial = ""; c.pensando = false;
         const parou = !!c.parando; c.parando = false;
+        anotarFim(c, parou ? "interrompido" : j.is_error ? "erro" : "vez", j.is_error && !parou ? cortar(j.result || j.subtype, 300) : "");
         push(c, { k: "fim", ms: j.duration_ms || 0, parou, erro: j.is_error && !parou ? cortar(j.result || j.subtype, 300) : null,
           tokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0) });
         return;
@@ -369,7 +371,11 @@ module.exports = function criarChat({ doEditClau = () => true, casaDoProjeto, no
     const imgs = arqs.filter((p) => { try { return MIME_IMG[path.extname(p).toLowerCase()] && fs.statSync(p).size <= 5 * 1024 * 1024; } catch { return false; } });
     if (imgs.length) content = [...imgs.map((p) => ({ type: "image", source: { type: "base64", media_type: MIME_IMG[path.extname(p).toLowerCase()], data: fs.readFileSync(p).toString("base64") } })), { type: "text", text: corpo }];
     escreve(c, { type: "user", message: { role: "user", content } });
+    if (!/^\/(context|usage|compact|clear|cost)\b/.test(texto)) diario?.().pedido(c.dir || c.cwd, corpo, { via: "chat", sessao: c.sessao });
   }
+  // diário de bordo: como a vez do Claude acabou, com a última fala dele
+  const fala = (c) => { for (let i = c.eventos.length - 1; i >= 0 && c.eventos[i].k !== "eu"; i--) if (c.eventos[i].k === "texto") return c.eventos[i].texto; return ""; };
+  const anotarFim = (c, estado, erro) => diario?.().fim(c.dir || c.cwd, { estado, texto: [erro, fala(c)].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ") });
 
   function parar(c) {
     if (!c.proc) return;
