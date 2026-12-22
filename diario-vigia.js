@@ -40,7 +40,7 @@ module.exports = function criar({ appDir, sessionsFor, claudeProjects, listar, l
     for (const l of b.toString("utf8").split("\n").reverse()) {
       if (!/"type":"(assistant|user)"/.test(l)) continue;
       let j; try { j = JSON.parse(l); } catch { continue; }
-      if (j.isSidechain || j.isMeta) continue;
+      if (j.isSidechain || j.isMeta || j.isCompactSummary || j.isVisibleInTranscriptOnly) continue; // resumo automático de conversa longa não é pedido
       const c = j.message?.content, txt = (typeof c === "string" ? c : (c || []).filter((x) => x.type === "text").map((x) => x.text).join("\n")).trim();
       if (!txt) continue;
       if (j.type === "assistant") { r.fala ||= txt; continue; }
