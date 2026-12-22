@@ -85,10 +85,13 @@ function bloco(dir) {
   return [INI, "# Projeto do EditClau", "", "Este vídeo ou arte é revisado no EditClau. Responda em português do Brasil. **Antes de mexer em qualquer arquivo**, faça nesta ordem:", "",
     "1. Leia `ONDE-PAROU.md`, nesta pasta, se existir: o que já foi feito e o que falta.",
     "2. Assuma o trabalho (se avisar que outra IA está aqui, pare e pergunte ao editor):", "", "   ```", "   " + cmd('abrir "o que vou fazer"'), "   ```", "",
-    `3. Leia o manual, \`${barra(ARQ)}\`, e o arquivo de \`${app}/regras/\` que ele indica para a tarefa. São longos: se a leitura vier cortada, leia em partes.`,
+    `3. Leia o manual, \`${barra(ARQ)}\`, e o arquivo de \`${app}/regras/\` que ele indica para a tarefa. São longos: leia um arquivo por comando, em partes, sem limite curto de saída. Leitura cortada não vale como lida.`,
+    "   O `abrir` do passo 2 mostra o passo a passo da rodada, quando há notas pendentes: siga-o.",
     "4. Leia as skills (guias em texto, com o critério de edição):", ...[arq("editor-base"), arq("banco-visual"), ed].filter(Boolean).map((f) => `   - \`${f}\``), "",
     "A cada passo concluído, e no fim (o que faltar vai em `proximo`):", "", "```", cmd('passo "o que ficou pronto"'), cmd('fim "resumo"'), "```", "",
     "- No PowerShell, leia os textos com `Get-Content -Encoding UTF8`, senão os acentos quebram. Para gravar, use a sua ferramenta de edição ou o Node, nunca `Set-Content`: ele troca o formato do arquivo inteiro. Mude só as linhas necessárias.",
+    "- **Os arquivos desta pasta são para você editar.** Se uma gravação falhar, mostre o erro exato ao editor; não diga que falta acesso sem ter tentado.",
+    "- Se você roda numa caixa isolada, não rode comandos `hyperframes` (`check`, `snapshot`, `render`): não abrem lá. Diga o que ficou sem conferir.",
     "- O manual vence o texto abaixo deste bloco quando os dois discordarem. **Não renderize o vídeo** ao terminar (nada de `npm run render`); só quando o editor pedir.",
     ...(TESTES ? [`- Este projeto é da **versão de testes**: use as regras e os scripts de \`${app}\`, mesmo que as regras gerais do PC apontem para outra pasta do EditClau.`] : []), FIM].join("\n");
 }

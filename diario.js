@@ -167,6 +167,19 @@ function publicar(dir) {
 function ocupado(dir, motor) { const s = situacao(dir); return s.estado === "andamento" && s.motor && s.motor !== motor ? s : null; }
 function registrar(dir, e) { conferir(dir); const l = anotar(dir, e); publicar(dir); return l; }
 
+// passo a passo curto de uma rodada de notas, para IA que lê pouco dos guias longos (o Codex viu 200 de 35 mil tokens e desistiu, 22/12/2026)
+function receita(dir, app, m, s) {
+  const d = dir.split(path.sep).join("/"), c = (x) => `node "${app}/diario.js" "${d}" ${x} --motor ${m}`;
+  return ["## Passo a passo desta rodada (" + s.rodada.id + ")", "",
+    "Os guias são longos: leia **um arquivo por comando**, em partes, sem limite curto de saída. Se a leitura vier cortada, leia o resto antes de seguir.", "",
+    `1. Leia ${app}/regras/revisao.md inteiro. Em nota de texto, movimento, arte ou som, leia também a skill que o manual indica.`,
+    `2. Ache no HTML do projeto o que a nota cita e mude só isso. Os arquivos de ${d} são para você editar. Se uma gravação falhar, copie o erro exato na resposta; não diga que falta acesso sem ter tentado.`,
+    `3. Rode: node "${app}/quadros.js" "${d}" depois ${s.rodada.id}. Se avisar que não abre na sua proteção, siga sem ele.`,
+    "4. No REVISAO.json, em cada nota da rodada, grave a \"resposta\" (uma frase) e o \"status\": \"feito\" só se você viu a mudança no quadro; sem ver o quadro, \"pendente\", com a resposta começando por \"Aplicada, aguardando conferência:\". Não mexa nas outras rodadas.",
+    "5. " + c('passo "o que mudou"'),
+    "6. " + c('fim "resumo"') + "  (ele recusa se alguma nota estiver sem resposta)", ""].join("\n");
+}
+
 module.exports = { projetoDe, ler, anotar, registrar, conferir, situacao, texto, publicar, ocupado, nomeMotor, DIARIO, RESUMO, PARADO_MS };
 
 // ------------------------------------------------------------ linha de comando
@@ -192,7 +205,8 @@ if (require.main === module) {
     else registrar(dir, { tipo: "pedido", motor: m, via: "ia", texto: cortar(txt, 4000) });
     const app = __dirname.split(path.sep).join("/");
     // a IA lia "em andamento com <ela mesma>" como se fosse outra (22/12/2026): dizer com todas as letras
-    console.log(`✔ Trabalho assumido por você (${nomeMotor(m)}). Nenhuma outra IA está neste projeto: pode trabalhar. "Em andamento com ${nomeMotor(m)}", abaixo, é você.\nAgora leia ${app}/MANUAL.md e o arquivo de ${app}/regras/ da tarefa (notas de revisão: revisao.md).\n`);
+    console.log(`✔ Trabalho assumido por você (${nomeMotor(m)}). Nenhuma outra IA está neste projeto: pode trabalhar. "Em andamento com ${nomeMotor(m)}", abaixo, é você.\nAgora leia ${app}/MANUAL.md e o arquivo de ${app}/regras/ da tarefa (notas de revisão: revisao.md), um por vez.\n`);
+    if (m !== "claude" && s.pendentes.length) console.log(receita(dir, app, m, s));
     console.log(texto(dir)); process.exit(0);
   }
   if (acao === "fim") { // pedido de revisão só termina com cada nota respondida no REVISAO.json (o Codex encerrou sem responder, 22/12/2026)

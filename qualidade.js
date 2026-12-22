@@ -20,6 +20,9 @@ const http = require("http");
 const { spawnSync } = require("child_process");
 
 const dir = path.resolve(process.argv[2] || process.cwd()).replace(/[\\/]+$/, "");
+if (process.env.CODEX_SANDBOX_NETWORK_DISABLED === "1" || /[\\/]Packages[\\/][^\\/]+[\\/]AC([\\/]|$)/i.test(process.env.LOCALAPPDATA || "")) { // IA em caixa isolada: igual ao quadros.js
+  console.log("A medição de qualidade não abre dentro da sua proteção, e isso é esperado: não tente de novo nem peça para desligar a proteção. Diga ao editor que ficou sem medir."); process.exit(3);
+}
 const comoJson = process.argv.includes("--json");
 const rapido = process.argv.includes("--rapido");
 const PASSO = Math.max(0.05, Number((process.argv.find((a) => a.startsWith("--passo=")) || "").split("=")[1]) || 0.1);
