@@ -15,13 +15,13 @@ const CAB = { "User-Agent": "EditClau-atualizador", Accept: "application/vnd.git
 // Consulta repetida só confere se mudou (ETag): resposta 304 não conta no limite do GitHub
 const ETAGS = new Map();
 // GET com redirecionamento; sem destino devolve o JSON, com destino grava o arquivo (onProgresso(baixado, total))
-function pegar(url, { destino, onProgresso, saltos = 5, tempo = 60000 } = {}) {
+function pegar(url, { destino, onProgresso, saltos = 5, tempo = 60000, texto } = {}) {
   return new Promise((ok, falha) => {
     const cache = !destino && url.startsWith("https://api.github.com/") ? ETAGS.get(url) : null;
-    const req = https.get(url, { headers: cache ? { ...CAB, "If-None-Match": cache.etag } : CAB }, (res) => {
+    const req = https.get(url, { headers: texto ? { "User-Agent": CAB["User-Agent"] } : cache ? { ...CAB, "If-None-Match": cache.etag } : CAB }, (res) => {
       if (res.statusCode === 304 && cache) { res.resume(); return ok(cache.json); }
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && saltos > 0) {
-        res.resume(); return ok(pegar(new URL(res.headers.location, url).toString(), { destino, onProgresso, saltos: saltos - 1, tempo }));
+        res.resume(); return ok(pegar(new URL(res.headers.location, url).toString(), { destino, onProgresso, saltos: saltos - 1, tempo, texto }));
       }
       if (res.statusCode !== 200) {
         let corpo = ""; res.on("data", (d) => { if (corpo.length < 2000) corpo += d; });
@@ -33,7 +33,7 @@ function pegar(url, { destino, onProgresso, saltos = 5, tempo = 60000 } = {}) {
         });
         return;
       }
-      if (!destino) { const partes = []; res.on("data", (d) => partes.push(d)); res.on("end", () => { try { const json = JSON.parse(Buffer.concat(partes).toString("utf8")); if (res.headers.etag && url.startsWith("https://api.github.com/")) ETAGS.set(url, { etag: res.headers.etag, json }); ok(json); } catch (e) { falha(e); } }); return; }
+      if (!destino) { const partes = []; res.on("data", (d) => partes.push(d)); res.on("end", () => { try { const corpo = Buffer.concat(partes).toString("utf8"); if (texto) return ok(corpo); const json = JSON.parse(corpo); if (res.headers.etag && url.startsWith("https://api.github.com/")) ETAGS.set(url, { etag: res.headers.etag, json }); ok(json); } catch (e) { falha(e); } }); return; }
       const total = +res.headers["content-length"] || 0; let baixado = 0;
       fs.mkdirSync(path.dirname(destino), { recursive: true });
       const out = fs.createWriteStream(destino + ".parcial");
@@ -47,16 +47,26 @@ function pegar(url, { destino, onProgresso, saltos = 5, tempo = 60000 } = {}) {
   });
 }
 
-// versão mais nova do ramo e, se der, o que mudou desde a daqui (mensagens dos commits)
+// Commits mais novos pelo feed público do GitHub: não entra no limite de 60 consultas por hora da API (sem login, até
+// a resposta "nada mudou" conta, e o limite é do IP inteiro). Traz os últimos 20, do mais novo ao mais velho.
+const semXml = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+function lerFeed(xml) {
+  return xml.split("<entry>").slice(1).map((e) => ({
+    sha: (e.match(/Commit\/([0-9a-f]{40})/) || [])[1],
+    data: (e.match(/<updated>([^<]+)<\/updated>/) || [])[1] || null,
+    mensagem: semXml(((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || "").trim().split("\n")[0]),
+  })).filter((c) => c.sha);
+}
+
+// versão mais nova do ramo e o que mudou desde a daqui (mensagens dos commits)
 async function verificar(repo, shaLocal, ramo = "main") {
-  const c = await pegar(`https://api.github.com/repos/${repo}/commits/${ramo}`);
-  const r = { repo, sha: c.sha, data: c.commit?.committer?.date || c.commit?.author?.date || null, mensagem: String(c.commit?.message || "").split("\n")[0], atual: !!shaLocal && shaLocal === c.sha, novidades: [] };
+  const lista = lerFeed(await pegar(`https://github.com/${repo}/commits/${ramo}.atom`, { texto: true }));
+  if (!lista.length) throw new Error("o GitHub não devolveu a lista de versões");
+  const c = lista[0];
+  const r = { repo, sha: c.sha, data: c.data, mensagem: c.mensagem, atual: !!shaLocal && shaLocal === c.sha, novidades: [] };
   if (shaLocal && !r.atual) {
-    try {
-      const cmp = await pegar(`https://api.github.com/repos/${repo}/compare/${shaLocal}...${c.sha}`);
-      r.novidades = (cmp.commits || []).map((x) => String(x.commit?.message || "").split("\n")[0]).filter(Boolean).reverse().slice(0, 30);
-      r.arquivosMudam = (cmp.files || []).length;
-    } catch {}
+    const daqui = lista.findIndex((x) => x.sha === shaLocal);
+    r.novidades = lista.slice(0, daqui < 0 ? lista.length : daqui).map((x) => x.mensagem).filter(Boolean);
   }
   return r;
 }
