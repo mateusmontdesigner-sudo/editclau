@@ -30,11 +30,14 @@ function montarLinhaDoTempo(id, opts = {}) {
 
   // ---------------------------------------------------------------- carregar: blocos montados das faixas que o faixas.js lê do
   // HTML. Blocos que se sobrepõem na mesma faixa vão para trilhas próprias (Filmagem, Filmagem 2…)
-  async function carregar() {
+  // de novo (23/12/2026): o HTML do projeto mudou com a tela aberta; relê tudo e mantém zoom, altura e rolagem
+  let pedido = 0;
+  async function carregar(denovo) {
+    const meu = ++pedido;
     try { proj = await api(`/api/projects/${id}`); } catch { return; }
     if (proj.type === "video") return montarVideoImportado();
-    let fx; try { fx = await api(`/api/projects/${id}/faixas?file=`); } catch (e) { return toast("Não montei a linha do tempo: " + e.message); }
-    if (!vivo) return;
+    let fx; try { fx = await api(`/api/projects/${id}/faixas?file=`); } catch (e) { return denovo && ed ? undefined : toast("Não montei a linha do tempo: " + e.message); } // arquivo no meio da gravação: fica a timeline atual até a próxima mudança
+    if (!vivo || meu !== pedido) return;
     const SOM = { voz: "som:voz", trilha: "som:trilha", sfx: "som:sfx", vinheta: "som:vinheta" };
     const trilhas = [], clipes = []; let fim = 0;
     for (const f of fx.faixas || []) {
@@ -50,7 +53,7 @@ function montarLinhaDoTempo(id, opts = {}) {
         for (const b of bs) clipes.push({ trilha: tid, ini: b.ini, dur: b.dur, vel: b.som?.rate || 1, nome: b.nome || "", ...(audio && b.som?.src ? { som: b.som } : {}) });
       });
     }
-    pronto({ trilhas, clipes, fps: proj.fps || 30, duracao: fx.total || fim || 1 });
+    pronto({ trilhas, clipes, fps: proj.fps || 30, duracao: fx.total || fim || 1 }, denovo);
     carregarOndas();
   }
   // forma de onda de cada bloco de áudio (15/12/2026): só o pedaço do arquivo que o bloco usa (início no arquivo e velocidade), com o volume
@@ -88,9 +91,15 @@ function montarLinhaDoTempo(id, opts = {}) {
     for (let i = 0; i < n; i++) { const a = Math.max(0.02, Math.min(1, picos[i] || 0)) * 48; cima += `L${i} ${(50 - a).toFixed(1)}`; baixo = `L${i} ${(50 + a).toFixed(1)}` + baixo; }
     return `<svg class="ed-onda" viewBox="0 0 ${n - 1 || 1} 100" preserveAspectRatio="none"><path d="M0 50${cima}${baixo}Z"/></svg>`;
   }
-  function pronto(dados) {
+  const chaveOnda = (c) => (c.som ? JSON.stringify([c.som, c.dur]) : "");
+  function pronto(dados, denovo) {
+    const velho = denovo && ed, rel = velho ? pps / PPS_MIN() : 1, esq = velho ? sDe(area.scrollLeft) : 0, cima = area.scrollTop;
+    if (velho) { const tem = new Map(velho.clipes.filter((c) => c.onda && c.som).map((c) => [chaveOnda(c), c.onda])); for (const c of dados.clipes) { const o = tem.get(chaveOnda(c)); if (o) c.onda = o; } } // a onda não pisca
     ed = dados; fps = ed.fps || 30; dur = ed.duracao || 1;
-    largAnt = area.clientWidth; zoomCaber(); desenhar();
+    largAnt = area.clientWidth;
+    if (!velho) { zoomCaber(); return desenhar(); }
+    pps = Math.min(PPS_MAX, Math.max(PPS_MIN(), PPS_MIN() * rel)); sincZoom(); desenhar();
+    area.scrollLeft = rel > 1.01 ? xDe(esq) : 0; area.scrollTop = cima; moverAgulha();
   }
 
   // coluna dos nomes recolhível: só o ícone de cada trilha (e um nome curto embaixo); o nome inteiro fica no título
@@ -379,5 +388,5 @@ function montarLinhaDoTempo(id, opts = {}) {
     const t0 = el.offsetTop, t1 = t0 + el.offsetHeight, v0 = area.scrollTop, v1 = v0 + area.clientHeight - 24;
     if (t0 < v0 + REG) area.scrollTop = Math.max(0, t0 - REG - 4); else if (t1 > v1) area.scrollTop = t1 - area.clientHeight + 28;
   }
-  return { destruir, zoom: zoomDe, altura: alturaDe, cabe, redesenhar: () => ed && desenhar(), fids, mostrarFaixa, rolarInicio: () => { area.scrollLeft = 0; area.scrollTop = 0; } };
+  return { destruir, recarregar: () => carregar(true).catch(() => {}), zoom: zoomDe, altura: alturaDe, cabe, redesenhar: () => ed && desenhar(), fids, mostrarFaixa, rolarInicio: () => { area.scrollLeft = 0; area.scrollTop = 0; } };
 }

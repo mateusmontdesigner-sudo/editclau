@@ -894,7 +894,8 @@ function ligarCardsVideo(grid, getLista, recarregar) {
     if (a.startsWith("etapa|")) aplicarEtapa(p, a.slice(6), () => recarregar());
     if (a === "pausa") { try { await api(`/api/projects/${id}/pausa`, { method: "POST", body: { pausado: !p.pausado } }); toast(p.pausado ? "Projeto retomado" : "Projeto pausado (continuar depois)"); recarregar(); } catch (er) { toast("Erro: " + er.message); } }
     if (a === "semprevia") avisoSemPrevia(p, () => acao("render", b, card, id));
-    if (a === "mais") subSessoes(menuEm(b, menuSecoes(travarEtapa(CV.menuDe(p), card), [
+    if (a === "mais") subSessoes(menuEm(b, menuSecoes(travarEtapa(CV.menuDe(p).filter((x) => x[0] !== "iniciar" || !card?.querySelector(".claude-ed")), card), [ // com o Claude editando, sem "Abrir o pedido de novo"
+     
       ["", { claude: ["claude", "", { destaque: true, mini: ["claudeapp", "No app", "abrir", "Abrir a mesma sessão no app do Claude"] }] }],
       ["Editar", { iniciar: ["enviar"], cancelar: ["x"], rev: ["olho", "Ver o vídeo e marcar notas por frame"], montar: ["montagem"], studio: ["timeline"], render: ["render"] }],
       ["Projeto", { etapa: ["marcar"], pausa: [p.pausado ? "play" : "pause"], folder: ["pasta", "No Explorador"], cor: ["gota"], exportarzip: ["exportar"] }],
@@ -2703,9 +2704,20 @@ async function renderReview(id, params = new URLSearchParams()) {
     if (modoVivo()) { montarVivo(voltarAoFrame); return; }
     if (!videoRel) {
       player.innerHTML = aguardandoClaude(proj)
-        ? vazioUi("filme", "Ainda sem prévia", "O Claude ainda não montou este vídeo. Inicie a sessão com o pedido: quando ela terminar, a prévia aparece aqui sozinha.", `<button class="primary bt-m" id="b-iniciar">${ic("claude")} Iniciar a sessão do Claude</button><button class="bt-m" id="b-irmont">Abrir a Montagem</button>`, "solto")
+        ? vazioUi("filme", "Ainda sem prévia", "O Claude ainda não montou este vídeo. Inicie a sessão com o pedido: quando ela terminar, a prévia aparece aqui sozinha.", `<button class="primary bt-m" id="b-iniciar" hidden>${ic("claude")} Iniciar a sessão do Claude</button><button class="bt-m" id="b-irmont">Abrir a Montagem</button>`, "solto")
         : vazioUi("filme", "Nenhuma prévia renderizada", "Renderize para ver o vídeo aqui.", `<button class="primary bt-m" onclick="document.getElementById('b-render').click()">Renderizar prévia</button>`, "solto");
       $("#b-iniciar") && ($("#b-iniciar").onclick = () => iniciarNoClaude(proj));
+      const bIni = $("#b-iniciar"), txIni = bIni?.closest(".vz")?.querySelector("p");
+      if (bIni) { // decupagem, material ou roteiro em andamento: o envio da montagem espera (travaMontagem, montagem.js)
+        const livre = txIni?.textContent || "", titIni = txIni?.previousElementSibling; // o título leva o motivo: no player pequeno o texto some
+        const olhar = async () => {
+          if (!bIni.isConnected) return clearInterval(t);
+          const mg = await lerMontagem(proj.dir); if (!mg) return;
+          const tr = await travaProjeto(proj.id, mg), rasc = mg.status !== "enviada"; bIni.hidden = !!tr || rasc; $("#b-irmont")?.classList.toggle("primary", !tr && rasc); // rascunho: o envio fica só na Montagem
+          if (titIni) titIni.textContent = tr ? tr.titulo : "Ainda sem prévia"; if (txIni) txIni.textContent = tr ? tr.texto || "O envio da montagem libera sozinho quando ele terminar." : rasc ? "A montagem ainda é um rascunho: continue de onde parou e envie pelo Resumo." : livre;
+        };
+        const t = setInterval(olhar, 3000); olhar();
+      }
       $("#b-irmont") && ($("#b-irmont").onclick = () => (location.hash = "#/montagem/" + id));
       return;
     }
@@ -2738,7 +2750,7 @@ async function renderReview(id, params = new URLSearchParams()) {
       if (!video?.__vivo || !document.contains(video.el)) return clearInterval(tHtml);
       let m; try { m = (await api(`/api/projects/${id}/html-mtime`)).mtime; } catch { return; }
       if (!htmlVisto) { htmlVisto = m; return; }
-      if (m > htmlVisto + 500) { htmlVisto = m; video.recarregar(Math.round(m)); carregarFaixas(); toast("Projeto atualizado: o ao vivo já mostra a mudança"); }
+      if (m > htmlVisto + 500) { htmlVisto = m; video.recarregar(Math.round(m)); carregarFaixas(); linhaTempo?.recarregar(); toast("Projeto atualizado: o ao vivo já mostra a mudança"); }
       if (ctx?.v?.__vivo) { // trecho tocando ao vivo no Vídeo inteiro: mudou o código do trecho, recarrega só ele
         let mt; try { mt = (await api(`/api/projects/${ctx.t.id}/html-mtime`)).mtime; } catch { return; }
         if (!ctx?.v?.__vivo) return;
@@ -4221,6 +4233,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
     const mais = ev.currentTarget, st = $("#b-studio");
     const sep = (t) => ["", t, null, null, null, null, { sep: true }];
     const itens = [["claude", "Sessão do Claude", "Abre a conversa atual do projeto neste chat", false, null, "claude", { destaque: true, mini: ["claudeapp", "No app", "abrir", "Abrir a mesma sessão no app do Claude"] }], sep("Editar")];
+    if (!ehTrecho && proj.type !== "video") itens.push(["montar", "Montagem", "Briefing, decupagem, estilo, áudio e receitas deste vídeo", false, null, "montagem"]);
     if (!ehTrecho && proj.type === "hyperframes") itens.push(["trecho", "Refazer só um trecho…", `${Teclas.dica("ent", "Marque entrada")} e ${Teclas.dica("sai", "saída")}: vira um projeto à parte, sem mexer no vídeo inteiro`, false, null, "clipe"]);
     if (!st.hidden) itens.push(["studio", "Abrir timeline (Studio)", st.disabled ? st.title : "Editar à mão; depois renderize a prévia", st.disabled, null, "timeline"]);
     itens.push(["banco", "Guardar no banco…", "O jeito deste vídeo, ou só uma legenda, transição ou efeito", false, null, "banco"],
@@ -4233,6 +4246,7 @@ O que guardar, nome, categoria, trecho, marca e prévia estão no item ${item.id
       if (v === "teclas") return Teclas.abrir();
       if (v === "claude") irParaSessao(id, "chat");
       else if (v === "claudeapp") irParaSessao(id, "app");
+      else if (v === "montar") location.hash = "#/montagem/" + id;
       else if (v === "trecho") criarTrechoModal();
       else if (v === "studio") openStudio(id, mais);
       else if (v === "pasta") $("#b-pasta").click();
@@ -9126,7 +9140,7 @@ function selectEmMenu(sel) {
       if (sel.value === v) return;
       sel.value = v; sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true })); pinta();
     }, undefined, (mn) => {
-      mn.classList.add("cl-menu-esc", "sem-ico"); if (!sel.closest(".modal")) mn.classList.add("cl-menu-peq"); mn.style.minWidth = bt.offsetWidth + "px";
+      mn.classList.add("cl-menu-esc", "sem-ico"); if (!sel.closest(".modal")) mn.classList.add("cl-menu-peq"); mn.style.minWidth = Math.min(bt.offsetWidth, sel.closest(".modal") ? 320 : 220) + "px"; // campo largo não estica o menu
       mn.querySelectorAll("[data-v]").forEach((b) => { const on = b.dataset.v === sel.value; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
     });
   };

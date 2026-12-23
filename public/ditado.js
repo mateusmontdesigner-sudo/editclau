@@ -76,7 +76,7 @@
     try { est = await api("/api/ditado"); } catch {}
     ocupado = false;
     if (est && (!est.python || est.falta.length)) return preparar(est);
-    const daCaixa = b.hasAttribute("data-ditar-caixa") && b.closest(".pt-caixa")?.querySelector("textarea");
+    const daCaixa = b.hasAttribute("data-ditar-caixa") && b.closest(".pt-caixa, .av-caixa")?.querySelector("textarea");
     return comecar(b, b === mic ? porNaCaixa : daCaixa ? (texto) => porNaCaixa(texto, daCaixa) : inserir);
   }
   async function comecar(b, por) {

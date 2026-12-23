@@ -229,6 +229,7 @@
   // Mostra o texto do title e, em destaque, a tecla (data-tecla="id id" ou a que estiver entre parênteses no texto)
   const PARADO = 1000;
   let balao = null, alvo = null, espera = 0;
+  const contando = new WeakSet(); // elementos que já ouvem o mouse parado (ouvinte somado, nunca no lugar do onpointermove da tela)
   const separar = (el, texto) => {
     const todas = new Set(ACOES.map(([id]) => nome(id)).filter(Boolean)), fixas = (el.dataset.tecla || "").split(" ").map(nome).filter(Boolean), teclas = [...fixas];
     const resto = texto.replace(/ ?\((?:tecla )?([^()]+)\)/g, (tudo, c) => { if (!todas.has(c)) return tudo; if (!fixas.length) teclas.push(c); return ""; });
@@ -261,7 +262,9 @@
     sumir();
     if (!el || !el.title) return;
     alvo = el; calar(); contar();
-    el.onpointermove = () => { if (alvo === el && !balao) contar(); }; // só conta com o mouse parado
+    // só conta com o mouse parado. addEventListener, não onpointermove: trocar o onpointermove apagava o arrastar de quem
+    // tem title (a linha do tempo da avaliação parou de deslizar, 23/12/2026)
+    if (!contando.has(el)) { contando.add(el); el.addEventListener("pointermove", () => { if (alvo === el && !balao) contar(); }); }
   });
   document.addEventListener("pointerout", (e) => { if (alvo && !alvo.contains(e.relatedTarget)) sumir(); });
   document.addEventListener("pointerdown", parar, true); // clicou: some, e não volta enquanto o mouse não sair

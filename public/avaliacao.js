@@ -1,8 +1,9 @@
 // EditClau - Criado por Mateus Silva, 2026
 // Tela de avaliação do Banco visual (11/12/2026): ocupa a área de trabalho (a barra lateral fica), parecida com a Revisão.
-// Palco à esquerda (resultado, referência, lado a lado) e painel de informações à direita. Em vídeo e motion o comentário é
-// escrito na caixa fixa do painel, com os atalhos da Revisão, e vale para o instante atual; clicar no quadro não marca nada.
-// Na arte, clicar no ponto abre a caixinha e vira um alfinete numerado. Rabiscar usa a barra vertical móvel. Cada comentário
+// Palco à esquerda (resultado, referência, lado a lado) e painel de informações à direita. Em vídeo e motion (23/12/2026,
+// opção A do editor: igual à Revisão) o painel tem os cartões de nota da Revisão e, no pé, a caixa "Nota em" (Enter marca);
+// clicar no quadro parado abre a caixinha presa ao ponto (a do pontos.js) e vira o alfinete-balão na cor do comentário; a
+// linha do tempo tem a régua e os marcadores em gota da Revisão. Na arte, clicar no ponto abre a caixinha e vira um alfinete numerado. Rabiscar usa a barra vertical móvel. Cada comentário
 // guarda o tempo, o texto, o rabisco e o quadro; "Pedir ajuste ao Claude" entrega todos juntos. O módulo só cuida da tela: o que
 // fazer com aprovar, recusar e enviar é do app.js (openRecad), por cfg.onAcao e cfg.onEnviar.
 // Rascunho dos comentários fica no navegador (localStorage).
@@ -58,6 +59,11 @@
     const chave = "editclau.aval." + cfg.id, lateral = !!cfg.lateral;
     let notas = []; try { notas = JSON.parse(localStorage.getItem(chave) || "[]"); } catch {}
     notas = notas.filter((n) => n && typeof n === "object").map((n) => ({ ...n, tracos: Array.isArray(n.tracos) ? n.tracos : [], x: typeof n.x === "number" ? n.x : null, y: typeof n.y === "number" ? n.y : null }));
+    // cada comentário tem a sua cor, a mesma da Revisão (pontos.js): no alfinete, no marcador da linha do tempo e no cartão
+    const temCores = typeof corNota === "function" && typeof indiceCor === "function";
+    const corDe = (n) => (temCores ? corNota(n) : "#6e9fdc");
+    const proxCor = () => (temCores ? indiceCor(notas) : 0); // dá cor a quem não tem e devolve a posição da próxima
+    proxCor();
     const guardar = () => {
       try { localStorage.setItem(chave, JSON.stringify(notas)); }
       catch { try { localStorage.setItem(chave, JSON.stringify(notas.map((n) => ({ ...n, img: null })))); } catch {} }
@@ -82,7 +88,7 @@
             <span class="rb-sep"></span><button type="button" class="ico" id="av-desf" title="Desfazer (Ctrl+Z; refazer: Ctrl+Shift+Z)">${icone("desfazer")}</button><button type="button" class="ico" id="av-limp" title="Apagar o rabisco">${icone("lixo")}</button><button type="button" class="ico" id="av-rbx" title="Parar de rabiscar (D ou Esc)">${icone("x")}</button>
           </div>
           <div class="av-lt" id="av-lt" hidden>
-            <div class="av-lt-faixa" id="av-lt-faixa" title="Clique ou arraste para ir ao quadro; a roda anda um quadro"><canvas id="av-lt-mini"></canvas><div class="av-lt-trecho" id="av-lt-trecho" hidden></div><div id="av-lt-marcas"></div><div class="av-lt-cab" id="av-lt-cab"></div></div>
+            <div class="av-lt-faixa" id="av-lt-faixa" title="Clique ou arraste para ir ao quadro; a roda anda um quadro"><div class="ruler" id="av-lt-regua"></div><canvas id="av-lt-mini"></canvas><div class="av-lt-trecho" id="av-lt-trecho" hidden></div><div id="av-lt-marcas"></div><div class="av-lt-cab" id="av-lt-cab"></div></div>
           </div>
           <div class="av-rodape"><div class="av-pill" id="av-barra">
               <span class="av-grupo" id="av-ctl"><button type="button" class="ico" id="av-play" title="Tocar / pausar (Espaço)">${icone("play")}</button>
@@ -126,6 +132,7 @@
     const rb = { modo: "comentar", ferr: "caneta", cor: CORES[0][0], tracos: [], atual: null, t: null }; // tracos = ainda sem comentário; t = instante do vídeo em que foram feitos
     const noInstante = () => { const m = mestre(); return !m || rb.t == null || Math.abs(m.currentTime - rb.t) < 0.05; };
     let pal = palcos[0], cenas = [], zoom = 1, raf = 0, aberto = true, caixa = null, sel = null, assin = "";
+    let pc = null; // caixinha presa ao ponto do quadro (vídeo e motion), como a da Revisão: { el, alvo: { x, y, t }, movida }
     let extra = null; // o vídeo de cima, no palco Sobrepostos
     const videos = () => [...cenas.map((c) => c.m), ...(extra ? [extra] : [])].filter((m) => m.tagName === "VIDEO");
     const mestre = () => videos()[0] || null;
@@ -159,24 +166,27 @@
       $("#av-duo").hidden = unico() || rb.modo !== "rabiscar"; $("#av-duo").textContent = "Para rabiscar, abra Resultado ou Referência";
     }
     // alfinetes: um por comentário com ponto, no palco e (no vídeo) no instante dele
+    // o alfinete é o balão da Revisão (pontos.js): canto vivo no ponto exato, número e cor do comentário
     function montarPins() {
-      view.querySelectorAll(".av-pin").forEach((p) => p.remove());
-      const c = cenas[0]; if (lateral || !c || !unico()) return; // vídeo e motion: sem alfinete no quadro
+      view.querySelectorAll(".pt-camada").forEach((p) => p.remove());
+      const c = cenas[0]; if (!c || !unico()) return;
+      const cam = document.createElement("div"); cam.className = "pt-camada"; c.q.appendChild(cam);
+      const pino = (x, y, num, cor, cls) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "pt-pin " + cls; b.textContent = num; b.style.setProperty("--nc", cor);
+        if (typeof ladoDoBalao === "function") { const [dx, dy] = ladoDoBalao({ x, y }, c.q.clientWidth, c.q.clientHeight, 28); b.classList.toggle("vx", dx < 0); b.classList.toggle("vy", dy > 0); }
+        b.style.left = x * 100 + "%"; b.style.top = y * 100 + "%"; cam.appendChild(b); return b;
+      };
       notas.forEach((n, i) => {
         if (n.x == null || n.palco !== pal.id) return;
-        const b = document.createElement("button"); b.type = "button"; b.className = "av-pin"; b.dataset.id = n.id; b.textContent = i + 1;
-        b.style.left = n.x * 100 + "%"; b.style.top = n.y * 100 + "%"; b.title = n.texto || "Comentário " + (i + 1);
-        b.classList.toggle("sel", sel === n.id); b.hidden = !visivel(n); c.q.appendChild(b);
+        const b = pino(n.x, n.y, i + 1, corDe(n), sel === n.id ? "sel" : ""); b.dataset.id = n.id; b.title = n.texto || "Comentário " + (i + 1); b.hidden = !visivel(n);
       });
-      if (caixa?.alvo.novo && caixa.alvo.x != null) {
-        const b = document.createElement("span"); b.className = "av-pin novo"; b.textContent = notas.length + 1;
-        b.style.left = caixa.alvo.x * 100 + "%"; b.style.top = caixa.alvo.y * 100 + "%"; c.q.appendChild(b);
-      }
+      const novo = pc ? pc.alvo : caixa?.alvo.novo && caixa.alvo.x != null ? caixa.alvo : null;
+      if (novo) pino(novo.x, novo.y, notas.length + 1, corDe({ cor: proxCor() }), "novo");
     }
     const atualizarVisibilidade = () => {
       const a = notas.map((n) => (visivel(n) ? 1 : 0)).join("") + pal.id + noInstante();
       if (a === assin) return; assin = a;
-      view.querySelectorAll(".av-pin[data-id]").forEach((b) => { const n = notas.find((x) => x.id === b.dataset.id); b.hidden = !n || !visivel(n); });
+      view.querySelectorAll(".pt-pin[data-id]").forEach((b) => { const n = notas.find((x) => x.id === b.dataset.id); b.hidden = !n || !visivel(n); });
       pintar();
     };
     const limparTracos = () => { rb.tracos = []; rb.atual = null; rb.t = null; pintar(); };
@@ -196,6 +206,7 @@
 
     function montarPalco(p) {
       if (!lateral) fecharCaixa(true);
+      fecharPonto();
       pal = p; zoom = 1; cancelAnimationFrame(raf); sel = null; assin = "";
       cenas.forEach((c) => { if (c.m.pause) c.m.pause(); });
       view.innerHTML = ""; cenas = []; extra = null; limparTracos();
@@ -242,6 +253,8 @@
             if (m.paused || fora) { if (!v.paused) v.pause(); } else if (v.paused) v.play().catch(() => {});
           }
           atualizarVisibilidade(); horaDaCaixa();
+          // a agulha andou: a caixinha do ponto vazia some; com texto, fica esperando (como na Revisão)
+          if (pc && pc.alvo.t != null && Math.abs(m.currentTime - pc.alvo.t) > 0.05 && !pc.el.querySelector("textarea").value.trim()) fecharPonto();
         }
         raf = requestAnimationFrame(passo);
       };
@@ -261,7 +274,7 @@
     async function miniaturas() {
       const m = mestre(), cv = $("#av-lt-mini"); if (!m) return;
       if (!(m.videoWidth && dur())) return void m.addEventListener("loadeddata", () => { if (mestre() === m) { miniaturas(); marcarLinha(); pintarTrecho(); } }, { once: true });
-      const w = cv.parentElement.clientWidth, h = cv.parentElement.clientHeight; if (!w || !h) return;
+      const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
       const n = Math.max(1, Math.ceil(w / Math.max(24, h * (m.videoWidth / m.videoHeight))));
       const a = m.src + "|" + w + "|" + n; if (a === miniAssin) return; miniAssin = a;
       const vez = ++miniVez, g = cv.getContext("2d"), v = document.createElement("video");
@@ -274,10 +287,30 @@
       }
       v.removeAttribute("src"); v.load();
     }
-    // um marcador por comentário com tempo (os de outro palco ficam apagados); trecho vira barra
+    // régua com os segundos, como a da Revisão: risco grande com o tempo escrito, riscos pequenos entre eles
+    function regua() {
+      const r = $("#av-lt-regua"), d = dur(), w = r.clientWidth; if (!d || !w) { r.innerHTML = ""; return; }
+      const passo = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find((s) => (s / d) * w >= 56) || 600, sub = passo / (passo === 2 || passo === 120 ? 4 : 5);
+      const lab = (s) => (passo >= 1 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : tempo(s));
+      let h = "";
+      for (let i = 0, s = 0; s <= d + 1e-6 && i < 2000; i++, s = i * sub) {
+        const big = Math.abs(s / passo - Math.round(s / passo)) < 1e-6, p = (s / d) * 100;
+        h += `<i class="${big ? "s" : ""}" style="left:${p}%"></i>${big && p < 95 ? `<b style="left:${p}%">${lab(s)}</b>` : ""}`;
+      }
+      r.innerHTML = h;
+    }
+    // marcadores em gota, na cor de cada comentário (os de outro palco ficam apagados); vários no mesmo quadro viram "+n";
+    // comentário de um trecho ganha também a faixa da cor dele por cima das miniaturas
     function marcarLinha() {
+      regua();
       const box = $("#av-lt-marcas"); if (!mestre() || !dur()) { box.innerHTML = ""; return; }
-      box.innerHTML = notas.map((n, i) => n.t == null ? "" : `<button type="button" class="av-lt-m${n.t2 != null ? " faixa" : ""}${n.palco === pal.id ? "" : " outro"}${sel === n.id ? " sel" : ""}" data-id="${E(n.id)}" style="left:${pct(n.t)}${n.t2 != null ? `;width:${pct(n.t2 - n.t)}` : ""}" title="${E(n.rotulo)} · ${tempo(n.t)}${n.t2 != null ? "–" + tempo(n.t2) : ""} · ${E(n.texto)}"><i>${i + 1}</i></button>`).join("");
+      const grupos = new Map();
+      notas.forEach((n, i) => { if (n.t == null) return; const k = Math.round(n.t * FPS); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push([n, i]); });
+      box.innerHTML = [...grupos.values()].map((ns) => {
+        const [n0, i0] = ns[0], varios = ns.length > 1, com = ns.some(([n]) => n.x != null), outro = ns.every(([n]) => n.palco !== pal.id);
+        const dica = ns.map(([n, i]) => `${i + 1}. ${tempo(n.t)}${n.t2 != null ? "–" + tempo(n.t2) : ""} · ${n.texto || "(rabisco)"}`).join("\n");
+        return `<span class="mk${com ? " com" : ""}${varios ? " varios" : ""}${outro ? " outro" : ""}${ns.some(([n]) => n.id === sel) ? " ativo" : ""}" data-id="${E(n0.id)}" style="left:${pct(n0.t)};--nc:${corDe(n0)}" title="${E(dica)}">${varios ? "+" + ns.length : com ? i0 + 1 : ""}</span>`;
+      }).join("") + notas.filter((n) => n.t != null && n.t2 != null).map((n) => `<span class="av-lt-tr" style="left:${pct(n.t)};width:${pct(n.t2 - n.t)};--nc:${corDe(n)}"></span>`).join("");
     }
     function pintarTrecho() {
       const { a, b } = tr, s = $("#av-lt-trecho"), tem = a != null || b != null;
@@ -301,10 +334,10 @@
       const f = $("#av-lt-faixa");
       let arrastando = false;
       const irX = (e) => { const r = f.getBoundingClientRect(); ir(Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * dur() * FPS) / FPS); };
-      f.onpointerdown = (e) => { if (e.button !== 0 || e.target.closest(".av-lt-m")) return; arrastando = true; f.setPointerCapture(e.pointerId); soltarCaixa(); pausar(); irX(e); };
+      f.onpointerdown = (e) => { if (e.button !== 0 || e.target.closest(".mk")) return; arrastando = true; f.setPointerCapture(e.pointerId); soltarCaixa(); pausar(); irX(e); };
       f.onpointermove = (e) => { if (arrastando) irX(e); };
       f.onpointerup = f.onpointercancel = () => { arrastando = false; };
-      f.onclick = (e) => { const b = e.target.closest(".av-lt-m"), n = b && notas.find((x) => x.id === b.dataset.id); if (n) irPara(n); };
+      f.onclick = (e) => { const b = e.target.closest(".mk"), n = b && notas.find((x) => x.id === b.dataset.id); if (n) irPara(n); };
       f.addEventListener("wheel", (e) => { e.preventDefault(); if (e.deltaY || e.deltaX) passo((e.deltaY || e.deltaX) > 0 ? 1 : -1); }, { passive: false });
       $("#av-in").onclick = () => marcar("a"); $("#av-out").onclick = () => marcar("b");
       $("#av-tr-x").onclick = () => { tr = { a: null, b: null }; pintarTrecho(); };
@@ -333,7 +366,7 @@
         if (e.button === 1) { e.preventDefault(); g = { tipo: "pan", x0: e.clientX, y0: e.clientY, sl: view.scrollLeft, st: view.scrollTop }; cv.style.cursor = "grabbing"; return; }
         if (e.button !== 0) return;
         if (rb.modo === "rabiscar") { pausar(); rb.antes = retrato(); if (rb.tracos.length && !noInstante()) limparTracos(); rb.t = agora(); rb.atual = { f: rb.ferr, cor: rb.cor, p: [pos(e)] }; g = { tipo: "traco" }; pintar(); return; }
-        g = { tipo: "clique", x0: e.clientX, y0: e.clientY, sl: view.scrollLeft, st: view.scrollTop, moveu: false, p: pos(e) };
+        g = { tipo: "clique", x0: e.clientX, y0: e.clientY, sl: view.scrollLeft, st: view.scrollTop, moveu: false, p: pos(e), tocando: !!mestre() && !mestre().paused };
       };
       cv.onpointermove = (e) => {
         if (!g) return;
@@ -349,13 +382,18 @@
           if (t && (t.p.length > 1 || t.f === "caneta")) { marco(rb.antes); rb.tracos.push(t); const f = t.p[t.p.length - 1]; pintar(); if (lateral) horaDaCaixa(); else abrirCaixa(novoAlvo(f[0], f[1])); } else pintar();
           return;
         }
-        if (!lateral && o.tipo === "clique" && !o.moveu) { pausar(); abrirCaixa(novoAlvo(o.p[0], o.p[1])); }
+        if (o.tipo === "clique" && !o.moveu) {
+          pausar();
+          if (!lateral) abrirCaixa(novoAlvo(o.p[0], o.p[1]));
+          else if (!o.tocando) abrirPonto(o.p[0], o.p[1]); // como na Revisão: com o vídeo tocando, o clique só pausa
+        }
       };
       cv.onauxclick = (e) => e.preventDefault();
     }
 
     /* ---------- caixinha de comentário, presa ao ponto ---------- */
     function posCaixa() {
+      posPonto();
       if (!caixa || lateral) return;
       const b = caixa.el, pr = palco.getBoundingClientRect(), bw = b.offsetWidth || 400, bh = b.offsetHeight || 250, a = caixa.alvo, c = cenas[0];
       let ax, ay;
@@ -375,16 +413,27 @@
       if (lateral && tabAtual !== "notas") verTab("notas");
       if (lateral && caixa) fecharCaixa(true); // a troca de aba já pôs a caixa parada
       const box = document.createElement("div"); box.className = "av-caixa" + (lateral ? " lateral" : "");
-      const titulo = ex ? "Editando o comentário" : lateral || alvo.x != null ? "Comentário" : "Comentário geral";
-      box.innerHTML = `<div class="av-caixa-h"><b>${titulo}</b><span class="av-dica av-hora"></span></div>
-        <textarea data-fixa rows="6" placeholder="${alvo.x != null ? "O que ajustar neste ponto?" : lateral ? "O que ajustar neste momento?" : "O que ajustar, de modo geral?"}">${ex ? E(alvo.texto) : ""}</textarea>
-        <div class="av-dica">Botão direito na caixa: atalhos de texto</div>
-        <div class="av-caixa-b">${ex ? `<button type="button" class="ghost ico" data-cx="apagar" title="Apagar este comentário">${icone("lixo")}</button>` : ""}<span class="av-flex"></span>${lateral && !ex ? "" : `<button type="button" class="ghost" data-cx="cancelar">${ex ? "Fechar" : "Cancelar"}</button>`}<button type="button" class="primary" data-cx="salvar" title="Ctrl+Enter">${lateral && !ex ? "Salvar comentário" : "Salvar"}</button></div>`;
+      if (lateral) {
+        // a caixa "Nota em" da Revisão: o tempo em destaque, a escrita e, no rodapé, ditar e Marcar (Enter marca)
+        const num = ex ? notas.indexOf(alvo) + 1 : 0;
+        box.style.setProperty("--nc", ex ? corDe(alvo) : "var(--c1)");
+        box.innerHTML = `<h3 class="av-nota-h">${ex ? `<i class="pt-num${alvo.x == null ? " escrita" : ""}">${alvo.x == null ? "" : num}</i>Editando a nota ${num}` : "Nota em"} <span class="tcsmall av-hora"></span></h3>
+          <div class="nt-caixa"><textarea data-fixa data-sem-ditado rows="4" placeholder="O que mudar neste quadro…">${ex ? E(alvo.texto) : ""}</textarea></div>
+          <div class="av-caixa-b pt-b"><button type="button" class="ghost mini ico pt-mic" data-ditar-caixa title="Ditar o comentário" aria-label="Ditar o comentário">${icone("mic")}</button>${ex ? `<button type="button" class="ghost mini ico" data-cx="apagar" title="Apagar este comentário">${icone("lixo")}</button><span class="av-flex"></span><button type="button" class="ghost" data-cx="cancelar">Fechar</button>` : `<span class="av-flex"></span>`}<button type="button" class="primary" data-cx="salvar" title="Enter marca · Shift+Enter quebra a linha">${ex ? "Salvar" : rot("marcar", "Marcar")}</button></div>
+          <div class="av-dica">Clique no quadro para comentar num ponto · botão direito na caixa: atalhos de texto</div>`;
+      } else {
+        const titulo = ex ? "Editando o comentário" : alvo.x != null ? "Comentário" : "Comentário geral";
+        box.innerHTML = `<div class="av-caixa-h"><b>${titulo}</b><span class="av-dica av-hora"></span></div>
+          <textarea data-fixa rows="6" placeholder="${alvo.x != null ? "O que ajustar neste ponto?" : "O que ajustar, de modo geral?"}">${ex ? E(alvo.texto) : ""}</textarea>
+          <div class="av-dica">Botão direito na caixa: atalhos de texto</div>
+          <div class="av-caixa-b">${ex ? `<button type="button" class="ghost ico" data-cx="apagar" title="Apagar este comentário">${icone("lixo")}</button>` : ""}<span class="av-flex"></span><button type="button" class="ghost" data-cx="cancelar">${ex ? "Fechar" : "Cancelar"}</button><button type="button" class="primary" data-cx="salvar" title="Ctrl+Enter">Salvar</button></div>`;
+      }
       if (lateral) $("#av-comp").replaceChildren(box); else palco.appendChild(box);
       caixa = { el: box, alvo };
       const ta = box.querySelector("textarea");
       box.onclick = (e) => { const b = e.target.closest("[data-cx]"); if (!b) return; const a = b.dataset.cx; if (a === "salvar") salvar(); else if (a === "cancelar") fecharCaixa(); else if (a === "apagar") { marco(); notas = notas.filter((x) => x !== alvo); guardar(); fecharCaixa(); listarNotas(); pintar(); } };
-      ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); salvar(); } };
+      // vídeo e motion: Enter marca, como na Revisão (Shift+Enter quebra a linha); arte: Ctrl+Enter
+      ta.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing && (lateral ? !e.shiftKey : e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!e.repeat) salvar(); } };
       if (lateral) {
         ta.onfocus = () => pausar();
         // o instante fica preso no primeiro toque de texto, para dar play sem perder o momento comentado
@@ -419,6 +468,65 @@
     function compositorParado() {
       if (lateral && !caixa && $("#av-comp")) abrirCaixa({ novo: true, x: null, y: null, t: null, t2: null }, false);
     }
+    /* ---------- vídeo e motion: caixinha presa ao ponto clicado, a mesma da Revisão (pontos.js) ---------- */
+    // a caixa "Nota em" do painel continua lá, com o que já foi escrito; esta é só para o ponto
+    function abrirPonto(x, y) {
+      fecharPonto();
+      const t = agora();
+      const b = document.createElement("div"); b.className = "pt-caixa"; b.style.setProperty("--nc", corDe({ cor: proxCor() }));
+      b.innerHTML = `<div class="pt-h" title="Arraste para mover"><i class="pt-num">${notas.length + 1}</i><span class="pt-tc">${t != null ? tempo(t) : ""}</span><button type="button" class="ghost mini ico" data-pt-x title="Fechar (Esc)">${icone("fechar")}</button></div>
+        <textarea rows="3" data-fixa data-sem-ditado placeholder="O que mudar aqui…"></textarea>
+        <div class="pt-b"><button type="button" class="ghost mini ico pt-mic" data-ditar-caixa title="Ditar o comentário" aria-label="Ditar o comentário">${icone("mic")}</button><button type="button" class="primary" data-pt-ok title="Enter marca · Shift+Enter quebra a linha">Marcar</button></div>`;
+      el.appendChild(b); pc = { el: b, alvo: { x, y, t }, movida: null };
+      for (const ev of ["pointerdown", "wheel"]) b.addEventListener(ev, (e) => e.stopPropagation()); // não passa para o quadro
+      const ta = b.querySelector("textarea");
+      ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) salvarPonto(); } });
+      ta.oncontextmenu = (e) => { if (!e.shiftKey && typeof menuAtalhosNota === "function") menuAtalhosNota(e, ta, rb.cor); };
+      b.onclick = (e) => { if (e.target.closest("[data-pt-ok]")) salvarPonto(); else if (e.target.closest("[data-pt-x]")) fecharPonto(); };
+      // a caixinha anda pela alça (o cabeçalho), como na Revisão
+      b.querySelector(".pt-h").addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || e.target.closest("button")) return;
+        e.preventDefault();
+        const h = e.currentTarget, r = b.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+        const mover = (m) => { if (pc) { pc.movida = [m.clientX - dx, m.clientY - dy]; posPonto(); } };
+        h.setPointerCapture(e.pointerId); h.addEventListener("pointermove", mover);
+        h.addEventListener("lostpointercapture", () => h.removeEventListener("pointermove", mover), { once: true });
+      });
+      montarPins(); posPonto(); ta.focus({ preventScroll: true });
+    }
+    // nasce ao lado do ponto, sem tampá-lo, e nunca sai da tela de avaliação
+    function posPonto() {
+      if (!pc) return;
+      const b = pc.el, w = b.offsetWidth, h = b.offsetHeight, lim = el.getBoundingClientRect();
+      let x, y;
+      if (pc.movida) [x, y] = pc.movida;
+      else {
+        const c = cenas[0]; if (!c) return;
+        const r = c.q.getBoundingClientRect(), px = r.left + pc.alvo.x * r.width, py = r.top + pc.alvo.y * r.height;
+        x = px + 36 + w <= lim.right - 8 ? px + 36 : px - 36 - w; y = py - 24;
+      }
+      b.style.left = Math.max(lim.left + 8, Math.min(lim.right - w - 8, x)) + "px";
+      b.style.top = Math.max(lim.top + 8, Math.min(lim.bottom - h - 8, y)) + "px";
+    }
+    function fecharPonto() { if (!pc) return; pc.el.remove(); pc = null; montarPins(); }
+    async function salvarPonto() {
+      if (!pc) return;
+      const p = pc, ta = p.el.querySelector("textarea"), txt = ta.value.trim();
+      if (!txt) return ta.focus();
+      if (p.el.querySelector('.pt-mic[data-estado="gravando"], .pt-mic[data-estado="escrevendo"]')) return aviso("Pare o ditado antes de marcar");
+      // o quadro guardado é o do momento clicado, mesmo que o vídeo tenha andado
+      const m0 = mestre();
+      if (m0 && p.alvo.t != null && Math.abs(m0.currentTime - p.alvo.t) > 0.02) {
+        pausar(); const ok = new Promise((r) => { m0.addEventListener("seeked", r, { once: true }); setTimeout(r, 1500); }); ir(p.alvo.t); await ok;
+        if (pc !== p) return;
+      }
+      marco();
+      const comRabisco = rb.tracos.length > 0 && noInstante(); // rabisco feito neste quadro vai junto com o ponto
+      const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), palco: pal.id, rotulo: pal.rotulo + (atraso && videos().length > 1 ? ` · referência com atraso de ${atrasoTxt(atraso)}` : ""), t: m0 ? Math.round((p.alvo.t ?? m0.currentTime) * 1000) / 1000 : null, t2: null, x: p.alvo.x, y: p.alvo.y, texto: txt, tracos: comRabisco ? JSON.parse(JSON.stringify(rb.tracos)) : [], img: null, cor: proxCor() };
+      n.img = capturar(n);
+      notas.push(n); if (comRabisco) { rb.tracos = []; rb.t = null; }
+      guardar(); p.el.remove(); pc = null; assin = ""; montarPins(); pintar(); listarNotas(); horaDaCaixa();
+    }
     // ao tocar ou navegar: o que já foi escrito no painel não se perde; um comentário aberto para edição fecha
     function soltarCaixa() { if (caixa && (!lateral || !caixa.alvo.novo)) fecharCaixa(); }
     async function salvar() {
@@ -432,7 +540,7 @@
       }
       marco();
       if (a.novo) {
-        const m = mestre(), n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), palco: pal.id, rotulo: pal.rotulo + (atraso && videos().length > 1 ? ` · referência com atraso de ${atrasoTxt(atraso)}` : ""), t: m ? Math.round((q.t ?? m.currentTime) * 1000) / 1000 : null, t2: q.t2 ?? null, x: a.x, y: a.y, texto: txt, tracos: JSON.parse(JSON.stringify(rb.tracos)), img: null };
+        const m = mestre(), n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), palco: pal.id, rotulo: pal.rotulo + (atraso && videos().length > 1 ? ` · referência com atraso de ${atrasoTxt(atraso)}` : ""), t: m ? Math.round((q.t ?? m.currentTime) * 1000) / 1000 : null, t2: q.t2 ?? null, x: a.x, y: a.y, texto: txt, tracos: JSON.parse(JSON.stringify(rb.tracos)), img: null, cor: proxCor() };
         n.img = m || n.x != null || n.tracos.length ? capturar(n) : null;
         notas.push(n); rb.tracos = []; rb.t = null;
       } else a.texto = txt;
@@ -453,7 +561,9 @@
         if (extra && extra.videoWidth) { g.save(); const dif = extra.style.mixBlendMode === "difference"; g.globalAlpha = +extra.style.opacity; if (dif) g.globalCompositeOperation = "difference"; const k2 = Math.min(cv.width / extra.videoWidth, cv.height / extra.videoHeight), w2 = extra.videoWidth * k2, h2 = extra.videoHeight * k2; g.drawImage(extra, (cv.width - w2) / 2, (cv.height - h2) / 2, w2, h2); g.restore(); }
         if (ms.length === 1 && n) {
           if (n.tracos?.length) desenharTracos(g, n.tracos, cv.width, cv.height);
-          if (n.x != null) desenharPin(g, n.x * cv.width, n.y * cv.height, (notas.indexOf(n) + 1) || notas.length + 1, cv.height);
+          const num = (notas.indexOf(n) + 1) || notas.length + 1;
+          // o mesmo alfinete-balão da Revisão, na cor do comentário (sem o pontos.js, o círculo antigo)
+          if (n.x != null) typeof desenharPinos === "function" ? desenharPinos(g, [{ x: n.x, y: n.y, num, cor: corDe(n) }], cv.width, cv.height, desenharTracos) : desenharPin(g, n.x * cv.width, n.y * cv.height, num, cv.height);
         }
         return cv.toDataURL("image/jpeg", 0.86);
       } catch { return null; }
@@ -483,7 +593,8 @@
       const lista = `<div class="av-lista" id="av-lista"></div>
         <div class="av-envio"><button type="button" ${lateral ? "hidden " : ""}class="av-geral" id="av-geral" title="Um comentário que não aponta para um ponto (G)">${icone("novo")}<span>Comentário geral</span></button>
           <button type="button" class="primary" id="av-env"></button><span class="av-dica">${cfg.dicaEnvio || ""}</span></div>`;
-      $("#av-pcorpo").innerHTML = aviso_ + (lateral ? `<div class="av-duas"><div id="av-comp"></div><div class="av-hcol"><div class="av-hcol-t">Histórico</div>${lista}</div></div>` : lista);
+      // vídeo e motion, como a Revisão: as notas em cima, "Pedir ajuste" logo abaixo e a caixa "Nota em" no pé do painel
+      $("#av-pcorpo").innerHTML = aviso_ + (lateral ? `<div class="av-col">${lista}<div class="av-nota" id="av-comp"></div></div>` : lista);
       if (lateral) { if (caixa) { $("#av-comp").appendChild(caixa.el); horaDaCaixa(); } else compositorParado(); }
       listarNotas();
       $("#av-geral").onclick = () => { pausar(); abrirCaixa(novoAlvo(null, null)); };
@@ -495,16 +606,20 @@
       $("#av-env").disabled = !notas.length;
       $("#av-env").textContent = notas.length ? `${cfg.enviarRotulo || "Enviar ao Claude"} (${notas.length})` : (cfg.enviarRotulo || "Enviar ao Claude");
       const l = $("#av-lista"); if (!l) return;
-      l.innerHTML = notas.length ? notas.map((n, i) => `<div class="av-nt${sel === n.id ? " sel" : ""}" data-id="${E(n.id)}">
-          <span class="av-pin-mini">${n.x == null && !lateral ? "•" : i + 1}</span>
-          <div class="av-nt-c"><div class="av-nt-h"><span class="chip">${E(n.rotulo)}</span>${n.t != null ? `<span class="av-dica">${tempo(n.t)}${n.t2 != null ? "–" + tempo(n.t2) : ""}</span>` : ""}${n.x == null && !lateral ? `<span class="av-dica">geral</span>` : ""}${n.tracos.length ? `<span class="av-dica">com rabisco</span>` : ""}</div>
-            <p>${n.texto ? E(n.texto) : "<i>(vale o rabisco)</i>"}</p></div>
-          ${n.img ? `<img class="av-nt-img" src="${n.img}" data-ver alt="" title="Ampliar o quadro" />` : ""}
-          <button type="button" class="ghost ico av-nt-x" data-del title="Apagar o comentário">${icone("lixo")}</button></div>`).join("")
-        : lateral ? vazioUi("chat", "Nenhum comentário ainda", "Os comentários salvos aparecem aqui, com o tempo de cada um.", "", "solto") : vazioUi("chat", "Comente direto na arte", `Clique no ponto que quer mudar e escreva na caixinha. Para circular ou apontar, use <b>Rabiscar</b>: ao soltar o traço a caixinha abre ali mesmo. No vídeo, pause no quadro certo antes.`, "", "solto");
+      // o cartão de nota da Revisão (.note): quadro, número na cor do comentário, tempo, texto e as ações embaixo
+      const variosPalcos = palcos.length > 1;
+      l.innerHTML = notas.length ? notas.map((n, i) => `<div class="note${sel === n.id ? " sel" : ""}" data-id="${E(n.id)}" style="--nc:${corDe(n)}">
+          ${n.img ? `<img src="${n.img}" data-ver alt="" title="Ampliar o quadro" />` : `<div></div>`}
+          <div>
+            <div class="t">${n.x != null ? `<i class="pt-num">${i + 1}</i>` : `<i class="pt-num escrita" title="Nota escrita (sem ponto no quadro)"></i>`}${n.t != null ? `<a class="tcsmall" data-go title="Ir a este quadro">${tempo(n.t)}${n.t2 != null ? "–" + tempo(n.t2) : ""}</a>` : n.x == null && !lateral ? `<span class="av-dica">geral</span>` : ""}${variosPalcos ? `<span class="chip">${E(n.rotulo)}</span>` : ""}</div>
+            <div class="txt">${n.texto ? E(n.texto) : "<i>(vale o rabisco)</i>"}</div>
+            ${n.tracos.length ? `<div class="nf-chips"><span class="chip mc">${icone("rabisco")} rabisco</span></div>` : ""}
+          </div>
+          <div class="na"><button type="button" class="ico" data-edit title="Editar o texto">${icone("editar")}</button><button type="button" class="ico" data-del title="Apagar (Ctrl+Z desfaz)">${icone("lixo")}</button></div></div>`).join("")
+        : lateral ? vazioUi("chat", "Nenhuma nota ainda", "Pare o vídeo e clique no ponto que quer mudar, ou escreva a nota abaixo.", "", "solto") : vazioUi("chat", "Comente direto na arte", `Clique no ponto que quer mudar e escreva na caixinha. Para circular ou apontar, use <b>Rabiscar</b>: ao soltar o traço a caixinha abre ali mesmo. No vídeo, pause no quadro certo antes.`, "", "solto");
     }
     $("#av-pcorpo").addEventListener("click", (e) => {
-      const nt = e.target.closest(".av-nt"); if (!nt) return;
+      const nt = e.target.closest(".note"); if (!nt) return;
       const n = notas.find((x) => x.id === nt.dataset.id); if (!n) return;
       if (e.target.closest("[data-del]")) { marco(); notas = notas.filter((x) => x !== n); guardar(); if (caixa?.alvo === n) fecharCaixa(); assin = ""; listarNotas(); pintar(); return; }
       if (e.target.closest("[data-ver]")) return ampliar(n.img);
@@ -576,14 +691,14 @@
       }
       e.preventDefault();
     }, { passive: false });
-    view.addEventListener("click", (e) => { const p = e.target.closest(".av-pin[data-id]"); if (!p) return; e.stopPropagation(); const n = notas.find((x) => x.id === p.dataset.id); if (n) { pausar(); if (n.t != null) ir(n.t); abrirCaixa(n); listarNotas(); } });
+    view.addEventListener("click", (e) => { const p = e.target.closest(".pt-pin[data-id]"); if (!p) return; e.stopPropagation(); const n = notas.find((x) => x.id === p.dataset.id); if (n) { pausar(); if (n.t != null) ir(n.t); abrirCaixa(n); listarNotas(); } });
     $("#av-play").onclick = tocarPausar; $("#av-fp").onclick = () => passo(-1); $("#av-fn").onclick = () => passo(1);
     ligarLinha();
     $("#av-at-m").onclick = () => mudaAtraso(atraso - 1 / FPS); $("#av-at-p").onclick = () => mudaAtraso(atraso + 1 / FPS); $("#av-at-z").onclick = () => mudaAtraso(0);
     $("#av-op").oninput = sobreposicao; $("#av-dif").onclick = () => { $("#av-dif").classList.toggle("on"); sobreposicao(); };
     $("#av-vel").onchange = (e) => videos().forEach((v) => (v.playbackRate = +e.target.value));
     let miniTimer = 0;
-    const vro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { ajustar(); clearTimeout(miniTimer); miniTimer = setTimeout(miniaturas, 300); }) : null; vro?.observe(view);
+    const vro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { ajustar(); regua(); clearTimeout(miniTimer); miniTimer = setTimeout(miniaturas, 300); }) : null; vro?.observe(view);
 
     const tecla = (e) => {
       // o que se digita no chat do Claude, ao lado, é dele: nem o Esc nem os atalhos da avaliação pegam
@@ -592,7 +707,7 @@
       if (e.key === "Escape") {
         if (document.querySelector("#chat-hist:not([hidden])")) return; // histórico do chat aberto: o Esc fecha só ele
         e.stopPropagation();
-        const a = el.querySelector(".av-amplia"); if (a) a.remove(); else if (document.querySelector(".modal")) return; else if (rb.modo === "rabiscar") modo("comentar"); else if (ocupada()) fecharCaixa(); else fechar();
+        const a = el.querySelector(".av-amplia"); if (a) a.remove(); else if (document.querySelector(".modal")) return; else if (pc) fecharPonto(); else if (rb.modo === "rabiscar") modo("comentar"); else if (ocupada()) fecharCaixa(); else fechar();
         return;
       }
       if (document.querySelector(".modal")) return;
@@ -627,6 +742,6 @@
     });
 
     montarTabs(); montarPalco(palcos[0]); verTab("notas");
-    return { fechar, pendente: () => notas.length > 0 || rb.tracos.length > 0 || !!el.querySelector(".av-caixa textarea")?.value.trim() };
+    return { fechar, pendente: () => notas.length > 0 || rb.tracos.length > 0 || [...el.querySelectorAll(".av-caixa textarea, .pt-caixa textarea")].some((t) => t.value.trim()) };
   };
 })();

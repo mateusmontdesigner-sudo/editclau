@@ -5518,7 +5518,9 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "POST") {
           const b = await readBody(req);
           if (!String(b.nome || "").trim()) return send(res, 400, { erro: "dê um nome para a receita" });
-          const item = { id: "r" + Date.now().toString(36), nome: String(b.nome).trim(), descricao: String(b.descricao || ""), etapas: b.etapas || {}, ...(b.trilho === "animacao" ? { trilho: "animacao" } : {}), criada: new Date().toISOString() };
+          // textos do Briefing e da Decupagem (só quando o editor marca a caixa ao salvar)
+          const tx = Object.fromEntries(["objetivo", "publico", "tom", "obs", "roteiro", "roteiroModo", "duracao", "decupagem"].map((k) => [k, String(b.textos?.[k] || "").slice(0, 40000)]).filter((x) => x[1].trim())), textosRec = Object.keys(tx).length ? tx : null;
+          const item = { id: "r" + Date.now().toString(36), nome: String(b.nome).trim(), descricao: String(b.descricao || ""), etapas: b.etapas || {}, ...(textosRec ? { textos: textosRec } : {}), ...(b.trilho === "animacao" ? { trilho: "animacao" } : {}), criada: new Date().toISOString() };
           list.push(item); fs.writeFileSync(RECEITAS_FILE, JSON.stringify(list, null, 2), "utf8");
           return send(res, 200, item);
         }
@@ -5878,7 +5880,7 @@ const server = http.createServer(async (req, res) => {
           m.pedidoDecupagem = { status: "aguardando", em: new Date().toISOString(), brutos, tarefas: t,
             obs: String(b.obs || "").slice(0, 4000), refazer: b.refazer === true, roteiro: !!(m.briefing?.roteiro || m.briefing?.roteiroArquivo) };
           if (rodadas.length) m.pedidoDecupagem.rodadas = rodadas.slice(-12);
-          if (b.refazer === true) m.pedidoDecupagem.antes = fotoCortes(m);
+          if (b.refazer === true) { m.pedidoDecupagem.antes = fotoCortes(m); const ini = ant?.refazer ? ant.obsInicial : ant?.obs; if (ini) m.pedidoDecupagem.obsInicial = ini; } // as instruções do primeiro pedido seguem guardadas (receita)
           { // comentários por cena, cada um com o ponto exato (11/12/2026): regras/decupagem.md, seção "Comentários por cena"
             const num = (x) => (x == null || x === "" || !Number.isFinite(+x) ? null : +(+x).toFixed(3));
             const coms = (Array.isArray(b.comentarios) ? b.comentarios : []).slice(0, 200).map((x) => ({

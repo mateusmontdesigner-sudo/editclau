@@ -58,6 +58,22 @@ const MG_MAPA_ST = { pendente: "Plano ainda não proposto", proposto: "Plano agu
 const MG_MODOS = { escolher: "Escolher", claude: "Claude sugere", pular: "Pular" };
 // referências do próprio editor no Estilo (07/12/2026): links ou arquivos que valem só neste projeto, sem cadastrar no banco.
 // Projeto antigo com "vídeo avulso" (etapas.estilo.avulso) vira a primeira referência.
+// Receita (23/12/2026): cada texto escrito nas etapas (observação, como usar o item, como seguir o estilo, encerramento) só vai
+// junto se o editor marcar na janela "Salvar receita". id: "<etapa>|obs", "<etapa>|enc" ou "<etapa>|<n do item>". As referências nunca vão.
+const textosEtapas = (et) => Object.entries(et || {}).flatMap(([k, e]) => [
+  { id: k + "|obs", k, nome: "", texto: e?.obs }, ...(e?.itens || []).map((i, n) => ({ id: k + "|" + n, k, nome: i.name || i.nome || i.code || "", texto: i.obs })),
+  { id: k + "|enc", k, nome: "Encerramento", texto: e?.encerramento?.obs }]).filter((t) => String(t.texto || "").trim());
+function etapasReceita(et, levar) { // levar: Set com os ids marcados
+  const r = JSON.parse(JSON.stringify(et || {}));
+  if (r.estilo) { delete r.estilo.referencias; delete r.estilo.avulso; }
+  for (const [k, e] of Object.entries(r)) {
+    if (!e) continue;
+    if (e.obs && !levar.has(k + "|obs")) e.obs = "";
+    if (e.encerramento && !levar.has(k + "|enc")) delete e.encerramento.obs;
+    (e.itens || []).forEach((i, n) => { if (!levar.has(k + "|" + n)) delete i.obs; });
+  }
+  return r;
+}
 const mgRefs = (e) => e?.referencias || (e?.avulso?.arquivo ? [{ tipo: "video", ref: e.avulso.arquivo, pegar: ["tudo"], obs: e.avulso.obs || "", principal: true }] : []);
 const mgRefNome = (r) => r.tipo === "link" ? r.ref.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "").slice(0, 60) : String(r.ref).split(/[\\/]/).pop();
 const MG_PEGAR = [["tudo", "Tudo"], ["ritmo", "Ritmo"], ["texto", "Texto"], ["transicoes", "Transições"], ["cores", "Cores"], ["movimento", "Movimento"], ["som", "Som"]];
@@ -180,8 +196,30 @@ async function abrirSessaoDoProjeto(id, prompt, titulo = "Pedido ao Claude", op 
   try { const r = await abrir(false); return { reaberta: r.reaberta, copiou, chat: r.chat }; }
   catch (e) { if (e?.dados?.semApp) cx.fechar(); else falhou(e); throw e; }
 }
+// Trava do envio (23/12/2026): com outro pedido do projeto aberto, a montagem espera (sairia sem as cenas, o material ou o roteiro).
+// Vale para todo envio e reenvio da montagem (Resumo, Andamento, Revisão, menu do card e a janela "ainda não tem prévia").
+// Só entram pedidos que a tela sabe cancelar, para um pedido esquecido nunca prender o projeto.
+function travaMontagem(mg) {
+  const b = mg?.briefing || {}, ab = (p) => p?.status === "aguardando";
+  if (ab(mg?.pedidoDecupagem)) return { tipo: "cenas", titulo: `O ${nomeMotor()} está decupando`, go: "cenas", bt: "Ver decupagem" };
+  if (ab(mg?.pedidoMaterial)) return { tipo: "material", titulo: `O ${nomeMotor()} está trabalhando no material que voltou`, go: "cenas", bt: "Ver material" };
+  if (ab(b.roteiroPedido) && (b.roteiroModo || "claude") === "claude") return { tipo: "roteiro", titulo: `O ${nomeMotor()} está escrevendo o roteiro`, go: "briefing", bt: "Ver roteiro" };
+  return null;
+}
+// Pedido da montagem já enviado e o Claude trabalhando nele (mesmo detector do selo "Claude editando"): não oferece reenviar.
+// O reenvio só volta se ele parar sem montar. Logo depois do envio (90 s) conta como trabalhando: a sessão ainda está abrindo.
+const travaMontando = () => ({ tipo: "montando", titulo: `O ${nomeMotor()} está montando o vídeo`, texto: "A prévia aparece sozinha quando ele terminar.", go: "mapa", bt: "Ver andamento" });
+async function claudeNoProjeto(id, mg) {
+  if (Date.now() - (Date.parse(mg?.enviada) || 0) < 90000) return true;
+  try { return !!(await api(`/api/projects/${id}/claude-ativo`)).ativo; } catch { return false; }
+}
+const travaProjeto = async (id, mg) => travaMontagem(mg) || (mg?.status === "enviada" && await claudeNoProjeto(id, mg) ? travaMontando() : null);
+const avisoTrava = (t) => avisoUi("claude", t.titulo, t.texto || "O envio da montagem libera sozinho quando ele terminar.", `<button type="button" class="bt-p ghost" data-go="${t.go}">${rot("olho", t.bt)}</button>`);
+const lerMontagem = (dir) => api("/api/montagem?dir=" + encodeURIComponent(dir)).catch(() => null);
 // abre o app do Claude na pasta do projeto com o pedido escrito e marca a montagem como enviada
 async function iniciarNoClaude(p) {
+  const trava = await travaProjeto(p.id, await lerMontagem(p.dir)); // confere de novo na hora do clique
+  if (trava) { toast(trava.titulo + ": espere ele terminar"); return; }
   try {
     const { reaberta, copiou, chat } = await abrirSessaoDoProjeto(p.id, pedidoMontagem(p.name, p.dir), "Montagem enviada ao Claude");
     const m = await api("/api/montagem?dir=" + encodeURIComponent(p.dir)).catch(() => null);
@@ -191,22 +229,31 @@ async function iniciarNoClaude(p) {
   } catch (e) { if (!avisoSemClaude(e)) toast("Erro: " + e.message); }
 }
 // aviso ao clicar num projeto sem prévia: o que falta para ela aparecer
-function avisoSemPrevia(p, onRender) {
-  const espera = aguardandoClaude(p), enviada = p.montagem?.status === "enviada";
+async function avisoSemPrevia(p, onRender) {
+  const espera = aguardandoClaude(p), mg0 = espera ? await lerMontagem(p.dir) : null, enviada = (mg0 || p.montagem)?.status === "enviada";
+  const trava = espera ? await travaProjeto(p.id, mg0) : null, quando = Date.parse(mg0?.enviada || p.montagem?.atualizado || "");
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="in"><h3 style="margin-top:0" data-ico="aviso">Este projeto ainda não tem prévia</h3>
-    ${espera ? `<p class="sub">O vídeo ainda não foi montado pelo Claude. Para a prévia aparecer aqui:</p>
-      <ol class="aviso-passos"><li>Confira a <b>Montagem</b> (ritmo, legendas, transições…).</li>
-        <li>${emChat() ? `Clique em <b>Enviar pedido ao Claude</b>: o pedido vai direto no chat do EditClau, sem precisar abrir mais nada.` : `Clique em <b>Iniciar a sessão do Claude</b>: o ${nomeMotor()} abre na pasta do projeto com o pedido já escrito — <b>envie a mensagem</b> lá.`}</li>
-        <li>Quando o Claude terminar, a prévia aparece sozinha neste card e a revisão por frame fica disponível.</li></ol>
-      ${enviada ? `<p class="hint">O pedido já foi ${emChat() ? "enviado ao Claude" : "aberto no Claude"}${p.montagem.atualizado ? " em " + esc(fmtDate(Date.parse(p.montagem.atualizado))) : ""}. Se ele não começou (ou a sessão foi fechada), ${emChat() ? "envie" : "inicie"} de novo.</p>` : ""}`
+    ${trava ? `<p class="sub">${trava.tipo === "montando" ? "O pedido já está com o Claude." : "O vídeo ainda não foi montado pelo Claude: falta terminar a etapa em andamento."}</p>${avisoTrava(trava)}` : espera && !enviada ? `<p class="sub">A montagem ainda é um rascunho. Para a prévia aparecer aqui:</p>
+      <ol class="aviso-passos"><li>Continue a <b>Montagem</b> de onde parou.</li>
+        <li>Confira tudo no <b>Resumo</b> e envie o pedido ao Claude por lá.</li>
+        <li>Quando o Claude terminar, a prévia aparece sozinha neste card e a revisão por frame fica disponível.</li></ol>` : espera ? `<p class="sub">O pedido foi ${emChat() ? "enviado ao Claude" : "aberto no Claude"}${quando ? " em " + esc(fmtDate(quando)) : ""}, mas ele não está trabalhando neste projeto agora.</p>
+      <p>Se ele parou antes de terminar ou a sessão foi fechada, ${emChat() ? "envie o pedido de novo" : "abra a sessão de novo e envie a mensagem lá"}.</p>`
     : `<p class="sub">Este projeto veio sem prévia. Renderize para gerar a primeira e poder revisar.</p>`}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" data-x>Fechar</button>
-      ${espera ? `<button data-mg>${rot("montagem", "Montagem")}</button><button class="primary" data-ini title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Iniciar a sessão do Claude"}">${rot(emChat() ? "enviar" : "claude", emChat() ? "Enviar pedido ao Claude" : "Iniciar a sessão do Claude")}</button>`
+      ${trava ? "" : espera && !enviada ? `<button class="primary" data-mg>${rot("montagem", "Continuar a montagem")}</button>` : espera ? `<button data-go="mapa">${rot("olho", "Ver andamento")}</button><button class="primary" data-ini>${rot(emChat() ? "enviar" : "claude", emChat() ? "Enviar de novo" : "Abrir a sessão de novo")}</button>`
       : `<button class="primary" data-ren>${rot("render", "Renderizar prévia")}</button>`}</div></div>`;
   document.body.appendChild(m);
+  if (trava) { // terminou com a janela aberta: troca pela versão com o envio liberado
+    const t = setInterval(async () => {
+      if (!m.isConnected) return clearInterval(t);
+      const mg = await lerMontagem(p.dir); if (!mg || (await travaProjeto(p.id, mg))?.tipo === trava.tipo || !m.isConnected) return;
+      clearInterval(t); m.remove(); if (mg.status !== "montada") avisoSemPrevia(p, onRender);
+    }, 3000);
+  }
   m.onclick = async (e) => {
     if (e.target.closest("[data-x]") || e.target === m) return m.remove();
+    const go = e.target.closest("[data-go]"); if (go) { try { localStorage.setItem("mg-etapa:" + p.id, go.dataset.go); } catch {} m.remove(); location.hash = "#/montagem/" + p.id; return; }
     if (e.target.closest("[data-mg]")) { m.remove(); location.hash = "#/montagem/" + p.id; }
     if (e.target.closest("[data-ini]")) { m.remove(); await iniciarNoClaude(p); }
     if (e.target.closest("[data-ren]")) { m.remove(); onRender && onRender(); }
@@ -238,6 +285,35 @@ async function renderMontagem(rotaId) {
     return "inicio";
   };
   const aguardando = () => faseMontagem() === "montando";
+  let comClaude = true; // com o pedido enviado: o Claude está trabalhando nele? (até a primeira resposta, conta que sim)
+  const lerClaude = async () => { if (m.status === "enviada") comClaude = await claudeNoProjeto(rotaId, m); };
+  const travaEnvio = () => travaMontagem(m) || (m.status === "enviada" && comClaude ? travaMontando() : null);
+  // traz do disco os pedidos que o Claude (ou outra janela) mudou; o roteiro é a própria tela que acompanha
+  const lerPedidos = async () => {
+    const f = await api("/api/montagem?dir=" + encodeURIComponent(dir)); if (!f) return;
+    for (const k of ["pedidoDecupagem", "pedidoMaterial", "cenas", "decupagem", "silencios", "voz"]) { if (f[k] !== undefined) m[k] = f[k]; else delete m[k]; }
+    if (f.status === "montada") { m.status = f.status; if (f.montada) m.montada = f.montada; }
+  };
+  const travarResumo = () => {
+    const t = travaEnvio(), box = $("#mg-trava"); if (!box) return;
+    box.innerHTML = t ? avisoTrava(t) : "";
+    for (const id of ["#mg-enviar", "#mg-copiar"]) { const bt = $(id); if (bt) bt.disabled = !dir || !!t; }
+  };
+  let travaT = 0;
+  const vigiarTrava = () => {
+    clearInterval(travaT); travaT = 0;
+    const naTela = () => (etapa === "mapa" || etapa === "resumo") && !!$("#mg-main"), chave = () => (travaEnvio()?.tipo || "") + "|" + faseMontagem();
+    let antes = chave(), lendo = false;
+    const olhar = async () => {
+      if (lendo) return;
+      if (!naTela()) { clearInterval(travaT); travaT = 0; return; }
+      lendo = true; try { await lerPedidos(); await lerClaude(); } catch {} lendo = false;
+      if (!naTela()) return;
+      if (chave() !== antes) { antes = chave(); if (etapa === "mapa") drawMapa(); else { travarResumo(); drawRev(); } drawSteps(); drawSum(); }
+    };
+    if (travaEnvio()?.tipo === "roteiro") esperarRoteiro();
+    travaT = setInterval(olhar, 3000); olhar();
+  };
   // enquanto o Claude trabalha: confere o arquivo e o projeto a cada 3 s e avança a tela sozinha
   let espera = 0;
   const drawRev = () => {
@@ -245,7 +321,7 @@ async function renderMontagem(rotaId) {
     const box = $("#mg-revbox"); if (!box) return;
     box.innerHTML = temPrevia()
       ? `<span>${m.status === "enviada" ? "<b>Prévia pronta.</b> Revise frame a frame e mande as notas." : "Este projeto já tem prévia."}</span><button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`
-      : aguardando() ? `<span class="mg-esperando mg-pulsa" style="display:block">${ic("relogio")} Aguardando o ${nomeMotor()}… acompanhe na etapa <button class="ghost mini" data-go="mapa">Andamento</button>.</span>` : "";
+      : aguardando() && !travaEnvio() ? `<span class="mg-esperando mg-pulsa" style="display:block">${ic("relogio")} Aguardando o ${nomeMotor()}… acompanhe na etapa <button class="ghost mini" data-go="mapa">Andamento</button>.</span>` : "";
     box.hidden = !box.innerHTML;
   };
   const esperarPrevia = () => {
@@ -264,6 +340,8 @@ async function renderMontagem(rotaId) {
   };
   // abre o Claude com o pedido, grava "enviada" na hora e fica na etapa Andamento acompanhando
   const enviarAoClaude = async () => {
+    try { await lerPedidos(); await lerClaude(); } catch {} // outra janela pode ter pedido a decupagem agora
+    const trava = travaEnvio(); if (trava) { toast(trava.titulo + ": espere ele terminar"); if (etapa === "mapa") drawMapa(); else travarResumo(); drawSteps(); return; }
     clearTimeout(saveT);
     const url = "/api/montagem?dir=" + encodeURIComponent(dir), gravar = () => api(url, { method: "PUT", body: { ...m, instrucoes: MG_INSTRUCOES } });
     let reaberta = false, copiou = false, chat = false;
@@ -476,6 +554,83 @@ async function renderMontagem(rotaId) {
     clearTimeout(saveT); try { await api("/api/montagem?dir=" + encodeURIComponent(dir), { method: "PUT", body: { ...m, instrucoes: MG_INSTRUCOES } }); } catch (e) { toast("Não salvou: " + e.message); }
     recalc(); drawBriefing(); esperarRoteiro(); abrirRoteiroNoClaude();
   };
+  // Receita com os textos do Briefing e da Decupagem (23/12/2026): vídeos da mesma série repetem quase tudo e mudam poucas coisas
+  const TX_REC = { objetivo: "Objetivo", publico: "Público", tom: "Tom", obs: "Observações", roteiro: "Roteiro colado", duracao: "Duração", decupagem: "Instruções da Decupagem" };
+  const textoDecup = () => { const p = m.pedidoDecupagem; return (cen?.form?.obs || "").trim() || (p ? (p.refazer ? p.obsInicial : p.obs) || "" : "").trim() || (cen?.form ? "" : (m.decupagemObs || "").trim()); };
+  const textosBriefing = () => {
+    const b = m.briefing || {}, r = {};
+    for (const k of ["objetivo", "publico", "tom", "obs", "roteiro"]) if ((b[k] || "").trim()) r[k] = b[k];
+    if (!b.duracaoAuto && (b.duracao || "").trim()) r.duracao = b.duracao;
+    const d = textoDecup(); if (d) r.decupagem = d;
+    return r;
+  };
+  // janela "Salvar receita" (opção C do editor, 23/12/2026): o nome e cada texto, para marcar um por um. Devolve a receita salva ou null.
+  // Observações e roteiro colado começam desmarcados: costumam ser só daquele vídeo (é onde a locução é colada).
+  function salvarReceitaModal() {
+    return new Promise((fim) => {
+      const etp = textosEtapas(m.etapas), tb = textosBriefing(), rotulo = (k) => mgEtapas(m).find((s) => s.key === k)?.label || k;
+      const lin = (id, nome, texto, on) => `<label class="linha-cx" title="${esc(texto)}"><input type="checkbox" value="${esc(id)}" ${on ? "checked" : ""} /><span class="mg-rectx"><b>${esc(nome)}</b><small>${esc(texto)}</small></span></label>`;
+      const grupo = (t, l) => l.length ? `<div class="mg-recgr"><h4>${t}</h4>${l.join("")}</div>` : "";
+      const gB = Object.keys(TX_REC).filter((k) => tb[k]).map((k) => lin("b|" + k, TX_REC[k], tb[k], k !== "obs" && k !== "roteiro"));
+      const gE = etp.map((t) => lin("e|" + t.id, rotulo(t.k) + (t.nome ? " · " + t.nome : ""), t.texto, true));
+      const tem = gB.length + gE.length, w = document.createElement("div"); w.className = "modal";
+      w.innerHTML = `<form class="in refform" novalidate><h3 data-ico="receita">Salvar receita</h3>
+        <p class="sub">As escolhas das etapas vão sempre. Marque os textos que também servem para os próximos vídeos.</p>
+        <label>Nome<input id="mg-recnome" value="${esc(m.receita?.nome || "")}" placeholder="ex.: Vídeos do kit" autocomplete="off" /></label>
+        ${tem ? `<div class="row"><span class="hint" data-conta aria-live="polite" style="margin:0;flex:1"></span><button type="button" class="bt-p ghost" data-todos></button></div>
+        <div class="mg-reclista">${grupo("Briefing e Decupagem", gB)}${grupo("Etapas", gE)}</div>` : `<p class="hint" style="margin:0">Nenhum texto escrito nesta montagem: a receita guarda só as escolhas.</p>`}
+        <div class="mg-recok erro" data-erro role="alert" hidden></div>
+        <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" data-x>Cancelar</button><button type="submit" class="primary" data-ok></button></div></form>`;
+      document.body.appendChild(w);
+      const inp = $("#mg-recnome", w), ok = $("[data-ok]", w), er = $("[data-erro]", w), cxs = [...w.querySelectorAll(".mg-reclista input")];
+      const sai = (v) => { w.remove(); fim(v); }, erro = (t) => { er.innerHTML = `<span>${esc(t)}</span>`; er.hidden = false; };
+      const conta = () => {
+        const n = cxs.filter((c) => c.checked).length;
+        ok.innerHTML = rot("receita", n ? `Salvar com ${n} ${n > 1 ? "textos" : "texto"}` : "Salvar só as escolhas");
+        if (tem) { $("[data-conta]", w).textContent = `${n} de ${tem} ${tem > 1 ? "textos" : "texto"}`; $("[data-todos]", w).textContent = n === tem ? "Desmarcar todos" : "Marcar todos"; }
+      };
+      conta(); setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      w.addEventListener("change", conta);
+      inp.oninput = () => { inp.classList.remove("falta"); er.hidden = true; };
+      w.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); sai(null); } });
+      w.addEventListener("click", (e) => {
+        if (e.target === w || e.target.closest("[data-x]")) return sai(null);
+        if (e.target.closest("[data-todos]")) { const v = cxs.some((c) => !c.checked); cxs.forEach((c) => { c.checked = v; }); conta(); }
+      });
+      $("form", w).onsubmit = async (e) => {
+        e.preventDefault(); if (ok.disabled) return;
+        const nome = inp.value.trim();
+        if (!nome) { inp.classList.add("falta"); inp.focus(); return erro("Escreva um nome para a receita."); }
+        const ids = cxs.filter((c) => c.checked).map((c) => c.value), levar = new Set(ids.filter((x) => x.startsWith("e|")).map((x) => x.slice(2)));
+        const textos = Object.fromEntries(ids.filter((x) => x.startsWith("b|")).map((x) => [x.slice(2), tb[x.slice(2)]])), comB = Object.keys(textos).length > 0;
+        if (comB) textos.roteiroModo = textos.roteiro ? "tem" : "sem"; // o arquivo de roteiro é de cada projeto
+        const anim = mgTrilho(m) === "animacao", iguais = receitas.filter((r) => (r.trilho === "animacao") === anim && r.nome.trim().toLowerCase() === nome.toLowerCase());
+        if (iguais.length && !await confirmar(`${iguais.length > 1 ? `Já existem ${iguais.length} receitas` : "Já existe uma receita"} "${nome}".\n\nSubstituir pelas escolhas desta montagem?`)) return;
+        ok.disabled = true; ok.textContent = "Salvando…";
+        try {
+          const nova = await api("/api/montagem/receitas", { method: "POST", body: { nome, etapas: etapasReceita(m.etapas, levar), ...(comB ? { textos } : {}), trilho: mgTrilho(m) } });
+          // servidor ligado antes desta versão não guarda os textos: desfaz e avisa, em vez de perder em silêncio
+          if (comB && !nova.textos) { await api("/api/montagem/receitas/" + nova.id, { method: "DELETE" }); throw new Error("para levar o Briefing e a Decupagem, o EditClau precisa ser reiniciado uma vez (Parar EditClau e abrir de novo)"); }
+          receitas.push(nova);
+          for (const r of iguais) { await api("/api/montagem/receitas/" + r.id, { method: "DELETE" }); receitas = receitas.filter((x) => x.id !== r.id); }
+          sai({ nome, n: ids.length });
+        } catch (x) { ok.disabled = false; conta(); erro("Não salvou: " + x.message); }
+      };
+    });
+  }
+  // preenche o que está em branco; o que o editor já escreveu só é trocado com o sim dele
+  async function aplicarTextos(tx) {
+    const b = m.briefing, ks = Object.keys(TX_REC).filter((k) => tx[k] && !(k === "decupagem" && m.pedidoDecupagem)); // decupagem já pedida: não mexe
+    const atual = (k) => (k === "decupagem" ? textoDecup() : k === "duracao" && b.duracaoAuto ? "" : b[k] || "").trim();
+    const dif = ks.filter((k) => atual(k) && atual(k) !== tx[k].trim());
+    const trocar = dif.length ? await confirmar(`Este projeto já tem textos escritos em: ${dif.map((k) => TX_REC[k]).join(", ")}.\n\nTrocar pelos da receita?\n\nCancelar mantém os seus e preenche só o que está em branco.`) : false;
+    for (const k of ks) {
+      if (atual(k) && !trocar) continue;
+      if (k === "decupagem") { m.decupagemObs = tx[k]; if (cen?.form) cen.form.obs = tx[k]; } else b[k] = tx[k];
+      if (k === "duracao") b.duracaoAuto = false;
+    }
+    if (tx.roteiroModo && !b.roteiroArquivo && b.roteiroModo !== "claude") b.roteiroModo = (b.roteiro || "").trim() ? "tem" : b.roteiroModo || tx.roteiroModo;
+  }
   let maisAberto = null; // null = decide sozinho (abre se já tiver algo preenchido e não houver receita)
   function drawBriefing() {
     if (m.briefing.roteiroPedido?.status === "aguardando") esperarRoteiro(); // pedido em andamento (também ao voltar para esta tela)
@@ -522,7 +677,7 @@ async function renderMontagem(rotaId) {
         </div>
       </div>
       ${doTrilho.length ? `<div class="mg-sec"><h2>Receitas</h2><p class="sub">Combinações salvas: aplicar marca todas as etapas de uma vez (dá para ajustar depois).</p></div>
-        <div class="mg-rec">${doTrilho.map((r) => `<div class="box"><b>${esc(r.nome)}</b><span class="mute">${esc(r.descricao || Object.values(r.etapas).flatMap((e) => (e.itens || []).map((i) => i.code)).join(" · "))}</span><div class="row"><button data-rec="${r.id}">Aplicar</button><button class="ghost" data-recdel="${r.id}" title="Apagar receita">${ic("fechar")}</button></div></div>`).join("")}</div>` : ""}
+        <div class="mg-rec">${doTrilho.map((r) => `<div class="box"><b>${esc(r.nome)}</b>${r.textos ? `<span class="chip" style="align-self:flex-start" title="Aplicar preenche também o Briefing e as instruções da Decupagem">com Briefing e Decupagem</span>` : ""}<span class="mute">${esc(r.descricao || Object.values(r.etapas).flatMap((e) => (e.itens || []).map((i) => i.code)).join(" · "))}</span><div class="row"><button data-rec="${r.id}">Aplicar</button><button class="ghost" data-recdel="${r.id}" title="Apagar receita">${ic("fechar")}</button></div></div>`).join("")}</div>` : ""}
       ${navBar("briefing")}`;
     $(".mg-mais", $("#mg-main"))?.addEventListener("toggle", (e) => { maisAberto = e.target.open; });
     thumbsMaterial();
@@ -1025,6 +1180,7 @@ async function renderMontagem(rotaId) {
   // ---- resumo e pedido
   const pedido = () => pedidoMontagem(proj()?.name || dir.split(/[\\/]/).pop(), dir);
   function drawResumo() {
+    
     const b = m.briefing, av = avisos();
     const anim = mgTrilho(m) === "animacao";
     const bl = [["Trilho", anim ? "Animação (sem bruto)" : "Com gravação"], ["Objetivo", b.objetivo], ["Público", b.publico], ["Tom", b.tom], ["Formato", b.formato], ["Duração", b.duracaoAuto ? "o Claude escolhe" : b.duracao], ["Material bruto", anim ? "" : b.material], ["Arquivo do roteiro", b.roteiroArquivo], ["Roteiro", b.roteiro], ["Observações", b.obs]].filter((x) => x[1]);
@@ -1055,43 +1211,31 @@ async function renderMontagem(rotaId) {
         <h3>Enviar o pedido</h3>
         <p class="sub" style="margin:0 0 10px">Abre o Claude com o pedido já escrito, é só enviar. Ele monta o vídeo e a revisão abre ao vivo quando terminar.</p>
         ${dir ? `<pre>${esc(pedido())}</pre>` : ""}
+        <div id="mg-trava" style="margin-bottom:10px"></div>
         <div class="row">
           <button class="primary" id="mg-enviar" title="${emChat() ? "Enviar o pedido no chat do EditClau" : "Abrir a sessão do Claude com o pedido"}" ${dir ? "" : "disabled"}>${rot("enviar", "Enviar pedido ao Claude")}</button>
           <button id="mg-copiar" class="ico" title="Copiar pedido" ${dir ? "" : "disabled"}>${ic("copiar")}</button>
           <span style="flex:1"></span>
-          <input id="mg-recnome" placeholder="Nome da receita" style="max-width:220px" /><button id="mg-recsalvar" title="Salvar como receita: guarda as escolhas destas etapas para reaproveitar">${rot("receita", "Salvar")}</button>
+          <button id="mg-recsalvar" title="Guarda as escolhas desta montagem, e os textos que você marcar, para usar em outro vídeo">${rot("receita", "Salvar receita…")}</button>
         </div>
         <div class="mg-recok" id="mg-recok" role="status" hidden></div>
         <div class="mg-revbox" id="mg-revbox" hidden></div>
       </div>
       ${navBar("resumo")}`;
     const marcar = async () => { m.status = "enviada"; m.enviada = new Date().toISOString(); clearTimeout(saveT); try { await api("/api/montagem?dir=" + encodeURIComponent(dir), { method: "PUT", body: { ...m, instrucoes: MG_INSTRUCOES } }); } catch (e) { toast("Não salvou: " + e.message); } etapa = "mapa"; draw(); esperarPrevia(); };
-    drawRev();
+    drawRev(); travarResumo(); vigiarTrava();
     $("#mg-enviar")?.addEventListener("click", enviarAoClaude);
     $("#mg-copiar").onclick = () => { copyText(pedido(), "Pedido copiado"); marcar(); };
     // a resposta aparece junto do botão (o aviso do topo passava despercebido e a lista de receitas fica no Briefing)
-    const recInp = $("#mg-recnome"), recBt = $("#mg-recsalvar"), recOk = $("#mg-recok");
+    const recBt = $("#mg-recsalvar"), recOk = $("#mg-recok");
     let recT = 0;
     const recMsg = (html, erro) => { recOk.classList.toggle("erro", !!erro); recOk.innerHTML = html; recOk.hidden = false; recOk.scrollIntoView({ block: "nearest" }); };
-    recInp.oninput = () => { recInp.classList.remove("falta"); if (recOk.classList.contains("erro")) recOk.hidden = true; };
-    recInp.onkeydown = (e) => { if (e.key === "Enter") recBt.click(); };
     recBt.onclick = async () => {
-      const nome = recInp.value.trim();
-      if (!nome) { recInp.classList.add("falta"); recInp.focus(); return recMsg(`<span>Escreva um nome para a receita.</span>`, true); }
-      const anim = mgTrilho(m) === "animacao";
-      const iguais = receitas.filter((r) => (r.trilho === "animacao") === anim && r.nome.trim().toLowerCase() === nome.toLowerCase());
-      if (iguais.length && !await confirmar(`${iguais.length > 1 ? `Já existem ${iguais.length} receitas` : "Já existe uma receita"} "${nome}".\n\nSubstituir pelas escolhas desta montagem?`)) return;
-      recBt.disabled = true;
-      try {
-        receitas.push(await api("/api/montagem/receitas", { method: "POST", body: { nome, etapas: { ...m.etapas, ...(m.etapas.estilo ? { estilo: { ...m.etapas.estilo, referencias: undefined, avulso: undefined } } : {}) }, trilho: mgTrilho(m) } }));
-        for (const r of iguais) { await api("/api/montagem/receitas/" + r.id, { method: "DELETE" }); receitas = receitas.filter((x) => x.id !== r.id); }
-        recInp.value = "";
-        recBt.classList.add("mg-recfeito"); recBt.innerHTML = rot("ok", "Salva");
-        clearTimeout(recT); recT = setTimeout(() => { recBt.classList.remove("mg-recfeito"); recBt.innerHTML = rot("receita", "Salvar"); }, 2500);
-        recMsg(`${ic("ok")}<span>Receita <b>${esc(nome)}</b> salva. Ela fica no Briefing, em Receitas.</span><button type="button" class="ghost mini">Ver</button>`);
-        $("button", recOk).onclick = () => { etapa = "briefing"; draw(); setTimeout(() => $(".mg-rec")?.scrollIntoView({ block: "center" }), 80); };
-      } catch (e) { recMsg(`<span>Não salvou: ${esc(e.message)}</span>`, true); }
-      finally { recBt.disabled = false; }
+      const r = await salvarReceitaModal(); if (!r || !recBt.isConnected) return;
+      recBt.classList.add("mg-recfeito"); recBt.innerHTML = rot("ok", "Salva");
+      clearTimeout(recT); recT = setTimeout(() => { recBt.classList.remove("mg-recfeito"); recBt.innerHTML = rot("receita", "Salvar receita…"); }, 2500);
+      recMsg(`${ic("ok")}<span>Receita <b>${esc(r.nome)}</b> salva ${r.n ? `com ${r.n} ${r.n > 1 ? "textos" : "texto"}` : "só com as escolhas"}. Ela fica no Briefing, em Receitas.</span><button type="button" class="ghost mini">Ver</button>`);
+      $("button", recOk).onclick = () => { etapa = "briefing"; draw(); setTimeout(() => $(".mg-rec")?.scrollIntoView({ block: "center" }), 80); };
     };
   }
 
@@ -1515,7 +1659,7 @@ async function renderMontagem(rotaId) {
       const nova = JSON.stringify([r.pedidoDecupagem, r.pedidoMaterial, r.cenas.length, (r.silencios || []).length, (r.voz || []).length, r.material]);
       if (nova === assin) return;
       assin = nova; Object.assign(cen, { brutos: r.brutos, cenas: r.cenas, decupagem: r.decupagem, pedidoDecupagem: r.pedidoDecupagem, silencios: r.silencios, voz: r.voz, voltas: r.voltas, material: r.material, pedidoMaterial: r.pedidoMaterial, montada: r.montada });
-      Object.assign(m, { cenas: r.cenas, decupagem: r.decupagem, pedidoDecupagem: r.pedidoDecupagem, silencios: r.silencios, voz: r.voz });
+      Object.assign(m, { cenas: r.cenas, decupagem: r.decupagem, pedidoDecupagem: r.pedidoDecupagem, pedidoMaterial: r.pedidoMaterial, silencios: r.silencios, voz: r.voz });
       cnPintar(); drawSteps(); drawSum();
       if (!ocupado()) { clearInterval(cnT); if (r.pedidoDecupagem?.status === "pronto" && !r.pedidoMaterial) toast("Decupagem pronta: confira as cenas"); if (r.pedidoMaterial?.status === "pronto") toast(`O ${nomeMotor()} terminou com o material`); }
     }, 3000);
@@ -1547,7 +1691,7 @@ async function renderMontagem(rotaId) {
       ${pularBar()}<div id="cn-body"><div class="empty">Procurando os vídeos…</div></div>${navBar("cenas")}`;
     try {
       const r = await api(`/api/montagem/cenas?${sQ()}`), p = r.pedidoDecupagem;
-      const form = cen?.form || { brutos: p?.brutos || r.brutos.map((v) => v.rel), obs: p && !p.refazer ? p.obs || "" : "" };
+      const form = cen?.form || { brutos: p?.brutos || r.brutos.map((v) => v.rel), obs: p ? (p.refazer ? "" : p.obs || "") : m.decupagemObs || "" };
       cen = { ...r, form, rel: cen?.rel || null, refazerTxt: cen?.refazerTxt || "", com: cen?.com || cnComLer() };
       Object.assign(m, { cenas: r.cenas, decupagem: r.decupagem, pedidoDecupagem: r.pedidoDecupagem, silencios: r.silencios, voz: r.voz });
     } catch (e) { $("#cn-body").innerHTML = avisoUi("erro", "Não deu para listar os vídeos", esc(e.message)); return; }
@@ -1638,7 +1782,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
           await cnTrazer({ pasta: p, subpastas, somar: true }, ["Pasta " + nomePasta + " (" + partes + ")"]); return; }
         const mv = t("[data-mt-mover]"); if (mv) { await api("/api/montagem/cenas/material", { method: "POST", body: { dir, mover: mv.dataset.mtMover, passo: +mv.dataset.passo } }); await drawCenas(); return; }
         const mr = t("[data-mt-rm]"); if (mr) { if (!await confirmar("Tirar este material? Apaga só a cópia dele dentro do projeto.")) return; await api("/api/montagem/cenas/material", { method: "POST", body: { dir, remover: mr.dataset.mtRm } }); await drawCenas(); return; }
-        if (t("[data-mt-cancelar]")) { window.vigiaCancelou?.(); const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoMaterial = r.pedidoMaterial; cnPintar(); return; }
+        if (t("[data-mt-cancelar]")) { window.vigiaCancelou?.(); const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, cancelar: true } }); cen.pedidoMaterial = m.pedidoMaterial = r.pedidoMaterial; cnPintar(); return; }
         if (t("[data-mt-pedir]")) {
           const obs = (cen.mtObs ?? cen.materialObs ?? "").trim();
           const r = await api("/api/montagem/cenas/material", { method: "POST", body: { dir, pedir: true, obs } });
@@ -1685,6 +1829,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
       <div class="mg-sec"><h2>Andamento</h2><p class="sub">${esc(ETP().find((x) => x.key === "mapa").dica)}</p></div>
       ${painelFase()}
       ${navBar("mapa")}`;
+    vigiarTrava();
     if (!mapaFresco) { // o Claude grava o mapa direto no arquivo: confere a versão do disco ao abrir a etapa
       mapaFresco = true;
       api("/api/montagem?dir=" + encodeURIComponent(dir)).then((f) => { const antes = JSON.stringify([m.mapa, m.status]), faseAntes = faseMontagem(); if (f?.mapa) m.mapa = f.mapa; if (f?.status) m.status = f.status; if (f?.montada) m.montada = f.montada; return api("/api/projects/" + rotaId).catch(() => null).then((pj) => { if (pj) projeto = pj; if (etapa === "mapa" && (antes !== JSON.stringify([m.mapa, m.status]) || faseAntes !== faseMontagem())) { drawMapa(); drawSteps(); drawSum(); } esperarPrevia(); }); }).catch(() => {}).finally(() => { setTimeout(() => { mapaFresco = false; }, 3000); });
@@ -1694,14 +1839,15 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   function painelFase() {
     const fase = faseMontagem(), PASSOS = ["Montagem", "Revisão"];
     const idx = { inicio: 0, montando: 0, revisao: 1 }[fase];
-    const chat = emChat(), esperaBts = `<button class="ghost mini" data-mpacao="enviar">${rot(chat ? "enviar" : "claude", chat ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button><button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
+    const chat = emChat(), esperaBts = `${travaEnvio() ? "" : `<button class="ghost mini" data-mpacao="enviar">${rot(chat ? "enviar" : "claude", chat ? "Enviar de novo" : "Abrir a sessão do Claude de novo")}</button>`}<button class="ghost mini" data-mpacao="cancelar">Cancelar espera</button>`;
     const A = {
-      inicio: ["O Claude ainda não montou o vídeo. Ele monta direto.", `<button class="primary" data-mpacao="enviar">${rot("enviar", "Enviar pedido ao Claude")}</button>`],
-      montando: [chat ? ic("relogio") + " O Claude está montando o vídeo, acompanhe no chat do EditClau. Esta tela avança sozinha quando ele terminar." : ic("relogio") + " O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
+      inicio: ["O pedido ainda não foi enviado. Confira o Resumo para enviar.", `<button class="primary" data-go="resumo">${rot("lista", "Ir para o Resumo")}</button>`],
+      montando: [!travaEnvio() ? ic("aviso") + " O pedido foi enviado, mas o Claude não está trabalhando neste projeto agora. Se ele parou, envie de novo." : chat ? ic("relogio") + " O Claude está montando o vídeo, acompanhe no chat do EditClau. Esta tela avança sozinha quando ele terminar." : ic("relogio") + " O Claude está montando o vídeo. Confira se a mensagem foi enviada no app do Claude; esta tela avança sozinha quando ele terminar.", esperaBts],
       revisao: ["Vídeo montado. A revisão abre ao vivo, sem esperar render.", `<button class="primary" data-revisar>${rot("olho", "Revisar")}</button>`],
     }[fase];
+    const trava = fase === "inicio" ? travaEnvio() : null;
     return `<ol class="mp-fases">${PASSOS.map((p, i) => `<li class="${i < idx ? "feito" : i === idx ? "on" : ""}"><b>${i < idx ? ic("ok") : i + 1}</b>${p}</li>`).join("")}</ol>
-      <div class="box mp-acao ${fase === "montando" ? "esperando" : ""}"><p>${A[0]}</p><div class="row">${A[1]}</div></div>`;
+      ${trava ? avisoTrava(trava) : `<div class="box mp-acao ${fase === "montando" ? "esperando" : ""}"><p>${A[0]}</p><div class="row">${A[1]}</div></div>`}`;
   }
   function mapaClick(ev) {
     const t = ev.target;
@@ -1756,7 +1902,8 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
       // "Pular" já leva para a etapa seguinte
       if (mo.dataset.modo === "pular") { const l = ETP(), prox = l.slice(l.findIndex((s) => s.key === etapa) + 1).find((s) => !s.oculta); if (prox) { etapa = prox.key; mgRolarPara(0); } }
       draw(); recalc(); return; }
-    const rc = ev.target.closest("[data-rec]"); if (rc) { const r = receitas.find((x) => x.id === rc.dataset.rec); const minhas = mgRefs(m.etapas.estilo); m.etapas = JSON.parse(JSON.stringify(r.etapas)); if (minhas.length) { (m.etapas.estilo ||= { modo: "escolher", itens: [], obs: "" }).referencias = minhas; delete m.etapas.estilo.avulso; } m.receita = { id: r.id, nome: r.nome }; salvar(); toast(`Receita "${r.nome}" aplicada`); recalc();
+    const rc = ev.target.closest("[data-rec]"); if (rc) { const r = receitas.find((x) => x.id === rc.dataset.rec); const minhas = mgRefs(m.etapas.estilo); m.etapas = JSON.parse(JSON.stringify(r.etapas)); if (minhas.length) { (m.etapas.estilo ||= { modo: "escolher", itens: [], obs: "" }).referencias = minhas; delete m.etapas.estilo.avulso; } m.receita = { id: r.id, nome: r.nome }; if (r.textos) await aplicarTextos(r.textos); salvar(); toast(`Receita "${r.nome}" aplicada${r.textos ? ": confira o Briefing e mude o que for diferente" : ""}`); recalc();
+      if (r.textos) { etapa = "briefing"; draw(); return; } // veio com o Briefing: o editor ajusta o que muda neste vídeo
       // receita aplicada: vai direto ao resumo, rolado até o fim, com "Abrir no Claude" pronto
       etapa = "resumo"; draw();
       setTimeout(() => { const mm = $("#mg-main"); mm.scrollTop = mm.scrollHeight; mgRolarPara("fim"); $("#mg-enviar")?.focus({ preventScroll: true }); }, 30);
@@ -1814,7 +1961,7 @@ OK = incluir · Cancelar = só a pasta escolhida`)) { subpastas = true; l = awai
   const onOut = (ev) => { const th = ev.target.closest(".mg-th[data-clip]"); if (th && !th.contains(ev.relatedTarget)) th.querySelector("video.hov")?.remove(); };
   app.addEventListener("click", onClick); app.addEventListener("input", onInput); app.addEventListener("change", onInput);
   app.addEventListener("pointerover", onOver); app.addEventListener("pointerout", onOut);
-  cleanup = () => { mgAudio.pause(); clearTimeout(saveT); clearInterval(espera); ["click", "input", "change"].forEach((t) => app.removeEventListener(t, t === "click" ? onClick : onInput)); app.removeEventListener("pointerover", onOver); app.removeEventListener("pointerout", onOut); };
+  cleanup = () => { mgAudio.pause(); clearTimeout(saveT); clearInterval(espera); clearInterval(travaT); ["click", "input", "change"].forEach((t) => app.removeEventListener(t, t === "click" ? onClick : onInput)); app.removeEventListener("pointerover", onOver); app.removeEventListener("pointerout", onOut); };
   draw();
   esperarPrevia(); // reabriu a Montagem com o pedido já enviado e sem prévia: continua esperando
 }
